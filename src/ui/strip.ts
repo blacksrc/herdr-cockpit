@@ -1,0 +1,299 @@
+// The strip: Cockpit's instruments in Herdr's status bar. It matches the
+// shipped status bar (chrome background, top border, 11.8px muted text). When
+// the block is narrow it drops reset times first, then whole items: the 7-day
+// gauge, then context, while warning lights stay as long as they can.
+
+import { div, type Color, type Context, type NativeElement } from "gpui-kit";
+import { h_flex } from "gpui-base";
+import type { CockpitConfig } from "../core/config.ts";
+import { fitWithRepeats } from "../core/fit.ts";
+import { formatPercent } from "../core/format.ts";
+import type { FuelModel, Level, LightAction, Model } from "../core/model.ts";
+import { bar, control, icon, mono, tape } from "./parts.ts";
+import { levelColor, type Palette } from "./theme.ts";
+import { TEXT } from "./tokens.ts";
+
+interface Item {
+  key: string;
+  /** Lower stays longer when space runs out. */
+  priority: number;
+  width: number;
+  /** A light that repeats a gauge: shown only when that gauge isn't. */
+  repeats?: string;
+  el: NativeElement;
+}
+
+export interface StripActions {
+  open(cx: Context, page: "main" | "settings"): void;
+  /** What a lit light does when clicked: jump to an agent, or open a page. */
+  act(action: LightAction): void;
+}
+
+const GAP = 14;
+const PAD = 12;
+const INNER = 6;
+const PRIORITY = { speed: 0, fiveHour: 1, connect: 1, light: 2, context: 3, sevenDay: 4 } as const;
+
+/** About how wide text is at the strip's size: Geist Mono is 0.6em a glyph, Geist about 0.56em. */
+function textWidth(text: string, isMono = false): number {
+  return Math.ceil(text.length * TEXT.strip * (isMono ? 0.6 : 0.56));
+}
+
+/** Dim when all is well, the level's color otherwise. */
+function quietColor(p: Palette, level: Level): Color {
+  return level === "ok" || level === "idle" ? p.dim : levelColor(p, level);
+}
+
+function fuelItem(f: FuelModel, p: Palette, cfg: CockpitConfig, withReset: boolean): Item {
+  const color = levelColor(p, f.level);
+  const pct = formatPercent(f.shownPct);
+  const glide = cfg.strip.glide ? f.glide : null;
+  const range = cfg.strip.range ? f.range : null;
+  const reset = withReset && f.resetShort !== null ? `↻${f.resetShort}` : null;
+  const tip = [
+    `${f.title} limit: ${f.value}`,
+    f.glide ? `${f.glide.label.slice(2)} the glide path` : null,
+    f.range ? `range ${f.range.label} at this speed` : null,
+    f.reset,
+    f.note,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return {
+    key: f.id,
+    priority: f.id === "fiveHour" ? PRIORITY.fiveHour : PRIORITY.sevenDay,
+    width:
+      textWidth(f.short) +
+      INNER +
+      34 +
+      INNER +
+      textWidth(pct, true) +
+      (glide ? INNER - 2 + textWidth("▲") : 0) +
+      (range ? INNER + textWidth(range.label, true) : 0) +
+      (reset ? INNER + textWidth(reset) : 0),
+    el: h_flex()
+      .id(`strip-${f.id}`)
+      .flex_none()
+      .gap(INNER)
+      .items_center()
+      .tooltip(tip)
+      .child(div().child(f.short))
+      .child(bar(`strip-${f.id}-bar`, 34, 4, f.fraction, color, p))
+      .child(
+        h_flex()
+          .gap(INNER - 2)
+          .items_center()
+          .child(mono(pct, TEXT.strip, f.level === "ok" ? p.foreground : color))
+          .when(glide !== null, (el) =>
+            el.child(
+              div()
+                .text_size(TEXT.strip - 2)
+                .text_color(glide?.mark === "on" ? p.ok : quietColor(p, glide?.level ?? "idle"))
+                .child(glide?.symbol ?? ""),
+            ),
+          ),
+      )
+      .when(range !== null, (el) =>
+        el.child(mono(range?.label ?? "", TEXT.strip, quietColor(p, range?.level ?? "ok"))),
+      )
+      .when(reset !== null, (el) =>
+        el.child(
+          div()
+            .text_color(p.dim)
+            .child(reset ?? ""),
+        ),
+      ),
+  };
+}
+
+function items(
+  m: Model,
+  cfg: CockpitConfig,
+  p: Palette,
+  withResets: boolean,
+  a: StripActions,
+): Item[] {
+  const out: Item[] = [];
+  const s = cfg.strip;
+
+  if (s.speed) {
+    const t = m.tape;
+    const limit = t.limitLabel
+      ? ` · speed limit ≈ ${t.limitLabel}`
+      : t.learning
+        ? " · learning the speed limit"
+        : "";
+    const tip =
+      t.perMin === null
+        ? "Speed: waiting for Claude Code's transcripts"
+        : `Speed: ${t.label} ${t.unit}${limit}`;
+    const color = t.level === "crit" ? p.crit : t.level === "warn" ? p.warn : p.foreground;
+    out.push({
+      key: "speed",
+      priority: PRIORITY.speed,
+      width: 13 + INNER + 46 + INNER + textWidth(t.label, true) + textWidth(t.shortUnit),
+      el: h_flex()
+        .id("strip-speed")
+        .flex_none()
+        .gap(INNER)
+        .items_center()
+        .tooltip(tip)
+        .child(icon("gauge", 13, p.muted))
+        .child(
+          tape({
+            id: "strip-tape",
+            width: 46,
+            height: 5,
+            fraction: t.fraction,
+            limitFraction: t.limitFraction,
+            level: t.level,
+            p,
+          }),
+        )
+        .child(
+          h_flex()
+            .items_center()
+            .child(mono(t.label, TEXT.strip, color))
+            .child(div().child(t.shortUnit)),
+        ),
+    });
+  }
+
+  if (s.fiveHour && m.fiveHour) {
+    out.push(fuelItem(m.fiveHour, p, cfg, withResets && s.resetTimes));
+  }
+
+  if ((s.fiveHour || s.sevenDay) && !m.fiveHour && !m.sevenDay && m.connected === false) {
+    out.push({
+      key: "connect",
+      priority: PRIORITY.connect,
+      width: 12 + 5 + textWidth("connect Claude"),
+      el: control(
+        h_flex()
+          .id("strip-connect")
+          .flex_none()
+          .gap(5)
+          .items_center()
+          .text_color(p.accent)
+          .hover((st) => st.opacity(0.8))
+          .tooltip("See your 5-hour and 7-day limits: connect Claude Code's status line")
+          .child(icon("plug", 12, p.accent))
+          .child("connect Claude"),
+        (cx) => a.open(cx, "settings"),
+      ),
+    });
+  }
+
+  if (s.sevenDay && m.sevenDay) {
+    out.push(fuelItem(m.sevenDay, p, cfg, withResets && s.resetTimes));
+  }
+
+  if (s.context && m.context) {
+    const c = m.context;
+    const pct = formatPercent(c.pct);
+    out.push({
+      key: "context",
+      priority: PRIORITY.context,
+      width: textWidth("ctx") + 5 + textWidth(pct, true),
+      el: h_flex()
+        .id("strip-context")
+        .flex_none()
+        .gap(5)
+        .items_center()
+        .tooltip(`Context${c.of ? ` of ${c.of}` : ""}: ${pct} full`)
+        .child(div().child("ctx"))
+        .child(mono(pct, TEXT.strip, c.level === "ok" ? p.foreground : levelColor(p, c.level))),
+    });
+  }
+
+  if (s.lights) {
+    for (const l of m.lights.filter((x) => x.on)) {
+      const color = levelColor(p, l.level);
+      const word = l.label.toLowerCase();
+      const pill = h_flex()
+        .id(`strip-light-${l.id}`)
+        .flex_none()
+        .gap(5)
+        .items_center()
+        .tooltip(
+          l.action
+            ? `${l.detail} Click to ${l.action.kind === "open" ? "open the page" : "go there"}.`
+            : l.detail,
+        )
+        .child(div().size(6).rounded(3).bg(color))
+        .child(div().text_color(color).child(word));
+      const action = l.action;
+      out.push({
+        key: `light-${l.id}`,
+        priority: PRIORITY.light,
+        width: 6 + 5 + textWidth(word),
+        ...(l.id === "context" ? { repeats: "context" } : {}),
+        el: action
+          ? control(
+              pill.hover((st) => st.opacity(0.8)),
+              () => a.act(action),
+            )
+          : pill,
+      });
+    }
+  }
+  return out;
+}
+
+/** The instruments to show: all of them, the smart one, or none while quiet. */
+function pickItems(all: Item[], m: Model, cfg: CockpitConfig): Item[] {
+  const isLight = (i: Item) => i.key.startsWith("light-") || i.key === "connect";
+  if (m.quiet) return all.filter((i) => i.key.startsWith("light-"));
+  if (cfg.strip.smart) return all.filter((i) => isLight(i) || i.key === m.smart);
+  return all;
+}
+
+export function renderStrip(
+  m: Model,
+  cfg: CockpitConfig,
+  p: Palette,
+  width: number,
+  a: StripActions,
+): NativeElement {
+  const shown = fitWithRepeats(
+    pickItems(items(m, cfg, p, true, a), m, cfg),
+    pickItems(items(m, cfg, p, false, a), m, cfg),
+    width,
+    { gap: GAP, padding: PAD },
+  );
+  const content = [
+    ...(shown.length === 0 || m.quiet ? [icon("gauge", 13, p.muted)] : []),
+    ...(shown.length === 0 && !m.quiet ? [div().child("Cockpit")] : []),
+    ...shown.map((i) => i.el),
+  ];
+
+  // The instruments sit at the block's right end, a divider just before them;
+  // room they don't need stays plain status bar, like the gap in Herdr's own.
+  return h_flex()
+    .id("cockpit-strip")
+    .size_full()
+    .justify_end()
+    .items_center()
+    .overflow_hidden()
+    .bg(p.chrome)
+    .border_t(1)
+    .border_color(p.border)
+    .text_size(TEXT.strip)
+    .text_color(p.muted)
+    .child(
+      h_flex()
+        .id("cockpit-instruments")
+        .h_full()
+        .flex_none()
+        .pl(PAD)
+        .pr(PAD)
+        .gap(GAP)
+        .items_center()
+        .border_l(1)
+        .border_color(p.border)
+        .cursor_pointer()
+        .hover((st) => st.bg(p.hover))
+        .on_click((_e, cx) => a.open(cx, "main"))
+        .children(content),
+    );
+}

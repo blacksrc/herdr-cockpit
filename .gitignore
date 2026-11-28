@@ -1,0 +1,7 @@
+node_modules/
+coverage/
+*.log
+.DS_Store
+# Written by herdr-app when it loads or checks a mod folder
+mods/*/gpui-kit.d.ts
+mods/*/jsconfig.json

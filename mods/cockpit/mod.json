@@ -1,0 +1,19 @@
+{
+  "place": "none",
+  "version": "0.1.0",
+  "title": "Cockpit",
+  "overlay": { "kind": "dialog", "width": 460, "height": 640 },
+  "palette": [
+    {
+      "title": "Cockpit: show instruments",
+      "command": "mod.open",
+      "args": { "name": "cockpit" },
+      "words": "tokens usage limits speed fuel claude quota"
+    },
+    {
+      "title": "Cockpit: settings",
+      "command": "cockpit.settings",
+      "words": "cockpit configure connect"
+    }
+  ]
+}

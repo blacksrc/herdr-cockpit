@@ -1,0 +1,1042 @@
+// The engine behind every copy of the view: the strip in the status bar and
+// any open panel share one Hub. One copy at a time (the owner) does the work:
+// it watches the tap folder and config.json, and reads new transcript lines.
+// When the owner closes, the next copy's tick takes over. Every copy waits on
+// changed() and redraws itself when the Hub publishes.
+
+import * as fs from "fs/promises";
+import type { AsyncContext } from "gpui-kit";
+import {
+  agents,
+  checking,
+  exec,
+  focused,
+  readTextFile,
+  watchFolder,
+  window as herdrWindow,
+  writeTextFile,
+  type AgentInfo,
+} from "herdr";
+import {
+  DEFAULT_CONFIG,
+  cloneConfig,
+  parseConfigText,
+  scaleSetting,
+  serializeConfig,
+  withValue,
+  type CockpitConfig,
+  type CountMode,
+} from "../core/config.ts";
+import {
+  expandHome,
+  isConnected,
+  planConnect,
+  planDisconnect,
+  tapPathExpr,
+} from "../core/connect.ts";
+import { pad2 } from "../core/format.ts";
+import {
+  latestLimits,
+  limitsAt,
+  mergeKnown,
+  NO_LIMITS,
+  parseKnownLimits,
+  serializeKnownLimits,
+  type AccountLimits,
+} from "../core/limits.ts";
+import {
+  buildModel,
+  type AgentActivity,
+  type AgentLite,
+  type AgentStatus,
+  type Model,
+} from "../core/model.ts";
+import { agentName } from "../core/names.ts";
+import {
+  calibrate,
+  FIVE_HOURS,
+  LimitHistory,
+  speedLimit,
+  windowCalibration,
+} from "../core/pace.ts";
+import { BoundedSet, SpeedMeter, tapeScale } from "../core/speed.ts";
+import { parseStatusSummary, STATUS_SUMMARY } from "../core/status.ts";
+import { parseTapFile, type TapReading } from "../core/tap.ts";
+import {
+  nextOffset,
+  parseTailOutput,
+  parseUsageLine,
+  readOrder,
+  sessionOfTranscript,
+  TAIL_SCRIPT,
+  type TailChunk,
+} from "../core/transcript.ts";
+import { paths } from "./env.ts";
+
+/** Bytes read from one transcript per pass; exec's output limit is 8 MiB. */
+const READ_CAP = 4 * 1024 * 1024;
+/**
+ * A transcript seen for the first time: its newest READ_CAP bytes are read at
+ * once, so the speed is right on the first pass; the rest, back to LOOK_BACK
+ * before the end, fills in over the next passes for the speed limit.
+ */
+const LOOK_BACK = 12 * 1024 * 1024;
+/** The backfill reads this far past where the first read began, so the line split there isn't lost. */
+const OVERLAP = 64 * 1024;
+const MAX_BACKFILLS = 4;
+/** Long enough to cover a whole 5-hour window. */
+const KEEP_EVENTS_MS = 5.5 * 3600_000;
+const DISCOVER_MS = 30_000;
+const IDLE_POLL_MS = 30_000;
+const ACTIVE_FOR_MS = 120_000;
+const PRUNE_MS = 3600_000;
+const CONNECT_CHECK_MS = 60_000;
+const CALIBRATION_TTL_MS = 6 * 3600_000;
+/** Each session's own events are kept this long: enough for the longest runaway window. */
+const KEEP_SESSION_MS = 125 * 60_000;
+/** A working agent may pause this long (between tools, say) and still count as working non-stop. */
+const WORK_GAP_MS = 20_000;
+const STATUS_EVERY_MS = 5 * 60_000;
+const STATUS_TIMEOUT_MS = 15_000;
+/** Points on the glide chart's curve. */
+const CURVE_STEPS = 120;
+/** Transcripts read per pass; with more, the rest take turns. */
+const MAX_TRANSCRIPTS = 16;
+
+export type Role = "strip" | "panel";
+
+export interface HubView {
+  readonly role: Role;
+}
+
+export interface ConnectState {
+  busy: boolean;
+  /** A change waiting for the person to confirm it. */
+  pending: {
+    action: "connect" | "disconnect";
+    path: string;
+    before: string | null;
+    after: string | null;
+  } | null;
+  message: string | null;
+  error: boolean;
+}
+
+function isClaude(a: AgentInfo): boolean {
+  return a.app === "claude-code" || a.program.key === "claude";
+}
+
+function errorText(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+function stamp(d = new Date()): string {
+  return `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}`;
+}
+
+class Hub {
+  config: CockpitConfig = cloneConfig(DEFAULT_CONFIG);
+  warnings: string[] = [];
+  connected: boolean | null = null;
+  connect: ConnectState = { busy: false, pending: null, message: null, error: false };
+  /** The open panel's overlay id, so a second click on the strip closes it. */
+  panelOverlay: string | null = null;
+
+  private configText: string | null = null;
+  private configLoaded = false;
+  private readonly readings = new Map<string, TapReading>();
+  /** The newest of each limit window, kept past its reset and across restarts (limits.json). */
+  private known: AccountLimits = NO_LIMITS;
+  /** limits.json's text when last read or written, for writing it safely. */
+  private knownText: string | null = null;
+  /** Where the transcripts beyond one pass's share take turns from. */
+  private readTurn = 0;
+  private readonly history = new LimitHistory();
+  private readonly meter = new SpeedMeter(KEEP_EVENTS_MS);
+  /** Each session's own events (subagents' included), for per-agent speed. */
+  private readonly sessionMeters = new Map<string, SpeedMeter>();
+  /** Per terminal: since when an agent has worked without stopping for you, and when it last did. */
+  private readonly working = new Map<string, { since: number; last: number }>();
+  /** Per terminal: since when an agent has waited for you. */
+  private readonly waiting = new Map<string, number>();
+  /** The status page's last summary, and whether the last read failed. */
+  private serviceRaw: unknown = null;
+  private serviceError = false;
+  private lastStatusCheck = 0;
+  private statusChecking = false;
+  /** Tokens added up over the 5-hour window, for the glide chart. */
+  private curve: { points: Array<{ t: number; tokens: number }>; fromStart: boolean } | null = null;
+  private recentPerMin: number | null = null;
+  /** A note under the panel's header after typing into an agent, or why it failed. */
+  agentNote: { text: string; error: boolean; at: number } | null = null;
+  private readonly seen = new BoundedSet<string>(50_000);
+  private readonly offsets = new Map<string, number>();
+  /** Per transcript: from when its usage is fully known (unix seconds); -Infinity when read from its start. */
+  private readonly reach = new Map<string, number>();
+  /** Transcripts whose older bytes are still being read, newest first already done. */
+  private readonly backfill = new Map<
+    string,
+    { from: number; next: number; end: number; earliest: number | null }
+  >();
+  /** Transcripts whose newest bytes haven't all been read yet (they grew by more than a read). */
+  private readonly behind = new Set<string>();
+  private speedPerMin: number | null = null;
+  private scaleMax = 1000;
+  private tokensPerPct: number | null = null;
+  private calibration: { at: number; mode: CountMode } | null = null;
+  /** Token counts are complete from here on (unix seconds): calibration uses nothing older. */
+  private coverageFrom: number | null = null;
+  private sawTranscripts = false;
+
+  private owner: HubView | null = null;
+  private watching = false;
+  private polling = false;
+  private lastPoll = 0;
+  private lastDiscover = 0;
+  private lastPrune = 0;
+  private lastConnectCheck = 0;
+  private lastActivity = 0;
+  private waiters: Array<() => void> = [];
+
+  /** Resolves the next time anything changes. */
+  changed(): Promise<void> {
+    return new Promise((resolve) => this.waiters.push(resolve));
+  }
+
+  private publish(): void {
+    const waiting = this.waiters;
+    this.waiters = [];
+    for (const wake of waiting) wake();
+  }
+
+  detach(view: HubView): void {
+    if (this.owner === view) {
+      this.owner = null;
+      this.watching = false;
+    }
+  }
+
+  /** Called by every copy every few seconds; only the owner works. */
+  tick(view: HubView, cx: AsyncContext): void {
+    if (checking()) return;
+    if (this.owner !== null && this.owner !== view) return;
+    if (this.owner === null) {
+      this.owner = view;
+      this.watching = false;
+    }
+    if (!this.watching) {
+      this.watching = true;
+      this.watch(cx);
+    }
+    const now = Date.now();
+    this.trackAgents(now);
+    if (herdrWindow()?.visible === false) return;
+    const active = this.anyWorking() || now - this.lastActivity < ACTIVE_FOR_MS;
+    const every = active
+      ? this.config.pollSec * 1000
+      : Math.max(IDLE_POLL_MS, this.config.pollSec * 1000);
+    if (this.polling || now - this.lastPoll < every) return;
+    this.polling = true;
+    this.lastPoll = now;
+    cx.spawn(async (cx) => {
+      try {
+        await this.poll(cx);
+      } catch (e) {
+        console.log(`cockpit: ${errorText(e)}`);
+      } finally {
+        this.polling = false;
+      }
+    });
+  }
+
+  private anyWorking(): boolean {
+    return agents().some((a) => isClaude(a) && a.status === "working");
+  }
+
+  /**
+   * Notes since when each agent has worked without a stop, or waited for you.
+   * Waiting, or finishing its turn, ends a stretch of work at once; any other
+   * pause only after WORK_GAP_MS, so a flicker between tools doesn't.
+   */
+  private trackAgents(now: number): void {
+    const present = new Set<string>();
+    for (const a of agents()) {
+      if (!isClaude(a)) continue;
+      present.add(a.address);
+      const w = this.working.get(a.address);
+      if (a.status === "working") {
+        if (!w || now - w.last > WORK_GAP_MS)
+          this.working.set(a.address, { since: now, last: now });
+        else w.last = now;
+      } else if (a.status === "blocked" || a.status === "done") {
+        this.working.delete(a.address);
+      }
+      if (a.status === "blocked") {
+        if (!this.waiting.has(a.address)) this.waiting.set(a.address, now);
+      } else {
+        this.waiting.delete(a.address);
+      }
+    }
+    for (const k of this.working.keys()) if (!present.has(k)) this.working.delete(k);
+    for (const k of this.waiting.keys()) if (!present.has(k)) this.waiting.delete(k);
+  }
+
+  private activityFor(
+    address: string,
+    status: AgentStatus,
+    reading: TapReading | null,
+    now: number,
+  ): AgentActivity {
+    const cfg = this.config;
+    const mode = cfg.speed.count;
+    const meter = reading ? this.sessionMeters.get(reading.sessionId) : undefined;
+    const w = this.working.get(address);
+    const since = this.waiting.get(address);
+    return {
+      perMin: meter ? meter.perMinute(now, cfg.speed.windowSec * 1000, mode) : null,
+      ratePerMin: meter ? meter.perMinute(now, cfg.runaway.minutes * 60_000, mode) : null,
+      workingSec:
+        status === "working" && w && now - w.last <= WORK_GAP_MS ? (now - w.since) / 1000 : 0,
+      waitingSec: status === "blocked" && since !== undefined ? (now - since) / 1000 : 0,
+    };
+  }
+
+  // ---- watching files ----------------------------------------------------
+
+  private watch(cx: AsyncContext): void {
+    const p = paths();
+    cx.spawn(async (cx) => {
+      await this.loadConfig();
+      for (;;) {
+        try {
+          await fs.mkdir(p.configDir, { recursive: true });
+          await watchFolder(p.configDir);
+        } catch {
+          await cx.sleep(30_000);
+        }
+        await this.loadConfig();
+      }
+    });
+    cx.spawn(async (cx) => {
+      await exec("mkdir", ["-p", p.tapDir]).catch(() => null);
+      await this.loadKnown();
+      await this.loadAllTaps();
+      for (;;) {
+        try {
+          const changed = await watchFolder(p.tapDir);
+          // The folder itself means "reload everything"; nothing means the
+          // watch was let go (Herdr reclaims idle ones), so changes since are
+          // unknown: reload then too.
+          await (changed.length === 0 || changed.includes(p.tapDir)
+            ? this.loadAllTaps()
+            : this.loadTaps(changed));
+        } catch {
+          await cx.sleep(15_000);
+          await this.loadAllTaps();
+        }
+      }
+    });
+    cx.spawn(async () => {
+      await this.checkConnected();
+    });
+  }
+
+  private async loadConfig(): Promise<void> {
+    const text = await readTextFile(paths().configFile).catch(() => null);
+    if (this.configLoaded && text === this.configText) return;
+    this.configLoaded = true;
+    this.configText = text;
+    const { config, warnings } = parseConfigText(text);
+    this.config = config;
+    this.warnings = warnings;
+    this.publish();
+  }
+
+  private async loadAllTaps(): Promise<void> {
+    const dir = paths().tapDir;
+    const names = await fs.readdir(dir).catch(() => null);
+    if (names === null) return;
+    const removed = this.dropGone(names);
+    await this.loadTaps(
+      names.map((n) => `${dir}/${n}`),
+      removed,
+    );
+  }
+
+  /** Forgets sessions whose files are gone (pruned after a week); true if any were. */
+  private dropGone(names: readonly string[]): boolean {
+    const present = new Set(names.filter((n) => n.endsWith(".json")).map((n) => n.slice(0, -5)));
+    let removed = false;
+    // Deleting from a Map while iterating it is safe.
+    for (const id of this.readings.keys()) {
+      if (present.has(id)) continue;
+      this.readings.delete(id);
+      removed = true;
+    }
+    return removed;
+  }
+
+  private async loadTaps(files: readonly string[], changedAlready = false): Promise<void> {
+    let changed = changedAlready;
+    let missing = false;
+    for (const file of files) {
+      const name = file.slice(file.lastIndexOf("/") + 1);
+      if (!name.endsWith(".json") || name.startsWith(".")) continue;
+      const text = await readTextFile(file).catch(() => null);
+      if (text === null) missing = true;
+      const reading = text === null ? null : parseTapFile(text);
+      if (!reading) continue;
+      const known = this.readings.get(reading.sessionId);
+      if (known && known.at > reading.at) continue;
+      this.readings.set(reading.sessionId, reading);
+      this.lastActivity = Math.max(this.lastActivity, reading.at * 1000);
+      changed = true;
+    }
+    if (missing && !changedAlready) {
+      const names = await fs.readdir(paths().tapDir).catch(() => null);
+      if (names !== null && this.dropGone(names)) changed = true;
+    }
+    if (!changed) return;
+    await this.updateKnown();
+    this.publish();
+  }
+
+  /** Folds the readings into the known limits, saves them if they moved, and notes the 5-hour level. */
+  private async updateKnown(): Promise<void> {
+    const next = latestLimits(this.readings.values(), this.known);
+    const moved = JSON.stringify(next) !== JSON.stringify(this.known);
+    this.known = next;
+    const five = limitsAt(next, Date.now() / 1000).fiveHour;
+    if (five && five.window.resetsAt !== null) {
+      this.history.add({
+        t: five.firstSeen,
+        usedPct: five.window.usedPct,
+        resetsAt: five.window.resetsAt,
+      });
+    }
+    if (moved) await this.saveKnown();
+  }
+
+  private knownFile(): string {
+    return `${paths().configDir}/limits.json`;
+  }
+
+  private async loadKnown(): Promise<void> {
+    const text = await readTextFile(this.knownFile()).catch(() => null);
+    this.knownText = text;
+    this.known = mergeKnown(this.known, parseKnownLimits(text));
+  }
+
+  private async saveKnown(): Promise<void> {
+    const file = this.knownFile();
+    const text = serializeKnownLimits(this.known);
+    if (text === this.knownText) return;
+    try {
+      await fs.mkdir(paths().configDir, { recursive: true });
+      await writeTextFile(file, text, this.knownText);
+      this.knownText = text;
+    } catch {
+      // Changed underneath (another Herdr window): what this one knows is merged
+      // with that, so write over it.
+      try {
+        const current = await readTextFile(file).catch(() => null);
+        this.known = mergeKnown(this.known, parseKnownLimits(current));
+        const merged = serializeKnownLimits(this.known);
+        await writeTextFile(file, merged, current);
+        this.knownText = merged;
+      } catch {
+        // Not saved: it's kept in memory and saved with the next change.
+      }
+    }
+  }
+
+  // ---- reading transcripts -------------------------------------------------
+
+  private async poll(cx: AsyncContext): Promise<void> {
+    const now = Date.now();
+    if (this.coverageFrom === null) this.coverageFrom = now / 1000;
+    if (now - this.lastDiscover >= DISCOVER_MS) {
+      this.lastDiscover = now;
+      await this.discover();
+    }
+    const pass = readOrder(
+      [...this.offsets.keys()],
+      this.hotTranscripts(),
+      this.readTurn,
+      MAX_TRANSCRIPTS,
+    );
+    this.readTurn = pass.next;
+    for (const file of pass.files) await this.readTranscript(file);
+    for (const file of [...this.backfill.keys()].slice(0, MAX_BACKFILLS)) {
+      await this.backfillTranscript(file);
+    }
+    this.meter.prune(now);
+    for (const [sid, m] of this.sessionMeters) {
+      m.prune(now);
+      if (m.size === 0) this.sessionMeters.delete(sid);
+    }
+    this.history.prune(now / 1000);
+    this.updateSpeed(now);
+    await this.checkStatus(cx);
+    if (now - this.lastPrune >= PRUNE_MS) {
+      this.lastPrune = now;
+      // Readings of sessions untouched for a week.
+      await exec("find", [paths().tapDir, "-name", "*.json", "-mtime", "+7", "-delete"]).catch(
+        () => null,
+      );
+    }
+    if (now - this.lastConnectCheck >= CONNECT_CHECK_MS) await this.checkConnected();
+    this.publish();
+  }
+
+  private claudeDir(): string {
+    return expandHome(this.config.claude.configDir, paths().home);
+  }
+
+  /** Transcripts written to within a 5-hour window, plus any a fresh reading names. */
+  private async discover(): Promise<void> {
+    const minutes = String(Math.max(this.config.pace.windowMin, FIVE_HOURS / 60) + 5);
+    const r = await exec(
+      "find",
+      [`${this.claudeDir()}/projects`, "-type", "f", "-name", "*.jsonl", "-mmin", `-${minutes}`],
+      { timeout: 20_000 },
+    ).catch(() => null);
+    const found = new Set((r?.stdout ?? "").split("\n").filter((l) => l.startsWith("/")));
+    const nowSec = Date.now() / 1000;
+    for (const reading of this.readings.values()) {
+      if (reading.transcriptPath && nowSec - reading.at < 3600) found.add(reading.transcriptPath);
+    }
+    if (found.size > 0) this.sawTranscripts = true;
+    for (const file of found) if (!this.offsets.has(file)) this.offsets.set(file, -READ_CAP);
+    for (const file of this.offsets.keys()) {
+      if (!found.has(file)) this.forget(file);
+    }
+  }
+
+  /** Transcripts to read on every pass: new ones, ones behind, and working agents' (with their subagents'). */
+  private hotTranscripts(): Set<string> {
+    const hot = new Set<string>();
+    for (const file of this.offsets.keys()) {
+      if ((!this.reach.has(file) && !this.backfill.has(file)) || this.behind.has(file))
+        hot.add(file);
+    }
+    const working = new Set(
+      agents()
+        .filter((a) => isClaude(a) && a.status === "working")
+        .map((a) => a.address),
+    );
+    const sessions: string[] = [];
+    for (const r of this.readings.values()) {
+      if (r.transcriptPath && r.terminal !== null && working.has(r.terminal)) {
+        hot.add(r.transcriptPath);
+        // Subagents write next to it: <session>/subagents/*.jsonl.
+        if (r.transcriptPath.endsWith(".jsonl")) sessions.push(`${r.transcriptPath.slice(0, -6)}/`);
+      }
+    }
+    if (sessions.length > 0) {
+      for (const file of this.offsets.keys()) {
+        if (sessions.some((dir) => file.startsWith(dir))) hot.add(file);
+      }
+    }
+    return hot;
+  }
+
+  private forget(file: string): void {
+    this.offsets.delete(file);
+    this.reach.delete(file);
+    this.backfill.delete(file);
+    this.behind.delete(file);
+  }
+
+  /** From when every transcript in play is fully read (unix seconds), or null while one isn't. */
+  private coveredFrom(): number | null {
+    if (this.offsets.size === 0 || this.backfill.size > 0 || this.behind.size > 0) return null;
+    let latest = Number.NEGATIVE_INFINITY;
+    for (const file of this.offsets.keys()) {
+      const r = this.reach.get(file);
+      if (r === undefined) return null;
+      latest = Math.max(latest, r);
+    }
+    return latest;
+  }
+
+  /** Reads a transcript's slice; counts each new message once. Returns the earliest message's time. */
+  private async readSlice(
+    file: string,
+    offset: number,
+    end: number,
+  ): Promise<{ chunk: TailChunk; earliest: number | null } | null> {
+    const r = await exec(
+      "sh",
+      ["-c", TAIL_SCRIPT, "sh", file, String(offset), String(READ_CAP), String(end)],
+      { timeout: 20_000 },
+    ).catch(() => null);
+    if (!r || r.code !== 0) return null;
+    const chunk = parseTailOutput(r.stdout);
+    if (!chunk) return null;
+    let earliest: number | null = null;
+    const sid = sessionOfTranscript(file);
+    const keepFrom = Date.now() - KEEP_SESSION_MS;
+    for (const line of chunk.lines) {
+      const e = parseUsageLine(line);
+      if (!e) continue;
+      earliest = Math.min(earliest ?? e.t / 1000, e.t / 1000);
+      if (!this.seen.add(e.id)) continue;
+      const event = {
+        t: e.t,
+        input: e.input,
+        cacheCreate: e.cacheCreate,
+        cacheRead: e.cacheRead,
+        output: e.output,
+      };
+      this.meter.add(event);
+      if (sid !== null && e.t > keepFrom) {
+        let m = this.sessionMeters.get(sid);
+        if (!m) {
+          m = new SpeedMeter(KEEP_SESSION_MS);
+          this.sessionMeters.set(sid, m);
+        }
+        m.add(event);
+      }
+      this.lastActivity = Math.max(this.lastActivity, e.t);
+    }
+    return { chunk, earliest };
+  }
+
+  /** New lines since the last read; the first read takes the newest bytes and queues the older ones. */
+  private async readTranscript(file: string): Promise<void> {
+    const first = !this.reach.has(file) && !this.backfill.has(file);
+    const read = await this.readSlice(file, this.offsets.get(file) ?? -READ_CAP, 0);
+    if (!read) {
+      this.forget(file);
+      return;
+    }
+    const { chunk, earliest } = read;
+    this.offsets.set(file, nextOffset(chunk, READ_CAP));
+    if (chunk.start + chunk.length < chunk.size) this.behind.add(file);
+    else this.behind.delete(file);
+    if (!first) return;
+    if (chunk.start === 0) {
+      this.reach.set(file, Number.NEGATIVE_INFINITY);
+    } else {
+      const from = Math.max(0, chunk.start - (LOOK_BACK - READ_CAP));
+      this.backfill.set(file, { from, next: from, end: chunk.start + OVERLAP, earliest });
+    }
+  }
+
+  /** One step of reading a transcript's older bytes, for the speed limit over the whole window. */
+  private async backfillTranscript(file: string): Promise<void> {
+    const b = this.backfill.get(file);
+    if (!b) return;
+    const read = await this.readSlice(file, b.next, b.end);
+    if (!read) {
+      this.forget(file);
+      return;
+    }
+    const { chunk, earliest } = read;
+    if (earliest !== null) b.earliest = Math.min(b.earliest ?? earliest, earliest);
+    const next = nextOffset(chunk, READ_CAP);
+    const done =
+      chunk.length === 0 || next >= b.end || (next === chunk.start && chunk.length < READ_CAP);
+    if (!done) {
+      b.next = next;
+      return;
+    }
+    this.backfill.delete(file);
+    // Read from its start: everything is known. Otherwise from the first message read on.
+    this.reach.set(
+      file,
+      b.from === 0 ? Number.NEGATIVE_INFINITY : (b.earliest ?? Date.now() / 1000),
+    );
+  }
+
+  private updateSpeed(now: number): void {
+    const cfg = this.config;
+    const mode = cfg.speed.count;
+    const windowMs = cfg.speed.windowSec * 1000;
+    const nowSec = now / 1000;
+    this.speedPerMin = this.sawTranscripts ? this.meter.perMinute(now, windowMs, mode) : null;
+
+    // Tokens per point of the 5-hour window: from the last hour while Cockpit
+    // watched when it can, else over the whole window once the transcripts
+    // reach back to its start (which is right after Herdr starts).
+    const tokensBetween = (a: number, b: number) => this.meter.sum(a * 1000, b * 1000, mode);
+    const from = this.coverageFrom ?? nowSec;
+    const samples = this.history.recent(nowSec, cfg.pace.windowMin * 60).filter((s) => s.t >= from);
+    const limits = limitsAt(this.known, nowSec);
+    const fiveNow = limits.fiveHour?.window;
+    const learned =
+      calibrate(samples, tokensBetween, cfg.pace.minDeltaPct) ??
+      (fiveNow
+        ? windowCalibration(
+            fiveNow.usedPct,
+            fiveNow.resetsAt,
+            FIVE_HOURS,
+            this.coveredFrom(),
+            tokensBetween,
+            nowSec,
+          )
+        : null);
+    if (learned !== null) {
+      this.tokensPerPct = learned;
+      this.calibration = { at: now, mode };
+    } else if (
+      this.calibration &&
+      (this.calibration.mode !== mode || now - this.calibration.at > CALIBRATION_TTL_MS)
+    ) {
+      this.tokensPerPct = null;
+      this.calibration = null;
+    }
+
+    const limit =
+      cfg.speed.limitLine && fiveNow
+        ? speedLimit(this.tokensPerPct, fiveNow.usedPct, fiveNow.resetsAt, nowSec)
+        : null;
+    const scale = scaleSetting(cfg.speed.scale);
+    if ("fixed" in scale) {
+      this.scaleMax = scale.fixed;
+    } else {
+      const peak = this.meter.peak(now, windowMs, scale.spanMs, mode);
+      this.scaleMax = tapeScale(Math.max(peak, this.speedPerMin ?? 0), limit, null);
+    }
+    this.recentPerMin = this.sawTranscripts ? this.meter.perMinute(now, 30 * 60_000, mode) : null;
+
+    // The glide chart's curve: tokens added up from the window's opening (or
+    // from as far back as the transcripts are read, if later) until now.
+    const covered = this.coveredFrom();
+    if (fiveNow?.resetsAt != null && covered !== null) {
+      const opened = fiveNow.resetsAt - FIVE_HOURS;
+      const start = Math.max(opened, covered);
+      this.curve =
+        start < nowSec
+          ? {
+              points: this.meter.cumulative(start * 1000, now, CURVE_STEPS, mode),
+              fromStart: covered <= opened,
+            }
+          : null;
+    } else {
+      this.curve = null;
+    }
+  }
+
+  // ---- the status page (only when STATUS is on) ------------------------------
+
+  /** Reads status.claude.com every few minutes while the STATUS light is on. */
+  private async checkStatus(cx: AsyncContext): Promise<void> {
+    if (!this.config.lights.status) {
+      this.serviceRaw = null;
+      this.serviceError = false;
+      this.lastStatusCheck = 0;
+      return;
+    }
+    const now = Date.now();
+    if (this.statusChecking || now - this.lastStatusCheck < STATUS_EVERY_MS) return;
+    this.statusChecking = true;
+    this.lastStatusCheck = now;
+    try {
+      const answer: unknown = await Promise.race([
+        fetch(STATUS_SUMMARY).then((r) => (r.ok ? r.json() : null)),
+        cx.sleep(STATUS_TIMEOUT_MS).then(() => null),
+      ]);
+      const readable = answer !== null && parseStatusSummary(answer, "all") !== null;
+      if (readable) this.serviceRaw = answer;
+      this.serviceError = !readable;
+    } catch {
+      this.serviceError = true;
+    } finally {
+      this.statusChecking = false;
+    }
+  }
+
+  // ---- acting on agents ----------------------------------------------------
+
+  /**
+   * Types a command into an agent's prompt and presses Enter, through Herdr's
+   * own `hc send`, which holds it while you're typing there yourself.
+   */
+  async typeInto(terminal: string, text: string, who: string): Promise<void> {
+    const r = await exec("hc", ["send", terminal, text], { timeout: 20_000 }).catch(
+      (e: unknown) => ({ code: -1, stdout: "", stderr: errorText(e) }),
+    );
+    const why = r.stderr.trim() || r.stdout.trim() || `hc exited with ${r.code}`;
+    this.agentNote =
+      r.code === 0
+        ? { text: `Typed ${text} into ${who}.`, error: false, at: Date.now() }
+        : { text: `Couldn't type into ${who}: ${why}`, error: true, at: Date.now() };
+    this.publish();
+  }
+
+  /** Opens a web page in the default browser, without waiting for it. */
+  async openUrl(url: string): Promise<void> {
+    const script =
+      '(if command -v xdg-open >/dev/null 2>&1; then xdg-open "$1"; else open "$1"; fi) >/dev/null 2>&1 &';
+    await exec("sh", ["-c", script, "sh", url], { timeout: 10_000 }).catch(() => null);
+  }
+
+  // ---- settings ------------------------------------------------------------
+
+  async setConfig(path: string, value: unknown): Promise<void> {
+    try {
+      this.config = withValue(this.config, path, value);
+      if (path === "lights.status") this.lastStatusCheck = 0;
+    } catch (e) {
+      this.warnings = [errorText(e)];
+      this.publish();
+      return;
+    }
+    this.updateSpeed(Date.now());
+    this.publish();
+    await this.saveConfig();
+  }
+
+  async resetConfig(): Promise<void> {
+    this.config = cloneConfig(DEFAULT_CONFIG);
+    this.warnings = [];
+    this.updateSpeed(Date.now());
+    this.publish();
+    await this.saveConfig();
+  }
+
+  private async saveConfig(): Promise<void> {
+    const p = paths();
+    const text = serializeConfig(this.config);
+    try {
+      await fs.mkdir(p.configDir, { recursive: true });
+      await writeTextFile(p.configFile, text, this.configText);
+      this.configText = text;
+    } catch {
+      // The file changed underneath (edited by hand, another window): the
+      // click is the newer intent, so write it over what's there now.
+      try {
+        const current = await readTextFile(p.configFile);
+        await writeTextFile(p.configFile, text, current);
+        this.configText = text;
+      } catch (e) {
+        this.warnings = [`Couldn't save ${p.configFile}: ${errorText(e)}`];
+        this.publish();
+      }
+    }
+  }
+
+  // ---- connecting Claude Code ----------------------------------------------
+
+  settingsFile(): string {
+    return `${this.claudeDir()}/settings.json`;
+  }
+
+  /** settings.json, or the file it links to: a dotfiles symlink must stay a symlink. */
+  private async realSettingsFile(): Promise<string> {
+    const file = this.settingsFile();
+    const script =
+      'if [ -L "$1" ]; then t=$(readlink "$1"); case $t in /*) ;; *) t=$(dirname "$1")/$t ;; esac; printf %s "$t"; else printf %s "$1"; fi';
+    const r = await exec("sh", ["-c", script, "sh", file]).catch(() => null);
+    return r && r.code === 0 && r.stdout.startsWith("/") ? r.stdout : file;
+  }
+
+  private async checkConnected(): Promise<void> {
+    this.lastConnectCheck = Date.now();
+    const text = await readTextFile(this.settingsFile()).catch(() => null);
+    const now = isConnected(text);
+    if (now !== this.connected) {
+      this.connected = now;
+      this.publish();
+    }
+  }
+
+  private tapExpr(): string {
+    const p = paths();
+    return tapPathExpr(p.home, p.tapScript);
+  }
+
+  /** Works out the change and shows it for confirmation. */
+  async prepare(action: "connect" | "disconnect"): Promise<void> {
+    this.connect = { busy: true, pending: null, message: null, error: false };
+    this.publish();
+    const path = await this.realSettingsFile();
+    const text = await readTextFile(path).catch(() => null);
+    const plan = action === "connect" ? planConnect(text, this.tapExpr()) : planDisconnect(text);
+    if (!plan.ok) {
+      if (plan.reason === "already") this.connected = true;
+      if (plan.reason === "not-connected") this.connected = false;
+      const quiet = plan.reason === "already" || plan.reason === "not-connected";
+      this.connect = { busy: false, pending: null, message: plan.message, error: !quiet };
+    } else {
+      this.connect = {
+        busy: false,
+        pending: { action, path, before: plan.before, after: plan.after },
+        message: null,
+        error: false,
+      };
+    }
+    this.publish();
+  }
+
+  /** Forgets the last Connect/Disconnect message, e.g. when Settings closes. */
+  clearMessage(): void {
+    if (this.connect.message === null || this.connect.busy) return;
+    this.connect = { ...this.connect, message: null, error: false };
+  }
+
+  cancel(): void {
+    this.connect = { busy: false, pending: null, message: null, error: false };
+    this.publish();
+  }
+
+  /** Applies the confirmed change: a backup first, then settings.json, only if it hasn't changed since. */
+  async apply(): Promise<void> {
+    const pending = this.connect.pending;
+    if (!pending) return;
+    this.connect = { ...this.connect, busy: true };
+    this.publish();
+    try {
+      const text = await readTextFile(pending.path);
+      const plan =
+        pending.action === "connect" ? planConnect(text, this.tapExpr()) : planDisconnect(text);
+      if (!plan.ok) throw new Error(plan.message);
+      if (text !== null)
+        await writeTextFile(`${pending.path}.cockpit-backup-${stamp()}`, text, null);
+      await writeTextFile(pending.path, plan.text, text);
+      this.connected = pending.action === "connect";
+      this.connect = {
+        busy: false,
+        pending: null,
+        error: false,
+        message: this.connected
+          ? "Connected. Each Claude Code session reports at its next reply; its status line looks the same."
+          : "Disconnected. Your status line is back as it was.",
+      };
+    } catch (e) {
+      this.connect = {
+        busy: false,
+        pending: null,
+        error: true,
+        message: `Nothing changed: ${errorText(e)}`,
+      };
+    }
+    this.publish();
+  }
+
+  /** Connect or disconnect without asking: for `herdr-app do cockpit.connect`, run on the person's behalf. */
+  async now(action: "connect" | "disconnect"): Promise<void> {
+    await this.prepare(action);
+    if (this.connect.pending) await this.apply();
+  }
+
+  // ---- diagnostics -------------------------------------------------------
+
+  /** What the engine knows, for `herdr-app do cockpit.debug`: numbers only, no transcript text. */
+  diagnostics(): Record<string, unknown> {
+    const nowSec = Date.now() / 1000;
+    const cfg = this.config;
+    return {
+      at: new Date().toISOString(),
+      paths: paths(),
+      connected: this.connected,
+      readings: [...this.readings.values()].map((r) => ({
+        session: r.sessionId.slice(0, 8),
+        terminal: r.terminal,
+        ageSec: Math.round(nowSec - r.at),
+        fiveHour: r.fiveHour,
+        sevenDay: r.sevenDay,
+        context: r.context.usedPct,
+      })),
+      limits: limitsAt(this.known, nowSec),
+      known: this.known,
+      history: this.history.recent(nowSec, cfg.pace.windowMin * 60),
+      coverageFrom: this.coverageFrom,
+      transcriptsReadFrom: this.coveredFrom(),
+      backfilling: this.backfill.size,
+      behind: this.behind.size,
+      transcripts: this.offsets.size,
+      events: this.meter.size,
+      speedPerMin: this.speedPerMin,
+      recentPerMin: this.recentPerMin,
+      tokensPerPct: this.tokensPerPct,
+      scaleMax: this.scaleMax,
+      sessions: this.sessionMeters.size,
+      curvePoints: this.curve?.points.length ?? 0,
+      curveFromStart: this.curve?.fromStart ?? null,
+      working: Object.fromEntries(
+        [...this.working].map(([k, w]) => [k, Math.round((Date.now() - w.since) / 1000)]),
+      ),
+      waiting: Object.fromEntries(
+        [...this.waiting].map(([k, at]) => [k, Math.round((Date.now() - at) / 1000)]),
+      ),
+      status: this.config.lights.status
+        ? { error: this.serviceError, level: this.service()?.status?.level ?? null }
+        : "off",
+      owner: this.owner?.role ?? null,
+      warnings: this.warnings,
+    };
+  }
+
+  async writeDiagnostics(): Promise<string> {
+    const file = `${paths().configDir}/debug.json`;
+    const current = await readTextFile(file).catch(() => null);
+    await fs.mkdir(paths().configDir, { recursive: true });
+    await writeTextFile(file, `${JSON.stringify(this.diagnostics(), null, 2)}\n`, current);
+    return file;
+  }
+
+  // ---- what the views draw -------------------------------------------------
+
+  private service(): { status: ReturnType<typeof parseStatusSummary>; error: boolean } | null {
+    if (!this.config.lights.status) return null;
+    return {
+      status:
+        this.serviceRaw === null
+          ? null
+          : parseStatusSummary(this.serviceRaw, this.config.status.watch),
+      error: this.serviceError,
+    };
+  }
+
+  model(): Model {
+    const now = Date.now() / 1000;
+    const nowMs = Date.now();
+    const latest = new Map<string, TapReading>();
+    for (const r of this.readings.values()) {
+      if (r.terminal === null) continue;
+      const known = latest.get(r.terminal);
+      if (!known || r.at > known.at) latest.set(r.terminal, r);
+    }
+    const list: AgentLite[] = agents()
+      .filter(isClaude)
+      .map((a) => ({
+        address: a.address,
+        pane: a.pane,
+        status: a.status,
+        activity: this.activityFor(a.address, a.status, latest.get(a.address) ?? null, nowMs),
+        name: agentName({
+          address: a.address,
+          paneName: a.pane_name,
+          tabName: a.tab_name,
+          tabIndex: a.tab_index,
+          title: a.title,
+          programName: a.program.name,
+          programKey: a.program.key,
+        }),
+        space: a.space_name,
+        focused: a.focused,
+      }));
+    return buildModel({
+      now,
+      config: this.config,
+      readings: [...this.readings.values()],
+      limits: limitsAt(this.known, now),
+      speed: {
+        perMin: this.speedPerMin,
+        tokensPerPct: this.tokensPerPct,
+        scaleMax: this.scaleMax,
+        recentPerMin: this.recentPerMin,
+      },
+      curve: this.curve,
+      service: this.service(),
+      agents: list,
+      focusedTerminal: focused()?.terminal ?? null,
+      connected: this.connected,
+    });
+  }
+}
+
+export const hub = new Hub();

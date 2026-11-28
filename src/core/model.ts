@@ -1,0 +1,831 @@
+// Everything the strip and the panel show, worked out from Cockpit's state.
+// The views only draw this; every decision about what to show lives here.
+
+import { runawayRate, type CockpitConfig } from "./config.ts";
+import {
+  clamp,
+  formatAgo,
+  formatClock,
+  formatDeadline,
+  formatDuration,
+  formatPercent,
+  formatReset,
+  formatTokens,
+  niceCeil,
+  type TimeStyle,
+} from "./format.ts";
+import {
+  GLIDE_SYMBOL,
+  glideCurve,
+  glideLabel,
+  glideSlope,
+  projection,
+  rangeSec,
+  type CurvePoint,
+  type GlideMark,
+} from "./glide.ts";
+import type { AccountLimits } from "./limits.ts";
+import { averagePace, FIVE_HOURS, SEVEN_DAYS, speedLimit, type PaceInfo } from "./pace.ts";
+import { scaleTicks } from "./speed.ts";
+import { STATUS_PAGE, type ServiceStatus } from "./status.ts";
+import type { TapReading } from "./tap.ts";
+
+export type Level = "ok" | "warn" | "crit" | "idle";
+export type AgentStatus = "working" | "blocked" | "done" | "idle";
+export type LightId =
+  | "pace"
+  | "context"
+  | "cache"
+  | "fast"
+  | "stale"
+  | "runaway"
+  | "wait"
+  | "status";
+export type StripKey = "speed" | "fiveHour" | "sevenDay" | "context";
+
+/** A working agent that hasn't reported for this long counts as not reporting. */
+export const STALE_SEC = 600;
+/** The CACHE light comes on this close to the prompt cache expiring. */
+export const CACHE_WARN_SEC = 60;
+/** Until the speed limit is learned, a runaway is an agent above this many tokens a minute. */
+export const RUNAWAY_FALLBACK = 20_000;
+/** A glide path this far above is red rather than amber. */
+const GLIDE_CRIT_PTS = 25;
+
+export interface AgentActivity {
+  /** The agent's own tokens per minute, over the speed's window. */
+  perMin: number | null;
+  /** Its tokens per minute over the runaway window. */
+  ratePerMin: number | null;
+  /** Seconds it has worked without stopping for you; 0 while it isn't working. */
+  workingSec: number;
+  /** Seconds it has waited for you; 0 while it isn't waiting. */
+  waitingSec: number;
+}
+
+export interface AgentLite {
+  /** Herdr's terminal address, the same as the tap's HC_TERMINAL_ID. */
+  address: string;
+  /** Herdr's pane id, to focus the agent from the panel. */
+  pane: string;
+  status: AgentStatus;
+  name: string;
+  space: string;
+  focused: boolean;
+  activity?: AgentActivity;
+}
+
+export interface ModelInput {
+  /** Unix seconds. */
+  now: number;
+  config: CockpitConfig;
+  readings: readonly TapReading[];
+  limits: AccountLimits;
+  speed: {
+    perMin: number | null;
+    tokensPerPct: number | null;
+    /** The tape's end, in tokens per minute. */
+    scaleMax: number;
+    /** Tokens per minute over the last 30 minutes, for the recent run-dry estimate. */
+    recentPerMin?: number | null;
+  };
+  /** Claude Code agents in Herdr, in Herdr's order. */
+  agents: readonly AgentLite[];
+  focusedTerminal: string | null;
+  /** Whether settings.json's status line goes through cockpit-tap; null before it's known. */
+  connected: boolean | null;
+  /** Tokens added up over the 5-hour window so far, for the glide chart. */
+  curve?: { points: ReadonlyArray<{ t: number; tokens: number }>; fromStart: boolean } | null;
+  /** The status page, once read; null while STATUS is off. */
+  service?: { status: ServiceStatus | null; error: boolean } | null;
+}
+
+export interface TapeModel {
+  /** Tokens per minute, whatever the unit shown. */
+  perMin: number | null;
+  /** The speed in the chosen unit: "28.7k" or "18%". */
+  label: string;
+  /** What the number is: "new tokens / min", or "of the 5-hour limit per hour". */
+  unit: string;
+  /** What follows the number in the status bar: "/min" or "/h". */
+  shortUnit: string;
+  /** % per hour was chosen, but shows only once the speed limit is learned. */
+  unitPending: boolean;
+  fraction: number;
+  limitPerMin: number | null;
+  limitFraction: number | null;
+  /** The limit in the chosen unit: "5.3k" or "9%/h". */
+  limitLabel: string | null;
+  /** The limit line is on and limits are known, but there's too little history to set it yet. */
+  learning: boolean;
+  level: Level;
+  /** The tape's end, in the chosen unit. */
+  scaleMax: number;
+  ticks: string[];
+}
+
+export interface RangeModel {
+  sec: number;
+  /** "42m", "2h12m". */
+  label: string;
+  /** Red under 30 minutes, amber when it runs out before the reset. */
+  level: Level;
+}
+
+export interface GlideModel {
+  mark: GlideMark;
+  /** ▲ ◆ ▼ */
+  symbol: string;
+  /** "▲ 8 pts above". */
+  label: string;
+  /** Percentage points above (positive) or below the path. */
+  deviation: number;
+  level: Level;
+}
+
+export interface FuelModel {
+  id: "fiveHour" | "sevenDay";
+  title: string;
+  short: string;
+  usedPct: number;
+  shownPct: number;
+  fraction: number;
+  level: Level;
+  value: string;
+  /** "resets in 2h 12m", "resets Thu", "resets at 07:20", or "new window". */
+  reset: string | null;
+  /** "2h12m", "Thu", "07:20". */
+  resetShort: string | null;
+  pace: PaceInfo | null;
+  note: string | null;
+  noteLevel: Level;
+  /** The 5-hour window only. */
+  glide: GlideModel | null;
+  /** The 5-hour window only: how long it lasts at this speed. */
+  range: RangeModel | null;
+}
+
+export interface GlideChart {
+  /** Unix seconds. */
+  opened: number;
+  resetsAt: number;
+  now: number;
+  usedPct: number;
+  /** Real use so far, oldest first; empty while the transcripts are still being read. */
+  curve: CurvePoint[];
+  /** Where this speed takes the window. */
+  projection: CurvePoint | null;
+  /** Red when the projection runs dry before the reset. */
+  projectionLevel: Level;
+  glide: GlideModel;
+  openedLabel: string;
+  resetLabel: string;
+}
+
+export interface ContextModel {
+  pct: number;
+  level: Level;
+  of: string | null;
+}
+
+export interface AgentRow {
+  address: string;
+  pane: string;
+  name: string;
+  space: string;
+  status: AgentStatus;
+  focused: boolean;
+  ctxPct: number | null;
+  ctxLevel: Level;
+  cache: string | null;
+  cacheLevel: Level;
+  model: string | null;
+  reporting: boolean;
+  speedPerMin: number | null;
+  costUsd: number | null;
+  linesAdded: number | null;
+  linesRemoved: number | null;
+  apiMs: number | null;
+  workingSec: number;
+  waitingSec: number;
+  /** Tokens per minute over the runaway window. */
+  ratePerMin: number | null;
+}
+
+export type LightAction = { kind: "focus"; pane: string } | { kind: "open"; url: string };
+
+export interface Light {
+  id: LightId;
+  label: string;
+  on: boolean;
+  level: Level;
+  detail: string;
+  /** What clicking the light does, if anything. */
+  action?: LightAction;
+}
+
+export interface HeaderTarget {
+  /** The agent's terminal, to type /model and /effort into. */
+  terminal: string;
+  name: string;
+  status: AgentStatus;
+  /** fable, opus, sonnet or haiku, from the model id. */
+  modelKey: string | null;
+  effort: string | null;
+}
+
+export interface Model {
+  tape: TapeModel;
+  /** The panel's range line. */
+  range: { text: string; level: Level } | null;
+  fiveHour: FuelModel | null;
+  sevenDay: FuelModel | null;
+  glide: GlideChart | null;
+  context: ContextModel | null;
+  agents: AgentRow[];
+  lights: Light[];
+  header: {
+    model: string | null;
+    effort: string | null;
+    updated: string | null;
+    target: HeaderTarget | null;
+  };
+  /** The one instrument a smart strip shows; null when none is switched on. */
+  smart: StripKey | null;
+  /** The strip should show only its icon and lit lights. */
+  quiet: boolean;
+  connected: boolean | null;
+  /** Any session has reported through the tap. */
+  hasReadings: boolean;
+}
+
+const UNITS = {
+  new: "new tokens / min",
+  all: "tokens / min",
+  output: "output tokens / min",
+} as const;
+
+function timeStyle(cfg: CockpitConfig): TimeStyle {
+  return { clock: cfg.display.clock, resets: cfg.display.resets };
+}
+
+function latestFor(readings: readonly TapReading[], terminal: string): TapReading | null {
+  let best: TapReading | null = null;
+  for (const r of readings) {
+    if (r.terminal === terminal && (!best || r.at > best.at)) best = r;
+  }
+  return best;
+}
+
+function contextLevel(pct: number | null, cfg: CockpitConfig): Level {
+  if (pct === null) return "idle";
+  if (pct >= cfg.context.critAt) return "crit";
+  if (pct >= cfg.context.warnAt) return "warn";
+  return "ok";
+}
+
+function cacheState(
+  r: TapReading | null,
+  now: number,
+): { label: string | null; level: Level; left: number | null } {
+  const c = r?.cache;
+  if (!c) return { label: null, level: "idle", left: null };
+  if (c.warm === false) return { label: "cache cold", level: "idle", left: null };
+  if (c.expiresAt === null) return { label: c.warm ? "cache warm" : null, level: "ok", left: null };
+  const left = c.expiresAt - now;
+  if (left <= 0) return { label: "cache cold", level: "idle", left };
+  if (left <= CACHE_WARN_SEC) return { label: `cache ${Math.ceil(left)}s`, level: "warn", left };
+  return { label: `cache ${formatDuration(left)}`, level: "ok", left };
+}
+
+/** 4.5% below ten, 18% above: a share of the 5-hour limit per hour. */
+export function formatPctRate(v: number): string {
+  if (!Number.isFinite(v) || v < 0) return "–";
+  return v < 9.95 ? `${Math.round(v * 10) / 10}%` : `${Math.round(v)}%`;
+}
+
+function tape(input: ModelInput): TapeModel {
+  const { config, speed, limits, now } = input;
+  const five = limits.fiveHour?.window ?? null;
+  const limit =
+    config.speed.limitLine && five
+      ? speedLimit(speed.tokensPerPct, five.usedPct, five.resetsAt, now)
+      : null;
+  const perMin = speed.perMin;
+  let level: Level = "ok";
+  if (perMin === null) level = "idle";
+  else if (limit !== null && perMin > limit) level = "crit";
+  else if (limit !== null && perMin > limit * 0.85) level = "warn";
+  const learning =
+    config.speed.limitLine && five !== null && five.resetsAt !== null && limit === null;
+
+  const k = speed.tokensPerPct;
+  const wantPct = config.speed.unit === "pctPerHour";
+  if (wantPct && k !== null && k > 0) {
+    // A share of the 5-hour limit per hour: tokens a minute × 60 ÷ tokens a point.
+    const toPct = (v: number) => (v * 60) / k;
+    const scale = niceCeil(Math.max(1, toPct(Math.max(1, speed.scaleMax))));
+    const value = perMin === null ? null : toPct(perMin);
+    const limitPct = limit === null ? null : toPct(limit);
+    return {
+      perMin,
+      label: value === null ? "–" : formatPctRate(value),
+      unit: "of the 5-hour limit per hour",
+      shortUnit: "/h",
+      unitPending: false,
+      fraction: value === null ? 0 : clamp(value / scale, 0, 1),
+      limitPerMin: limit,
+      limitFraction: limitPct === null ? null : clamp(limitPct / scale, 0, 1),
+      limitLabel: limitPct === null ? null : `${formatPctRate(limitPct)}/h`,
+      learning,
+      level,
+      scaleMax: scale,
+      ticks: scaleTicks(scale).map((v) => formatPctRate(v)),
+    };
+  }
+  const scale = Math.max(1, speed.scaleMax);
+  return {
+    perMin,
+    label: perMin === null ? "–" : formatTokens(perMin),
+    unit: UNITS[config.speed.count],
+    shortUnit: "/min",
+    unitPending: wantPct,
+    fraction: perMin === null ? 0 : clamp(perMin / scale, 0, 1),
+    limitPerMin: limit,
+    limitFraction: limit === null ? null : clamp(limit / scale, 0, 1),
+    limitLabel: limit === null ? null : formatTokens(limit),
+    learning,
+    level,
+    scaleMax: scale,
+    ticks: scaleTicks(scale).map((v) => formatTokens(v)),
+  };
+}
+
+function glideModel(
+  usedPct: number,
+  resetsAt: number | null,
+  input: ModelInput,
+): GlideModel | null {
+  const g = glideSlope(usedPct, resetsAt, FIVE_HOURS, input.now, input.config.pace.glideBand);
+  if (!g) return null;
+  const level: Level =
+    g.mark === "above"
+      ? g.deviation > GLIDE_CRIT_PTS
+        ? "crit"
+        : "warn"
+      : g.mark === "on"
+        ? "ok"
+        : "idle";
+  return {
+    mark: g.mark,
+    symbol: GLIDE_SYMBOL[g.mark],
+    label: glideLabel(g),
+    deviation: g.deviation,
+    level,
+  };
+}
+
+function rangeModel(
+  usedPct: number,
+  resetsAt: number | null,
+  input: ModelInput,
+): RangeModel | null {
+  const sec = rangeSec(usedPct, input.speed.tokensPerPct, input.speed.perMin);
+  if (sec === null) return null;
+  const short = resetsAt !== null && input.now + sec < resetsAt;
+  return {
+    sec,
+    label: sec >= 100 * 3600 ? "99h+" : formatDuration(sec),
+    level: sec < 1800 ? "crit" : short ? "warn" : "ok",
+  };
+}
+
+/** The 5-hour pace from the last 30 minutes of tokens, when the cost of a point is known. */
+function recentPace(usedPct: number, resetsAt: number | null, input: ModelInput): PaceInfo | null {
+  const k = input.speed.tokensPerPct;
+  const perMin = input.speed.recentPerMin ?? null;
+  const now = input.now;
+  if (resetsAt === null || resetsAt <= now || k === null || k <= 0 || perMin === null) return null;
+  const pctPerMin = perMin / k;
+  if (usedPct >= 100) return { pctPerMin, dryAt: now, alarm: true };
+  if (pctPerMin <= 0) return { pctPerMin: 0, dryAt: null, alarm: false };
+  const dryAt = now + ((100 - usedPct) / pctPerMin) * 60;
+  return { pctPerMin, dryAt, alarm: dryAt < resetsAt };
+}
+
+function fuel(id: "fiveHour" | "sevenDay", input: ModelInput): FuelModel | null {
+  const seen = input.limits[id];
+  if (!seen) return null;
+  const { config, now } = input;
+  const style = timeStyle(config);
+  const w = seen.window;
+  const windowSec = id === "fiveHour" ? FIVE_HOURS : SEVEN_DAYS;
+  const used = clamp(w.usedPct, 0, 100);
+  const left = 100 - used;
+  const shown = config.fuel.show === "left" ? left : used;
+  const level: Level =
+    left < config.fuel.critBelow ? "crit" : left < config.fuel.warnBelow ? "warn" : "ok";
+  const pace =
+    (id === "fiveHour" && config.fuel.paceFrom === "recent"
+      ? recentPace(used, w.resetsAt, input)
+      : null) ?? averagePace(used, w.resetsAt, windowSec, now);
+  let note: string | null = null;
+  let noteLevel: Level = "idle";
+  if (used >= 100 && w.resetsAt !== null) {
+    note = "empty until it resets";
+    noteLevel = "crit";
+  } else if (pace?.alarm && pace.dryAt !== null) {
+    note = `empty ${formatDeadline(pace.dryAt, now, style.clock)} at this pace`;
+    noteLevel = pace.dryAt - now < 1800 ? "crit" : "warn";
+  } else if (pace) {
+    note = "on pace";
+  }
+  let reset: string | null = "new window";
+  let resetShort: string | null = null;
+  if (w.resetsAt !== null) {
+    const r = formatReset(w.resetsAt, now, style);
+    reset = r.long;
+    resetShort = r.short;
+  }
+  return {
+    id,
+    title: id === "fiveHour" ? "5-hour" : "7-day",
+    short: id === "fiveHour" ? "5h" : "7d",
+    usedPct: used,
+    shownPct: shown,
+    fraction: shown / 100,
+    level,
+    value: `${formatPercent(shown)} ${config.fuel.show}`,
+    reset,
+    resetShort,
+    pace,
+    note,
+    noteLevel,
+    glide: id === "fiveHour" ? glideModel(used, w.resetsAt, input) : null,
+    range: id === "fiveHour" ? rangeModel(used, w.resetsAt, input) : null,
+  };
+}
+
+function rangeLine(five: FuelModel | null, input: ModelInput): Model["range"] {
+  if (!five) return null;
+  const reset = five.resetShort !== null && five.reset ? ` · ${five.reset}` : "";
+  if (five.range) {
+    return { text: `Range ${five.range.label} at this speed${reset}`, level: five.range.level };
+  }
+  if (input.speed.tokensPerPct === null) {
+    return { text: "Range shows once the speed limit is learned", level: "idle" };
+  }
+  return { text: `Range: nothing is burning right now${reset}`, level: "idle" };
+}
+
+function glideChart(five: FuelModel | null, input: ModelInput): GlideChart | null {
+  const resetsAt = input.limits.fiveHour?.window.resetsAt ?? null;
+  if (!five?.glide || resetsAt === null) return null;
+  const { now, config } = input;
+  const opened = resetsAt - FIVE_HOURS;
+  const curve = input.curve
+    ? glideCurve(
+        input.curve.points,
+        five.usedPct,
+        input.speed.tokensPerPct,
+        input.curve.fromStart,
+      ).filter((p) => p.t >= opened && p.t <= now)
+    : [];
+  const proj = projection(five.usedPct, now, resetsAt, five.range?.sec ?? null);
+  return {
+    opened,
+    resetsAt,
+    now,
+    usedPct: five.usedPct,
+    curve,
+    projection: proj,
+    projectionLevel: proj && proj.pct >= 100 && proj.t < resetsAt ? "crit" : "ok",
+    glide: five.glide,
+    openedLabel: formatClock(opened, config.display.clock),
+    resetLabel: formatClock(resetsAt, config.display.clock),
+  };
+}
+
+function lights(
+  input: ModelInput,
+  tapeModel: TapeModel,
+  five: FuelModel | null,
+  seven: FuelModel | null,
+  context: ContextModel | null,
+  rows: readonly AgentRow[],
+): Light[] {
+  const { config, now } = input;
+  const clock = config.display.clock;
+  const out: Light[] = [];
+
+  if (config.lights.pace) {
+    const alarms = [five, seven].filter((f): f is FuelModel => Boolean(f?.pace?.alarm));
+    const detail =
+      alarms.length > 0
+        ? alarms
+            .map((f) =>
+              f.usedPct >= 100
+                ? `The ${f.title} limit is used up until it resets.`
+                : `The ${f.title} limit runs dry ${formatDeadline(f.pace?.dryAt ?? now, now, clock)}, before it resets.`,
+            )
+            .join(" ")
+        : "Both limits last until they reset at the current pace.";
+    const crit = alarms.some((f) => f.noteLevel === "crit");
+    out.push({
+      id: "pace",
+      label: "PACE",
+      on: alarms.length > 0,
+      level: crit ? "crit" : "warn",
+      detail,
+    });
+  }
+
+  if (config.lights.context) {
+    const on = context !== null && context.pct >= config.context.warnAt;
+    out.push({
+      id: "context",
+      label: "CTX",
+      on,
+      level: context?.level === "crit" ? "crit" : "warn",
+      detail: context
+        ? `${context.of ?? "The agent"}'s context is ${formatPercent(context.pct)} full.`
+        : "No context reported yet.",
+    });
+  }
+
+  if (config.lights.cache) {
+    const focused = rows.find((r) => r.focused) ?? null;
+    const reading = focused ? latestFor(input.readings, focused.address) : null;
+    const state = cacheState(reading, now);
+    const on = state.level === "warn";
+    out.push({
+      id: "cache",
+      label: "CACHE",
+      on,
+      level: "warn",
+      detail: on
+        ? `${focused?.name ?? "The agent"}'s prompt cache expires in ${Math.ceil(state.left ?? 0)}s. Replying after that re-reads the whole context.`
+        : "The focused agent's prompt cache isn't about to expire.",
+    });
+  }
+
+  if (config.lights.fast) {
+    const fast = rows.filter(
+      (r) => latestFor(input.readings, r.address)?.fast && r.status !== "idle",
+    );
+    out.push({
+      id: "fast",
+      label: "FAST",
+      on: fast.length > 0,
+      level: "warn",
+      detail:
+        fast.length > 0
+          ? `${fast.map((r) => r.name).join(", ")} ${fast.length === 1 ? "runs" : "run"} in fast mode, which costs more per token.`
+          : "No agent runs in fast mode.",
+    });
+  }
+
+  if (config.lights.stale) {
+    const stale =
+      input.connected === true ? rows.filter((r) => r.status === "working" && !r.reporting) : [];
+    out.push({
+      id: "stale",
+      label: "STALE",
+      on: stale.length > 0,
+      level: "warn",
+      detail:
+        stale.length > 0
+          ? `${stale.map((r) => r.name).join(", ")} ${stale.length === 1 ? "hasn't" : "haven't"} reported for ${STALE_SEC / 60} minutes. A project's own statusLine setting can bypass Cockpit.`
+          : "Every working agent reports to Cockpit.",
+    });
+  }
+
+  if (config.lights.runaway) {
+    const fixed = runawayRate(config.runaway.over);
+    const threshold = fixed ?? tapeModel.limitPerMin ?? RUNAWAY_FALLBACK;
+    const over =
+      fixed !== null
+        ? `${formatTokens(fixed)} a minute`
+        : tapeModel.limitPerMin !== null
+          ? `the ${formatTokens(tapeModel.limitPerMin)} speed limit`
+          : `${formatTokens(RUNAWAY_FALLBACK)} a minute (the speed limit isn't learned yet)`;
+    const minutes = config.runaway.minutes;
+    const runaways = rows
+      .filter(
+        (r) => r.workingSec >= minutes * 60 && r.ratePerMin !== null && r.ratePerMin > threshold,
+      )
+      .toSorted((a, b) => (b.ratePerMin ?? 0) - (a.ratePerMin ?? 0));
+    const top = runaways[0];
+    out.push({
+      id: "runaway",
+      label: "RUNAWAY",
+      on: top !== undefined,
+      level: "warn",
+      detail: top
+        ? runaways
+            .map(
+              (r) =>
+                `${r.name} has burned ${formatTokens(r.ratePerMin ?? 0)} tokens a minute for ${minutes} min without a stop, over ${over}.`,
+            )
+            .join(" ")
+        : `No agent has burned faster than ${over} for ${minutes} min straight.`,
+      ...(top ? { action: { kind: "focus" as const, pane: top.pane } } : {}),
+    });
+  }
+
+  if (config.lights.wait) {
+    const after = config.wait.minutes * 60;
+    const waiting = rows
+      .filter((r) => r.status === "blocked" && r.waitingSec >= after)
+      .toSorted((a, b) => b.waitingSec - a.waitingSec);
+    const top = waiting[0];
+    out.push({
+      id: "wait",
+      label: "WAIT",
+      on: top !== undefined,
+      level: "warn",
+      detail: top
+        ? waiting
+            .map((r) => `${r.name} has waited for you for ${formatDuration(r.waitingSec)}.`)
+            .join(" ")
+        : `No agent has waited for you for ${config.wait.minutes} min or more.`,
+      ...(top ? { action: { kind: "focus" as const, pane: top.pane } } : {}),
+    });
+  }
+
+  if (config.lights.status) {
+    const s = input.service ?? null;
+    const status = s?.status ?? null;
+    out.push({
+      id: "status",
+      label: "STATUS",
+      on: status !== null && status.level !== "none",
+      level: status?.level === "major" ? "crit" : "warn",
+      detail: status
+        ? status.summary
+        : s?.error
+          ? "Couldn't read status.claude.com; Cockpit tries again in 5 minutes."
+          : "Reading status.claude.com…",
+      action: { kind: "open", url: STATUS_PAGE },
+    });
+  }
+  return out;
+}
+
+const MODEL_KEYS = ["fable", "opus", "sonnet", "haiku"] as const;
+
+/** fable, opus, sonnet or haiku, from a model id such as claude-opus-5-5. */
+export function modelKey(id: string | null): string | null {
+  if (!id) return null;
+  const lower = id.toLowerCase();
+  return MODEL_KEYS.find((k) => lower.includes(k)) ?? null;
+}
+
+/** Highest first, unknown last. */
+function desc(x: number | null, y: number | null): number {
+  return (y ?? -1) - (x ?? -1);
+}
+
+function sortRows(rows: AgentRow[], cfg: CockpitConfig): void {
+  const herdrOrder = new Map(rows.map((r, i) => [r, i]));
+  const order = (a: AgentRow, b: AgentRow) => (herdrOrder.get(a) ?? 0) - (herdrOrder.get(b) ?? 0);
+  switch (cfg.agents.sort) {
+    case "speed":
+      rows.sort((a, b) => desc(a.speedPerMin, b.speedPerMin) || order(a, b));
+      return;
+    case "context":
+      rows.sort((a, b) => desc(a.ctxPct, b.ctxPct) || order(a, b));
+      return;
+    case "name":
+      rows.sort((a, b) => {
+        const x = a.name.toLowerCase();
+        const y = b.name.toLowerCase();
+        return x < y ? -1 : x > y ? 1 : order(a, b);
+      });
+      return;
+    default: {
+      // The focused agent first, then the ones at work, then idle ones; Herdr's order within each.
+      const rank = (r: AgentRow) => (r.focused ? 0 : r.status === "idle" ? 2 : 1);
+      rows.sort((a, b) => rank(a) - rank(b) || order(a, b));
+    }
+  }
+}
+
+/** The one instrument a smart strip shows: whichever matters most right now. */
+export function smartPick(
+  cfg: CockpitConfig,
+  tapeModel: TapeModel,
+  five: FuelModel | null,
+  seven: FuelModel | null,
+  context: ContextModel | null,
+): StripKey | null {
+  const s = cfg.strip;
+  if (s.speed && tapeModel.level === "crit") return "speed";
+  if (s.fiveHour && five && (five.level === "crit" || five.level === "warn")) return "fiveHour";
+  if (s.context && context?.level === "crit") return "context";
+  if (s.sevenDay && seven?.level === "crit") return "sevenDay";
+  if (s.speed) return "speed";
+  if (s.fiveHour && five) return "fiveHour";
+  if (s.sevenDay && seven) return "sevenDay";
+  if (s.context && context) return "context";
+  return null;
+}
+
+export function buildModel(input: ModelInput): Model {
+  const { config, now, readings } = input;
+  const privacy = config.display.privacy;
+
+  const rows: AgentRow[] = input.agents.map((a, i) => {
+    const r = latestFor(readings, a.address);
+    const ctxPct = r?.context.usedPct ?? null;
+    const cache = cacheState(r, now);
+    return {
+      address: a.address,
+      pane: a.pane,
+      name: privacy ? `Agent ${i + 1}` : a.name,
+      space: privacy ? "" : a.space,
+      status: a.status,
+      focused: a.focused || a.address === input.focusedTerminal,
+      ctxPct,
+      ctxLevel: contextLevel(ctxPct, config),
+      cache: cache.label,
+      cacheLevel: cache.level,
+      model: r?.modelName ?? null,
+      reporting: r !== null && now - r.at < STALE_SEC,
+      speedPerMin: a.activity?.perMin ?? null,
+      costUsd: r?.costUsd ?? null,
+      linesAdded: r?.linesAdded ?? null,
+      linesRemoved: r?.linesRemoved ?? null,
+      apiMs: r?.apiMs ?? null,
+      workingSec: a.activity?.workingSec ?? 0,
+      waitingSec: a.activity?.waitingSec ?? 0,
+      ratePerMin: a.activity?.ratePerMin ?? null,
+    };
+  });
+  sortRows(rows, config);
+
+  let context: ContextModel | null = null;
+  const withCtx = rows.filter((r): r is AgentRow & { ctxPct: number } => r.ctxPct !== null);
+  if (config.context.source === "highest") {
+    const top = withCtx.reduce<(AgentRow & { ctxPct: number }) | null>(
+      (best, r) => (!best || r.ctxPct > best.ctxPct ? r : best),
+      null,
+    );
+    if (top) context = { pct: top.ctxPct, level: contextLevel(top.ctxPct, config), of: top.name };
+  } else {
+    const focused = withCtx.find((r) => r.focused);
+    const pick =
+      focused ??
+      withCtx.reduce<(AgentRow & { ctxPct: number }) | null>((best, r) => {
+        const at = latestFor(readings, r.address)?.at ?? 0;
+        const bestAt = best ? (latestFor(readings, best.address)?.at ?? 0) : -1;
+        return at > bestAt ? r : best;
+      }, null);
+    if (pick)
+      context = { pct: pick.ctxPct, level: contextLevel(pick.ctxPct, config), of: pick.name };
+  }
+
+  const tapeModel = tape(input);
+  const fiveHour = fuel("fiveHour", input);
+  const sevenDay = fuel("sevenDay", input);
+
+  const focusedRow = rows.find((r) => r.focused);
+  const headerReading =
+    (focusedRow ? latestFor(readings, focusedRow.address) : null) ??
+    readings.reduce<TapReading | null>((best, r) => (!best || r.at > best.at ? r : best), null);
+  const latestAt = readings.reduce((m, r) => Math.max(m, r.at), 0);
+  const targetTerminal = headerReading?.terminal ?? null;
+  const targetRow =
+    targetTerminal === null ? undefined : rows.find((r) => r.address === targetTerminal);
+  const target: HeaderTarget | null =
+    targetTerminal !== null && targetRow
+      ? {
+          terminal: targetTerminal,
+          name: targetRow.name,
+          status: targetRow.status,
+          modelKey: modelKey(headerReading?.modelId ?? null),
+          effort: headerReading?.effort ?? null,
+        }
+      : null;
+
+  return {
+    tape: tapeModel,
+    range: rangeLine(fiveHour, input),
+    fiveHour,
+    sevenDay,
+    glide: glideChart(fiveHour, input),
+    context,
+    agents: rows,
+    lights: lights(input, tapeModel, fiveHour, sevenDay, context, rows),
+    header: {
+      model: headerReading?.modelName ?? null,
+      effort: headerReading?.effort ?? null,
+      updated: latestAt > 0 ? formatAgo(now - latestAt) : null,
+      target,
+    },
+    smart: smartPick(config, tapeModel, fiveHour, sevenDay, context),
+    quiet: config.strip.quiet && !input.agents.some((a) => a.status === "working"),
+    connected: input.connected,
+    hasReadings: readings.length > 0,
+  };
+}

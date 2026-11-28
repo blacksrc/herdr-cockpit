@@ -1,0 +1,941 @@
+// Cockpit's settings: every item a person can turn on or off, and the other
+// options, with their defaults and checks. One list (FIELDS) drives the
+// defaults, the validation of config.json and the settings screen, where each
+// row explains itself on hover (`help`).
+
+export type CountMode = "new" | "all" | "output";
+export type SpeedUnit = "tokens" | "pctPerHour";
+export type ScaleMode = "15m" | "1h" | "25k" | "50k" | "100k";
+export type FuelShow = "left" | "used";
+export type PaceFrom = "window" | "recent";
+export type ContextSource = "focused" | "highest";
+export type AgentSort = "focus" | "speed" | "context" | "name";
+export type RunawayOver = "limit" | "10k" | "20k" | "50k";
+export type StatusWatch = "claude" | "all";
+export type ClockStyle = "24h" | "12h";
+export type ResetStyle = "relative" | "clock";
+export type Animation = "off" | "quick" | "smooth";
+
+export interface CockpitConfig {
+  strip: {
+    speed: boolean;
+    range: boolean;
+    fiveHour: boolean;
+    glide: boolean;
+    sevenDay: boolean;
+    context: boolean;
+    lights: boolean;
+    resetTimes: boolean;
+    smart: boolean;
+    quiet: boolean;
+  };
+  panel: {
+    speed: boolean;
+    range: boolean;
+    fuel: boolean;
+    glide: boolean;
+    agents: boolean;
+    lights: boolean;
+  };
+  agents: {
+    context: boolean;
+    cache: boolean;
+    speed: boolean;
+    cost: boolean;
+    lines: boolean;
+    time: boolean;
+    sort: AgentSort;
+  };
+  lights: {
+    pace: boolean;
+    context: boolean;
+    cache: boolean;
+    fast: boolean;
+    stale: boolean;
+    runaway: boolean;
+    wait: boolean;
+    status: boolean;
+  };
+  runaway: { over: RunawayOver; minutes: number };
+  wait: { minutes: number };
+  status: { watch: StatusWatch };
+  speed: {
+    unit: SpeedUnit;
+    count: CountMode;
+    windowSec: number;
+    scale: ScaleMode;
+    limitLine: boolean;
+  };
+  fuel: { show: FuelShow; paceFrom: PaceFrom; warnBelow: number; critBelow: number };
+  context: { source: ContextSource; warnAt: number; critAt: number };
+  display: { clock: ClockStyle; resets: ResetStyle; colorBlind: boolean; privacy: boolean };
+  pace: { windowMin: number; minDeltaPct: number; glideBand: number };
+  claude: { configDir: string };
+  pollSec: number;
+  animation: Animation;
+}
+
+export interface Choice {
+  value: string | number | null;
+  label: string;
+}
+
+export type Control =
+  | { kind: "switch" }
+  | { kind: "choice"; choices: readonly Choice[] }
+  | { kind: "file" };
+
+interface FieldBase {
+  path: string;
+  label: string;
+  /** A few words under the label, for the settings that need them on sight. */
+  hint?: string;
+  /** What the setting does, shown when the pointer rests on its row. */
+  help: string;
+  section: string;
+  control: Control;
+}
+
+export type Field =
+  | (FieldBase & { type: "bool"; def: boolean })
+  | (FieldBase & { type: "enum"; def: string; values: readonly string[] })
+  | (FieldBase & { type: "int"; def: number; min: number; max: number })
+  | (FieldBase & { type: "path"; def: string });
+
+const SWITCH: Control = { kind: "switch" };
+const FILE: Control = { kind: "file" };
+
+function bool(
+  path: string,
+  def: boolean,
+  section: string,
+  label: string,
+  help: string,
+  hint?: string,
+): Field {
+  return {
+    path,
+    type: "bool",
+    def,
+    section,
+    label,
+    help,
+    control: SWITCH,
+    ...(hint === undefined ? {} : { hint }),
+  };
+}
+
+function choice<T extends string>(
+  path: string,
+  def: T,
+  section: string,
+  label: string,
+  help: string,
+  choices: ReadonlyArray<readonly [T, string]>,
+  hint?: string,
+): Field {
+  return {
+    path,
+    type: "enum",
+    def,
+    values: choices.map(([v]) => v),
+    section,
+    label,
+    help,
+    control: { kind: "choice", choices: choices.map(([value, l]) => ({ value, label: l })) },
+    ...(hint === undefined ? {} : { hint }),
+  };
+}
+
+function numbers(
+  path: string,
+  def: number,
+  range: readonly [number, number],
+  section: string,
+  label: string,
+  help: string,
+  choices: ReadonlyArray<readonly [number, string]>,
+  hint?: string,
+): Field {
+  return {
+    path,
+    type: "int",
+    def,
+    min: range[0],
+    max: range[1],
+    section,
+    label,
+    help,
+    control: { kind: "choice", choices: choices.map(([value, l]) => ({ value, label: l })) },
+    ...(hint === undefined ? {} : { hint }),
+  };
+}
+
+const STRIP = "Status bar";
+const PANEL = "Panel";
+
+/** Every setting, in the order the settings screen shows them. */
+export const FIELDS: readonly Field[] = [
+  bool(
+    "strip.speed",
+    true,
+    STRIP,
+    "Speed tape",
+    "Your token speed in the status bar: a small tape with the speed limit marked in red, and the number beside it.",
+  ),
+  bool(
+    "strip.range",
+    true,
+    STRIP,
+    "Range",
+    "How long the 5-hour limit lasts at your current speed, next to the 5h gauge: amber when it runs out before the reset, red under 30 minutes.",
+  ),
+  bool(
+    "strip.fiveHour",
+    true,
+    STRIP,
+    "5-hour fuel",
+    "How much of the 5-hour usage limit is left, as a small bar and a percentage.",
+  ),
+  bool(
+    "strip.glide",
+    true,
+    STRIP,
+    "Glide-slope mark",
+    "A mark after the 5-hour percentage: ◆ on pace to last exactly until the reset, ▲ above that line (burning too fast), ▼ below it (fuel to spare).",
+  ),
+  bool(
+    "strip.sevenDay",
+    true,
+    STRIP,
+    "7-day fuel",
+    "How much of the weekly usage limit is left. It's the first gauge to go when the status bar is narrow.",
+  ),
+  bool(
+    "strip.context",
+    true,
+    STRIP,
+    "Context",
+    "How full the agent's context window is (see Context below for which agent).",
+  ),
+  bool(
+    "strip.lights",
+    true,
+    STRIP,
+    "Warning lights",
+    "Warning lights that are on, as colored dots with a word. Lights that are off never show in the status bar.",
+  ),
+  bool(
+    "strip.resetTimes",
+    false,
+    STRIP,
+    "Time to reset",
+    "When each limit refills, after its gauge (↻3h12m). Dropped first when the status bar is narrow.",
+  ),
+  bool(
+    "strip.smart",
+    false,
+    STRIP,
+    "Smart strip",
+    "One instrument instead of all of them: whichever matters most right now. The speed normally; the 5-hour fuel when it runs low; the context when it's nearly full. Warning lights still show.",
+  ),
+  bool(
+    "strip.quiet",
+    false,
+    STRIP,
+    "Quiet while idle",
+    "While no agent is working, the status bar shows only the gauge icon and any warning lights that are on.",
+  ),
+
+  bool(
+    "panel.speed",
+    true,
+    PANEL,
+    "Speed tape",
+    "The big speed readout and tape, with the speed limit line and its scale.",
+  ),
+  bool(
+    "panel.range",
+    true,
+    PANEL,
+    "Range",
+    "A line under the tape: how long the 5-hour limit lasts at this speed, and when it resets.",
+  ),
+  bool(
+    "panel.fuel",
+    true,
+    PANEL,
+    "Fuel gauges",
+    "The 5-hour and 7-day limits side by side, with their reset times and run-dry estimates.",
+  ),
+  bool(
+    "panel.glide",
+    true,
+    PANEL,
+    "Glide path chart",
+    "A chart of the 5-hour window: your real use against the straight line that would empty it exactly at the reset, with where this speed takes you.",
+  ),
+  bool(
+    "panel.agents",
+    true,
+    PANEL,
+    "Agents",
+    "Every Claude Code agent in Herdr, one row each. Click a row to jump to its pane.",
+  ),
+  bool(
+    "panel.lights",
+    true,
+    PANEL,
+    "Warning lights",
+    "Every warning light at the bottom of the panel, lit or dark, so you can see what's being watched.",
+  ),
+
+  bool(
+    "agents.context",
+    true,
+    "Agent columns",
+    "Context",
+    "How full each agent's context window is, as a bar and a percentage.",
+  ),
+  bool(
+    "agents.cache",
+    true,
+    "Agent columns",
+    "Prompt cache",
+    "How long each agent's prompt cache stays warm. Replying after it goes cold re-reads the whole context.",
+  ),
+  bool(
+    "agents.speed",
+    false,
+    "Agent columns",
+    "Speed",
+    "Each agent's own tokens per minute, so the one burning the most stands out.",
+  ),
+  bool(
+    "agents.cost",
+    false,
+    "Agent columns",
+    "Cost",
+    "What each session would cost at API prices, as Claude Code estimates it. On Pro and Max plans you don't pay this; it shows what your plan is worth.",
+  ),
+  bool(
+    "agents.lines",
+    false,
+    "Agent columns",
+    "Lines changed",
+    "Lines each session added and removed (+1.2k −340), as Claude Code counts them.",
+  ),
+  bool(
+    "agents.time",
+    false,
+    "Agent columns",
+    "Time",
+    "How long Claude has spent generating in each session (its API time), not counting the time it waited for you.",
+  ),
+  choice(
+    "agents.sort",
+    "focus",
+    "Agent columns",
+    "Sort by",
+    "The agents' order: the focused one first, then those at work, then idle ones; or by speed or context (highest first); or by name.",
+    [
+      ["focus", "Focus"],
+      ["speed", "Speed"],
+      ["context", "Context"],
+      ["name", "Name"],
+    ],
+  ),
+
+  bool(
+    "lights.pace",
+    true,
+    "Warning lights",
+    "PACE",
+    "At the average pace since a limit's window opened, it runs dry before it resets.",
+  ),
+  bool(
+    "lights.context",
+    true,
+    "Warning lights",
+    "CTX",
+    "The agent's context is nearly full (see Context below for the threshold). Claude Code compacts or stops soon after.",
+  ),
+  bool(
+    "lights.cache",
+    true,
+    "Warning lights",
+    "CACHE",
+    "The focused agent's prompt cache expires within a minute. Reply before then and the next turn is cheap; after, it re-reads the whole context.",
+  ),
+  bool(
+    "lights.fast",
+    true,
+    "Warning lights",
+    "FAST",
+    "An agent runs in fast mode, which costs more per token.",
+  ),
+  bool(
+    "lights.stale",
+    true,
+    "Warning lights",
+    "STALE",
+    "A working agent hasn't reported to Cockpit for 10 minutes. A project's own statusLine setting can bypass Cockpit's tap.",
+  ),
+  bool(
+    "lights.runaway",
+    true,
+    "Warning lights",
+    "RUNAWAY",
+    "One agent, by itself, has burned faster than the speed limit (or the rate set below) for a stretch of non-stop work, without once stopping to wait for you. Click it to jump to that agent.",
+  ),
+  bool(
+    "lights.wait",
+    true,
+    "Warning lights",
+    "WAIT",
+    "An agent has been waiting for you (a question or a permission) for longer than the time set below. Click it to jump to that agent.",
+  ),
+  bool(
+    "lights.status",
+    false,
+    "Warning lights",
+    "STATUS",
+    "Claude's status page reports a problem. Cockpit reads status.claude.com every 5 minutes for this; it's the only network request Cockpit makes, and it sends nothing about you. Off until you turn it on. Click the light to open the page.",
+    "Reads status.claude.com every 5 minutes",
+  ),
+
+  choice(
+    "runaway.over",
+    "limit",
+    "Runaway, wait and status",
+    "Runaway above",
+    "How fast one agent must burn to count as a runaway: faster than the speed limit (20k tokens per minute until the limit is learned), or a fixed rate.",
+    [
+      ["limit", "Speed limit"],
+      ["10k", "10k/min"],
+      ["20k", "20k/min"],
+      ["50k", "50k/min"],
+    ],
+  ),
+  numbers(
+    "runaway.minutes",
+    15,
+    [5, 120],
+    "Runaway, wait and status",
+    "Runaway after",
+    "For how long an agent must keep that pace, working without a stop, before RUNAWAY lights. Its speed is averaged over this time.",
+    [
+      [10, "10 min"],
+      [15, "15 min"],
+      [30, "30 min"],
+    ],
+  ),
+  numbers(
+    "wait.minutes",
+    2,
+    [1, 60],
+    "Runaway, wait and status",
+    "Wait after",
+    "How long an agent may wait for you before WAIT lights.",
+    [
+      [1, "1 min"],
+      [2, "2 min"],
+      [5, "5 min"],
+    ],
+  ),
+  choice(
+    "status.watch",
+    "claude",
+    "Runaway, wait and status",
+    "Status watches",
+    "Which parts of the status page light STATUS: only Claude Code and the Claude API it runs on, or anything on the page (claude.ai, the console, cloud platforms…).",
+    [
+      ["claude", "Claude Code + API"],
+      ["all", "Everything"],
+    ],
+  ),
+
+  choice(
+    "speed.unit",
+    "tokens",
+    "Speed",
+    "Speed in",
+    "Tokens per minute, or the share of the 5-hour limit you burn per hour (18%/h against a limit of 9%/h says more than raw tokens). The share needs the speed limit learned first; until then the speed shows in tokens.",
+    [
+      ["tokens", "Tokens/min"],
+      ["pctPerHour", "% per hour"],
+    ],
+  ),
+  choice(
+    "speed.count",
+    "new",
+    "Speed",
+    "Count",
+    "Which tokens make up the speed. New leaves out cache reads, which re-send the whole context on every turn and would swamp everything else; All counts them too; Output counts only what Claude writes.",
+    [
+      ["new", "New tokens"],
+      ["all", "All tokens"],
+      ["output", "Output only"],
+    ],
+  ),
+  numbers(
+    "speed.windowSec",
+    120,
+    [30, 900],
+    "Speed",
+    "Average over",
+    "The speed is the tokens of this last stretch of time, per minute. Shorter reacts faster; longer is steadier.",
+    [
+      [60, "1 min"],
+      [120, "2 min"],
+      [300, "5 min"],
+    ],
+  ),
+  choice(
+    "speed.scale",
+    "15m",
+    "Speed",
+    "Tape scale",
+    "What the tape's end fits: your top speed of the last 15 minutes or hour (with the speed limit always in view), or a fixed number of tokens per minute.",
+    [
+      ["15m", "15 min"],
+      ["1h", "1 hour"],
+      ["25k", "25k"],
+      ["50k", "50k"],
+      ["100k", "100k"],
+    ],
+  ),
+  bool(
+    "speed.limitLine",
+    true,
+    "Speed",
+    "Speed limit line",
+    "The red line on the tape: the speed that would use exactly what's left of the 5-hour limit by its reset. Needs a Pro, Max or Ultra plan, whose limits Claude Code reports.",
+  ),
+
+  choice(
+    "fuel.show",
+    "left",
+    "Fuel",
+    "Show",
+    "Whether the fuel gauges count down what's left of each limit, or count up what's used.",
+    [
+      ["left", "What's left"],
+      ["used", "What's used"],
+    ],
+  ),
+  choice(
+    "fuel.paceFrom",
+    "window",
+    "Fuel",
+    "Run-dry estimate",
+    "How the 5-hour 'empty at … at this pace' note and the PACE light judge your pace: the average since the window opened (steady), or the last 30 minutes (quick to react, needs the speed limit learned). The 7-day limit always uses its window's average.",
+    [
+      ["window", "Whole window"],
+      ["recent", "Last 30 min"],
+    ],
+  ),
+  numbers(
+    "fuel.warnBelow",
+    40,
+    [1, 99],
+    "Fuel",
+    "Amber below",
+    "A fuel gauge turns amber when less than this much of its limit is left.",
+    [
+      [30, "30%"],
+      [40, "40%"],
+      [50, "50%"],
+    ],
+  ),
+  numbers(
+    "fuel.critBelow",
+    15,
+    [0, 98],
+    "Fuel",
+    "Red below",
+    "A fuel gauge turns red when less than this much of its limit is left.",
+    [
+      [5, "5%"],
+      [10, "10%"],
+      [15, "15%"],
+      [20, "20%"],
+    ],
+  ),
+
+  choice(
+    "context.source",
+    "focused",
+    "Context",
+    "Show the context of",
+    "Which agent's context the status bar and the CTX light follow: the one you're focused on (or the latest to report), or whichever is fullest.",
+    [
+      ["focused", "Focused agent"],
+      ["highest", "Fullest agent"],
+    ],
+  ),
+  numbers(
+    "context.warnAt",
+    80,
+    [1, 100],
+    "Context",
+    "Amber at",
+    "A context turns amber, and CTX lights, when it's at least this full.",
+    [
+      [60, "60%"],
+      [70, "70%"],
+      [80, "80%"],
+    ],
+  ),
+  numbers(
+    "context.critAt",
+    90,
+    [1, 100],
+    "Context",
+    "Red at",
+    "A context turns red when it's at least this full.",
+    [
+      [85, "85%"],
+      [90, "90%"],
+      [95, "95%"],
+    ],
+  ),
+
+  choice("display.clock", "24h", "Display", "Clock", "How times of day show: 16:40 or 4:40 PM.", [
+    ["24h", "24-hour"],
+    ["12h", "12-hour"],
+  ]),
+  choice(
+    "display.resets",
+    "relative",
+    "Display",
+    "Reset times",
+    "Whether a reset shows as the time left (in 2h 12m) or the time of day it happens (at 07:20).",
+    [
+      ["relative", "In 2h"],
+      ["clock", "At 07:20"],
+    ],
+  ),
+  bool(
+    "display.colorBlind",
+    false,
+    "Display",
+    "Color-blind palette",
+    "Blue, orange and vermillion instead of green, amber and red, for red-green color blindness.",
+  ),
+  bool(
+    "display.privacy",
+    false,
+    "Display",
+    "Hide agent names",
+    "Shows agents as Agent 1, Agent 2… everywhere in Cockpit, and leaves out their spaces, for screen sharing and screenshots.",
+  ),
+
+  numbers(
+    "pollSec",
+    5,
+    [1, 120],
+    "Refresh",
+    "Refresh every",
+    "How often the speed and bars update while an agent works (every 30 seconds when none does). Limits update the moment Claude Code reports them.",
+    [
+      [1, "1 s"],
+      [2, "2 s"],
+      [5, "5 s"],
+      [15, "15 s"],
+      [30, "30 s"],
+    ],
+  ),
+  choice(
+    "animation",
+    "smooth",
+    "Refresh",
+    "Bar animation",
+    "How bars move to a new value: they jump, or glide quickly or smoothly.",
+    [
+      ["off", "Off"],
+      ["quick", "Quick"],
+      ["smooth", "Smooth"],
+    ],
+  ),
+
+  {
+    path: "pace.windowMin",
+    type: "int",
+    def: 60,
+    min: 10,
+    max: 300,
+    section: "Advanced",
+    label: "Learn the speed limit over",
+    hint: "Minutes",
+    help: "How far back Cockpit matches the 5-hour percentage against transcript tokens to learn what one percent costs.",
+    control: FILE,
+  },
+  {
+    path: "pace.minDeltaPct",
+    type: "int",
+    def: 2,
+    min: 1,
+    max: 50,
+    section: "Advanced",
+    label: "Smallest 5-hour change to learn from",
+    hint: "Percentage points",
+    help: "The 5-hour percentage must move at least this much before Cockpit learns from it; smaller moves are too coarse.",
+    control: FILE,
+  },
+  {
+    path: "pace.glideBand",
+    type: "int",
+    def: 5,
+    min: 1,
+    max: 50,
+    section: "Advanced",
+    label: "On the glide path within",
+    hint: "Percentage points",
+    help: "How far from the glide path still counts as on it (◆) rather than above (▲) or below (▼).",
+    control: FILE,
+  },
+  {
+    path: "claude.configDir",
+    type: "path",
+    def: "~/.claude",
+    section: "Advanced",
+    label: "Claude Code folder",
+    hint: "Where settings.json and projects/ live (CLAUDE_CONFIG_DIR)",
+    help: "Claude Code's folder, if you moved it with CLAUDE_CONFIG_DIR. Cockpit reads transcripts from its projects/ and connects through its settings.json.",
+    control: FILE,
+  },
+];
+
+/** Tokens per minute for a runaway threshold; null follows the speed limit. */
+export function runawayRate(over: RunawayOver): number | null {
+  return over === "limit" ? null : Number.parseInt(over, 10) * 1000;
+}
+
+/** How far back the tape's scale looks for the top speed, ms; or its fixed end in tokens per minute. */
+export function scaleSetting(scale: ScaleMode): { spanMs: number } | { fixed: number } {
+  if (scale === "15m") return { spanMs: 15 * 60_000 };
+  if (scale === "1h") return { spanMs: 3600_000 };
+  return { fixed: Number.parseInt(scale, 10) * 1000 };
+}
+
+/** How long a bar takes to glide to a new value, ms. */
+export function glideMs(animation: Animation): number {
+  return animation === "off" ? 0 : animation === "quick" ? 200 : 600;
+}
+
+const FIELD_BY_PATH = new Map(FIELDS.map((f) => [f.path, f]));
+
+/**
+ * Settings an earlier version wrote, read once into today's and otherwise
+ * ignored without a warning: speed.scaleMax (a fixed tape end, or null for
+ * automatic) became speed.scale.
+ */
+const RETIRED = new Set(["speed.scaleMax"]);
+
+function migrate(raw: Record<string, unknown>, record: Record<string, unknown>): void {
+  const old = getAt(raw, "speed.scaleMax");
+  if (typeof old === "number" && Number.isFinite(old) && getAt(raw, "speed.scale") === undefined) {
+    const ends = [25_000, 50_000, 100_000] as const;
+    const nearest = ends.reduce((a, b) => (Math.abs(b - old) < Math.abs(a - old) ? b : a));
+    setAt(record, "speed.scale", `${nearest / 1000}k`);
+  }
+}
+const GROUPS = new Set(FIELDS.map((f) => f.path.split(".")[0] ?? ""));
+
+export function fieldFor(path: string): Field | undefined {
+  return FIELD_BY_PATH.get(path);
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+export function getAt(obj: unknown, path: string): unknown {
+  let cur: unknown = obj;
+  for (const key of path.split(".")) {
+    if (!isRecord(cur)) return undefined;
+    cur = cur[key];
+  }
+  return cur;
+}
+
+function setAt(obj: Record<string, unknown>, path: string, value: unknown): void {
+  const keys = path.split(".");
+  let cur = obj;
+  for (const key of keys.slice(0, -1)) {
+    const next = cur[key];
+    if (isRecord(next)) cur = next;
+    else {
+      const created: Record<string, unknown> = {};
+      cur[key] = created;
+      cur = created;
+    }
+  }
+  cur[keys[keys.length - 1] ?? ""] = value;
+}
+
+/** Checks one value against its field. Returns the value to keep, or an error. */
+export function checkValue(
+  field: Field,
+  value: unknown,
+): { ok: true; value: unknown } | { ok: false; error: string } {
+  const bad = (why: string) => ({ ok: false as const, error: `${field.path}: ${why}` });
+  switch (field.type) {
+    case "bool":
+      return typeof value === "boolean" ? { ok: true, value } : bad("expected true or false");
+    case "enum":
+      return typeof value === "string" && field.values.includes(value)
+        ? { ok: true, value }
+        : bad(`expected one of ${field.values.map((v) => `"${v}"`).join(", ")}`);
+    case "path":
+      return typeof value === "string" && value.trim() !== ""
+        ? { ok: true, value: value.trim() }
+        : bad("expected a folder path");
+    case "int": {
+      if (typeof value !== "number" || !Number.isFinite(value)) return bad("expected a number");
+      const n = Math.round(value);
+      if (n < field.min || n > field.max) return bad(`expected ${field.min} to ${field.max}`);
+      return { ok: true, value: n };
+    }
+    default:
+      return bad("unknown setting type");
+  }
+}
+
+/**
+ * The one place a record becomes a CockpitConfig: every caller builds it from
+ * FIELDS, so it has every setting with a checked value.
+ */
+function asConfig(record: Record<string, unknown>): CockpitConfig {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- built from FIELDS, see above
+  return record as unknown as CockpitConfig;
+}
+
+function toRecord(config: CockpitConfig): Record<string, unknown> {
+  const copy: unknown = JSON.parse(JSON.stringify(config));
+  if (!isRecord(copy)) throw new Error("config is not an object");
+  return copy;
+}
+
+function defaultRecord(): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const f of FIELDS) setAt(out, f.path, f.def);
+  return out;
+}
+
+export const DEFAULT_CONFIG: Readonly<CockpitConfig> = asConfig(defaultRecord());
+
+export function cloneConfig(config: CockpitConfig): CockpitConfig {
+  return asConfig(toRecord(config));
+}
+
+function errorMessage(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+export interface Resolved {
+  config: CockpitConfig;
+  warnings: string[];
+}
+
+/**
+ * Turns whatever config.json holds into a complete, valid config: missing
+ * settings take their defaults, invalid ones fall back with a warning, and
+ * unknown keys are reported and ignored.
+ */
+export function resolveConfig(raw: unknown): Resolved {
+  const warnings: string[] = [];
+  const record = defaultRecord();
+  if (raw === undefined || raw === null) return { config: asConfig(record), warnings };
+  if (!isRecord(raw)) {
+    return {
+      config: asConfig(record),
+      warnings: ["config.json: expected an object; using the defaults"],
+    };
+  }
+
+  if (raw.version !== undefined && raw.version !== 1) {
+    warnings.push(`version: expected 1, found ${JSON.stringify(raw.version)}`);
+  }
+  for (const [key, value] of Object.entries(raw)) {
+    if (key === "version" || key === "$schema") continue;
+    if (!GROUPS.has(key)) {
+      warnings.push(`${key}: not a Cockpit setting (ignored)`);
+      continue;
+    }
+    if (isRecord(value)) {
+      for (const sub of Object.keys(value)) {
+        const path = `${key}.${sub}`;
+        if (!FIELD_BY_PATH.has(path) && !RETIRED.has(path))
+          warnings.push(`${path}: not a Cockpit setting (ignored)`);
+      }
+    } else if (!FIELD_BY_PATH.has(key)) {
+      warnings.push(`${key}: expected an object of settings (ignored)`);
+    }
+  }
+
+  migrate(raw, record);
+  for (const f of FIELDS) {
+    const value = getAt(raw, f.path);
+    if (value === undefined) continue;
+    const checked = checkValue(f, value);
+    if (checked.ok) setAt(record, f.path, checked.value);
+    else warnings.push(`${checked.error}; using ${JSON.stringify(f.def)}`);
+  }
+  const config = asConfig(record);
+
+  if (config.fuel.critBelow >= config.fuel.warnBelow) {
+    warnings.push("fuel.critBelow must be below fuel.warnBelow; using the defaults for both");
+    config.fuel.warnBelow = DEFAULT_CONFIG.fuel.warnBelow;
+    config.fuel.critBelow = DEFAULT_CONFIG.fuel.critBelow;
+  }
+  if (config.context.critAt <= config.context.warnAt) {
+    warnings.push("context.critAt must be above context.warnAt; using the defaults for both");
+    config.context.warnAt = DEFAULT_CONFIG.context.warnAt;
+    config.context.critAt = DEFAULT_CONFIG.context.critAt;
+  }
+  return { config, warnings };
+}
+
+/** Reads config.json's text. A missing file is the defaults; broken JSON is reported. */
+export function parseConfigText(text: string | null): Resolved {
+  if (text === null || text.trim() === "") return resolveConfig(undefined);
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch (e) {
+    const { config } = resolveConfig(undefined);
+    return {
+      config,
+      warnings: [`config.json is not valid JSON (${errorMessage(e)}); using the defaults`],
+    };
+  }
+  return resolveConfig(raw);
+}
+
+/** A copy of `config` with one setting changed. Throws on an unknown path or invalid value. */
+export function withValue(config: CockpitConfig, path: string, value: unknown): CockpitConfig {
+  const field = FIELD_BY_PATH.get(path);
+  if (!field) throw new Error(`Unknown setting: ${path}`);
+  const checked = checkValue(field, value);
+  if (!checked.ok) throw new Error(checked.error);
+  const next = toRecord(config);
+  setAt(next, path, checked.value);
+  return resolveConfig(next).config;
+}
+
+/** config.json's text: every setting, so the file documents what can be changed. */
+export function serializeConfig(config: CockpitConfig): string {
+  return `${JSON.stringify({ version: 1, ...config }, null, 2)}\n`;
+}
+
+export function sections(): Array<{ title: string; fields: Field[] }> {
+  const out: Array<{ title: string; fields: Field[] }> = [];
+  for (const f of FIELDS) {
+    const last = out[out.length - 1];
+    if (last && last.title === f.section) last.fields.push(f);
+    else out.push({ title: f.section, fields: [f] });
+  }
+  return out;
+}

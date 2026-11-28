@@ -1,0 +1,291 @@
+// Settings, inside the panel: connecting Claude Code, a switch for every
+// instrument, and the other options. Every change is saved to config.json at
+// once; what the screen doesn't show can be set in that file.
+
+import { div, type Context, type NativeElement } from "gpui-kit";
+import { h_flex, v_flex } from "gpui-base";
+import { getAt, sections, type Choice, type CockpitConfig, type Field } from "../core/config.ts";
+import { stackChoices } from "../core/fit.ts";
+import type { ConnectState } from "../host/hub.ts";
+import { button, iconButton, mono, sectionTitle, segmented, toggle } from "./parts.ts";
+import { type Palette } from "./theme.ts";
+import { RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
+
+export interface SettingsActions {
+  back(cx: Context): void;
+  /** Null when the panel isn't a window (a dialog closes with Esc). */
+  close: (() => void) | null;
+  set(cx: Context, path: string, value: unknown): void;
+  reset(cx: Context): void;
+  prepare(cx: Context, action: "connect" | "disconnect"): void;
+  apply(cx: Context): void;
+  cancel(cx: Context): void;
+}
+
+export interface SettingsInfo {
+  config: CockpitConfig;
+  warnings: readonly string[];
+  connect: ConnectState;
+  connected: boolean | null;
+  configFile: string;
+}
+
+function label(f: Field, p: Palette): NativeElement {
+  return v_flex()
+    .flex_1()
+    .min_w(0)
+    .gap(2)
+    .child(div().text_size(TEXT.body).text_color(p.foreground).child(f.label))
+    .when(f.hint !== undefined, (el) =>
+      el.child(
+        div()
+          .text_size(TEXT.meta)
+          .text_color(p.muted)
+          .whitespace_normal()
+          .child(f.hint ?? ""),
+      ),
+    );
+}
+
+function fieldRow(
+  f: Field,
+  cfg: CockpitConfig,
+  p: Palette,
+  a: SettingsActions,
+): NativeElement | null {
+  const value = getAt(cfg, f.path);
+  const row = h_flex()
+    .id(`row-${f.path}`)
+    .min_h(36)
+    .py(SPACE.sm)
+    .gap(SPACE.lg)
+    .items_center()
+    .tooltip(f.help)
+    .child(label(f, p));
+  if (f.control.kind === "switch") {
+    return row.child(
+      toggle(`set-${f.path}`, value === true, p, (cx) => a.set(cx, f.path, value !== true)),
+    );
+  }
+  if (f.control.kind === "choice") {
+    const choices = segmented(
+      `set-${f.path}`,
+      f.control.choices,
+      value,
+      p,
+      (v: Choice["value"], cx) => a.set(cx, f.path, v),
+    );
+    // A wide row of choices squeezes its label into a column of short lines:
+    // put it under the label instead.
+    const labels = f.control.choices.map((c) => c.label);
+    if (stackChoices(f.label, f.hint !== undefined, labels, SIZE.panelWidth - SIZE.pad * 2)) {
+      return v_flex()
+        .id(`row-${f.path}`)
+        .py(SPACE.sm)
+        .gap(SPACE.md)
+        .tooltip(f.help)
+        .child(label(f, p))
+        .child(h_flex().child(choices));
+    }
+    return row.child(choices);
+  }
+  return null;
+}
+
+function claudeCard(info: SettingsInfo, p: Palette, a: SettingsActions): NativeElement {
+  const { connect: c, connected } = info;
+  const status =
+    connected === true
+      ? "Claude Code is connected"
+      : connected === false
+        ? "Claude Code isn't connected"
+        : "Looking for Claude Code…";
+  const explain =
+    connected === true
+      ? "Each session's status line passes through cockpit-tap, which saves its usage numbers for Cockpit and prints exactly what your own status line prints."
+      : "Cockpit reads your 5-hour and 7-day limits from Claude Code's status line. Connecting puts a small pass-through in front of yours in settings.json; it looks the same, and a backup is kept.";
+  const pending = c.pending;
+  const line = (tag: string, text: string | null, none: string) =>
+    h_flex()
+      .gap(SPACE.md)
+      .items_end()
+      .child(div().w(36).flex_none().text_size(TEXT.meta).text_color(p.dim).child(tag))
+      .child(
+        mono(text ?? none, TEXT.meta, text ? p.foreground : p.dim)
+          .flex_1()
+          .min_w(0)
+          .truncate()
+          .tooltip(text ?? none),
+      );
+
+  return v_flex()
+    .id("claude-card")
+    .gap(SPACE.md)
+    .p(SPACE.lg)
+    .rounded(RADIUS.lg)
+    .bg(p.raised)
+    .child(
+      h_flex()
+        .gap(SPACE.md)
+        .items_center()
+        .child(
+          div()
+            .size(8)
+            .flex_none()
+            .rounded(4)
+            .bg(connected === true ? p.ok : p.dim),
+        )
+        .child(div().flex_1().min_w(0).text_size(TEXT.body).font_medium().child(status))
+        .when(!pending && !c.busy && connected !== null, (el) =>
+          el.child(
+            connected
+              ? button("disconnect", "Disconnect…", "quiet", p, (cx) => a.prepare(cx, "disconnect"))
+              : button("connect", "Connect…", "solid", p, (cx) => a.prepare(cx, "connect")),
+          ),
+        ),
+    )
+    .child(div().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(explain))
+    .when(pending !== null, (el) =>
+      el.child(
+        v_flex()
+          .id("connect-preview")
+          .gap(SPACE.sm)
+          .p(SPACE.md + 2)
+          .rounded(RADIUS.md)
+          .bg(p.popover)
+          .child(
+            div()
+              .text_size(TEXT.meta)
+              .text_color(p.muted)
+              .truncate()
+              .tooltip(pending?.path ?? "")
+              .child(`statusLine in ${pending?.path ?? ""}`),
+          )
+          .child(line("now", pending?.before ?? null, "no status line"))
+          .child(line("after", pending?.after ?? null, "no status line"))
+          .child(
+            h_flex()
+              .gap(SPACE.md)
+              .justify_end()
+              .pt(SPACE.xs)
+              .child(button("cancel", "Cancel", "quiet", p, (cx) => a.cancel(cx)))
+              .child(
+                button(
+                  "apply",
+                  pending?.action === "disconnect" ? "Disconnect" : "Connect",
+                  pending?.action === "disconnect" ? "danger" : "solid",
+                  p,
+                  (cx) => a.apply(cx),
+                ),
+              ),
+          ),
+      ),
+    )
+    .when(c.message !== null, (el) =>
+      el.child(
+        div()
+          .text_size(TEXT.meta)
+          .text_color(c.error ? p.crit : p.ok)
+          .whitespace_normal()
+          .child(c.message ?? ""),
+      ),
+    );
+}
+
+export function renderSettings(info: SettingsInfo, p: Palette, a: SettingsActions): NativeElement {
+  const groups = sections()
+    .map((s) => ({
+      title: s.title,
+      rows: s.fields
+        .map((f) => fieldRow(f, info.config, p, a))
+        .filter((r): r is NativeElement => r !== null),
+    }))
+    .filter((g) => g.rows.length > 0);
+
+  return v_flex()
+    .id("cockpit-settings")
+    .size_full()
+    .min_h(0)
+    .bg(p.popover)
+    .text_color(p.foreground)
+    .child(
+      h_flex()
+        .id("settings-header")
+        .flex_none()
+        .h(SIZE.header)
+        .pl(SPACE.md + 2)
+        .pr(SPACE.md + 2)
+        .gap(SPACE.xs)
+        .items_center()
+        .border_b(1)
+        .border_color(p.border)
+        .child(iconButton("back", "back", "Back to the instruments", p, (cx) => a.back(cx)))
+        .child(div().text_size(TEXT.title).font_semibold().child("Settings"))
+        .child(div().flex_1())
+        .when(a.close !== null, (el) =>
+          el.child(iconButton("close-settings", "close", "Close", p, () => a.close?.())),
+        ),
+    )
+    .child(
+      v_flex()
+        .id("settings-body")
+        .flex_1()
+        .min_h(0)
+        .overflow_y_scrollbar()
+        .px(SIZE.pad)
+        .pt(SIZE.pad)
+        .pb(SIZE.pad)
+        .gap(20)
+        .child(claudeCard(info, p, a))
+        .children(
+          groups.map((g) =>
+            v_flex().id(`group-${g.title}`).gap(2).child(sectionTitle(g.title, p)).children(g.rows),
+          ),
+        )
+        .when(info.warnings.length > 0, (el) =>
+          el.child(
+            v_flex()
+              .id("warnings")
+              .gap(SPACE.xs)
+              .child(
+                div()
+                  .text_size(TEXT.section)
+                  .font_medium()
+                  .text_color(p.warn)
+                  .child("Problems in config.json"),
+              )
+              .children(
+                info.warnings.map((w, i) =>
+                  div()
+                    .id(`warning-${i}`)
+                    .text_size(TEXT.meta)
+                    .text_color(p.warn)
+                    .whitespace_normal()
+                    .child(w),
+                ),
+              ),
+          ),
+        )
+        .child(
+          v_flex()
+            .id("file-note")
+            .gap(SPACE.md)
+            .pt(SPACE.md)
+            .border_t(1)
+            .border_color(p.border)
+            .child(
+              div()
+                .text_size(TEXT.meta)
+                .text_color(p.muted)
+                .whitespace_normal()
+                .child(
+                  "More settings, such as the tape scale, the color thresholds and the Claude Code folder, are in config.json. Edits there apply at once.",
+                ),
+            )
+            .child(mono(info.configFile, TEXT.meta, p.dim).truncate().tooltip(info.configFile))
+            .child(
+              h_flex().child(button("reset", "Reset to defaults", "quiet", p, (cx) => a.reset(cx))),
+            ),
+        ),
+    );
+}

@@ -1,0 +1,14 @@
+pre-commit:
+  parallel: true
+  jobs:
+    - name: lint
+      glob: "*.ts"
+      run: pnpm exec oxlint --type-aware {staged_files}
+    - name: format
+      glob: "*.{ts,json,md,yml,yaml}"
+      run: pnpm exec oxfmt --check {staged_files}
+    - name: typecheck
+      run: pnpm typecheck
+    - name: tap
+      glob: "mods/cockpit/bin/*"
+      run: shellcheck -s sh {staged_files}

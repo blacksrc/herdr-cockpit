@@ -1,0 +1,10 @@
+{
+  // Tests, configs and scripts run in Node. They may import src/core only,
+  // which never touches Herdr's modules.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "paths": {}
+  },
+  "include": ["./**/*.ts", "../src/core/**/*.ts", "../*.config.ts", "../scripts/**/*.ts"]
+}

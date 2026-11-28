@@ -1,0 +1,123 @@
+import { describe, expect, it } from "vitest";
+import {
+  fitByPriority,
+  fitStrip,
+  fitWithRepeats,
+  stackChoices,
+  totalWidth,
+} from "../src/core/fit.ts";
+
+const o = { gap: 10, padding: 5 };
+const item = (key: string, priority: number, width: number) => ({ key, priority, width });
+const keys = (list: Array<{ key: string }>) => list.map((i) => i.key);
+
+describe("totalWidth", () => {
+  it("adds widths, gaps between and padding on both sides", () => {
+    expect(totalWidth([item("a", 0, 100), item("b", 1, 50)], o)).toBe(100 + 50 + 10 + 10);
+    expect(totalWidth([], o)).toBe(10);
+  });
+});
+
+describe("fitByPriority", () => {
+  const items = [
+    item("speed", 0, 100),
+    item("5h", 1, 80),
+    item("pace", 2, 40),
+    item("ctx", 3, 50),
+    item("7d", 4, 80),
+  ];
+
+  it("keeps everything when there's room, in order", () => {
+    expect(keys(fitByPriority(items, 1000, o))).toEqual(["speed", "5h", "pace", "ctx", "7d"]);
+  });
+
+  it("drops the 7-day gauge, then context, before a warning light", () => {
+    // speed + 5h + pace + ctx = 270, plus 3 gaps and the padding: exactly 310.
+    expect(keys(fitByPriority(items, 310, o))).toEqual(["speed", "5h", "pace", "ctx"]);
+    expect(keys(fitByPriority(items, 250, o))).toEqual(["speed", "5h", "pace"]);
+  });
+
+  it("always keeps at least one item", () => {
+    expect(keys(fitByPriority(items, 10, o))).toEqual(["speed"]);
+  });
+
+  it("keeps everything before the width is known", () => {
+    expect(fitByPriority(items, 0, o)).toHaveLength(5);
+  });
+});
+
+describe("fitStrip", () => {
+  const full = [item("speed", 0, 100), item("5h", 1, 120), item("7d", 4, 120)];
+  const compact = [item("speed", 0, 100), item("5h", 1, 80), item("7d", 4, 80)];
+
+  it("shows reset times when they fit", () => {
+    expect(keys(fitStrip(full, compact, 500, o))).toEqual(["speed", "5h", "7d"]);
+    expect(fitStrip(full, compact, 500, o)[1]?.width).toBe(120);
+  });
+
+  it("drops reset times before whole items", () => {
+    const shown = fitStrip(full, compact, 300, o);
+    expect(keys(shown)).toEqual(["speed", "5h", "7d"]);
+    expect(shown[1]?.width).toBe(80);
+  });
+
+  it("drops items when even the compact strip is too wide", () => {
+    expect(keys(fitStrip(full, compact, 220, o))).toEqual(["speed", "5h"]);
+  });
+});
+
+describe("stackChoices", () => {
+  const W = 428;
+
+  it("stacks wide choices that would squeeze a hint", () => {
+    expect(stackChoices("Count", true, ["New tokens", "All tokens", "Output only"], W)).toBe(true);
+    expect(stackChoices("Refresh every", true, ["1 s", "2 s", "5 s", "15 s", "30 s"], W)).toBe(
+      true,
+    );
+  });
+
+  it("keeps choices beside a label that has room", () => {
+    expect(stackChoices("Bar animation", true, ["Off", "Quick", "Smooth"], W)).toBe(false);
+    expect(stackChoices("Show the context of", false, ["Focused agent", "Fullest agent"], W)).toBe(
+      false,
+    );
+    expect(stackChoices("Show", false, ["What's left", "What's used"], W)).toBe(false);
+    expect(stackChoices("Average over", false, ["1 min", "2 min", "5 min"], W)).toBe(false);
+  });
+
+  it("stacks anything in a narrow panel", () => {
+    expect(stackChoices("Show", false, ["What's left", "What's used"], 200)).toBe(true);
+  });
+});
+
+const strip = { gap: 14, padding: 12 };
+const five = (w: number) => ({ key: "fiveHour", priority: 1, width: w });
+const seven = (w: number) => ({ key: "sevenDay", priority: 4, width: w });
+
+describe("fitWithRepeats", () => {
+  const speed = { key: "speed", priority: 0, width: 134 };
+  const ctx = { key: "context", priority: 3, width: 47 };
+  const pace = { key: "light-pace", priority: 2, width: 38 };
+  const ctxLight = { key: "light-context", priority: 2, width: 31, repeats: "context" };
+  const full = [speed, five(128), seven(115), ctx, pace, ctxLight];
+  const compact = [speed, five(82), seven(82), ctx, pace, ctxLight];
+
+  it("gives a repeating light no room while its gauge shows, so reset times fit", () => {
+    // Without the CTX light the full strip is 542px: it fits 580.
+    const shown = fitWithRepeats(full, compact, 580, strip);
+    expect(shown.map((i) => i.key)).toEqual([
+      "speed",
+      "fiveHour",
+      "sevenDay",
+      "context",
+      "light-pace",
+    ]);
+    expect(shown.find((i) => i.key === "fiveHour")?.width).toBe(128);
+  });
+
+  it("brings the light back when its gauge has to go", () => {
+    const shown = fitWithRepeats(full, compact, 330, strip);
+    expect(shown.map((i) => i.key)).toContain("light-context");
+    expect(shown.map((i) => i.key)).not.toContain("context");
+  });
+});

@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: verify (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # macOS too: the tap and the transcript reader run on BSD sh, awk, head and wc there.
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        env:
+          LEFTHOOK: "0"
+      - run: pnpm lint
+      - run: pnpm format:check
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - name: The committed bundle matches the source
+        run: git diff --exit-code -- mods/cockpit/main.js
+      - name: Shell scripts
+        if: runner.os == 'Linux'
+        run: shellcheck -s sh mods/cockpit/bin/cockpit-tap scripts/link.sh
+      - name: JSON files parse
+        run: node -e "for (const f of ['mods/cockpit/mod.json', 'keys.json']) JSON.parse(require('fs').readFileSync(f, 'utf8'))"

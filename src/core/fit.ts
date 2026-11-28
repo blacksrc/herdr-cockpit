@@ -1,0 +1,94 @@
+// Which strip items fit a block of a given width. Warnings outrank context and
+// the 7-day gauge; reset times go before any whole item does.
+
+export interface Sized {
+  /** Lower stays longer when space runs out. */
+  priority: number;
+  width: number;
+}
+
+export interface FitOptions {
+  gap: number;
+  padding: number;
+}
+
+export function totalWidth(items: readonly Sized[], o: FitOptions): number {
+  return (
+    items.reduce((w, i) => w + i.width, 0) + o.gap * Math.max(0, items.length - 1) + o.padding * 2
+  );
+}
+
+/** The items that fit in `available`, dropping the highest priority numbers first; at least one stays. */
+export function fitByPriority<T extends Sized>(
+  items: readonly T[],
+  available: number,
+  o: FitOptions,
+): T[] {
+  if (available <= 0) return [...items];
+  let shown = [...items];
+  const order = items.toSorted((a, b) => b.priority - a.priority);
+  while (shown.length > 1 && totalWidth(shown, o) > available) {
+    const drop = order.shift();
+    shown = shown.filter((i) => i !== drop);
+  }
+  return shown;
+}
+
+/** Tries the full layout, then the compact one (no reset times), then drops items. */
+export function fitStrip<T extends Sized>(
+  full: readonly T[],
+  compact: readonly T[],
+  available: number,
+  o: FitOptions,
+): T[] {
+  if (available <= 0 || totalWidth(full, o) <= available) return [...full];
+  if (totalWidth(compact, o) <= available) return [...compact];
+  return fitByPriority(compact, available, o);
+}
+
+/** About how wide a row of choices is in Settings: labels at 11.5px, padding and gaps. */
+export function choicesWidth(labels: readonly string[]): number {
+  return labels.reduce((w, l) => w + l.length * 6.4 + 20, 4);
+}
+
+/**
+ * Whether a row of choices goes under its label in Settings: beside it, the
+ * label would get less room than it needs, or a hint would wrap into a column
+ * of short lines.
+ */
+export function stackChoices(
+  label: string,
+  hasHint: boolean,
+  labels: readonly string[],
+  available: number,
+): boolean {
+  const room = available - choicesWidth(labels) - 12;
+  return room < Math.max(label.length * 7, hasHint ? 240 : 0);
+}
+
+export interface StripItem extends Sized {
+  key: string;
+  /** A light that repeats a gauge (CTX and "ctx 82%"): shown only when that gauge isn't. */
+  repeats?: string;
+}
+
+/**
+ * fitStrip, minding lights that repeat a gauge: fit without them first, so
+ * they take no room while their gauge shows; only if a gauge has to go does
+ * its light come back in its place.
+ */
+export function fitWithRepeats<T extends StripItem>(
+  full: readonly T[],
+  compact: readonly T[],
+  available: number,
+  o: FitOptions,
+): T[] {
+  const plain = (list: readonly T[]) => list.filter((i) => i.repeats === undefined);
+  const first = fitStrip(plain(full), plain(compact), available, o);
+  const shown = new Set(first.map((i) => i.key));
+  const missing = full.some((i) => i.repeats !== undefined && !shown.has(i.repeats));
+  if (!missing) return first;
+  const second = fitStrip(full, compact, available, o);
+  const keys = new Set(second.map((i) => i.key));
+  return second.filter((i) => i.repeats === undefined || !keys.has(i.repeats));
+}

@@ -1,0 +1,44 @@
+{
+  "name": "herdr-cockpit",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Cockpit for Herdr: a speed tape and fuel gauges for your Claude Code usage, in Herdr's status bar.",
+  "license": "MIT",
+  "author": "Siamak",
+  "type": "module",
+  "scripts": {
+    "build": "rolldown -c",
+    "dev": "rolldown -c --watch",
+    "typecheck": "tsc -p tsconfig.json && tsc -p test/tsconfig.json",
+    "lint": "oxlint --type-aware",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "shellcheck": "shellcheck -s sh mods/cockpit/bin/cockpit-tap",
+    "check:mod": "herdr-app check mods/cockpit",
+    "types:sync": "node scripts/sync-types.ts",
+    "verify": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm build",
+    "prepare": "lefthook install",
+    "herdr:link": "sh scripts/link.sh"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "lefthook": "2.2.4",
+    "oxfmt": "0.80.0",
+    "oxlint": "1.95.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "rolldown": "1.3.4",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@10.31.0",
+  "pnpm": {
+    "ignoredBuiltDependencies": [
+      "lefthook"
+    ]
+  }
+}

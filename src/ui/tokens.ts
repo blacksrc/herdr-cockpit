@@ -1,0 +1,56 @@
+// One scale for every size in Cockpit's views, matched to Herdr's own mods:
+// lists at 12.5–13px, meta text at 11, section titles at 11.5 medium dim,
+// 28–30px rows, 8px corners on rows and cards.
+
+/** Text sizes, px. */
+export const TEXT = {
+  /** Tick labels and light pills. */
+  micro: 10.5,
+  /** Secondary lines: resets, hints, cache, column heads. */
+  meta: 11,
+  /** Section titles, as Herdr's "Agents" header. */
+  section: 11.5,
+  /** Rows, labels and values. */
+  body: 12.5,
+  /** Window titles. */
+  title: 14,
+  /** The speed readout. */
+  hero: 26,
+  /** Herdr's status bar. */
+  strip: 11.8,
+} as const;
+
+/** Spacing, px. */
+export const SPACE = { xs: 4, sm: 6, md: 8, lg: 12, xl: 16 } as const;
+
+/** Corner radii, px. */
+export const RADIUS = { sm: 4, md: 6, lg: 8 } as const;
+
+/** Fixed sizes, px. */
+export const SIZE = {
+  /** Height of the panel's and Settings' header bar. */
+  header: 44,
+  /** Square of an icon button, and the icon in it. */
+  iconButton: 26,
+  icon: 15,
+  /** Height of buttons and of a list row. */
+  button: 26,
+  row: 28,
+  /** Padding of the panel's content. */
+  pad: 16,
+  /** The panel window: tall enough for the glide chart and five agents. */
+  panelWidth: 460,
+  panelHeight: 640,
+  /** The model and effort dropdowns. */
+  menuWidth: 220,
+} as const;
+
+/**
+ * Lines up a smaller text with a bigger one in a row. GPUI gives each line a
+ * box 1.618 × its size tall and doesn't align baselines itself: with the boxes'
+ * bottoms aligned (`items_end`), Geist's baseline sits 0.454 × the size above
+ * the bottom, so the smaller text needs lifting by the difference.
+ */
+export function baselineLift(big: number, small: number): number {
+  return Math.round(0.454 * (big - small) * 10) / 10;
+}

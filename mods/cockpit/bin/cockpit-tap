@@ -1,0 +1,59 @@
+#!/bin/sh
+# cockpit-tap: the bridge between Claude Code's status line and Cockpit, a
+# Herdr mod.
+#
+# After every reply, Claude Code hands its status-line command a JSON
+# description of the session: usage limits, context, cost, model. Cockpit's
+# Connect step puts this script in front of your own status-line command:
+#
+#   sh "$HOME/.config/herdr-app/mods/cockpit/bin/cockpit-tap" '<your command>'
+#
+# It saves the JSON where Cockpit reads it, then runs your command with the
+# same input, so your status line prints exactly what it printed before.
+# Saving never gets in the way: if it fails, your command still runs.
+
+# Cockpit's own files are private; your command keeps your umask (restored below).
+umask_was=$(umask)
+umask 077
+input=$(cat)
+
+dir=${HOME:-}/.cache/herdr-cockpit/claude
+
+sid=
+case $input in
+*'"session_id"'*)
+  rest=${input#*'"session_id"'}
+  rest=${rest#"${rest%%[!: ]*}"}
+  case $rest in
+  '"'*)
+    rest=${rest#'"'}
+    sid=${rest%%'"'*}
+    ;;
+  esac
+  ;;
+esac
+case $sid in
+'' | *[!A-Za-z0-9._-]*) sid= ;;
+esac
+
+term=${HC_TERMINAL_ID:-}
+case $term in
+*[!A-Za-z0-9._/-]*) term= ;;
+esac
+
+if [ -n "$sid" ] && [ -n "${HOME:-}" ]; then
+  if [ -d "$dir" ] || mkdir -p "$dir" 2>/dev/null; then
+    tmp=$dir/.$sid.$$.tmp
+    if printf '{"v":1,"at":%s,"terminal":"%s","data":%s}\n' "$(date +%s)" "$term" "$input" >"$tmp" 2>/dev/null; then
+      mv -f "$tmp" "$dir/$sid.json" 2>/dev/null || rm -f "$tmp" 2>/dev/null
+    else
+      rm -f "$tmp" 2>/dev/null
+    fi
+  fi
+fi
+
+[ -n "${1:-}" ] || exit 0
+umask "$umask_was"
+exec sh -c "$1" <<EOF
+$input
+EOF

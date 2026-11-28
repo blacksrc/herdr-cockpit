@@ -1,0 +1,25 @@
+{
+  // The mod's own code: it runs in Herdr's QuickJS (ES2022, no DOM, no Node).
+  // Herdr's types are pinned in types/herdr (see its README).
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "bundler",
+    "lib": ["ES2023"],
+    "types": [],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "allowImportingTsExtensions": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "paths": {
+      "herdr": ["./types/herdr/herdr.d.ts"]
+    }
+  },
+  "include": ["src/**/*.ts", "types/herdr/*.d.ts"]
+}

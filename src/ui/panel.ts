@@ -1,0 +1,889 @@
+// The panel: every instrument at full size, in a small window above the strip
+// (or a dialog from the palette). A header bar, a body, and the warning lights
+// in a footer. Each section can be switched off in Settings.
+
+import { div, type Color, type Context, type NativeElement } from "gpui-kit";
+import { h_flex, v_flex } from "gpui-base";
+import type { CockpitConfig } from "../core/config.ts";
+import { formatDuration, formatTokens } from "../core/format.ts";
+import type {
+  AgentRow,
+  AgentStatus,
+  FuelModel,
+  HeaderTarget,
+  Level,
+  Light,
+  LightAction,
+  Model,
+} from "../core/model.ts";
+import {
+  bar,
+  button,
+  control,
+  glideChart,
+  icon,
+  iconButton,
+  lightPill,
+  menu,
+  mono,
+  sectionTitle,
+  tape,
+  tapeTicks,
+  type MenuItem,
+} from "./parts.ts";
+import { levelColor, MONO, type Palette } from "./theme.ts";
+import { baselineLift, RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
+
+/** Agents listed before "Show N more". */
+export const COLLAPSED_ROWS = 5;
+
+/**
+ * How far the header's small words sit above their box's bottom to share the
+ * title's baseline. The header centres them on a fractional pixel, so the
+ * rounded result lands a pixel low without this extra one (measured).
+ */
+const HEADER_LIFT = baselineLift(TEXT.title, TEXT.meta) + 1;
+/** The readout's small words on the big number's baseline. */
+const HERO_LIFT = baselineLift(TEXT.hero, TEXT.meta);
+
+const CHART_HEIGHT = 64;
+
+export type MenuKind = "model" | "effort";
+
+export interface PanelActions {
+  settings(cx: Context): void;
+  /** Null when the panel isn't a window (a dialog closes with Esc). */
+  close: (() => void) | null;
+  focusAgent(pane: string): void;
+  toggleAgents(cx: Context): void;
+  /** Opens a dropdown, or closes the open one (null). */
+  toggleMenu(kind: MenuKind | null, cx: Context): void;
+  /** Types /model or /effort into the header's agent. */
+  pick(kind: MenuKind, value: string, target: HeaderTarget, cx: Context): void;
+  /** What a lit warning light does when clicked. */
+  act(action: LightAction): void;
+}
+
+export interface PanelState {
+  width: number;
+  agentsExpanded: boolean;
+  menu: MenuKind | null;
+  /** Under the header for a few seconds: what was typed into an agent, or why it couldn't be. */
+  note: { text: string; error: boolean } | null;
+}
+
+/** Claude Code's model aliases: each picks that family's latest model. */
+const MODELS: ReadonlyArray<readonly [string, string]> = [
+  ["fable", "Fable"],
+  ["opus", "Opus"],
+  ["sonnet", "Sonnet"],
+  ["haiku", "Haiku"],
+];
+const EFFORTS = ["auto", "low", "medium", "high", "xhigh", "max"] as const;
+
+/** About how wide a run of text is, for placing a dropdown under it. */
+function textWidth(text: string, size: number, em = 0.56): number {
+  return Math.ceil(text.length * size * em);
+}
+
+function levelText(p: Palette, level: Level): Color {
+  return level === "ok" ? p.muted : level === "idle" ? p.dim : levelColor(p, level);
+}
+
+// ---- header ------------------------------------------------------------------
+
+/** A word in the header that opens a dropdown, on the title's baseline. */
+function chip(
+  id: string,
+  text: string,
+  open: boolean,
+  tip: string,
+  p: Palette,
+  onClick: (cx: Context) => void,
+): NativeElement {
+  return control(
+    h_flex()
+      .id(id)
+      .flex_none()
+      .mb(HEADER_LIFT - 2)
+      .px(5)
+      .py(2)
+      .gap(3)
+      .items_center()
+      .rounded(RADIUS.sm)
+      .text_size(TEXT.meta)
+      .text_color(open ? p.foreground : p.muted)
+      .when(open, (el) => el.bg(p.selected))
+      .hover((s) => s.bg(p.hover).text_color(p.foreground))
+      .tooltip(tip)
+      .child(text)
+      .child(
+        div()
+          .text_size(TEXT.micro - 2)
+          .text_color(p.dim)
+          .child("▼"),
+      ),
+    onClick,
+  );
+}
+
+interface HeaderLayout {
+  modelLeft: number;
+  effortLeft: number;
+}
+
+function header(
+  m: Model,
+  p: Palette,
+  state: PanelState,
+  a: PanelActions,
+): { el: NativeElement; layout: HeaderLayout } {
+  const t = m.header.target;
+  const modelText = m.header.model;
+  const effortText = m.header.effort ? `effort ${m.header.effort}` : null;
+  const who = t ? t.name : "";
+  const modelLeft =
+    SIZE.pad + SIZE.icon + SPACE.md + textWidth("Cockpit", TEXT.title, 0.6) + SPACE.md - 5;
+  const effortLeft =
+    modelLeft + (modelText ? textWidth(modelText, TEXT.meta) + 10 + 3 + 6 + SPACE.xs : 0);
+
+  const words = h_flex()
+    .flex_1()
+    .min_w(0)
+    .items_end()
+    .gap(SPACE.md)
+    .child(div().flex_none().text_size(TEXT.title).font_semibold().child("Cockpit"));
+  const small = (text: string) =>
+    div().min_w(0).truncate().pb(HEADER_LIFT).text_size(TEXT.meta).text_color(p.muted).child(text);
+
+  let group = words;
+  if (t && (modelText || effortText)) {
+    group = group.child(
+      h_flex()
+        .flex_none()
+        .items_end()
+        .gap(SPACE.xs)
+        .when(modelText !== null, (el) =>
+          el.child(
+            chip(
+              "header-model",
+              modelText ?? "",
+              state.menu === "model",
+              `${who}'s model: click to change it`,
+              p,
+              (cx) => a.toggleMenu(state.menu === "model" ? null : "model", cx),
+            ),
+          ),
+        )
+        .when(effortText !== null, (el) =>
+          el.child(
+            chip(
+              "header-effort",
+              effortText ?? "",
+              state.menu === "effort",
+              `${who}'s effort: click to change it`,
+              p,
+              (cx) => a.toggleMenu(state.menu === "effort" ? null : "effort", cx),
+            ),
+          ),
+        ),
+    );
+  } else {
+    const sub = [modelText, effortText].filter(Boolean).join(" · ");
+    if (sub !== "") group = group.child(small(sub));
+  }
+  group = group.child(div().flex_1());
+  if (m.header.updated !== null) {
+    group = group.child(
+      div()
+        .flex_none()
+        .pb(HEADER_LIFT)
+        .text_size(TEXT.meta)
+        .text_color(p.dim)
+        .child(`updated ${m.header.updated}`),
+    );
+  }
+
+  const headerBar = h_flex()
+    .id("panel-header")
+    .flex_none()
+    .h(SIZE.header)
+    .pl(SIZE.pad)
+    .pr(SPACE.md + 2)
+    .gap(SPACE.md)
+    .items_center()
+    .border_b(1)
+    .border_color(p.border)
+    .child(icon("gauge", SIZE.icon, p.foreground))
+    // Every word in the header on the title's baseline; the row centres the
+    // group against the icons.
+    .child(group)
+    .child(
+      h_flex()
+        .flex_none()
+        .gap(2)
+        .child(iconButton("open-settings", "sliders", "Settings", p, (cx) => a.settings(cx)))
+        .when(a.close !== null, (el) =>
+          el.child(iconButton("close-panel", "close", "Close", p, () => a.close?.())),
+        ),
+    );
+  return { el: headerBar, layout: { modelLeft, effortLeft } };
+}
+
+/** The open dropdown, under its word in the header. */
+function headerMenu(
+  kind: MenuKind,
+  t: HeaderTarget,
+  layout: HeaderLayout,
+  width: number,
+  p: Palette,
+  a: PanelActions,
+): NativeElement {
+  const items: MenuItem[] =
+    kind === "model"
+      ? MODELS.map(([value, label]) => ({ value, label, checked: t.modelKey === value }))
+      : EFFORTS.map((value) => ({ value, label: value, checked: t.effort === value }));
+  const blocked: AgentStatus = "blocked";
+  const disabled =
+    t.status === blocked
+      ? `${t.name} is waiting for you. Answer it first: Enter there would answer its question.`
+      : null;
+  const left = Math.max(
+    SPACE.md,
+    Math.min(
+      width - SIZE.menuWidth - SPACE.md,
+      kind === "model" ? layout.modelLeft : layout.effortLeft,
+    ),
+  );
+  return div()
+    .absolute()
+    .top(SIZE.header - 4)
+    .left(left)
+    .child(
+      menu(
+        `menu-${kind}`,
+        kind === "model" ? `Model for ${t.name}` : `Effort for ${t.name}`,
+        items,
+        `Types /${kind} <choice> into ${t.name}, as if you had. It takes effect from its next reply.`,
+        disabled,
+        p,
+        (value, cx) => a.pick(kind, value, t, cx),
+      ),
+    );
+}
+
+// ---- speed, range, fuel, glide -------------------------------------------------
+
+function rangeRow(m: Model, p: Palette): NativeElement | null {
+  if (!m.range) return null;
+  return div()
+    .id("panel-range")
+    .text_size(TEXT.meta)
+    .text_color(levelText(p, m.range.level))
+    .tooltip(
+      "Range: how long what's left of the 5-hour limit lasts at your current speed. Amber when that's before the reset, red under 30 minutes.",
+    )
+    .child(m.range.text);
+}
+
+function speed(m: Model, cfg: CockpitConfig, p: Palette, width: number): NativeElement {
+  const t = m.tape;
+  const color = t.level === "crit" ? p.crit : t.level === "warn" ? p.warn : p.foreground;
+  const note =
+    t.perMin === null
+      ? div().text_color(p.dim).child("waiting for transcripts")
+      : t.limitLabel
+        ? div()
+            .text_color(p.crit)
+            .tooltip(
+              "The speed that would use exactly what's left of the 5-hour limit by its reset.",
+            )
+            .child(`speed limit ≈ ${t.limitLabel}`)
+        : t.learning
+          ? div()
+              .text_color(p.dim)
+              .tooltip(
+                "It shows once the transcripts are read back to the start of the 5-hour window.",
+              )
+              .child("learning the speed limit")
+          : null;
+  const range = cfg.panel.range ? rangeRow(m, p) : null;
+  return v_flex()
+    .id("panel-speed")
+    .gap(SPACE.md)
+    .child(
+      h_flex()
+        .items_end()
+        .gap(SPACE.sm)
+        .child(div().text_size(TEXT.hero).font_semibold().text_color(color).child(t.label))
+        .child(
+          div()
+            .pb(HERO_LIFT)
+            .text_size(TEXT.meta)
+            .text_color(p.muted)
+            .when(t.unitPending, (el) =>
+              el.tooltip(
+                "The speed shows as a share of the 5-hour limit once the speed limit is learned.",
+              ),
+            )
+            .child(t.unit),
+        )
+        .child(div().flex_1())
+        .when(note !== null, (el) =>
+          el.child((note ?? div()).flex_none().pb(HERO_LIFT).text_size(TEXT.meta)),
+        ),
+    )
+    .child(
+      v_flex()
+        .gap(SPACE.xs)
+        .child(
+          tape({
+            id: "panel-tape",
+            width,
+            height: 10,
+            fraction: t.fraction,
+            limitFraction: t.limitFraction,
+            level: t.level,
+            p,
+          }),
+        )
+        .child(tapeTicks("panel-ticks", width, t.ticks, p)),
+    )
+    .when(range !== null, (el) => el.child(range ?? div()));
+}
+
+function fuelColumn(f: FuelModel, p: Palette, width: number): NativeElement {
+  const color = levelColor(p, f.level);
+  return v_flex()
+    .id(`panel-${f.id}`)
+    .flex_1()
+    .min_w(0)
+    .gap(SPACE.sm)
+    .child(
+      h_flex()
+        .items_end()
+        .justify_between()
+        .child(div().text_size(TEXT.body).font_medium().child(f.title))
+        .child(mono(f.value, TEXT.body, color)),
+    )
+    .child(bar(`panel-${f.id}-bar`, width, 6, f.fraction, color, p))
+    .child(
+      v_flex()
+        .gap(2)
+        .child(
+          div()
+            .text_size(TEXT.meta)
+            .text_color(p.muted)
+            .truncate()
+            .child(f.reset ?? ""),
+        )
+        .when(f.note !== null, (el) =>
+          el.child(
+            div()
+              .text_size(TEXT.meta)
+              .text_color(f.noteLevel === "idle" ? p.dim : levelColor(p, f.noteLevel))
+              .truncate()
+              .child(f.note ?? ""),
+          ),
+        ),
+    );
+}
+
+function fuel(m: Model, p: Palette, width: number, a: PanelActions): NativeElement {
+  const cols = [m.fiveHour, m.sevenDay].filter((f): f is FuelModel => f !== null);
+  if (cols.length > 0) {
+    const gap = SPACE.xl;
+    const colWidth = Math.floor((width - gap * (cols.length - 1)) / cols.length);
+    return h_flex()
+      .id("panel-fuel")
+      .items_start()
+      .gap(gap)
+      .children(cols.map((f) => fuelColumn(f, p, colWidth)));
+  }
+  if (m.connected === false) {
+    return h_flex()
+      .id("panel-fuel")
+      .gap(SPACE.lg)
+      .items_center()
+      .p(SPACE.lg)
+      .rounded(RADIUS.lg)
+      .bg(p.raised)
+      .child(icon("plug", SIZE.icon, p.accent))
+      .child(
+        div()
+          .flex_1()
+          .min_w(0)
+          .text_size(TEXT.meta)
+          .text_color(p.muted)
+          .whitespace_normal()
+          .child("Your 5-hour and 7-day limits come from Claude Code's status line."),
+      )
+      .child(button("panel-connect", "Connect…", "solid", p, (cx) => a.settings(cx)));
+  }
+  return div()
+    .id("panel-fuel")
+    .text_size(TEXT.meta)
+    .text_color(p.dim)
+    .child(
+      m.connected === null
+        ? "Looking for Claude Code…"
+        : "Your limits show after Claude Code's next reply (Pro, Max and Ultra plans).",
+    );
+}
+
+function glide(m: Model, p: Palette, width: number): NativeElement | null {
+  const g = m.glide;
+  if (!g) return null;
+  const gl = g.glide;
+  const color =
+    gl.level === "warn" || gl.level === "crit"
+      ? levelColor(p, gl.level)
+      : gl.level === "ok"
+        ? p.ok
+        : p.accent;
+  const span = Math.max(1, g.resetsAt - g.opened);
+  const nowX = Math.round(((g.now - g.opened) / span) * width);
+  // "now" under the dot, unless it would crowd the times at either end.
+  const showNow = nowX > 56 && nowX < width - 56;
+  return v_flex()
+    .id("panel-glide")
+    .gap(SPACE.sm)
+    .child(
+      h_flex()
+        .items_end()
+        .justify_between()
+        .child(
+          h_flex()
+            .items_end()
+            .gap(SPACE.sm)
+            .child(sectionTitle("Glide path", p))
+            .child(div().text_size(TEXT.meta).text_color(p.dim).child("5-hour")),
+        )
+        .child(
+          div()
+            .text_size(TEXT.meta)
+            .text_color(gl.level === "idle" ? p.muted : color)
+            .tooltip(
+              "The glide path runs straight from nothing used when the window opens to everything used at its reset. Above it you burn too fast to last; below it you have fuel to spare.",
+            )
+            .child(gl.label),
+        ),
+    )
+    .child(
+      glideChart({
+        id: "glide-chart",
+        width,
+        height: CHART_HEIGHT,
+        opened: g.opened,
+        resetsAt: g.resetsAt,
+        now: g.now,
+        usedPct: g.usedPct,
+        curve: g.curve,
+        projection: g.projection,
+        color,
+        ahead: g.projectionLevel === "crit" ? p.crit : p.muted,
+        p,
+      }),
+    )
+    .child(
+      div()
+        .relative()
+        .w(width)
+        .h(14)
+        .text_size(TEXT.micro)
+        .text_color(p.dim)
+        .child(div().absolute().left(0).top(0).child(g.openedLabel))
+        .when(showNow, (el) =>
+          el.child(
+            div()
+              .absolute()
+              .left(nowX - 30)
+              .w(60)
+              .top(0)
+              .text_center()
+              .child("now"),
+          ),
+        )
+        .child(div().absolute().right(0).top(0).child(g.resetLabel)),
+    );
+}
+
+// ---- agents ------------------------------------------------------------------
+
+const CTX_BAR = 48;
+const PCT_W = 34;
+
+interface Column {
+  key: string;
+  head: string;
+  tip: string;
+  width: number;
+  cell(r: AgentRow): NativeElement;
+}
+
+function count(n: number): string {
+  return n < 1000 ? String(Math.round(n)) : formatTokens(n);
+}
+
+/** A right-aligned cell `w` wide. */
+function right(w: number): NativeElement {
+  return div().w(w).flex_none().text_right().text_size(TEXT.meta);
+}
+
+function columns(cfg: CockpitConfig, p: Palette): Column[] {
+  const c = cfg.agents;
+  const out: Column[] = [];
+  if (c.context) {
+    out.push({
+      key: "context",
+      head: "context",
+      tip: "How full each agent's context window is.",
+      width: CTX_BAR + SPACE.md + PCT_W,
+      cell: (r) => {
+        const color =
+          r.ctxLevel === "idle"
+            ? p.dim
+            : r.ctxLevel === "ok"
+              ? p.accent
+              : levelColor(p, r.ctxLevel);
+        return h_flex()
+          .flex_none()
+          .gap(SPACE.md)
+          .items_center()
+          .child(bar(`agent-${r.address}-ctx`, CTX_BAR, 4, (r.ctxPct ?? 0) / 100, color, p))
+          .child(
+            right(PCT_W)
+              .font_family(MONO)
+              .text_color(r.ctxLevel === "ok" || r.ctxLevel === "idle" ? p.muted : color)
+              .child(r.ctxPct === null ? "–" : `${Math.round(r.ctxPct)}%`),
+          );
+      },
+    });
+  }
+  if (c.speed) {
+    out.push({
+      key: "speed",
+      head: "speed",
+      tip: "Each agent's own tokens per minute.",
+      width: 46,
+      cell: (r) =>
+        right(46)
+          .font_family(MONO)
+          .text_color(r.speedPerMin !== null && r.speedPerMin >= 1 ? p.foreground : p.dim)
+          .child(r.speedPerMin === null ? "–" : count(r.speedPerMin)),
+    });
+  }
+  if (c.cost) {
+    out.push({
+      key: "cost",
+      head: "cost",
+      tip: "What each session would cost at API prices (Claude Code's estimate).",
+      width: 52,
+      cell: (r) =>
+        right(52)
+          .font_family(MONO)
+          .text_color(p.muted)
+          .child(
+            r.costUsd === null
+              ? "–"
+              : r.costUsd < 100
+                ? `$${r.costUsd.toFixed(2)}`
+                : `$${Math.round(r.costUsd)}`,
+          ),
+    });
+  }
+  if (c.lines) {
+    out.push({
+      key: "lines",
+      head: "lines",
+      tip: "Lines each session added and removed.",
+      width: 80,
+      cell: (r) =>
+        r.linesAdded === null && r.linesRemoved === null
+          ? right(80).text_color(p.dim).child("–")
+          : h_flex()
+              .w(80)
+              .flex_none()
+              .justify_end()
+              .gap(4)
+              .font_family(MONO)
+              .text_size(TEXT.meta)
+              .child(
+                div()
+                  .text_color(p.ok)
+                  .child(`+${count(r.linesAdded ?? 0)}`),
+              )
+              .child(
+                div()
+                  .text_color(p.crit)
+                  .child(`−${count(r.linesRemoved ?? 0)}`),
+              ),
+    });
+  }
+  if (c.time) {
+    out.push({
+      key: "time",
+      head: "time",
+      tip: "How long Claude has spent generating in each session.",
+      width: 44,
+      cell: (r) =>
+        right(44)
+          .font_family(MONO)
+          .text_color(p.muted)
+          .child(r.apiMs === null ? "–" : formatDuration(r.apiMs / 1000)),
+    });
+  }
+  if (c.cache) {
+    out.push({
+      key: "cache",
+      head: "cache",
+      tip: "How long each agent's prompt cache stays warm.",
+      width: 74,
+      cell: (r) => {
+        const text = r.cache ?? (r.reporting ? "" : "not reporting");
+        return right(74)
+          .truncate()
+          .text_color(r.cacheLevel === "warn" ? p.warn : p.dim)
+          .child(text);
+      },
+    });
+  }
+  return out;
+}
+
+function statusDot(status: AgentStatus, p: Palette): NativeElement {
+  const dot = div().size(7).flex_none().rounded(4);
+  if (status === "idle") return dot.border(1.5).border_color(p.idle);
+  if (status === "working") {
+    return dot.bg(p.working).loop("opacity", { from: 0.45, to: 1, period: 1400 });
+  }
+  return dot.bg(status === "blocked" ? p.crit : p.done);
+}
+
+function agentRow(
+  r: AgentRow,
+  cols: readonly Column[],
+  connected: boolean,
+  p: Palette,
+  a: PanelActions,
+): NativeElement {
+  const quiet = r.status === "idle" && !r.focused;
+  const tip = [r.space, r.name, r.model].filter(Boolean).join(" · ");
+  return control(
+    h_flex()
+      .id(`agent-${r.address}`)
+      .flex_none()
+      .h(SIZE.row)
+      .px(SPACE.md)
+      .gap(SPACE.md)
+      .items_center()
+      .rounded(RADIUS.lg)
+      .when(r.focused, (el) => el.bg(p.selected))
+      .hover((s) => s.bg(p.hover))
+      .tooltip(connected || r.reporting ? tip : `${tip} · not reporting yet`)
+      .child(statusDot(r.status, p))
+      .child(
+        div()
+          .flex_1()
+          .min_w(0)
+          .truncate()
+          .text_size(TEXT.body)
+          .text_color(quiet ? p.muted : p.foreground)
+          .child(r.name),
+      )
+      .children(cols.map((c) => c.cell(r))),
+    () => a.focusAgent(r.pane),
+  );
+}
+
+function agents(
+  m: Model,
+  cfg: CockpitConfig,
+  p: Palette,
+  state: PanelState,
+  a: PanelActions,
+): NativeElement {
+  const rows = m.agents;
+  const shown = state.agentsExpanded ? rows : rows.slice(0, COLLAPSED_ROWS);
+  const hidden = rows.length - shown.length;
+  const cols = columns(cfg, p);
+  const head = (c: Column) =>
+    div()
+      .w(c.width)
+      .flex_none()
+      .text_right()
+      .text_size(TEXT.meta)
+      .text_color(p.dim)
+      .tooltip(c.tip)
+      .child(c.head);
+  // The section reaches 8px into the panel's padding on both sides, so a row's
+  // highlight has room around its text while the text lines up with the
+  // other sections. Everything inside is inset by the same 8px.
+  return v_flex()
+    .id("panel-agents")
+    .flex_1()
+    .min_h(0)
+    .mx(-SPACE.md)
+    .gap(SPACE.xs)
+    .child(
+      h_flex()
+        .px(SPACE.md)
+        .gap(SPACE.md)
+        .items_end()
+        .child(
+          h_flex()
+            .flex_1()
+            .min_w(0)
+            .items_end()
+            .gap(SPACE.sm)
+            .child(sectionTitle("Agents", p))
+            .when(rows.length > 0, (el) =>
+              el.child(div().text_size(TEXT.meta).text_color(p.dim).child(String(rows.length))),
+            ),
+        )
+        .when(rows.length > 0, (el) => el.children(cols.map(head))),
+    )
+    .when(rows.length === 0, (el) =>
+      el.child(
+        div()
+          .px(SPACE.md)
+          .py(SPACE.xs)
+          .text_size(TEXT.body)
+          .text_color(p.dim)
+          .child("No Claude Code agent is running in Herdr."),
+      ),
+    )
+    .child(
+      // Only the rows scroll: as tall as they need, no taller than the room left.
+      v_flex()
+        .id("agents-rows")
+        .flex_initial()
+        .min_h(0)
+        .overflow_y_scrollbar()
+        .children(shown.map((r) => agentRow(r, cols, m.connected === true, p, a))),
+    )
+    .when(rows.length > COLLAPSED_ROWS, (el) =>
+      el.child(
+        control(
+          div()
+            .id("agents-more")
+            .self_start()
+            .mx(SPACE.md)
+            .py(2)
+            .text_size(TEXT.meta)
+            .text_color(p.muted)
+            .hover((s) => s.text_color(p.foreground))
+            .child(hidden > 0 ? `Show ${hidden} more` : "Show fewer"),
+          (cx) => a.toggleAgents(cx),
+        ),
+      ),
+    );
+}
+
+function lightsFooter(lights: readonly Light[], p: Palette, a: PanelActions): NativeElement {
+  return h_flex()
+    .id("panel-lights")
+    .flex_none()
+    .flex_wrap()
+    .gap(SPACE.sm)
+    .px(SIZE.pad)
+    .py(SPACE.md + 2)
+    .border_t(1)
+    .border_color(p.border)
+    .children(
+      lights.map((l) => {
+        const action = l.action;
+        return lightPill(l, p, action ? () => a.act(action) : undefined);
+      }),
+    );
+}
+
+export function renderPanel(
+  m: Model,
+  cfg: CockpitConfig,
+  warnings: readonly string[],
+  p: Palette,
+  state: PanelState,
+  a: PanelActions,
+): NativeElement {
+  const width = state.width || SIZE.panelWidth;
+  const inner = Math.max(240, width - SIZE.pad * 2);
+  const lights = cfg.panel.lights ? m.lights : [];
+  const top = header(m, p, state, a);
+  const target = m.header.target;
+  const glideSection = cfg.panel.glide ? glide(m, p, inner) : null;
+  const rangeAlone = !cfg.panel.speed && cfg.panel.range ? rangeRow(m, p) : null;
+
+  return v_flex()
+    .id("cockpit-panel")
+    .relative()
+    .size_full()
+    .min_h(0)
+    .bg(p.popover)
+    .text_color(p.foreground)
+    .child(top.el)
+    .child(
+      v_flex()
+        .id("panel-body")
+        .flex_1()
+        .min_h(0)
+        .overflow_hidden()
+        .px(SIZE.pad)
+        .pt(SIZE.pad)
+        .pb(SIZE.pad)
+        .gap(20)
+        .when(state.note !== null, (el) =>
+          el.child(
+            div()
+              .id("agent-note")
+              .mt(-SPACE.sm)
+              .mb(-SPACE.sm)
+              .text_size(TEXT.meta)
+              .text_color(state.note?.error ? p.crit : p.muted)
+              .truncate()
+              .tooltip(state.note?.text ?? "")
+              .child(state.note?.text ?? ""),
+          ),
+        )
+        .when(cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner)))
+        .when(rangeAlone !== null, (el) => el.child(rangeAlone ?? div()))
+        .when(cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a)))
+        .when(glideSection !== null, (el) => el.child(glideSection ?? div()))
+        .when(cfg.panel.agents, (el) => el.child(agents(m, cfg, p, state, a)))
+        .when(warnings.length > 0, (el) =>
+          el.child(
+            control(
+              div()
+                .id("panel-warnings")
+                .self_start()
+                .text_size(TEXT.meta)
+                .text_color(p.warn)
+                .hover((s) => s.opacity(0.8))
+                .child(
+                  `config.json has ${warnings.length === 1 ? "a problem" : `${warnings.length} problems`}: see Settings`,
+                ),
+              (cx) => a.settings(cx),
+            ),
+          ),
+        ),
+    )
+    .when(lights.length > 0, (el) => el.child(lightsFooter(lights, p, a)))
+    .when(state.menu !== null && target !== null, (el) =>
+      el
+        // A click anywhere else closes the dropdown.
+        .child(
+          control(div().id("menu-backdrop").absolute().top(0).left(0).size_full(), (cx) =>
+            a.toggleMenu(null, cx),
+          ),
+        )
+        .child(headerMenu(state.menu ?? "model", target ?? NO_TARGET, top.layout, width, p, a)),
+    );
+}
+
+const NO_TARGET: HeaderTarget = {
+  terminal: "",
+  name: "",
+  status: "idle",
+  modelKey: null,
+  effort: null,
+};

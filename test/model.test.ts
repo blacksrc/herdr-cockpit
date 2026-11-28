@@ -1,0 +1,548 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_CONFIG, withValue, type CockpitConfig } from "../src/core/config.ts";
+import { mergeLimits } from "../src/core/limits.ts";
+import { buildModel, type AgentLite, type ModelInput } from "../src/core/model.ts";
+import type { TapReading } from "../src/core/tap.ts";
+
+// Friday 2026-11-27 12:00 UTC (the tests run with TZ=UTC).
+const NOW = Date.UTC(2026, 10, 27, 12, 0, 0) / 1000;
+
+function reading(over: Partial<TapReading> = {}): TapReading {
+  return {
+    sessionId: "s1",
+    terminal: "t1",
+    at: NOW - 20,
+    transcriptPath: null,
+    cwd: null,
+    sessionName: null,
+    modelId: "claude-opus-5-5",
+    modelName: "Opus 5.5",
+    effort: "max",
+    fast: false,
+    costUsd: 1,
+    linesAdded: null,
+    linesRemoved: null,
+    apiMs: null,
+    context: { usedPct: 64, size: 1_000_000, tokens: 640_000 },
+    cache: { warm: true, expiresAt: NOW + 240, ttl: "5m", hitRatio: 0.9 },
+    // 2 hours into the window with 35% used: on pace (65 points last 3h43m; the reset is in 3h).
+    fiveHour: { usedPct: 35, resetsAt: NOW + 3 * 3600 },
+    // Day 3 of 7 with 68% used: runs dry on Saturday, before Tuesday's reset.
+    sevenDay: { usedPct: 68, resetsAt: NOW + 4 * 86_400 },
+    spend: null,
+    ...over,
+  };
+}
+
+const agent = (over: Partial<AgentLite> = {}): AgentLite => ({
+  address: "t1",
+  pane: "p1",
+  status: "working",
+  name: "api-refactor",
+  space: "work",
+  focused: true,
+  ...over,
+});
+
+const rows = (cache: TapReading["cache"]) =>
+  buildModel(input({ readings: [reading({ cache })] })).agents[0];
+const lit = (m: ReturnType<typeof buildModel>) => m.lights.filter((l) => l.on).map((l) => l.id);
+
+function input(over: Partial<ModelInput> = {}, config: CockpitConfig = DEFAULT_CONFIG): ModelInput {
+  const readings = over.readings ?? [reading()];
+  return {
+    now: NOW,
+    config,
+    readings,
+    limits: mergeLimits(readings, NOW),
+    speed: { perMin: 18_400, tokensPerPct: 1000, scaleMax: 40_000 },
+    agents: [agent()],
+    focusedTerminal: "t1",
+    connected: true,
+    ...over,
+  };
+}
+
+describe("tape", () => {
+  it("shows the speed against the speed limit", () => {
+    const { tape } = buildModel(input());
+    // 65 points left × 1000 tokens over 180 minutes ≈ 361 tokens/min: far slower than 18.4k.
+    expect(tape.label).toBe("18.4k");
+    expect(tape.fraction).toBeCloseTo(0.46);
+    expect(tape.limitPerMin).toBeCloseTo(361.1, 0);
+    expect(tape.level).toBe("crit");
+    expect(tape.ticks).toEqual(["0", "10k", "20k", "30k", "40k"]);
+    expect(tape.unit).toBe("new tokens / min");
+  });
+
+  it("is amber close to the limit and green under it", () => {
+    const near = buildModel(input({ speed: { perMin: 330, tokensPerPct: 1000, scaleMax: 1000 } }));
+    expect(near.tape.level).toBe("warn");
+    const under = buildModel(input({ speed: { perMin: 100, tokensPerPct: 1000, scaleMax: 1000 } }));
+    expect(under.tape.level).toBe("ok");
+  });
+
+  it("is still learning the limit without calibration", () => {
+    const { tape } = buildModel(
+      input({ speed: { perMin: 500, tokensPerPct: null, scaleMax: 1000 } }),
+    );
+    expect(tape).toMatchObject({ limitPerMin: null, learning: true, level: "ok" });
+  });
+
+  it("draws no limit line when it's switched off", () => {
+    const off = withValue(DEFAULT_CONFIG, "speed.limitLine", false);
+    expect(buildModel(input({}, off)).tape).toMatchObject({ limitPerMin: null, learning: false });
+  });
+
+  it("waits for transcript data", () => {
+    const { tape } = buildModel(
+      input({ speed: { perMin: null, tokensPerPct: null, scaleMax: 1000 } }),
+    );
+    expect(tape).toMatchObject({ label: "–", fraction: 0, level: "idle" });
+  });
+});
+
+describe("fuel", () => {
+  it("shows what's left with the reset and the pace", () => {
+    const { fiveHour, sevenDay } = buildModel(input());
+    expect(fiveHour).toMatchObject({
+      title: "5-hour",
+      value: "65% left",
+      fraction: 0.65,
+      level: "ok",
+      reset: "resets in 3h",
+      resetShort: "3h",
+      note: "on pace",
+    });
+    expect(sevenDay).toMatchObject({
+      value: "32% left",
+      level: "warn",
+      reset: "resets Tue",
+      note: "empty by Sat 21:52 at this pace",
+      noteLevel: "warn",
+    });
+  });
+
+  it("can show what's used instead", () => {
+    const used = withValue(DEFAULT_CONFIG, "fuel.show", "used");
+    expect(buildModel(input({}, used)).fiveHour).toMatchObject({
+      value: "35% used",
+      fraction: 0.35,
+    });
+  });
+
+  it("goes red below the red threshold and is missing without limits", () => {
+    const low = buildModel(
+      input({ readings: [reading({ fiveHour: { usedPct: 90, resetsAt: NOW + 3600 } })] }),
+    );
+    expect(low.fiveHour?.level).toBe("crit");
+    const none = buildModel(input({ readings: [reading({ fiveHour: null, sevenDay: null })] }));
+    expect(none.fiveHour).toBeNull();
+    expect(none.sevenDay).toBeNull();
+  });
+
+  it("says a used-up limit is empty until it resets, not when it runs dry", () => {
+    const m = buildModel(
+      input({ readings: [reading({ fiveHour: { usedPct: 100, resetsAt: NOW + 3600 } })] }),
+    );
+    expect(m.fiveHour).toMatchObject({ value: "0% left", note: "empty until it resets" });
+    expect(m.lights.find((l) => l.id === "pace")?.detail).toContain(
+      "The 5-hour limit is used up until it resets.",
+    );
+  });
+
+  it("shows a window that has reset as full, with a new window to come", () => {
+    const m = buildModel(
+      input({ readings: [reading({ fiveHour: { usedPct: 97, resetsAt: NOW - 60 } })] }),
+    );
+    expect(m.fiveHour).toMatchObject({ value: "100% left", reset: "new window", note: null });
+  });
+});
+
+describe("context and agents", () => {
+  it("follows the focused agent", () => {
+    const m = buildModel(
+      input({
+        readings: [
+          reading(),
+          reading({
+            sessionId: "s2",
+            terminal: "t2",
+            context: { usedPct: 91, size: 1, tokens: 1 },
+          }),
+        ],
+        agents: [agent(), agent({ address: "t2", name: "fix-login", focused: false })],
+      }),
+    );
+    expect(m.context).toEqual({ pct: 64, level: "ok", of: "api-refactor" });
+    expect(m.agents.map((a) => [a.name, a.ctxPct, a.ctxLevel])).toEqual([
+      ["api-refactor", 64, "ok"],
+      ["fix-login", 91, "crit"],
+    ]);
+  });
+
+  it("can follow the fullest agent instead", () => {
+    const fullest = withValue(DEFAULT_CONFIG, "context.source", "highest");
+    const m = buildModel(
+      input(
+        {
+          readings: [
+            reading(),
+            reading({
+              sessionId: "s2",
+              terminal: "t2",
+              context: { usedPct: 83, size: 1, tokens: 1 },
+            }),
+          ],
+          agents: [agent(), agent({ address: "t2", name: "fix-login", focused: false })],
+        },
+        fullest,
+      ),
+    );
+    expect(m.context).toEqual({ pct: 83, level: "warn", of: "fix-login" });
+  });
+
+  it("labels the prompt cache", () => {
+    expect(rows({ warm: true, expiresAt: NOW + 240, ttl: "5m", hitRatio: 1 })).toMatchObject({
+      cache: "cache 4m",
+      cacheLevel: "ok",
+    });
+    expect(rows({ warm: true, expiresAt: NOW + 42, ttl: "5m", hitRatio: 1 })).toMatchObject({
+      cache: "cache 42s",
+      cacheLevel: "warn",
+    });
+    expect(rows({ warm: false, expiresAt: null, ttl: null, hitRatio: null })).toMatchObject({
+      cache: "cache cold",
+    });
+    expect(rows({ warm: true, expiresAt: NOW - 5, ttl: "5m", hitRatio: 1 })).toMatchObject({
+      cache: "cache cold",
+    });
+  });
+
+  it("takes the header from the focused agent", () => {
+    expect(buildModel(input()).header).toEqual({
+      model: "Opus 5.5",
+      effort: "max",
+      updated: "20s ago",
+      target: {
+        terminal: "t1",
+        name: "api-refactor",
+        status: "working",
+        modelKey: "opus",
+        effort: "max",
+      },
+    });
+  });
+});
+
+describe("agent order", () => {
+  it("lists the focused agent first, then working ones, then idle ones, in Herdr's order within each", () => {
+    const m = buildModel(
+      input({
+        agents: [
+          agent({ address: "a", name: "idle one", status: "idle", focused: false }),
+          agent({ address: "b", name: "worker", status: "working", focused: false }),
+          agent({ address: "c", name: "idle two", status: "idle", focused: false }),
+          agent({ address: "d", name: "here", status: "idle", focused: true }),
+          agent({ address: "e", name: "waiting", status: "blocked", focused: false }),
+        ],
+        focusedTerminal: "d",
+      }),
+    );
+    expect(m.agents.map((a) => a.name)).toEqual([
+      "here",
+      "worker",
+      "waiting",
+      "idle one",
+      "idle two",
+    ]);
+  });
+});
+
+describe("lights", () => {
+  it("turns on PACE when a limit runs dry before its reset", () => {
+    const m = buildModel(input());
+    expect(lit(m)).toEqual(["pace"]);
+    expect(m.lights.find((l) => l.id === "pace")?.detail).toBe(
+      "The 7-day limit runs dry by Sat 21:52, before it resets.",
+    );
+  });
+
+  it("turns on CTX, CACHE, FAST and STALE when they apply", () => {
+    const m = buildModel(
+      input({
+        readings: [
+          reading({
+            context: { usedPct: 85, size: 1, tokens: 1 },
+            cache: { warm: true, expiresAt: NOW + 30, ttl: "5m", hitRatio: 1 },
+            fast: true,
+            sevenDay: null,
+          }),
+        ],
+        agents: [agent(), agent({ address: "t9", name: "docs", focused: false })],
+      }),
+    );
+    expect(lit(m)).toEqual(["context", "cache", "fast", "stale"]);
+    expect(m.lights.find((l) => l.id === "stale")?.detail).toContain("docs hasn't reported");
+  });
+
+  it("doesn't call agents stale before Claude Code is connected", () => {
+    const m = buildModel(input({ connected: false, agents: [agent({ address: "t9" })] }));
+    expect(lit(m)).not.toContain("stale");
+  });
+
+  it("leaves out the lights that are switched off", () => {
+    let cfg = withValue(DEFAULT_CONFIG, "lights.pace", false);
+    cfg = withValue(cfg, "lights.stale", false);
+    expect(buildModel(input({}, cfg)).lights.map((l) => l.id)).toEqual([
+      "context",
+      "cache",
+      "fast",
+      "runaway",
+      "wait",
+    ]);
+  });
+});
+
+describe("speed unit", () => {
+  const speed = { perMin: 3000, tokensPerPct: 10_000, scaleMax: 25_000 };
+
+  it("shows the share of the 5-hour limit burned per hour", () => {
+    const cfg = withValue(DEFAULT_CONFIG, "speed.unit", "pctPerHour");
+    const t = buildModel(input({ speed }, cfg)).tape;
+    // 3000 tokens a minute at 10k a point: 18 points an hour.
+    expect(t).toMatchObject({
+      label: "18%",
+      shortUnit: "/h",
+      unit: "of the 5-hour limit per hour",
+    });
+    // 65 points left over 3 hours: about 22 points an hour.
+    expect(t.limitLabel).toBe("22%/h");
+    expect(t.ticks[t.ticks.length - 1]).toBe(`${t.scaleMax}%`);
+  });
+
+  it("stays in tokens until the speed limit is learned", () => {
+    const cfg = withValue(DEFAULT_CONFIG, "speed.unit", "pctPerHour");
+    const t = buildModel(input({ speed: { ...speed, tokensPerPct: null } }, cfg)).tape;
+    expect(t).toMatchObject({ label: "3k", shortUnit: "/min", unitPending: true });
+  });
+});
+
+describe("range and glide slope", () => {
+  it("tells how long the 5-hour limit lasts at this speed", () => {
+    // 65 points left at 10k a point, 3k a minute: 3h37m, past the reset in 3h.
+    const calm = buildModel(
+      input({ speed: { perMin: 3000, tokensPerPct: 10_000, scaleMax: 25_000 } }),
+    );
+    expect(calm.fiveHour?.range).toMatchObject({ label: "3h37m", level: "ok" });
+    expect(calm.range).toEqual({ text: "Range 3h37m at this speed · resets in 3h", level: "ok" });
+    // At 18.4k a minute and 1k a point it lasts minutes: red.
+    expect(buildModel(input()).fiveHour?.range).toMatchObject({ label: "4m", level: "crit" });
+  });
+
+  it("is amber when it runs out before the reset", () => {
+    const m = buildModel(
+      input({ speed: { perMin: 5000, tokensPerPct: 10_000, scaleMax: 25_000 } }),
+    );
+    expect(m.fiveHour?.range).toMatchObject({ label: "2h10m", level: "warn" });
+  });
+
+  it("waits for the speed limit to be learned", () => {
+    const m = buildModel(input({ speed: { perMin: 3000, tokensPerPct: null, scaleMax: 25_000 } }));
+    expect(m.fiveHour?.range).toBeNull();
+    expect(m.range?.text).toBe("Range shows once the speed limit is learned");
+  });
+
+  it("marks the 5-hour gauge against its glide path", () => {
+    // Two hours into the window, the path is at 40%: 35% used is on it, 50% above.
+    expect(buildModel(input()).fiveHour?.glide).toMatchObject({ mark: "on", symbol: "◆" });
+    const fast = buildModel(
+      input({ readings: [reading({ fiveHour: { usedPct: 50, resetsAt: NOW + 3 * 3600 } })] }),
+    );
+    expect(fast.fiveHour?.glide).toMatchObject({
+      mark: "above",
+      label: "▲ 10 pts above",
+      level: "warn",
+    });
+    expect(fast.sevenDay?.glide).toBeNull();
+  });
+
+  it("charts the window: real use, the projection, and the times at both ends", () => {
+    const opened = NOW - 2 * 3600;
+    const m = buildModel(
+      input({
+        speed: { perMin: 3000, tokensPerPct: 10_000, scaleMax: 25_000 },
+        curve: {
+          points: [
+            { t: opened, tokens: 0 },
+            { t: NOW, tokens: 350_000 },
+          ],
+          fromStart: true,
+        },
+      }),
+    );
+    expect(m.glide).toMatchObject({
+      opened,
+      resetsAt: NOW + 3 * 3600,
+      usedPct: 35,
+      openedLabel: "10:00",
+      resetLabel: "15:00",
+    });
+    expect(m.glide?.curve.map((p) => p.pct)).toEqual([0, 35]);
+    // 3h37m of range is longer than the 3h left: it reaches the reset partway up.
+    expect(m.glide?.projection?.t).toBe(NOW + 3 * 3600);
+    expect(m.glide?.projectionLevel).toBe("ok");
+  });
+});
+
+const busy = (over: Partial<AgentLite["activity"]> = {}) =>
+  agent({
+    activity: { perMin: 25_000, ratePerMin: 25_000, workingSec: 20 * 60, waitingSec: 0, ...over },
+  });
+const waitingAgent = (sec: number) =>
+  agent({
+    status: "blocked",
+    activity: { perMin: 0, ratePerMin: 0, workingSec: 0, waitingSec: sec },
+  });
+
+describe("runaway, wait and status lights", () => {
+  it("lights RUNAWAY for an agent over the speed limit for long enough, and jumps to it", () => {
+    const m = buildModel(input({ agents: [busy()] }));
+    const light = m.lights.find((l) => l.id === "runaway");
+    expect(light).toMatchObject({ on: true, action: { kind: "focus", pane: "p1" } });
+    expect(light?.detail).toContain("api-refactor has burned 25k tokens a minute for 15 min");
+  });
+
+  it("needs the whole stretch of non-stop work, and a rate over the threshold", () => {
+    expect(lit(buildModel(input({ agents: [busy({ workingSec: 5 * 60 })] })))).not.toContain(
+      "runaway",
+    );
+    const fixed = withValue(DEFAULT_CONFIG, "runaway.over", "50k");
+    expect(lit(buildModel(input({ agents: [busy()] }, fixed)))).not.toContain("runaway");
+  });
+
+  it("lights WAIT for an agent that has waited for you long enough", () => {
+    const m = buildModel(input({ agents: [waitingAgent(150)] }));
+    expect(m.lights.find((l) => l.id === "wait")).toMatchObject({
+      on: true,
+      detail: "api-refactor has waited for you for 3m.",
+      action: { kind: "focus", pane: "p1" },
+    });
+    expect(lit(buildModel(input({ agents: [waitingAgent(60)] })))).not.toContain("wait");
+  });
+
+  it("lights STATUS from the status page, and opens it", () => {
+    const on = withValue(DEFAULT_CONFIG, "lights.status", true);
+    const m = buildModel(
+      input(
+        {
+          service: {
+            status: { level: "minor", summary: "Claude Code: degraded performance", problems: [] },
+            error: false,
+          },
+        },
+        on,
+      ),
+    );
+    expect(m.lights.find((l) => l.id === "status")).toMatchObject({
+      on: true,
+      level: "warn",
+      detail: "Claude Code: degraded performance",
+      action: { kind: "open", url: "https://status.claude.com" },
+    });
+    const waiting = buildModel(input({ service: { status: null, error: false } }, on));
+    expect(waiting.lights.find((l) => l.id === "status")).toMatchObject({
+      on: false,
+      detail: "Reading status.claude.com…",
+    });
+    expect(buildModel(input()).lights.map((l) => l.id)).not.toContain("status");
+  });
+});
+
+describe("strip modes", () => {
+  it("picks the instrument that matters most for a smart strip", () => {
+    // 18.4k a minute against a 361-token limit: the speed.
+    expect(buildModel(input()).smart).toBe("speed");
+    let cfg = withValue(DEFAULT_CONFIG, "strip.speed", false);
+    const low = input(
+      { readings: [reading({ fiveHour: { usedPct: 70, resetsAt: NOW + 3 * 3600 } })] },
+      cfg,
+    );
+    expect(buildModel(low).smart).toBe("fiveHour");
+    cfg = withValue(cfg, "strip.fiveHour", false);
+    expect(buildModel(input({}, cfg)).smart).toBe("sevenDay");
+  });
+
+  it("goes quiet while no agent works, when asked", () => {
+    const quiet = withValue(DEFAULT_CONFIG, "strip.quiet", true);
+    expect(buildModel(input({ agents: [agent({ status: "idle" })] }, quiet)).quiet).toBe(true);
+    expect(buildModel(input({}, quiet)).quiet).toBe(false);
+    expect(buildModel(input({ agents: [agent({ status: "idle" })] })).quiet).toBe(false);
+  });
+});
+
+describe("agent list settings", () => {
+  const three = [
+    agent({
+      address: "t1",
+      name: "beta",
+      focused: false,
+      activity: { perMin: 100, ratePerMin: 0, workingSec: 0, waitingSec: 0 },
+    }),
+    agent({
+      address: "t2",
+      name: "alpha",
+      focused: false,
+      activity: { perMin: 900, ratePerMin: 0, workingSec: 0, waitingSec: 0 },
+    }),
+    agent({
+      address: "t3",
+      name: "gamma",
+      focused: false,
+      activity: { perMin: 400, ratePerMin: 0, workingSec: 0, waitingSec: 0 },
+    }),
+  ];
+  const names = (sort: string) =>
+    buildModel(
+      input(
+        { agents: three, focusedTerminal: null },
+        withValue(DEFAULT_CONFIG, "agents.sort", sort),
+      ),
+    ).agents.map((r) => r.name);
+
+  it("sorts by speed, by name, or keeps Herdr's order", () => {
+    expect(names("speed")).toEqual(["alpha", "gamma", "beta"]);
+    expect(names("name")).toEqual(["alpha", "beta", "gamma"]);
+    expect(names("focus")).toEqual(["beta", "alpha", "gamma"]);
+  });
+
+  it("hides agent names and spaces in privacy mode", () => {
+    const m = buildModel(
+      input(
+        { agents: three, focusedTerminal: null },
+        withValue(DEFAULT_CONFIG, "display.privacy", true),
+      ),
+    );
+    expect(m.agents.map((r) => [r.name, r.space])).toEqual([
+      ["Agent 1", ""],
+      ["Agent 2", ""],
+      ["Agent 3", ""],
+    ]);
+  });
+});
+
+describe("recent run-dry estimate", () => {
+  it("judges the 5-hour pace by the last 30 minutes when asked", () => {
+    const cfg = withValue(DEFAULT_CONFIG, "fuel.paceFrom", "recent");
+    // 10k tokens a minute at 10k a point: 1 point a minute, empty in 65 minutes.
+    const m = buildModel(
+      input(
+        { speed: { perMin: 3000, tokensPerPct: 10_000, scaleMax: 25_000, recentPerMin: 10_000 } },
+        cfg,
+      ),
+    );
+    expect(m.fiveHour?.note).toBe("empty at 13:05 at this pace");
+    // The window average says it's on pace.
+    expect(buildModel(input()).fiveHour?.note).toBe("on pace");
+  });
+});

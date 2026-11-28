@@ -1,0 +1,172 @@
+import { describe, expect, it } from "vitest";
+import {
+  clamp,
+  formatAgo,
+  formatClock,
+  formatDeadline,
+  formatDuration,
+  formatMoment,
+  formatPercent,
+  formatReset,
+  formatTokens,
+  formatUntil,
+  formatWeekday,
+  niceCeil,
+} from "../src/core/format.ts";
+
+// 2026-11-27 (a Friday) 12:00:00 UTC; the tests run with TZ=UTC.
+const NOON = Date.UTC(2026, 10, 27, 12, 0, 0) / 1000;
+
+describe("formatTokens", () => {
+  it.each([
+    [0, "0"],
+    [999, "999"],
+    [999.6, "1k"],
+    [1000, "1k"],
+    [9_540, "9.5k"],
+    [18_400, "18.4k"],
+    [99_949, "99.9k"],
+    [99_950, "100k"],
+    [412_300, "412k"],
+    [999_499, "999k"],
+    [999_500, "1M"],
+    [1_234_567, "1.2M"],
+    [120_000_000, "120M"],
+  ])("%d → %s", (n, text) => {
+    expect(formatTokens(n)).toBe(text);
+  });
+
+  it("marks values it can't show", () => {
+    expect(formatTokens(Number.NaN)).toBe("–");
+    expect(formatTokens(-5)).toBe("–");
+  });
+});
+
+describe("formatPercent", () => {
+  it("rounds to whole percents", () => {
+    expect(formatPercent(57.6)).toBe("58%");
+    expect(formatPercent(Number.POSITIVE_INFINITY)).toBe("–");
+  });
+});
+
+describe("formatDuration", () => {
+  it.each([
+    [0, "0m"],
+    [30, "<1m"],
+    [42 * 60, "42m"],
+    [59 * 60 + 40, "1h"],
+    [2 * 3600 + 12 * 60, "2h12m"],
+    [5 * 3600, "5h"],
+    [3 * 86_400 + 4 * 3600, "3d4h"],
+    [2 * 86_400, "2d"],
+  ])("%d s → %s", (sec, text) => {
+    expect(formatDuration(sec)).toBe(text);
+  });
+
+  it("can space the parts", () => {
+    expect(formatDuration(2 * 3600 + 12 * 60, true)).toBe("2h 12m");
+  });
+});
+
+describe("clock and weekday", () => {
+  it("formats local time", () => {
+    expect(formatClock(NOON + 4 * 3600 + 40 * 60)).toBe("16:40");
+    expect(formatClock(NOON - 12 * 3600 + 5 * 60)).toBe("00:05");
+    expect(formatWeekday(NOON)).toBe("Fri");
+    expect(formatWeekday(NOON + 2 * 86_400)).toBe("Sun");
+  });
+});
+
+describe("formatUntil", () => {
+  it("counts down within a day and names the day after that", () => {
+    expect(formatUntil(NOON + 42 * 60, NOON)).toBe("42m");
+    expect(formatUntil(NOON + 2 * 3600 + 12 * 60, NOON, true)).toBe("2h 12m");
+    expect(formatUntil(NOON + 2 * 86_400, NOON)).toBe("Sun");
+    expect(formatUntil(NOON - 1, NOON)).toBe("now");
+  });
+
+  it("says 7d rather than today's weekday a week ahead", () => {
+    expect(formatUntil(NOON + 7 * 86_400, NOON)).toBe("7d");
+  });
+});
+
+describe("formatMoment and formatDeadline", () => {
+  it("uses the clock today and the weekday later in the week", () => {
+    expect(formatMoment(NOON + 3600, NOON)).toBe("13:00");
+    expect(formatMoment(NOON + 3 * 86_400, NOON)).toBe("Mon");
+    expect(formatMoment(NOON + 20 * 86_400, NOON)).toBe("20d");
+    expect(formatDeadline(NOON + 3600, NOON)).toBe("at 13:00");
+    expect(formatDeadline(NOON + 3 * 86_400 + 1800, NOON)).toBe("by Mon 12:30");
+    expect(formatDeadline(NOON + 20 * 86_400, NOON)).toBe("in 20d");
+  });
+});
+
+describe("formatAgo", () => {
+  it.each([
+    [2, "just now"],
+    [12, "12s ago"],
+    [180, "3m ago"],
+    [7200, "2h ago"],
+    [3 * 86_400, "3d ago"],
+  ])("%d s → %s", (sec, text) => {
+    expect(formatAgo(sec)).toBe(text);
+  });
+});
+
+describe("niceCeil and clamp", () => {
+  it.each([
+    [0, 1],
+    [1, 1],
+    [1.2, 2],
+    [2, 2],
+    [2.1, 2.5],
+    [3, 5],
+    [7, 10],
+    [18_400, 20_000],
+    [22_000, 25_000],
+    [41_000, 50_000],
+  ])("niceCeil(%d) = %d", (x, y) => {
+    expect(niceCeil(x)).toBe(y);
+  });
+
+  it("clamps", () => {
+    expect(clamp(5, 0, 1)).toBe(1);
+    expect(clamp(-5, 0, 1)).toBe(0);
+    expect(clamp(0.5, 0, 1)).toBe(0.5);
+  });
+});
+
+// Friday 2026-11-27, in UTC (the tests run with TZ=UTC).
+const at = (h: number, m: number, day = 27) => Date.UTC(2026, 10, day, h, m) / 1000;
+
+describe("clock and reset styles", () => {
+  it("shows a 12-hour clock when asked", () => {
+    expect(formatClock(at(16, 40))).toBe("16:40");
+    expect(formatClock(at(16, 40), "12h")).toBe("4:40 PM");
+    expect(formatClock(at(0, 5), "12h")).toBe("12:05 AM");
+    expect(formatClock(at(12, 0), "12h")).toBe("12:00 PM");
+  });
+
+  it("shows a reset as time left by default", () => {
+    expect(formatReset(at(14, 12), at(12, 0))).toEqual({
+      long: "resets in 2h 12m",
+      short: "2h12m",
+    });
+    expect(formatReset(at(9, 0, 30), at(12, 0))).toEqual({ long: "resets Mon", short: "Mon" });
+  });
+
+  it("or as the time of day it happens", () => {
+    const clock = { clock: "24h", resets: "clock" } as const;
+    expect(formatReset(at(14, 12), at(12, 0), clock)).toEqual({
+      long: "resets at 14:12",
+      short: "14:12",
+    });
+    expect(formatReset(at(9, 0, 30), at(12, 0), clock)).toEqual({
+      long: "resets Mon 09:00",
+      short: "Mon",
+    });
+    expect(formatReset(at(14, 12), at(12, 0), { clock: "12h", resets: "clock" }).short).toBe(
+      "2:12 PM",
+    );
+  });
+});

@@ -1,0 +1,84 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import", "vitest"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn",
+    "perf": "warn"
+  },
+  "env": {
+    "builtin": true,
+    "es2022": true
+  },
+  "ignorePatterns": ["mods/cockpit/main.js", "types/herdr/**"],
+  "rules": {
+    "eqeqeq": ["error", "smart"],
+    "no-var": "error",
+    "prefer-const": "error",
+    "typescript/consistent-type-imports": "error",
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": "error",
+    "no-restricted-globals": [
+      "error",
+      {
+        "name": "setTimeout",
+        "message": "Herdr mods have no setTimeout: use cx.timer.after()."
+      },
+      {
+        "name": "setInterval",
+        "message": "Herdr mods have no setInterval: use cx.timer.every()."
+      },
+      {
+        "name": "clearTimeout",
+        "message": "Herdr mods have no timers: cancel the Task cx.timer returned."
+      },
+      {
+        "name": "clearInterval",
+        "message": "Herdr mods have no timers: cancel the Task cx.timer returned."
+      },
+      {
+        "name": "Intl",
+        "message": "Herdr's QuickJS runtime has no Intl: use src/core/format.ts."
+      },
+      {
+        "name": "TextEncoder",
+        "message": "Herdr's QuickJS runtime has no TextEncoder."
+      },
+      {
+        "name": "TextDecoder",
+        "message": "Herdr's QuickJS runtime has no TextDecoder."
+      },
+      {
+        "name": "structuredClone",
+        "message": "Herdr's QuickJS runtime has no structuredClone."
+      },
+      {
+        "name": "AbortController",
+        "message": "Herdr's QuickJS runtime has no AbortController."
+      },
+      {
+        "name": "document",
+        "message": "Herdr mods have no DOM."
+      },
+      {
+        "name": "requestAnimationFrame",
+        "message": "Animate natively with .transition(), never per frame."
+      }
+    ],
+    "no-shadow": [
+      "warn",
+      {
+        "allow": ["cx", "_cx"]
+      }
+    ],
+    "no-await-in-loop": "off"
+  },
+  "overrides": [
+    {
+      "files": ["test/**", "scripts/**", "*.config.ts"],
+      "rules": {
+        "no-restricted-globals": "off"
+      }
+    }
+  ]
+}

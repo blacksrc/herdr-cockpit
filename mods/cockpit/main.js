@@ -1,0 +1,3948 @@
+// Cockpit for Herdr, built from src/ by Rolldown. Edit the TypeScript in src/, not this file.
+
+import { Background, PathBuilder, View, div, svg } from "gpui-kit";
+import { agents as agents$1, appHome, checking, closeOverlay, exec, focused, home, nextCommand, openOverlay, props, readTextFile, run, settings, theme, watchFolder, window as window$1, writeTextFile } from "herdr";
+import * as fs from "fs/promises";
+import { h_flex, v_flex } from "gpui-base";
+
+// src/core/paths.ts
+/** The folder of a module file, from a URL ("file:///…/main.js?v=3") or a plain path. */
+function dirOfModule(url) {
+	if (!url) return null;
+	let path = url.replace(/[?#].*$/, "");
+	if (path.startsWith("file://")) path = path.slice(7);
+	if (!path.startsWith("/")) return null;
+	try {
+		path = decodeURIComponent(path);
+	} catch {
+		return null;
+	}
+	const slash = path.lastIndexOf("/");
+	return slash > 0 ? path.slice(0, slash) : null;
+}
+/**
+* This module's file from a stack trace. Herdr's QuickJS leaves import.meta.url
+* undefined, but its stack frames name the module: "at f (/…/mods/cockpit/main.js?v=3:12:8)".
+*/
+function moduleFromStack(stack) {
+	return /(\/[^\s()]*\/main\.js)(?:\?[^\s:()]*)?:\d+/.exec(stack ?? "")?.[1] ?? null;
+}
+
+// src/host/env.ts
+let cached = null;
+function paths() {
+	if (cached) return cached;
+	const h = home();
+	const app = appHome();
+	let url;
+	try {
+		url = import.meta.url ?? moduleFromStack((/* @__PURE__ */ new Error("where am I")).stack) ?? void 0;
+	} catch {
+		url = void 0;
+	}
+	const loadedFrom = dirOfModule(url);
+	const modDir = `${app}/mods/${(loadedFrom ? loadedFrom.slice(loadedFrom.lastIndexOf("/") + 1) : "cockpit") || "cockpit"}`;
+	cached = {
+		home: h,
+		modDir,
+		tapScript: `${modDir}/bin/cockpit-tap`,
+		tapDir: `${h}/.cache/herdr-cockpit/claude`,
+		configDir: `${app}/data/cockpit`,
+		configFile: `${app}/data/cockpit/config.json`
+	};
+	return cached;
+}
+
+// src/core/config.ts
+const SWITCH = { kind: "switch" };
+const FILE = { kind: "file" };
+function bool(path, def, section, label, help, hint) {
+	return {
+		path,
+		type: "bool",
+		def,
+		section,
+		label,
+		help,
+		control: SWITCH,
+		...hint === void 0 ? {} : { hint }
+	};
+}
+function choice(path, def, section, label, help, choices, hint) {
+	return {
+		path,
+		type: "enum",
+		def,
+		values: choices.map(([v]) => v),
+		section,
+		label,
+		help,
+		control: {
+			kind: "choice",
+			choices: choices.map(([value, l]) => ({
+				value,
+				label: l
+			}))
+		},
+		...hint === void 0 ? {} : { hint }
+	};
+}
+function numbers(path, def, range, section, label, help, choices, hint) {
+	return {
+		path,
+		type: "int",
+		def,
+		min: range[0],
+		max: range[1],
+		section,
+		label,
+		help,
+		control: {
+			kind: "choice",
+			choices: choices.map(([value, l]) => ({
+				value,
+				label: l
+			}))
+		},
+		...hint === void 0 ? {} : { hint }
+	};
+}
+const STRIP = "Status bar";
+const PANEL = "Panel";
+/** Every setting, in the order the settings screen shows them. */
+const FIELDS = [
+	bool("strip.speed", true, STRIP, "Speed tape", "Your token speed in the status bar: a small tape with the speed limit marked in red, and the number beside it."),
+	bool("strip.range", true, STRIP, "Range", "How long the 5-hour limit lasts at your current speed, next to the 5h gauge: amber when it runs out before the reset, red under 30 minutes."),
+	bool("strip.fiveHour", true, STRIP, "5-hour fuel", "How much of the 5-hour usage limit is left, as a small bar and a percentage."),
+	bool("strip.glide", true, STRIP, "Glide-slope mark", "A mark after the 5-hour percentage: ◆ on pace to last exactly until the reset, ▲ above that line (burning too fast), ▼ below it (fuel to spare)."),
+	bool("strip.sevenDay", true, STRIP, "7-day fuel", "How much of the weekly usage limit is left. It's the first gauge to go when the status bar is narrow."),
+	bool("strip.context", true, STRIP, "Context", "How full the agent's context window is (see Context below for which agent)."),
+	bool("strip.lights", true, STRIP, "Warning lights", "Warning lights that are on, as colored dots with a word. Lights that are off never show in the status bar."),
+	bool("strip.resetTimes", false, STRIP, "Time to reset", "When each limit refills, after its gauge (↻3h12m). Dropped first when the status bar is narrow."),
+	bool("strip.smart", false, STRIP, "Smart strip", "One instrument instead of all of them: whichever matters most right now. The speed normally; the 5-hour fuel when it runs low; the context when it's nearly full. Warning lights still show."),
+	bool("strip.quiet", false, STRIP, "Quiet while idle", "While no agent is working, the status bar shows only the gauge icon and any warning lights that are on."),
+	bool("panel.speed", true, PANEL, "Speed tape", "The big speed readout and tape, with the speed limit line and its scale."),
+	bool("panel.range", true, PANEL, "Range", "A line under the tape: how long the 5-hour limit lasts at this speed, and when it resets."),
+	bool("panel.fuel", true, PANEL, "Fuel gauges", "The 5-hour and 7-day limits side by side, with their reset times and run-dry estimates."),
+	bool("panel.glide", true, PANEL, "Glide path chart", "A chart of the 5-hour window: your real use against the straight line that would empty it exactly at the reset, with where this speed takes you."),
+	bool("panel.agents", true, PANEL, "Agents", "Every Claude Code agent in Herdr, one row each. Click a row to jump to its pane."),
+	bool("panel.lights", true, PANEL, "Warning lights", "Every warning light at the bottom of the panel, lit or dark, so you can see what's being watched."),
+	bool("agents.context", true, "Agent columns", "Context", "How full each agent's context window is, as a bar and a percentage."),
+	bool("agents.cache", true, "Agent columns", "Prompt cache", "How long each agent's prompt cache stays warm. Replying after it goes cold re-reads the whole context."),
+	bool("agents.speed", false, "Agent columns", "Speed", "Each agent's own tokens per minute, so the one burning the most stands out."),
+	bool("agents.cost", false, "Agent columns", "Cost", "What each session would cost at API prices, as Claude Code estimates it. On Pro and Max plans you don't pay this; it shows what your plan is worth."),
+	bool("agents.lines", false, "Agent columns", "Lines changed", "Lines each session added and removed (+1.2k −340), as Claude Code counts them."),
+	bool("agents.time", false, "Agent columns", "Time", "How long Claude has spent generating in each session (its API time), not counting the time it waited for you."),
+	choice("agents.sort", "focus", "Agent columns", "Sort by", "The agents' order: the focused one first, then those at work, then idle ones; or by speed or context (highest first); or by name.", [
+		["focus", "Focus"],
+		["speed", "Speed"],
+		["context", "Context"],
+		["name", "Name"]
+	]),
+	bool("lights.pace", true, "Warning lights", "PACE", "At the average pace since a limit's window opened, it runs dry before it resets."),
+	bool("lights.context", true, "Warning lights", "CTX", "The agent's context is nearly full (see Context below for the threshold). Claude Code compacts or stops soon after."),
+	bool("lights.cache", true, "Warning lights", "CACHE", "The focused agent's prompt cache expires within a minute. Reply before then and the next turn is cheap; after, it re-reads the whole context."),
+	bool("lights.fast", true, "Warning lights", "FAST", "An agent runs in fast mode, which costs more per token."),
+	bool("lights.stale", true, "Warning lights", "STALE", "A working agent hasn't reported to Cockpit for 10 minutes. A project's own statusLine setting can bypass Cockpit's tap."),
+	bool("lights.runaway", true, "Warning lights", "RUNAWAY", "One agent, by itself, has burned faster than the speed limit (or the rate set below) for a stretch of non-stop work, without once stopping to wait for you. Click it to jump to that agent."),
+	bool("lights.wait", true, "Warning lights", "WAIT", "An agent has been waiting for you (a question or a permission) for longer than the time set below. Click it to jump to that agent."),
+	bool("lights.status", false, "Warning lights", "STATUS", "Claude's status page reports a problem. Cockpit reads status.claude.com every 5 minutes for this; it's the only network request Cockpit makes, and it sends nothing about you. Off until you turn it on. Click the light to open the page.", "Reads status.claude.com every 5 minutes"),
+	choice("runaway.over", "limit", "Runaway, wait and status", "Runaway above", "How fast one agent must burn to count as a runaway: faster than the speed limit (20k tokens per minute until the limit is learned), or a fixed rate.", [
+		["limit", "Speed limit"],
+		["10k", "10k/min"],
+		["20k", "20k/min"],
+		["50k", "50k/min"]
+	]),
+	numbers("runaway.minutes", 15, [5, 120], "Runaway, wait and status", "Runaway after", "For how long an agent must keep that pace, working without a stop, before RUNAWAY lights. Its speed is averaged over this time.", [
+		[10, "10 min"],
+		[15, "15 min"],
+		[30, "30 min"]
+	]),
+	numbers("wait.minutes", 2, [1, 60], "Runaway, wait and status", "Wait after", "How long an agent may wait for you before WAIT lights.", [
+		[1, "1 min"],
+		[2, "2 min"],
+		[5, "5 min"]
+	]),
+	choice("status.watch", "claude", "Runaway, wait and status", "Status watches", "Which parts of the status page light STATUS: only Claude Code and the Claude API it runs on, or anything on the page (claude.ai, the console, cloud platforms…).", [["claude", "Claude Code + API"], ["all", "Everything"]]),
+	choice("speed.unit", "tokens", "Speed", "Speed in", "Tokens per minute, or the share of the 5-hour limit you burn per hour (18%/h against a limit of 9%/h says more than raw tokens). The share needs the speed limit learned first; until then the speed shows in tokens.", [["tokens", "Tokens/min"], ["pctPerHour", "% per hour"]]),
+	choice("speed.count", "new", "Speed", "Count", "Which tokens make up the speed. New leaves out cache reads, which re-send the whole context on every turn and would swamp everything else; All counts them too; Output counts only what Claude writes.", [
+		["new", "New tokens"],
+		["all", "All tokens"],
+		["output", "Output only"]
+	]),
+	numbers("speed.windowSec", 120, [30, 900], "Speed", "Average over", "The speed is the tokens of this last stretch of time, per minute. Shorter reacts faster; longer is steadier.", [
+		[60, "1 min"],
+		[120, "2 min"],
+		[300, "5 min"]
+	]),
+	choice("speed.scale", "15m", "Speed", "Tape scale", "What the tape's end fits: your top speed of the last 15 minutes or hour (with the speed limit always in view), or a fixed number of tokens per minute.", [
+		["15m", "15 min"],
+		["1h", "1 hour"],
+		["25k", "25k"],
+		["50k", "50k"],
+		["100k", "100k"]
+	]),
+	bool("speed.limitLine", true, "Speed", "Speed limit line", "The red line on the tape: the speed that would use exactly what's left of the 5-hour limit by its reset. Needs a Pro, Max or Ultra plan, whose limits Claude Code reports."),
+	choice("fuel.show", "left", "Fuel", "Show", "Whether the fuel gauges count down what's left of each limit, or count up what's used.", [["left", "What's left"], ["used", "What's used"]]),
+	choice("fuel.paceFrom", "window", "Fuel", "Run-dry estimate", "How the 5-hour 'empty at … at this pace' note and the PACE light judge your pace: the average since the window opened (steady), or the last 30 minutes (quick to react, needs the speed limit learned). The 7-day limit always uses its window's average.", [["window", "Whole window"], ["recent", "Last 30 min"]]),
+	numbers("fuel.warnBelow", 40, [1, 99], "Fuel", "Amber below", "A fuel gauge turns amber when less than this much of its limit is left.", [
+		[30, "30%"],
+		[40, "40%"],
+		[50, "50%"]
+	]),
+	numbers("fuel.critBelow", 15, [0, 98], "Fuel", "Red below", "A fuel gauge turns red when less than this much of its limit is left.", [
+		[5, "5%"],
+		[10, "10%"],
+		[15, "15%"],
+		[20, "20%"]
+	]),
+	choice("context.source", "focused", "Context", "Show the context of", "Which agent's context the status bar and the CTX light follow: the one you're focused on (or the latest to report), or whichever is fullest.", [["focused", "Focused agent"], ["highest", "Fullest agent"]]),
+	numbers("context.warnAt", 80, [1, 100], "Context", "Amber at", "A context turns amber, and CTX lights, when it's at least this full.", [
+		[60, "60%"],
+		[70, "70%"],
+		[80, "80%"]
+	]),
+	numbers("context.critAt", 90, [1, 100], "Context", "Red at", "A context turns red when it's at least this full.", [
+		[85, "85%"],
+		[90, "90%"],
+		[95, "95%"]
+	]),
+	choice("display.clock", "24h", "Display", "Clock", "How times of day show: 16:40 or 4:40 PM.", [["24h", "24-hour"], ["12h", "12-hour"]]),
+	choice("display.resets", "relative", "Display", "Reset times", "Whether a reset shows as the time left (in 2h 12m) or the time of day it happens (at 07:20).", [["relative", "In 2h"], ["clock", "At 07:20"]]),
+	bool("display.colorBlind", false, "Display", "Color-blind palette", "Blue, orange and vermillion instead of green, amber and red, for red-green color blindness."),
+	bool("display.privacy", false, "Display", "Hide agent names", "Shows agents as Agent 1, Agent 2… everywhere in Cockpit, and leaves out their spaces, for screen sharing and screenshots."),
+	numbers("pollSec", 5, [1, 120], "Refresh", "Refresh every", "How often the speed and bars update while an agent works (every 30 seconds when none does). Limits update the moment Claude Code reports them.", [
+		[1, "1 s"],
+		[2, "2 s"],
+		[5, "5 s"],
+		[15, "15 s"],
+		[30, "30 s"]
+	]),
+	choice("animation", "smooth", "Refresh", "Bar animation", "How bars move to a new value: they jump, or glide quickly or smoothly.", [
+		["off", "Off"],
+		["quick", "Quick"],
+		["smooth", "Smooth"]
+	]),
+	{
+		path: "pace.windowMin",
+		type: "int",
+		def: 60,
+		min: 10,
+		max: 300,
+		section: "Advanced",
+		label: "Learn the speed limit over",
+		hint: "Minutes",
+		help: "How far back Cockpit matches the 5-hour percentage against transcript tokens to learn what one percent costs.",
+		control: FILE
+	},
+	{
+		path: "pace.minDeltaPct",
+		type: "int",
+		def: 2,
+		min: 1,
+		max: 50,
+		section: "Advanced",
+		label: "Smallest 5-hour change to learn from",
+		hint: "Percentage points",
+		help: "The 5-hour percentage must move at least this much before Cockpit learns from it; smaller moves are too coarse.",
+		control: FILE
+	},
+	{
+		path: "pace.glideBand",
+		type: "int",
+		def: 5,
+		min: 1,
+		max: 50,
+		section: "Advanced",
+		label: "On the glide path within",
+		hint: "Percentage points",
+		help: "How far from the glide path still counts as on it (◆) rather than above (▲) or below (▼).",
+		control: FILE
+	},
+	{
+		path: "claude.configDir",
+		type: "path",
+		def: "~/.claude",
+		section: "Advanced",
+		label: "Claude Code folder",
+		hint: "Where settings.json and projects/ live (CLAUDE_CONFIG_DIR)",
+		help: "Claude Code's folder, if you moved it with CLAUDE_CONFIG_DIR. Cockpit reads transcripts from its projects/ and connects through its settings.json.",
+		control: FILE
+	}
+];
+/** Tokens per minute for a runaway threshold; null follows the speed limit. */
+function runawayRate(over) {
+	return over === "limit" ? null : Number.parseInt(over, 10) * 1e3;
+}
+/** How far back the tape's scale looks for the top speed, ms; or its fixed end in tokens per minute. */
+function scaleSetting(scale) {
+	if (scale === "15m") return { spanMs: 9e5 };
+	if (scale === "1h") return { spanMs: 36e5 };
+	return { fixed: Number.parseInt(scale, 10) * 1e3 };
+}
+/** How long a bar takes to glide to a new value, ms. */
+function glideMs(animation) {
+	return animation === "off" ? 0 : animation === "quick" ? 200 : 600;
+}
+const FIELD_BY_PATH = new Map(FIELDS.map((f) => [f.path, f]));
+/**
+* Settings an earlier version wrote, read once into today's and otherwise
+* ignored without a warning: speed.scaleMax (a fixed tape end, or null for
+* automatic) became speed.scale.
+*/
+const RETIRED = /* @__PURE__ */ new Set(["speed.scaleMax"]);
+function migrate(raw, record) {
+	const old = getAt(raw, "speed.scaleMax");
+	if (typeof old === "number" && Number.isFinite(old) && getAt(raw, "speed.scale") === void 0) setAt(record, "speed.scale", `${[
+		25e3,
+		5e4,
+		1e5
+	].reduce((a, b) => Math.abs(b - old) < Math.abs(a - old) ? b : a) / 1e3}k`);
+}
+const GROUPS = new Set(FIELDS.map((f) => f.path.split(".")[0] ?? ""));
+function isRecord$1(v) {
+	return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+function getAt(obj, path) {
+	let cur = obj;
+	for (const key of path.split(".")) {
+		if (!isRecord$1(cur)) return void 0;
+		cur = cur[key];
+	}
+	return cur;
+}
+function setAt(obj, path, value) {
+	const keys = path.split(".");
+	let cur = obj;
+	for (const key of keys.slice(0, -1)) {
+		const next = cur[key];
+		if (isRecord$1(next)) cur = next;
+		else {
+			const created = {};
+			cur[key] = created;
+			cur = created;
+		}
+	}
+	cur[keys[keys.length - 1] ?? ""] = value;
+}
+/** Checks one value against its field. Returns the value to keep, or an error. */
+function checkValue(field, value) {
+	const bad = (why) => ({
+		ok: false,
+		error: `${field.path}: ${why}`
+	});
+	switch (field.type) {
+		case "bool": return typeof value === "boolean" ? {
+			ok: true,
+			value
+		} : bad("expected true or false");
+		case "enum": return typeof value === "string" && field.values.includes(value) ? {
+			ok: true,
+			value
+		} : bad(`expected one of ${field.values.map((v) => `"${v}"`).join(", ")}`);
+		case "path": return typeof value === "string" && value.trim() !== "" ? {
+			ok: true,
+			value: value.trim()
+		} : bad("expected a folder path");
+		case "int": {
+			if (typeof value !== "number" || !Number.isFinite(value)) return bad("expected a number");
+			const n = Math.round(value);
+			if (n < field.min || n > field.max) return bad(`expected ${field.min} to ${field.max}`);
+			return {
+				ok: true,
+				value: n
+			};
+		}
+		default: return bad("unknown setting type");
+	}
+}
+/**
+* The one place a record becomes a CockpitConfig: every caller builds it from
+* FIELDS, so it has every setting with a checked value.
+*/
+function asConfig(record) {
+	return record;
+}
+function toRecord(config) {
+	const copy = JSON.parse(JSON.stringify(config));
+	if (!isRecord$1(copy)) throw new Error("config is not an object");
+	return copy;
+}
+function defaultRecord() {
+	const out = {};
+	for (const f of FIELDS) setAt(out, f.path, f.def);
+	return out;
+}
+const DEFAULT_CONFIG = asConfig(defaultRecord());
+function cloneConfig(config) {
+	return asConfig(toRecord(config));
+}
+function errorMessage$1(e) {
+	return e instanceof Error ? e.message : String(e);
+}
+/**
+* Turns whatever config.json holds into a complete, valid config: missing
+* settings take their defaults, invalid ones fall back with a warning, and
+* unknown keys are reported and ignored.
+*/
+function resolveConfig(raw) {
+	const warnings = [];
+	const record = defaultRecord();
+	if (raw === void 0 || raw === null) return {
+		config: asConfig(record),
+		warnings
+	};
+	if (!isRecord$1(raw)) return {
+		config: asConfig(record),
+		warnings: ["config.json: expected an object; using the defaults"]
+	};
+	if (raw.version !== void 0 && raw.version !== 1) warnings.push(`version: expected 1, found ${JSON.stringify(raw.version)}`);
+	for (const [key, value] of Object.entries(raw)) {
+		if (key === "version" || key === "$schema") continue;
+		if (!GROUPS.has(key)) {
+			warnings.push(`${key}: not a Cockpit setting (ignored)`);
+			continue;
+		}
+		if (isRecord$1(value)) for (const sub of Object.keys(value)) {
+			const path = `${key}.${sub}`;
+			if (!FIELD_BY_PATH.has(path) && !RETIRED.has(path)) warnings.push(`${path}: not a Cockpit setting (ignored)`);
+		}
+		else if (!FIELD_BY_PATH.has(key)) warnings.push(`${key}: expected an object of settings (ignored)`);
+	}
+	migrate(raw, record);
+	for (const f of FIELDS) {
+		const value = getAt(raw, f.path);
+		if (value === void 0) continue;
+		const checked = checkValue(f, value);
+		if (checked.ok) setAt(record, f.path, checked.value);
+		else warnings.push(`${checked.error}; using ${JSON.stringify(f.def)}`);
+	}
+	const config = asConfig(record);
+	if (config.fuel.critBelow >= config.fuel.warnBelow) {
+		warnings.push("fuel.critBelow must be below fuel.warnBelow; using the defaults for both");
+		config.fuel.warnBelow = DEFAULT_CONFIG.fuel.warnBelow;
+		config.fuel.critBelow = DEFAULT_CONFIG.fuel.critBelow;
+	}
+	if (config.context.critAt <= config.context.warnAt) {
+		warnings.push("context.critAt must be above context.warnAt; using the defaults for both");
+		config.context.warnAt = DEFAULT_CONFIG.context.warnAt;
+		config.context.critAt = DEFAULT_CONFIG.context.critAt;
+	}
+	return {
+		config,
+		warnings
+	};
+}
+/** Reads config.json's text. A missing file is the defaults; broken JSON is reported. */
+function parseConfigText(text) {
+	if (text === null || text.trim() === "") return resolveConfig(void 0);
+	let raw;
+	try {
+		raw = JSON.parse(text);
+	} catch (e) {
+		const { config } = resolveConfig(void 0);
+		return {
+			config,
+			warnings: [`config.json is not valid JSON (${errorMessage$1(e)}); using the defaults`]
+		};
+	}
+	return resolveConfig(raw);
+}
+/** A copy of `config` with one setting changed. Throws on an unknown path or invalid value. */
+function withValue(config, path, value) {
+	const field = FIELD_BY_PATH.get(path);
+	if (!field) throw new Error(`Unknown setting: ${path}`);
+	const checked = checkValue(field, value);
+	if (!checked.ok) throw new Error(checked.error);
+	const next = toRecord(config);
+	setAt(next, path, checked.value);
+	return resolveConfig(next).config;
+}
+/** config.json's text: every setting, so the file documents what can be changed. */
+function serializeConfig(config) {
+	return `${JSON.stringify({
+		version: 1,
+		...config
+	}, null, 2)}\n`;
+}
+function sections() {
+	const out = [];
+	for (const f of FIELDS) {
+		const last = out[out.length - 1];
+		if (last && last.title === f.section) last.fields.push(f);
+		else out.push({
+			title: f.section,
+			fields: [f]
+		});
+	}
+	return out;
+}
+
+// src/core/connect.ts
+const TAP_NAME = "cockpit-tap";
+/** One shell word, single-quoted: safe for any text. */
+function shQuote(s) {
+	return `'${s.replaceAll("'", `'\\''`)}'`;
+}
+function escapeDq(s) {
+	return s.replace(/(["\\`$])/g, "\\$1");
+}
+/** A path for a double-quoted shell word, keeping a leading $HOME so it works on every machine. */
+function tapPathExpr(home, absPath) {
+	const h = home.endsWith("/") ? home.slice(0, -1) : home;
+	if (h !== "" && absPath.startsWith(`${h}/`)) return `$HOME/${escapeDq(absPath.slice(h.length + 1))}`;
+	return escapeDq(absPath);
+}
+function buildTapCommand(pathExpr, original) {
+	const tap = `"${pathExpr}"`;
+	if (!original) return `[ -f ${tap} ] && exec sh ${tap}`;
+	const quoted = shQuote(original);
+	return `[ -f ${tap} ] && exec sh ${tap} ${quoted} || exec sh -c ${quoted}`;
+}
+/**
+* Splits a command into shell words, undoing quotes and backslashes but
+* leaving $VARIABLES as written. Null when a quote is left open.
+*/
+function splitShellWords(cmd) {
+	const words = [];
+	let cur = "";
+	let inWord = false;
+	let i = 0;
+	while (i < cmd.length) {
+		const c = cmd[i] ?? "";
+		if (c === " " || c === "	" || c === "\n") {
+			if (inWord) words.push(cur);
+			cur = "";
+			inWord = false;
+			i++;
+		} else if (c === "'") {
+			const end = cmd.indexOf("'", i + 1);
+			if (end === -1) return null;
+			cur += cmd.slice(i + 1, end);
+			inWord = true;
+			i = end + 1;
+		} else if (c === "\"") {
+			i++;
+			let closed = false;
+			while (i < cmd.length) {
+				const d = cmd[i] ?? "";
+				if (d === "\"") {
+					closed = true;
+					i++;
+					break;
+				}
+				if (d === "\\" && i + 1 < cmd.length && "\"\\`$\n".includes(cmd[i + 1] ?? "")) {
+					cur += cmd[i + 1];
+					i += 2;
+				} else {
+					cur += d;
+					i++;
+				}
+			}
+			if (!closed) return null;
+			inWord = true;
+		} else if (c === "\\" && i + 1 < cmd.length) {
+			cur += cmd[i + 1];
+			inWord = true;
+			i += 2;
+		} else {
+			cur += c;
+			inWord = true;
+			i++;
+		}
+	}
+	if (inWord) words.push(cur);
+	return words;
+}
+/** Is this status-line command Cockpit's tap, and what does it wrap? */
+function parseTapCommand(cmd) {
+	if (!cmd.includes("cockpit-tap")) return { tap: false };
+	const w = splitShellWords(cmd);
+	const isTap = (word) => word?.endsWith(`/${TAP_NAME}`) === true;
+	if (!w) return {
+		tap: true,
+		original: null,
+		parsed: false
+	};
+	const guarded = w[0] === "[" && w[1] === "-f" && isTap(w[2]) && w[3] === "]" && w[4] === "&&" && w[5] === "exec" && w[6] === "sh" && w[7] === w[2];
+	if (guarded && w.length === 8) return {
+		tap: true,
+		original: null,
+		parsed: true
+	};
+	if (guarded && w.length === 14 && w[9] === "||" && w[10] === "exec" && w[11] === "sh" && w[12] === "-c" && w[13] === w[8]) return {
+		tap: true,
+		original: w[8] ?? null,
+		parsed: true
+	};
+	if (w[0] === "sh" && isTap(w[1]) && w.length <= 3) return {
+		tap: true,
+		original: w[2] ?? null,
+		parsed: true
+	};
+	return {
+		tap: true,
+		original: null,
+		parsed: false
+	};
+}
+function isObj$4(v) {
+	return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+function errorMessage(e) {
+	return e instanceof Error ? e.message : String(e);
+}
+function readSettings(text) {
+	if (text === null || text.trim() === "") return {
+		ok: true,
+		root: {}
+	};
+	let root;
+	try {
+		root = JSON.parse(text);
+	} catch (e) {
+		return {
+			ok: false,
+			reason: "invalid-json",
+			message: `settings.json isn't valid JSON (${errorMessage(e)}). Fix it first; Cockpit won't overwrite it.`
+		};
+	}
+	if (!isObj$4(root)) return {
+		ok: false,
+		reason: "not-object",
+		message: "settings.json doesn't hold a JSON object."
+	};
+	return {
+		ok: true,
+		root
+	};
+}
+function write(root) {
+	return `${JSON.stringify(root, null, 2)}\n`;
+}
+/** Puts cockpit-tap in front of the current status line, keeping every other setting. */
+function planConnect(text, pathExpr) {
+	const read = readSettings(text);
+	if (!read.ok) return read;
+	const root = read.root;
+	const existing = root.statusLine;
+	if (existing === void 0 || existing === null) {
+		const after = buildTapCommand(pathExpr, null);
+		root.statusLine = {
+			type: "command",
+			command: after
+		};
+		return {
+			ok: true,
+			text: write(root),
+			before: null,
+			after
+		};
+	}
+	if (!isObj$4(existing)) return {
+		ok: false,
+		reason: "unsupported",
+		message: "statusLine in settings.json isn't an object."
+	};
+	const line = existing;
+	if (line.type !== void 0 && line.type !== "command") return {
+		ok: false,
+		reason: "unsupported",
+		message: `statusLine has type ${JSON.stringify(line.type)}; Cockpit can only wrap "command".`
+	};
+	const before = typeof line.command === "string" && line.command.trim() !== "" ? line.command : null;
+	if (before && parseTapCommand(before).tap) return {
+		ok: false,
+		reason: "already",
+		message: "Claude Code is already connected to Cockpit."
+	};
+	const after = buildTapCommand(pathExpr, before);
+	root.statusLine = {
+		...line,
+		type: "command",
+		command: after
+	};
+	return {
+		ok: true,
+		text: write(root),
+		before,
+		after
+	};
+}
+/** Takes cockpit-tap away again: the original command comes back, or no status line if there was none. */
+function planDisconnect(text) {
+	const read = readSettings(text);
+	if (!read.ok) return read;
+	const root = read.root;
+	const line = root.statusLine;
+	const command = isObj$4(line) && typeof line.command === "string" ? line.command : null;
+	const parsed = command === null ? { tap: false } : parseTapCommand(command);
+	if (!isObj$4(line) || command === null || !parsed.tap) return {
+		ok: false,
+		reason: "not-connected",
+		message: "Claude Code isn't connected to Cockpit."
+	};
+	if (!parsed.parsed) return {
+		ok: false,
+		reason: "unparsable",
+		message: "The status-line command was edited by hand; change it back in settings.json yourself."
+	};
+	if (parsed.original === null) {
+		delete root.statusLine;
+		return {
+			ok: true,
+			text: write(root),
+			before: command,
+			after: null
+		};
+	}
+	root.statusLine = {
+		...line,
+		command: parsed.original
+	};
+	return {
+		ok: true,
+		text: write(root),
+		before: command,
+		after: parsed.original
+	};
+}
+/** Whether settings.json's status line goes through cockpit-tap. */
+function isConnected(text) {
+	const read = readSettings(text);
+	if (!read.ok) return false;
+	const line = read.root.statusLine;
+	return isObj$4(line) && typeof line.command === "string" && parseTapCommand(line.command).tap;
+}
+/** Expands a leading ~ to the home folder. */
+function expandHome(path, home) {
+	if (path === "~") return home;
+	if (path.startsWith("~/")) return `${home.endsWith("/") ? home.slice(0, -1) : home}/${path.slice(2)}`;
+	return path;
+}
+
+// src/core/format.ts
+const WEEKDAYS = [
+	"Sun",
+	"Mon",
+	"Tue",
+	"Wed",
+	"Thu",
+	"Fri",
+	"Sat"
+];
+function clamp(value, lo, hi) {
+	return Math.min(hi, Math.max(lo, value));
+}
+function trimZero(s) {
+	return s.endsWith(".0") ? s.slice(0, -2) : s;
+}
+/** 950, 9.5k, 18.4k, 412k, 1.2M, 120M. */
+function formatTokens(n) {
+	if (!Number.isFinite(n) || n < 0) return "–";
+	if (n < 999.5) return String(Math.round(n));
+	if (n < 99950) return `${trimZero((n / 1e3).toFixed(1))}k`;
+	if (n < 999500) return `${Math.round(n / 1e3)}k`;
+	if (n < 9995e4) return `${trimZero((n / 1e6).toFixed(1))}M`;
+	return `${Math.round(n / 1e6)}M`;
+}
+function formatPercent(p) {
+	return Number.isFinite(p) ? `${Math.round(p)}%` : "–";
+}
+/** 42m, 2h12m, 3d4h. `spaced` puts a space between the parts: 2h 12m. */
+function formatDuration(sec, spaced = false) {
+	if (!Number.isFinite(sec) || sec <= 0) return "0m";
+	if (sec < 60) return "<1m";
+	const totalMin = Math.round(sec / 60);
+	if (totalMin < 60) return `${totalMin}m`;
+	const sp = spaced ? " " : "";
+	const h = Math.floor(totalMin / 60);
+	const m = totalMin % 60;
+	if (h < 24) return m === 0 ? `${h}h` : `${h}h${sp}${m}m`;
+	const d = Math.floor(h / 24);
+	const hh = h % 24;
+	return hh === 0 ? `${d}d` : `${d}d${sp}${hh}h`;
+}
+function pad2(n) {
+	return n < 10 ? `0${n}` : String(n);
+}
+/** 16:40, or 4:40 PM on a 12-hour clock, in local time. */
+function formatClock(epochSec, clock = "24h") {
+	const d = /* @__PURE__ */ new Date(epochSec * 1e3);
+	const h = d.getHours();
+	if (clock === "12h") return `${h % 12 || 12}:${pad2(d.getMinutes())} ${h < 12 ? "AM" : "PM"}`;
+	return `${pad2(h)}:${pad2(d.getMinutes())}`;
+}
+/** Sun, Mon, …, in local time. */
+function formatWeekday(epochSec) {
+	return WEEKDAYS[(/* @__PURE__ */ new Date(epochSec * 1e3)).getDay()] ?? "?";
+}
+function sameLocalDay(a, b) {
+	const x = /* @__PURE__ */ new Date(a * 1e3);
+	const y = /* @__PURE__ */ new Date(b * 1e3);
+	return x.getFullYear() === y.getFullYear() && x.getMonth() === y.getMonth() && x.getDate() === y.getDate();
+}
+/**
+* How long until a moment, for reset countdowns: "42m" or "2h12m" within a
+* day, then the weekday ("Sun"), or "7d" when that weekday is today's.
+*/
+function formatUntil(epochSec, now, spaced = false) {
+	const delta = epochSec - now;
+	if (delta <= 0) return "now";
+	if (delta < 86400) return formatDuration(delta, spaced);
+	const day = formatWeekday(epochSec);
+	return day === formatWeekday(now) ? `${Math.round(delta / 86400)}d` : day;
+}
+/** "at 16:40" today, "by Thu 04:52" later in the week, "in 9d" beyond: for when something runs out. */
+function formatDeadline(epochSec, now, clock = "24h") {
+	if (sameLocalDay(epochSec, now)) return `at ${formatClock(epochSec, clock)}`;
+	const delta = epochSec - now;
+	if (delta > 0 && delta < 561600) return `by ${formatWeekday(epochSec)} ${formatClock(epochSec, clock)}`;
+	return `in ${Math.round(Math.abs(delta) / 86400)}d`;
+}
+const DEFAULT_TIME = {
+	clock: "24h",
+	resets: "relative"
+};
+/**
+* A reset, long ("resets in 2h 12m", "resets Thu", "resets at 07:20",
+* "resets Thu 07:20") and short for the status bar ("2h12m", "Thu", "07:20").
+*/
+function formatReset(epochSec, now, style = DEFAULT_TIME) {
+	const delta = epochSec - now;
+	if (delta <= 0) return {
+		long: "resets now",
+		short: "now"
+	};
+	if (style.resets === "clock") {
+		const at = formatClock(epochSec, style.clock);
+		if (sameLocalDay(epochSec, now)) return {
+			long: `resets at ${at}`,
+			short: at
+		};
+		if (delta < 561600) {
+			const day = formatWeekday(epochSec);
+			return {
+				long: `resets ${day} ${at}`,
+				short: day
+			};
+		}
+		const days = `${Math.round(delta / 86400)}d`;
+		return {
+			long: `resets in ${days}`,
+			short: days
+		};
+	}
+	const short = formatUntil(epochSec, now);
+	return {
+		long: delta < 86400 ? `resets in ${formatUntil(epochSec, now, true)}` : `resets ${short}`,
+		short
+	};
+}
+function formatAgo(deltaSec) {
+	if (!Number.isFinite(deltaSec) || deltaSec < 5) return "just now";
+	if (deltaSec < 60) return `${Math.floor(deltaSec)}s ago`;
+	if (deltaSec < 3600) return `${Math.floor(deltaSec / 60)}m ago`;
+	if (deltaSec < 86400) return `${Math.floor(deltaSec / 3600)}h ago`;
+	return `${Math.floor(deltaSec / 86400)}d ago`;
+}
+/** The smallest of 1, 2, 2.5 and 5 × 10ⁿ that is at least `x`: a round scale end. */
+function niceCeil(x) {
+	if (!Number.isFinite(x) || x <= 0) return 1;
+	const p = 10 ** Math.floor(Math.log10(x));
+	for (const m of [
+		1,
+		2,
+		2.5,
+		5,
+		10
+	]) if (m * p >= x * (1 - 1e-9)) return m * p;
+	return 10 * p;
+}
+
+// src/core/limits.ts
+/** Two reset times this close apart are the same window. */
+const SAME_WINDOW_SEC$1 = 120;
+const NO_LIMITS = {
+	fiveHour: null,
+	sevenDay: null,
+	spend: null
+};
+/** The newest window among the candidates, as it was reported. */
+function pickNewest(candidates) {
+	let best = null;
+	for (const c of candidates) {
+		const w = c.window;
+		if (!best) {
+			best = {
+				window: w,
+				firstSeen: c.at
+			};
+			continue;
+		}
+		const a = w.resetsAt;
+		const b = best.window.resetsAt;
+		if (a !== null && (b === null || a > b + SAME_WINDOW_SEC$1)) best = {
+			window: w,
+			firstSeen: c.at
+		};
+		else if (b !== null && (a === null || a < b - SAME_WINDOW_SEC$1)) {} else if (w.usedPct > best.window.usedPct) best = {
+			window: w,
+			firstSeen: c.at
+		};
+		else if (w.usedPct === best.window.usedPct) best.firstSeen = Math.min(best.firstSeen, c.at);
+	}
+	return best;
+}
+/** What a window shows at `now`: once past its reset, nothing is used and the next reset is unknown. */
+function windowAt(seen, now) {
+	if (!seen) return null;
+	const resetsAt = seen.window.resetsAt;
+	if (resetsAt !== null && resetsAt <= now) return {
+		window: {
+			...seen.window,
+			usedPct: 0,
+			resetsAt: null
+		},
+		firstSeen: resetsAt
+	};
+	return seen;
+}
+/** The newest of each window across the readings and what was known before, as reported. */
+function latestLimits(readings, known = NO_LIMITS) {
+	const five = [];
+	const seven = [];
+	const spend = [];
+	if (known.fiveHour) five.push({
+		window: known.fiveHour.window,
+		at: known.fiveHour.firstSeen
+	});
+	if (known.sevenDay) seven.push({
+		window: known.sevenDay.window,
+		at: known.sevenDay.firstSeen
+	});
+	if (known.spend) spend.push({
+		window: known.spend.window,
+		at: known.spend.firstSeen
+	});
+	for (const r of readings) {
+		if (r.fiveHour) five.push({
+			window: r.fiveHour,
+			at: r.at
+		});
+		if (r.sevenDay) seven.push({
+			window: r.sevenDay,
+			at: r.at
+		});
+		if (r.spend) spend.push({
+			window: r.spend,
+			at: r.at
+		});
+	}
+	return {
+		fiveHour: pickNewest(five),
+		sevenDay: pickNewest(seven),
+		spend: pickNewest(spend)
+	};
+}
+function newer(x, y) {
+	return pickNewest([x, y].filter((v) => v !== null).map((v) => ({
+		window: v.window,
+		at: v.firstSeen
+	})));
+}
+/** The newer of each window between two sets of known limits. */
+function mergeKnown(a, b) {
+	return {
+		fiveHour: newer(a.fiveHour, b.fiveHour),
+		sevenDay: newer(a.sevenDay, b.sevenDay),
+		spend: newer(a.spend, b.spend)
+	};
+}
+/** Every window as it stands at `now`. */
+function limitsAt(known, now) {
+	return {
+		fiveHour: windowAt(known.fiveHour, now),
+		sevenDay: windowAt(known.sevenDay, now),
+		spend: windowAt(known.spend, now)
+	};
+}
+function isObj$3(v) {
+	return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+function num$1(v) {
+	return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+function numOrNull(v) {
+	return v === null ? null : num$1(v) ?? void 0;
+}
+function parseSeen(v) {
+	if (!isObj$3(v) || !isObj$3(v.window)) return null;
+	const usedPct = num$1(v.window.usedPct);
+	const resetsAt = numOrNull(v.window.resetsAt);
+	const firstSeen = num$1(v.firstSeen);
+	if (usedPct === null || resetsAt === void 0 || firstSeen === null) return null;
+	return {
+		window: {
+			usedPct,
+			resetsAt
+		},
+		firstSeen
+	};
+}
+function parseSpend(v) {
+	const seen = parseSeen(v);
+	if (!seen || !isObj$3(v) || !isObj$3(v.window)) return null;
+	const w = v.window;
+	const period = typeof w.period === "string" ? w.period : null;
+	return {
+		window: {
+			...seen.window,
+			usedUsd: num$1(w.usedUsd),
+			limitUsd: num$1(w.limitUsd),
+			period
+		},
+		firstSeen: seen.firstSeen
+	};
+}
+/** Reads what limits.json saved; anything unreadable is simply not known. */
+function parseKnownLimits(text) {
+	if (text === null) return NO_LIMITS;
+	let root;
+	try {
+		root = JSON.parse(text);
+	} catch {
+		return NO_LIMITS;
+	}
+	if (!isObj$3(root) || root.v !== 1) return NO_LIMITS;
+	return {
+		fiveHour: parseSeen(root.fiveHour),
+		sevenDay: parseSeen(root.sevenDay),
+		spend: parseSpend(root.spend)
+	};
+}
+function serializeKnownLimits(known) {
+	return `${JSON.stringify({
+		v: 1,
+		...known
+	}, null, 2)}\n`;
+}
+
+// src/core/glide.ts
+/** How a window stands against its glide path; null before its reset is known. */
+function glideSlope(usedPct, resetsAt, windowSec, now, band) {
+	if (resetsAt === null || resetsAt <= now || windowSec <= 0) return null;
+	const idealPct = 100 * clamp(now - (resetsAt - windowSec), 0, windowSec) / windowSec;
+	const deviation = usedPct - idealPct;
+	return {
+		idealPct,
+		deviation,
+		mark: deviation > band ? "above" : deviation < -band ? "below" : "on"
+	};
+}
+const GLIDE_SYMBOL = {
+	above: "▲",
+	on: "◆",
+	below: "▼"
+};
+/** "▲ 8 pts above", "◆ on the glide path", "▼ 12 pts below". */
+function glideLabel(g) {
+	const pts = Math.round(Math.abs(g.deviation));
+	if (g.mark === "on") return `${GLIDE_SYMBOL.on} on the glide path`;
+	return `${GLIDE_SYMBOL[g.mark]} ${pts} ${pts === 1 ? "pt" : "pts"} ${g.mark}`;
+}
+/**
+* Seconds what's left of the 5-hour limit lasts at `perMin` tokens a minute,
+* given what one percentage point costs; null when either isn't known or
+* nothing is being used.
+*/
+function rangeSec(usedPct, tokensPerPct, perMin) {
+	if (tokensPerPct === null || tokensPerPct <= 0 || perMin === null || !(perMin > 0)) return null;
+	return Math.max(0, 100 - usedPct) * tokensPerPct / perMin * 60;
+}
+/**
+* The window's use over time, from token counts added up at evenly spaced
+* moments (`cum`, the last one now). With the cost of a point known, it's
+* anchored at the current percentage and walked back token by token; without
+* it, it's the token curve scaled to end at the current percentage, which
+* needs the counts to reach back to the window's opening (`fromStart`).
+*/
+function glideCurve(cum, usedPct, tokensPerPct, fromStart) {
+	const last = cum[cum.length - 1];
+	if (!last) return [];
+	if (tokensPerPct !== null && tokensPerPct > 0) return cum.map((c) => ({
+		t: c.t,
+		pct: clamp(usedPct - (last.tokens - c.tokens) / tokensPerPct, 0, 100)
+	}));
+	if (!fromStart || last.tokens <= 0) return [];
+	return cum.map((c) => ({
+		t: c.t,
+		pct: clamp(usedPct * c.tokens / last.tokens, 0, 100)
+	}));
+}
+/**
+* Where the current speed takes the window: 100% at the moment it runs dry,
+* if that's before the reset, or else the level it reaches at the reset.
+*/
+function projection(usedPct, now, resetsAt, range) {
+	if (resetsAt === null || range === null || range <= 0 || usedPct >= 100 || resetsAt <= now) return null;
+	const emptyAt = now + range;
+	if (emptyAt <= resetsAt) return {
+		t: emptyAt,
+		pct: 100
+	};
+	return {
+		t: resetsAt,
+		pct: usedPct + (100 - usedPct) * (resetsAt - now) / range
+	};
+}
+
+// src/core/pace.ts
+const FIVE_HOURS = 18e3;
+const SEVEN_DAYS = 604800;
+/** Too early to tell during the first 5% of a window. */
+const MIN_ELAPSED_SHARE = .05;
+const SAME_WINDOW_SEC = 120;
+function averagePace(usedPct, resetsAt, windowSec, now) {
+	if (resetsAt === null || resetsAt <= now) return null;
+	const elapsed = now - (resetsAt - windowSec);
+	if (elapsed < windowSec * MIN_ELAPSED_SHARE || elapsed > windowSec) return null;
+	const pctPerMin = usedPct / (elapsed / 60);
+	if (usedPct >= 100) return {
+		pctPerMin,
+		dryAt: now,
+		alarm: true
+	};
+	if (pctPerMin <= 0) return {
+		pctPerMin: 0,
+		dryAt: null,
+		alarm: false
+	};
+	const dryAt = now + (100 - usedPct) / pctPerMin * 60;
+	return {
+		pctPerMin,
+		dryAt,
+		alarm: dryAt < resetsAt
+	};
+}
+/** The 5-hour percentage over time, one sample per change. */
+var LimitHistory = class {
+	keepSec;
+	samples = [];
+	constructor(keepSec = 21600) {
+		this.keepSec = keepSec;
+	}
+	add(s) {
+		const last = this.samples[this.samples.length - 1];
+		if (last && Math.abs(last.resetsAt - s.resetsAt) <= SAME_WINDOW_SEC && last.usedPct === s.usedPct) return;
+		let i = this.samples.length;
+		while (i > 0 && (this.samples[i - 1]?.t ?? 0) > s.t) i--;
+		this.samples.splice(i, 0, s);
+	}
+	prune(now) {
+		const cutoff = now - this.keepSec;
+		this.samples = this.samples.filter((s) => s.t >= cutoff);
+	}
+	/** Samples from the last `windowSec` that belong to the latest window. */
+	recent(now, windowSec) {
+		const latest = this.samples[this.samples.length - 1];
+		if (!latest) return [];
+		return this.samples.filter((s) => s.t >= now - windowSec && Math.abs(s.resetsAt - latest.resetsAt) <= SAME_WINDOW_SEC);
+	}
+	get size() {
+		return this.samples.length;
+	}
+};
+/**
+* Tokens per percentage point of the 5-hour window, from samples that moved
+* at least `minDeltaPct`. `tokensBetween` counts transcript tokens in
+* (from, to], in unix seconds.
+*/
+function calibrate(samples, tokensBetween, minDeltaPct) {
+	const first = samples[0];
+	const last = samples[samples.length - 1];
+	if (!first || !last || last.t <= first.t) return null;
+	const delta = last.usedPct - first.usedPct;
+	if (delta < minDeltaPct) return null;
+	const tokens = tokensBetween(first.t, last.t);
+	return tokens > 0 ? tokens / delta : null;
+}
+/**
+* Tokens per percentage point over the whole current window: every token
+* since it opened over everything used. Ready as soon as the transcripts have
+* been read back to the window's start (`coveredFrom`, unix seconds), so the
+* speed limit shows right after Herdr starts. Other devices' usage only makes
+* it more cautious. Null below `minUsedPct`, where a point is too coarse.
+*/
+function windowCalibration(usedPct, resetsAt, windowSec, coveredFrom, tokensBetween, now, minUsedPct = 3) {
+	if (resetsAt === null || coveredFrom === null || usedPct < minUsedPct) return null;
+	const opened = resetsAt - windowSec;
+	if (coveredFrom > opened || opened >= now) return null;
+	const tokens = tokensBetween(opened, now);
+	return tokens > 0 ? tokens / usedPct : null;
+}
+/** Tokens per minute that would use exactly what's left of the window by its reset. */
+function speedLimit(tokensPerPct, usedPct, resetsAt, now) {
+	if (tokensPerPct === null || resetsAt === null) return null;
+	const minutes = (resetsAt - now) / 60;
+	if (minutes <= 0) return null;
+	return Math.max(0, 100 - usedPct) * tokensPerPct / minutes;
+}
+
+// src/core/transcript.ts
+/**
+* POSIX sh. Arguments: file, offset, cap, and an optional end offset to stop
+* before (0: the file's end). A negative offset starts that many bytes before
+* the end (a first look at a long file). Prints "#SIZE <size> <start> <length>",
+* the matching lines, then "#END <offset>", the offset just past the last whole
+* line read.
+*/
+const TAIL_SCRIPT = `f=$1; o=$2; cap=$3; e=\${4:-0}
+s=$(wc -c < "$f") || exit 1
+s=\${s##* }
+case $o in -*) o=$((s + o)); [ "$o" -lt 0 ] && o=0 ;; esac
+[ "$s" -lt "$o" ] && o=0
+lim=$s; [ "$e" -gt 0 ] && [ "$e" -lt "$lim" ] && lim=$e
+n=$((lim - o)); [ "$n" -gt "$cap" ] && n=$cap; [ "$n" -lt 0 ] && n=0
+printf '#SIZE %s %s %s\\n' "$s" "$o" "$n"
+[ "$n" -le 0 ] && exit 0
+tail -c +$((o + 1)) "$f" | head -c "$n" | LC_ALL=C awk -v o="$o" -v n="$n" '
+{ len = length($0) + 1; if (pos + len > n) exit; pos += len
+  if (index($0, "\\"usage\\"") && index($0, "\\"assistant\\"")) print }
+END { print "#END " (o + pos) }'
+`;
+function parseTailOutput(stdout) {
+	const lines = stdout.split("\n");
+	while (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
+	const head = /^#SIZE (\d+) (\d+) (\d+)$/.exec(lines[0] ?? "");
+	if (!head) return null;
+	const [size, start, length] = [
+		Number(head[1]),
+		Number(head[2]),
+		Number(head[3])
+	];
+	if (length === 0) return {
+		size,
+		start,
+		length,
+		end: start,
+		lines: []
+	};
+	const tail = /^#END (\d+)$/.exec(lines[lines.length - 1] ?? "");
+	if (!tail || lines.length < 2) return null;
+	return {
+		size,
+		start,
+		length,
+		end: Number(tail[1]),
+		lines: lines.slice(1, -1)
+	};
+}
+/** Where the next read starts. A line longer than `cap` is skipped rather than read forever. */
+function nextOffset(chunk, cap) {
+	if (chunk.end > chunk.start) return chunk.end;
+	if (chunk.length >= cap) return chunk.start + chunk.length;
+	return chunk.start;
+}
+function n(v) {
+	return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0;
+}
+function isObj$2(v) {
+	return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+function parseUsageLine(line) {
+	let o;
+	try {
+		o = JSON.parse(line);
+	} catch {
+		return null;
+	}
+	if (!isObj$2(o) || o.type !== "assistant") return null;
+	const m = o.message;
+	if (!isObj$2(m) || !isObj$2(m.usage)) return null;
+	const u = m.usage;
+	const t = typeof o.timestamp === "string" ? Date.parse(o.timestamp) : NaN;
+	if (!Number.isFinite(t)) return null;
+	const id = typeof m.id === "string" ? m.id : typeof o.requestId === "string" ? o.requestId : typeof o.uuid === "string" ? o.uuid : null;
+	if (!id) return null;
+	return {
+		id,
+		t,
+		model: typeof m.model === "string" ? m.model : null,
+		sidechain: o.isSidechain === true,
+		input: n(u.input_tokens),
+		cacheCreate: n(u.cache_creation_input_tokens),
+		cacheRead: n(u.cache_read_input_tokens),
+		output: n(u.output_tokens)
+	};
+}
+/** The tokens a message counts for: new ones (no cache reads), all, or output only. */
+function countTokens(e, mode) {
+	if (mode === "output") return e.output;
+	const fresh = e.input + e.cacheCreate + e.output;
+	return mode === "all" ? fresh + e.cacheRead : fresh;
+}
+/**
+* Which transcripts to read in one pass, at most `cap`. The hot ones come
+* first (new, behind, or a working agent's), up to three quarters of the cap;
+* the rest take turns from `turn`, so with more transcripts than a pass
+* reads, every one still comes up. Returns where the next turn starts.
+*/
+function readOrder(files, hot, turn, cap) {
+	if (files.length <= cap) return {
+		files: [...files],
+		next: 0
+	};
+	const first = files.filter((f) => hot.has(f)).slice(0, cap - Math.ceil(cap / 4));
+	const chosen = new Set(first);
+	const rest = files.filter((f) => !chosen.has(f));
+	const room = cap - first.length;
+	const start = rest.length > 0 ? turn % rest.length : 0;
+	const turnFiles = [...rest.slice(start), ...rest.slice(0, start)].slice(0, room);
+	return {
+		files: [...first, ...turnFiles],
+		next: rest.length > 0 ? (start + turnFiles.length) % rest.length : 0
+	};
+}
+/**
+* The session a transcript belongs to: its own name (<session>.jsonl), or for
+* a subagent's, the session folder it sits in (<session>/subagents/…).
+*/
+function sessionOfTranscript(path) {
+	const parts = path.split("/");
+	const name = parts[parts.length - 1] ?? "";
+	if (!name.endsWith(".jsonl")) return null;
+	const sub = parts.lastIndexOf("subagents");
+	if (sub > 0) return parts[sub - 1] || null;
+	return name.slice(0, -6) || null;
+}
+
+// src/core/speed.ts
+/** A set that forgets its oldest entries past `max`: message ids already counted. */
+var BoundedSet = class {
+	max;
+	items = /* @__PURE__ */ new Set();
+	order = [];
+	head = 0;
+	constructor(max) {
+		this.max = max;
+	}
+	has(v) {
+		return this.items.has(v);
+	}
+	/** Adds `v`; false when it was already there. */
+	add(v) {
+		if (this.items.has(v)) return false;
+		this.items.add(v);
+		this.order.push(v);
+		while (this.items.size > this.max) {
+			const old = this.order[this.head++];
+			if (old !== void 0) this.items.delete(old);
+		}
+		if (this.head > 4096 && this.head * 2 > this.order.length) {
+			this.order.splice(0, this.head);
+			this.head = 0;
+		}
+		return true;
+	}
+	get size() {
+		return this.items.size;
+	}
+};
+/** Token events in time order, kept for `keepMs`. */
+var SpeedMeter = class {
+	keepMs;
+	events = [];
+	constructor(keepMs) {
+		this.keepMs = keepMs;
+	}
+	add(e) {
+		let i = this.events.length;
+		while (i > 0 && (this.events[i - 1]?.t ?? 0) > e.t) i--;
+		this.events.splice(i, 0, e);
+	}
+	prune(nowMs) {
+		const cutoff = nowMs - this.keepMs;
+		let i = 0;
+		while (i < this.events.length && (this.events[i]?.t ?? 0) < cutoff) i++;
+		if (i > 0) this.events.splice(0, i);
+	}
+	/** Tokens in (fromMs, toMs]. */
+	sum(fromMs, toMs, mode) {
+		let total = 0;
+		for (const e of this.events) if (e.t > fromMs && e.t <= toMs) total += countTokens(e, mode);
+		return total;
+	}
+	perMinute(nowMs, windowMs, mode) {
+		if (windowMs <= 0) return 0;
+		return this.sum(nowMs - windowMs, nowMs, mode) / (windowMs / 6e4);
+	}
+	/**
+	* The highest per-minute speed in any `windowMs` window ending at an event
+	* within the last `spanMs`. One pass: the events are in time order, so the
+	* window slides along them.
+	*/
+	peak(nowMs, windowMs, spanMs, mode) {
+		if (windowMs <= 0) return 0;
+		const ev = this.events;
+		let best = 0;
+		let sum = 0;
+		let first = 0;
+		for (const e of ev) {
+			if (e.t > nowMs) break;
+			sum += countTokens(e, mode);
+			for (let old = ev[first]; old !== void 0 && old.t <= e.t - windowMs; old = ev[first]) {
+				sum -= countTokens(old, mode);
+				first++;
+			}
+			if (e.t > nowMs - spanMs) best = Math.max(best, sum);
+		}
+		return best / (windowMs / 6e4);
+	}
+	/**
+	* Tokens added up from `fromMs`, at `steps` + 1 evenly spaced moments up to
+	* `toMs`: the shape of use over a stretch of time, for a chart.
+	*/
+	cumulative(fromMs, toMs, steps, mode) {
+		if (steps <= 0 || toMs <= fromMs) return [];
+		const out = [];
+		let total = 0;
+		let i = 0;
+		const ev = this.events;
+		while (i < ev.length && (ev[i]?.t ?? 0) <= fromMs) i++;
+		for (let k = 0; k <= steps; k++) {
+			const at = fromMs + (toMs - fromMs) * k / steps;
+			for (let e = ev[i]; e !== void 0 && e.t <= at; e = ev[i]) {
+				total += countTokens(e, mode);
+				i++;
+			}
+			out.push({
+				t: at / 1e3,
+				tokens: total
+			});
+		}
+		return out;
+	}
+	get size() {
+		return this.events.length;
+	}
+};
+/** The tape's scale end: a round number with headroom above the speed and the limit. */
+function tapeScale(peak, limit, fixed) {
+	if (fixed !== null) return fixed;
+	return niceCeil(Math.max(1e3, peak * 1.15, (limit ?? 0) * 1.25));
+}
+function isNiceStep(step) {
+	if (!Number.isFinite(step) || step <= 0) return false;
+	const m = step / 10 ** Math.floor(Math.log10(step));
+	return [
+		1,
+		2,
+		2.5,
+		5,
+		10
+	].some((n) => Math.abs(m - n) < 1e-9);
+}
+/**
+* Where the tape's labels go: 5 or 4 equal steps, whichever makes every label
+* a round number (25k: 0, 5k … 25k, not 6.3k and 18.8k).
+*/
+function scaleTicks(scaleMax) {
+	const steps = [5, 4].find((n) => isNiceStep(scaleMax / n) && !(n === 5 && scaleMax / n < 1)) ?? 4;
+	return Array.from({ length: steps + 1 }, (_, i) => scaleMax * i / steps);
+}
+
+// src/core/status.ts
+const STATUS_PAGE = "https://status.claude.com";
+const STATUS_SUMMARY = `${STATUS_PAGE}/api/v2/summary.json`;
+function isObj$1(v) {
+	return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+function list(v) {
+	return Array.isArray(v) ? v.filter(isObj$1) : [];
+}
+function text(v) {
+	return typeof v === "string" ? v : "";
+}
+/** The components Claude Code depends on: itself, and the API it talks to. */
+function isClaudeCodeComponent(name) {
+	return /^claude code\b/i.test(name) || /\bclaude api\b|api\.anthropic\.com/i.test(name);
+}
+const COMPONENT_LEVEL = {
+	operational: "none",
+	under_maintenance: "minor",
+	degraded_performance: "minor",
+	partial_outage: "major",
+	major_outage: "major"
+};
+const COMPONENT_WORDS = {
+	under_maintenance: "under maintenance",
+	degraded_performance: "degraded performance",
+	partial_outage: "partial outage",
+	major_outage: "major outage"
+};
+function worse(a, b) {
+	const rank = {
+		none: 0,
+		minor: 1,
+		major: 2
+	};
+	return rank[b] > rank[a] ? b : a;
+}
+/**
+* Reads summary.json. `watch` "claude" looks only at Claude Code and the
+* Claude API, and at open incidents that name them; "all" takes the whole
+* page. Null when the answer isn't a status page summary.
+*/
+function parseStatusSummary(json, watch) {
+	if (!isObj$1(json) || !isObj$1(json.status) || !Array.isArray(json.components)) return null;
+	const watched = (name) => watch === "all" || isClaudeCodeComponent(name);
+	let level = "none";
+	const problems = [];
+	for (const c of list(json.components)) {
+		const name = text(c.name);
+		const status = text(c.status);
+		if (!name || !watched(name) || c.group === true) continue;
+		const l = COMPONENT_LEVEL[status] ?? "none";
+		if (l === "none") continue;
+		level = worse(level, l);
+		problems.push(`${name}: ${COMPONENT_WORDS[status] ?? status.replaceAll("_", " ")}`);
+	}
+	for (const i of list(json.incidents)) {
+		const state = text(i.status);
+		if (state === "resolved" || state === "postmortem") continue;
+		const affected = list(i.components).map((c) => text(c.name));
+		if (watch === "claude" && !affected.some(isClaudeCodeComponent)) continue;
+		const impact = text(i.impact);
+		level = worse(level, impact === "major" || impact === "critical" ? "major" : "minor");
+		const name = text(i.name);
+		if (name) problems.push(`${name} (${state || "open"})`);
+	}
+	if (watch === "all") {
+		const indicator = text(json.status.indicator);
+		if (indicator === "major" || indicator === "critical") level = worse(level, "major");
+		else if (indicator === "minor" || indicator === "maintenance") level = worse(level, "minor");
+	}
+	const summary = level === "none" ? watch === "claude" ? "Claude Code and the Claude API are working normally." : text(json.status.description) || "All systems operational." : problems.length > 0 ? problems.join(" · ") : text(json.status.description) || "The status page reports a problem.";
+	return {
+		level,
+		summary,
+		problems
+	};
+}
+
+// src/core/model.ts
+/** A working agent that hasn't reported for this long counts as not reporting. */
+const STALE_SEC = 600;
+/** The CACHE light comes on this close to the prompt cache expiring. */
+const CACHE_WARN_SEC = 60;
+/** Until the speed limit is learned, a runaway is an agent above this many tokens a minute. */
+const RUNAWAY_FALLBACK = 2e4;
+/** A glide path this far above is red rather than amber. */
+const GLIDE_CRIT_PTS = 25;
+const UNITS = {
+	new: "new tokens / min",
+	all: "tokens / min",
+	output: "output tokens / min"
+};
+function timeStyle(cfg) {
+	return {
+		clock: cfg.display.clock,
+		resets: cfg.display.resets
+	};
+}
+function latestFor(readings, terminal) {
+	let best = null;
+	for (const r of readings) if (r.terminal === terminal && (!best || r.at > best.at)) best = r;
+	return best;
+}
+function contextLevel(pct, cfg) {
+	if (pct === null) return "idle";
+	if (pct >= cfg.context.critAt) return "crit";
+	if (pct >= cfg.context.warnAt) return "warn";
+	return "ok";
+}
+function cacheState(r, now) {
+	const c = r?.cache;
+	if (!c) return {
+		label: null,
+		level: "idle",
+		left: null
+	};
+	if (c.warm === false) return {
+		label: "cache cold",
+		level: "idle",
+		left: null
+	};
+	if (c.expiresAt === null) return {
+		label: c.warm ? "cache warm" : null,
+		level: "ok",
+		left: null
+	};
+	const left = c.expiresAt - now;
+	if (left <= 0) return {
+		label: "cache cold",
+		level: "idle",
+		left
+	};
+	if (left <= 60) return {
+		label: `cache ${Math.ceil(left)}s`,
+		level: "warn",
+		left
+	};
+	return {
+		label: `cache ${formatDuration(left)}`,
+		level: "ok",
+		left
+	};
+}
+/** 4.5% below ten, 18% above: a share of the 5-hour limit per hour. */
+function formatPctRate(v) {
+	if (!Number.isFinite(v) || v < 0) return "–";
+	return v < 9.95 ? `${Math.round(v * 10) / 10}%` : `${Math.round(v)}%`;
+}
+function tape$1(input) {
+	const { config, speed, limits, now } = input;
+	const five = limits.fiveHour?.window ?? null;
+	const limit = config.speed.limitLine && five ? speedLimit(speed.tokensPerPct, five.usedPct, five.resetsAt, now) : null;
+	const perMin = speed.perMin;
+	let level = "ok";
+	if (perMin === null) level = "idle";
+	else if (limit !== null && perMin > limit) level = "crit";
+	else if (limit !== null && perMin > limit * .85) level = "warn";
+	const learning = config.speed.limitLine && five !== null && five.resetsAt !== null && limit === null;
+	const k = speed.tokensPerPct;
+	const wantPct = config.speed.unit === "pctPerHour";
+	if (wantPct && k !== null && k > 0) {
+		const toPct = (v) => v * 60 / k;
+		const scale = niceCeil(Math.max(1, toPct(Math.max(1, speed.scaleMax))));
+		const value = perMin === null ? null : toPct(perMin);
+		const limitPct = limit === null ? null : toPct(limit);
+		return {
+			perMin,
+			label: value === null ? "–" : formatPctRate(value),
+			unit: "of the 5-hour limit per hour",
+			shortUnit: "/h",
+			unitPending: false,
+			fraction: value === null ? 0 : clamp(value / scale, 0, 1),
+			limitPerMin: limit,
+			limitFraction: limitPct === null ? null : clamp(limitPct / scale, 0, 1),
+			limitLabel: limitPct === null ? null : `${formatPctRate(limitPct)}/h`,
+			learning,
+			level,
+			scaleMax: scale,
+			ticks: scaleTicks(scale).map((v) => formatPctRate(v))
+		};
+	}
+	const scale = Math.max(1, speed.scaleMax);
+	return {
+		perMin,
+		label: perMin === null ? "–" : formatTokens(perMin),
+		unit: UNITS[config.speed.count],
+		shortUnit: "/min",
+		unitPending: wantPct,
+		fraction: perMin === null ? 0 : clamp(perMin / scale, 0, 1),
+		limitPerMin: limit,
+		limitFraction: limit === null ? null : clamp(limit / scale, 0, 1),
+		limitLabel: limit === null ? null : formatTokens(limit),
+		learning,
+		level,
+		scaleMax: scale,
+		ticks: scaleTicks(scale).map((v) => formatTokens(v))
+	};
+}
+function glideModel(usedPct, resetsAt, input) {
+	const g = glideSlope(usedPct, resetsAt, FIVE_HOURS, input.now, input.config.pace.glideBand);
+	if (!g) return null;
+	const level = g.mark === "above" ? g.deviation > GLIDE_CRIT_PTS ? "crit" : "warn" : g.mark === "on" ? "ok" : "idle";
+	return {
+		mark: g.mark,
+		symbol: GLIDE_SYMBOL[g.mark],
+		label: glideLabel(g),
+		deviation: g.deviation,
+		level
+	};
+}
+function rangeModel(usedPct, resetsAt, input) {
+	const sec = rangeSec(usedPct, input.speed.tokensPerPct, input.speed.perMin);
+	if (sec === null) return null;
+	const short = resetsAt !== null && input.now + sec < resetsAt;
+	return {
+		sec,
+		label: sec >= 36e4 ? "99h+" : formatDuration(sec),
+		level: sec < 1800 ? "crit" : short ? "warn" : "ok"
+	};
+}
+/** The 5-hour pace from the last 30 minutes of tokens, when the cost of a point is known. */
+function recentPace(usedPct, resetsAt, input) {
+	const k = input.speed.tokensPerPct;
+	const perMin = input.speed.recentPerMin ?? null;
+	const now = input.now;
+	if (resetsAt === null || resetsAt <= now || k === null || k <= 0 || perMin === null) return null;
+	const pctPerMin = perMin / k;
+	if (usedPct >= 100) return {
+		pctPerMin,
+		dryAt: now,
+		alarm: true
+	};
+	if (pctPerMin <= 0) return {
+		pctPerMin: 0,
+		dryAt: null,
+		alarm: false
+	};
+	const dryAt = now + (100 - usedPct) / pctPerMin * 60;
+	return {
+		pctPerMin,
+		dryAt,
+		alarm: dryAt < resetsAt
+	};
+}
+function fuel$1(id, input) {
+	const seen = input.limits[id];
+	if (!seen) return null;
+	const { config, now } = input;
+	const style = timeStyle(config);
+	const w = seen.window;
+	const windowSec = id === "fiveHour" ? FIVE_HOURS : SEVEN_DAYS;
+	const used = clamp(w.usedPct, 0, 100);
+	const left = 100 - used;
+	const shown = config.fuel.show === "left" ? left : used;
+	const level = left < config.fuel.critBelow ? "crit" : left < config.fuel.warnBelow ? "warn" : "ok";
+	const pace = (id === "fiveHour" && config.fuel.paceFrom === "recent" ? recentPace(used, w.resetsAt, input) : null) ?? averagePace(used, w.resetsAt, windowSec, now);
+	let note = null;
+	let noteLevel = "idle";
+	if (used >= 100 && w.resetsAt !== null) {
+		note = "empty until it resets";
+		noteLevel = "crit";
+	} else if (pace?.alarm && pace.dryAt !== null) {
+		note = `empty ${formatDeadline(pace.dryAt, now, style.clock)} at this pace`;
+		noteLevel = pace.dryAt - now < 1800 ? "crit" : "warn";
+	} else if (pace) note = "on pace";
+	let reset = "new window";
+	let resetShort = null;
+	if (w.resetsAt !== null) {
+		const r = formatReset(w.resetsAt, now, style);
+		reset = r.long;
+		resetShort = r.short;
+	}
+	return {
+		id,
+		title: id === "fiveHour" ? "5-hour" : "7-day",
+		short: id === "fiveHour" ? "5h" : "7d",
+		usedPct: used,
+		shownPct: shown,
+		fraction: shown / 100,
+		level,
+		value: `${formatPercent(shown)} ${config.fuel.show}`,
+		reset,
+		resetShort,
+		pace,
+		note,
+		noteLevel,
+		glide: id === "fiveHour" ? glideModel(used, w.resetsAt, input) : null,
+		range: id === "fiveHour" ? rangeModel(used, w.resetsAt, input) : null
+	};
+}
+function rangeLine(five, input) {
+	if (!five) return null;
+	const reset = five.resetShort !== null && five.reset ? ` · ${five.reset}` : "";
+	if (five.range) return {
+		text: `Range ${five.range.label} at this speed${reset}`,
+		level: five.range.level
+	};
+	if (input.speed.tokensPerPct === null) return {
+		text: "Range shows once the speed limit is learned",
+		level: "idle"
+	};
+	return {
+		text: `Range: nothing is burning right now${reset}`,
+		level: "idle"
+	};
+}
+function glideChart$1(five, input) {
+	const resetsAt = input.limits.fiveHour?.window.resetsAt ?? null;
+	if (!five?.glide || resetsAt === null) return null;
+	const { now, config } = input;
+	const opened = resetsAt - FIVE_HOURS;
+	const curve = input.curve ? glideCurve(input.curve.points, five.usedPct, input.speed.tokensPerPct, input.curve.fromStart).filter((p) => p.t >= opened && p.t <= now) : [];
+	const proj = projection(five.usedPct, now, resetsAt, five.range?.sec ?? null);
+	return {
+		opened,
+		resetsAt,
+		now,
+		usedPct: five.usedPct,
+		curve,
+		projection: proj,
+		projectionLevel: proj && proj.pct >= 100 && proj.t < resetsAt ? "crit" : "ok",
+		glide: five.glide,
+		openedLabel: formatClock(opened, config.display.clock),
+		resetLabel: formatClock(resetsAt, config.display.clock)
+	};
+}
+function lights(input, tapeModel, five, seven, context, rows) {
+	const { config, now } = input;
+	const clock = config.display.clock;
+	const out = [];
+	if (config.lights.pace) {
+		const alarms = [five, seven].filter((f) => Boolean(f?.pace?.alarm));
+		const detail = alarms.length > 0 ? alarms.map((f) => f.usedPct >= 100 ? `The ${f.title} limit is used up until it resets.` : `The ${f.title} limit runs dry ${formatDeadline(f.pace?.dryAt ?? now, now, clock)}, before it resets.`).join(" ") : "Both limits last until they reset at the current pace.";
+		const crit = alarms.some((f) => f.noteLevel === "crit");
+		out.push({
+			id: "pace",
+			label: "PACE",
+			on: alarms.length > 0,
+			level: crit ? "crit" : "warn",
+			detail
+		});
+	}
+	if (config.lights.context) {
+		const on = context !== null && context.pct >= config.context.warnAt;
+		out.push({
+			id: "context",
+			label: "CTX",
+			on,
+			level: context?.level === "crit" ? "crit" : "warn",
+			detail: context ? `${context.of ?? "The agent"}'s context is ${formatPercent(context.pct)} full.` : "No context reported yet."
+		});
+	}
+	if (config.lights.cache) {
+		const focused = rows.find((r) => r.focused) ?? null;
+		const state = cacheState(focused ? latestFor(input.readings, focused.address) : null, now);
+		const on = state.level === "warn";
+		out.push({
+			id: "cache",
+			label: "CACHE",
+			on,
+			level: "warn",
+			detail: on ? `${focused?.name ?? "The agent"}'s prompt cache expires in ${Math.ceil(state.left ?? 0)}s. Replying after that re-reads the whole context.` : "The focused agent's prompt cache isn't about to expire."
+		});
+	}
+	if (config.lights.fast) {
+		const fast = rows.filter((r) => latestFor(input.readings, r.address)?.fast && r.status !== "idle");
+		out.push({
+			id: "fast",
+			label: "FAST",
+			on: fast.length > 0,
+			level: "warn",
+			detail: fast.length > 0 ? `${fast.map((r) => r.name).join(", ")} ${fast.length === 1 ? "runs" : "run"} in fast mode, which costs more per token.` : "No agent runs in fast mode."
+		});
+	}
+	if (config.lights.stale) {
+		const stale = input.connected === true ? rows.filter((r) => r.status === "working" && !r.reporting) : [];
+		out.push({
+			id: "stale",
+			label: "STALE",
+			on: stale.length > 0,
+			level: "warn",
+			detail: stale.length > 0 ? `${stale.map((r) => r.name).join(", ")} ${stale.length === 1 ? "hasn't" : "haven't"} reported for ${600 / 60} minutes. A project's own statusLine setting can bypass Cockpit.` : "Every working agent reports to Cockpit."
+		});
+	}
+	if (config.lights.runaway) {
+		const fixed = runawayRate(config.runaway.over);
+		const threshold = fixed ?? tapeModel.limitPerMin ?? 2e4;
+		const over = fixed !== null ? `${formatTokens(fixed)} a minute` : tapeModel.limitPerMin !== null ? `the ${formatTokens(tapeModel.limitPerMin)} speed limit` : `${formatTokens(RUNAWAY_FALLBACK)} a minute (the speed limit isn't learned yet)`;
+		const minutes = config.runaway.minutes;
+		const runaways = rows.filter((r) => r.workingSec >= minutes * 60 && r.ratePerMin !== null && r.ratePerMin > threshold).toSorted((a, b) => (b.ratePerMin ?? 0) - (a.ratePerMin ?? 0));
+		const top = runaways[0];
+		out.push({
+			id: "runaway",
+			label: "RUNAWAY",
+			on: top !== void 0,
+			level: "warn",
+			detail: top ? runaways.map((r) => `${r.name} has burned ${formatTokens(r.ratePerMin ?? 0)} tokens a minute for ${minutes} min without a stop, over ${over}.`).join(" ") : `No agent has burned faster than ${over} for ${minutes} min straight.`,
+			...top ? { action: {
+				kind: "focus",
+				pane: top.pane
+			} } : {}
+		});
+	}
+	if (config.lights.wait) {
+		const after = config.wait.minutes * 60;
+		const waiting = rows.filter((r) => r.status === "blocked" && r.waitingSec >= after).toSorted((a, b) => b.waitingSec - a.waitingSec);
+		const top = waiting[0];
+		out.push({
+			id: "wait",
+			label: "WAIT",
+			on: top !== void 0,
+			level: "warn",
+			detail: top ? waiting.map((r) => `${r.name} has waited for you for ${formatDuration(r.waitingSec)}.`).join(" ") : `No agent has waited for you for ${config.wait.minutes} min or more.`,
+			...top ? { action: {
+				kind: "focus",
+				pane: top.pane
+			} } : {}
+		});
+	}
+	if (config.lights.status) {
+		const s = input.service ?? null;
+		const status = s?.status ?? null;
+		out.push({
+			id: "status",
+			label: "STATUS",
+			on: status !== null && status.level !== "none",
+			level: status?.level === "major" ? "crit" : "warn",
+			detail: status ? status.summary : s?.error ? "Couldn't read status.claude.com; Cockpit tries again in 5 minutes." : "Reading status.claude.com…",
+			action: {
+				kind: "open",
+				url: STATUS_PAGE
+			}
+		});
+	}
+	return out;
+}
+const MODEL_KEYS = [
+	"fable",
+	"opus",
+	"sonnet",
+	"haiku"
+];
+/** fable, opus, sonnet or haiku, from a model id such as claude-opus-5-5. */
+function modelKey(id) {
+	if (!id) return null;
+	const lower = id.toLowerCase();
+	return MODEL_KEYS.find((k) => lower.includes(k)) ?? null;
+}
+/** Highest first, unknown last. */
+function desc(x, y) {
+	return (y ?? -1) - (x ?? -1);
+}
+function sortRows(rows, cfg) {
+	const herdrOrder = new Map(rows.map((r, i) => [r, i]));
+	const order = (a, b) => (herdrOrder.get(a) ?? 0) - (herdrOrder.get(b) ?? 0);
+	switch (cfg.agents.sort) {
+		case "speed":
+			rows.sort((a, b) => desc(a.speedPerMin, b.speedPerMin) || order(a, b));
+			return;
+		case "context":
+			rows.sort((a, b) => desc(a.ctxPct, b.ctxPct) || order(a, b));
+			return;
+		case "name":
+			rows.sort((a, b) => {
+				const x = a.name.toLowerCase();
+				const y = b.name.toLowerCase();
+				return x < y ? -1 : x > y ? 1 : order(a, b);
+			});
+			return;
+		default: {
+			const rank = (r) => r.focused ? 0 : r.status === "idle" ? 2 : 1;
+			rows.sort((a, b) => rank(a) - rank(b) || order(a, b));
+		}
+	}
+}
+/** The one instrument a smart strip shows: whichever matters most right now. */
+function smartPick(cfg, tapeModel, five, seven, context) {
+	const s = cfg.strip;
+	if (s.speed && tapeModel.level === "crit") return "speed";
+	if (s.fiveHour && five && (five.level === "crit" || five.level === "warn")) return "fiveHour";
+	if (s.context && context?.level === "crit") return "context";
+	if (s.sevenDay && seven?.level === "crit") return "sevenDay";
+	if (s.speed) return "speed";
+	if (s.fiveHour && five) return "fiveHour";
+	if (s.sevenDay && seven) return "sevenDay";
+	if (s.context && context) return "context";
+	return null;
+}
+function buildModel(input) {
+	const { config, now, readings } = input;
+	const privacy = config.display.privacy;
+	const rows = input.agents.map((a, i) => {
+		const r = latestFor(readings, a.address);
+		const ctxPct = r?.context.usedPct ?? null;
+		const cache = cacheState(r, now);
+		return {
+			address: a.address,
+			pane: a.pane,
+			name: privacy ? `Agent ${i + 1}` : a.name,
+			space: privacy ? "" : a.space,
+			status: a.status,
+			focused: a.focused || a.address === input.focusedTerminal,
+			ctxPct,
+			ctxLevel: contextLevel(ctxPct, config),
+			cache: cache.label,
+			cacheLevel: cache.level,
+			model: r?.modelName ?? null,
+			reporting: r !== null && now - r.at < 600,
+			speedPerMin: a.activity?.perMin ?? null,
+			costUsd: r?.costUsd ?? null,
+			linesAdded: r?.linesAdded ?? null,
+			linesRemoved: r?.linesRemoved ?? null,
+			apiMs: r?.apiMs ?? null,
+			workingSec: a.activity?.workingSec ?? 0,
+			waitingSec: a.activity?.waitingSec ?? 0,
+			ratePerMin: a.activity?.ratePerMin ?? null
+		};
+	});
+	sortRows(rows, config);
+	let context = null;
+	const withCtx = rows.filter((r) => r.ctxPct !== null);
+	if (config.context.source === "highest") {
+		const top = withCtx.reduce((best, r) => !best || r.ctxPct > best.ctxPct ? r : best, null);
+		if (top) context = {
+			pct: top.ctxPct,
+			level: contextLevel(top.ctxPct, config),
+			of: top.name
+		};
+	} else {
+		const pick = withCtx.find((r) => r.focused) ?? withCtx.reduce((best, r) => {
+			return (latestFor(readings, r.address)?.at ?? 0) > (best ? latestFor(readings, best.address)?.at ?? 0 : -1) ? r : best;
+		}, null);
+		if (pick) context = {
+			pct: pick.ctxPct,
+			level: contextLevel(pick.ctxPct, config),
+			of: pick.name
+		};
+	}
+	const tapeModel = tape$1(input);
+	const fiveHour = fuel$1("fiveHour", input);
+	const sevenDay = fuel$1("sevenDay", input);
+	const focusedRow = rows.find((r) => r.focused);
+	const headerReading = (focusedRow ? latestFor(readings, focusedRow.address) : null) ?? readings.reduce((best, r) => !best || r.at > best.at ? r : best, null);
+	const latestAt = readings.reduce((m, r) => Math.max(m, r.at), 0);
+	const targetTerminal = headerReading?.terminal ?? null;
+	const targetRow = targetTerminal === null ? void 0 : rows.find((r) => r.address === targetTerminal);
+	const target = targetTerminal !== null && targetRow ? {
+		terminal: targetTerminal,
+		name: targetRow.name,
+		status: targetRow.status,
+		modelKey: modelKey(headerReading?.modelId ?? null),
+		effort: headerReading?.effort ?? null
+	} : null;
+	return {
+		tape: tapeModel,
+		range: rangeLine(fiveHour, input),
+		fiveHour,
+		sevenDay,
+		glide: glideChart$1(fiveHour, input),
+		context,
+		agents: rows,
+		lights: lights(input, tapeModel, fiveHour, sevenDay, context, rows),
+		header: {
+			model: headerReading?.modelName ?? null,
+			effort: headerReading?.effort ?? null,
+			updated: latestAt > 0 ? formatAgo(now - latestAt) : null,
+			target
+		},
+		smart: smartPick(config, tapeModel, fiveHour, sevenDay, context),
+		quiet: config.strip.quiet && !input.agents.some((a) => a.status === "working"),
+		connected: input.connected,
+		hasReadings: readings.length > 0
+	};
+}
+
+// src/core/names.ts
+/** A title without the status glyphs agents put in front ("✳ Fix login" → "Fix login"). */
+function cleanTitle(title) {
+	return title.replace(/^[^\p{L}\p{N}~/]+/u, "").trim();
+}
+function agentName(a) {
+	if (a.paneName) return a.paneName;
+	if (a.tabName !== String(a.tabIndex) && a.tabName !== a.programName) return a.tabName;
+	const live = cleanTitle(a.title);
+	return live !== "" && live !== a.address && live !== a.programName && live.toLowerCase() !== a.programKey && !/^[~/]|^[A-Za-z]:\\/.test(live) && !live.includes("@") ? live : a.programName || a.tabName;
+}
+
+// src/core/tap.ts
+function isObj(v) {
+	return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+function obj(v) {
+	return isObj(v) ? v : null;
+}
+function num(v) {
+	return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+function str(v) {
+	return typeof v === "string" && v !== "" ? v : null;
+}
+function limitWindow(v) {
+	const o = obj(v);
+	const used = num(o?.used_percentage);
+	if (!o || used === null) return null;
+	return {
+		usedPct: used,
+		resetsAt: num(o.resets_at)
+	};
+}
+function spend(v) {
+	const w = limitWindow(v);
+	const o = obj(v);
+	if (!w || !o) return null;
+	return {
+		...w,
+		usedUsd: num(o.used_usd),
+		limitUsd: num(o.limit_usd),
+		period: str(o.period)
+	};
+}
+function parseTapFile(text) {
+	let root;
+	try {
+		root = JSON.parse(text);
+	} catch {
+		return null;
+	}
+	const r = obj(root);
+	const data = obj(r?.data);
+	if (!r || r.v !== 1 || !data) return null;
+	const sessionId = str(data.session_id);
+	if (!sessionId) return null;
+	const model = obj(data.model);
+	const cost = obj(data.cost);
+	const ctx = obj(data.context_window);
+	const usage = obj(ctx?.current_usage);
+	const cache = obj(data.prompt_cache);
+	const limits = obj(data.rate_limits);
+	const workspace = obj(data.workspace);
+	const effort = data.effort;
+	const usageTokens = usage ? (num(usage.input_tokens) ?? 0) + (num(usage.cache_creation_input_tokens) ?? 0) + (num(usage.cache_read_input_tokens) ?? 0) : null;
+	return {
+		sessionId,
+		terminal: str(r.terminal),
+		at: num(r.at) ?? 0,
+		transcriptPath: str(data.transcript_path),
+		cwd: str(workspace?.current_dir) ?? str(data.cwd),
+		sessionName: str(data.session_name),
+		modelId: str(model?.id),
+		modelName: str(model?.display_name),
+		effort: typeof effort === "string" ? effort : str(obj(effort)?.level),
+		fast: data.fast_mode === true,
+		costUsd: num(cost?.total_cost_usd),
+		linesAdded: num(cost?.total_lines_added),
+		linesRemoved: num(cost?.total_lines_removed),
+		apiMs: num(cost?.total_api_duration_ms),
+		context: {
+			usedPct: num(ctx?.used_percentage),
+			size: num(ctx?.context_window_size),
+			tokens: usageTokens
+		},
+		cache: cache ? {
+			warm: typeof cache.warm === "boolean" ? cache.warm : null,
+			expiresAt: num(cache.expires_at),
+			ttl: str(cache.ttl),
+			hitRatio: num(cache.hit_ratio)
+		} : null,
+		fiveHour: limitWindow(limits?.five_hour),
+		sevenDay: limitWindow(limits?.seven_day),
+		spend: spend(limits?.spend_limit)
+	};
+}
+
+// src/host/hub.ts
+/** Bytes read from one transcript per pass; exec's output limit is 8 MiB. */
+const READ_CAP = 4194304;
+/** The backfill reads this far past where the first read began, so the line split there isn't lost. */
+const OVERLAP = 65536;
+const MAX_BACKFILLS = 4;
+/** Long enough to cover a whole 5-hour window. */
+const KEEP_EVENTS_MS = 198e5;
+const DISCOVER_MS = 3e4;
+const IDLE_POLL_MS = 3e4;
+const ACTIVE_FOR_MS = 12e4;
+const PRUNE_MS = 36e5;
+const CONNECT_CHECK_MS = 6e4;
+const CALIBRATION_TTL_MS = 216e5;
+/** Each session's own events are kept this long: enough for the longest runaway window. */
+const KEEP_SESSION_MS = 75e5;
+/** A working agent may pause this long (between tools, say) and still count as working non-stop. */
+const WORK_GAP_MS = 2e4;
+const STATUS_EVERY_MS = 3e5;
+const STATUS_TIMEOUT_MS = 15e3;
+/** Points on the glide chart's curve. */
+const CURVE_STEPS = 120;
+/** Transcripts read per pass; with more, the rest take turns. */
+const MAX_TRANSCRIPTS = 16;
+function isClaude(a) {
+	return a.app === "claude-code" || a.program.key === "claude";
+}
+function errorText(e) {
+	return e instanceof Error ? e.message : String(e);
+}
+function stamp(d = /* @__PURE__ */ new Date()) {
+	return `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}`;
+}
+var Hub = class {
+	config = cloneConfig(DEFAULT_CONFIG);
+	warnings = [];
+	connected = null;
+	connect = {
+		busy: false,
+		pending: null,
+		message: null,
+		error: false
+	};
+	/** The open panel's overlay id, so a second click on the strip closes it. */
+	panelOverlay = null;
+	configText = null;
+	configLoaded = false;
+	readings = /* @__PURE__ */ new Map();
+	/** The newest of each limit window, kept past its reset and across restarts (limits.json). */
+	known = NO_LIMITS;
+	/** limits.json's text when last read or written, for writing it safely. */
+	knownText = null;
+	/** Where the transcripts beyond one pass's share take turns from. */
+	readTurn = 0;
+	history = new LimitHistory();
+	meter = new SpeedMeter(KEEP_EVENTS_MS);
+	/** Each session's own events (subagents' included), for per-agent speed. */
+	sessionMeters = /* @__PURE__ */ new Map();
+	/** Per terminal: since when an agent has worked without stopping for you, and when it last did. */
+	working = /* @__PURE__ */ new Map();
+	/** Per terminal: since when an agent has waited for you. */
+	waiting = /* @__PURE__ */ new Map();
+	/** The status page's last summary, and whether the last read failed. */
+	serviceRaw = null;
+	serviceError = false;
+	lastStatusCheck = 0;
+	statusChecking = false;
+	/** Tokens added up over the 5-hour window, for the glide chart. */
+	curve = null;
+	recentPerMin = null;
+	/** A note under the panel's header after typing into an agent, or why it failed. */
+	agentNote = null;
+	seen = new BoundedSet(5e4);
+	offsets = /* @__PURE__ */ new Map();
+	/** Per transcript: from when its usage is fully known (unix seconds); -Infinity when read from its start. */
+	reach = /* @__PURE__ */ new Map();
+	/** Transcripts whose older bytes are still being read, newest first already done. */
+	backfill = /* @__PURE__ */ new Map();
+	/** Transcripts whose newest bytes haven't all been read yet (they grew by more than a read). */
+	behind = /* @__PURE__ */ new Set();
+	speedPerMin = null;
+	scaleMax = 1e3;
+	tokensPerPct = null;
+	calibration = null;
+	/** Token counts are complete from here on (unix seconds): calibration uses nothing older. */
+	coverageFrom = null;
+	sawTranscripts = false;
+	owner = null;
+	watching = false;
+	polling = false;
+	lastPoll = 0;
+	lastDiscover = 0;
+	lastPrune = 0;
+	lastConnectCheck = 0;
+	lastActivity = 0;
+	waiters = [];
+	/** Resolves the next time anything changes. */
+	changed() {
+		return new Promise((resolve) => this.waiters.push(resolve));
+	}
+	publish() {
+		const waiting = this.waiters;
+		this.waiters = [];
+		for (const wake of waiting) wake();
+	}
+	detach(view) {
+		if (this.owner === view) {
+			this.owner = null;
+			this.watching = false;
+		}
+	}
+	/** Called by every copy every few seconds; only the owner works. */
+	tick(view, cx) {
+		if (checking()) return;
+		if (this.owner !== null && this.owner !== view) return;
+		if (this.owner === null) {
+			this.owner = view;
+			this.watching = false;
+		}
+		if (!this.watching) {
+			this.watching = true;
+			this.watch(cx);
+		}
+		const now = Date.now();
+		this.trackAgents(now);
+		if (window$1()?.visible === false) return;
+		const every = this.anyWorking() || now - this.lastActivity < ACTIVE_FOR_MS ? this.config.pollSec * 1e3 : Math.max(IDLE_POLL_MS, this.config.pollSec * 1e3);
+		if (this.polling || now - this.lastPoll < every) return;
+		this.polling = true;
+		this.lastPoll = now;
+		cx.spawn(async (cx) => {
+			try {
+				await this.poll(cx);
+			} catch (e) {
+				console.log(`cockpit: ${errorText(e)}`);
+			} finally {
+				this.polling = false;
+			}
+		});
+	}
+	anyWorking() {
+		return agents$1().some((a) => isClaude(a) && a.status === "working");
+	}
+	/**
+	* Notes since when each agent has worked without a stop, or waited for you.
+	* Waiting, or finishing its turn, ends a stretch of work at once; any other
+	* pause only after WORK_GAP_MS, so a flicker between tools doesn't.
+	*/
+	trackAgents(now) {
+		const present = /* @__PURE__ */ new Set();
+		for (const a of agents$1()) {
+			if (!isClaude(a)) continue;
+			present.add(a.address);
+			const w = this.working.get(a.address);
+			if (a.status === "working") {
+				if (!w || now - w.last > WORK_GAP_MS) this.working.set(a.address, {
+					since: now,
+					last: now
+				});
+				else w.last = now;
+			} else if (a.status === "blocked" || a.status === "done") this.working.delete(a.address);
+			if (a.status === "blocked") {
+				if (!this.waiting.has(a.address)) this.waiting.set(a.address, now);
+			} else this.waiting.delete(a.address);
+		}
+		for (const k of this.working.keys()) if (!present.has(k)) this.working.delete(k);
+		for (const k of this.waiting.keys()) if (!present.has(k)) this.waiting.delete(k);
+	}
+	activityFor(address, status, reading, now) {
+		const cfg = this.config;
+		const mode = cfg.speed.count;
+		const meter = reading ? this.sessionMeters.get(reading.sessionId) : void 0;
+		const w = this.working.get(address);
+		const since = this.waiting.get(address);
+		return {
+			perMin: meter ? meter.perMinute(now, cfg.speed.windowSec * 1e3, mode) : null,
+			ratePerMin: meter ? meter.perMinute(now, cfg.runaway.minutes * 6e4, mode) : null,
+			workingSec: status === "working" && w && now - w.last <= WORK_GAP_MS ? (now - w.since) / 1e3 : 0,
+			waitingSec: status === "blocked" && since !== void 0 ? (now - since) / 1e3 : 0
+		};
+	}
+	watch(cx) {
+		const p = paths();
+		cx.spawn(async (cx) => {
+			await this.loadConfig();
+			for (;;) {
+				try {
+					await fs.mkdir(p.configDir, { recursive: true });
+					await watchFolder(p.configDir);
+				} catch {
+					await cx.sleep(3e4);
+				}
+				await this.loadConfig();
+			}
+		});
+		cx.spawn(async (cx) => {
+			await exec("mkdir", ["-p", p.tapDir]).catch(() => null);
+			await this.loadKnown();
+			await this.loadAllTaps();
+			for (;;) try {
+				const changed = await watchFolder(p.tapDir);
+				await (changed.length === 0 || changed.includes(p.tapDir) ? this.loadAllTaps() : this.loadTaps(changed));
+			} catch {
+				await cx.sleep(15e3);
+				await this.loadAllTaps();
+			}
+		});
+		cx.spawn(async () => {
+			await this.checkConnected();
+		});
+	}
+	async loadConfig() {
+		const text = await readTextFile(paths().configFile).catch(() => null);
+		if (this.configLoaded && text === this.configText) return;
+		this.configLoaded = true;
+		this.configText = text;
+		const { config, warnings } = parseConfigText(text);
+		this.config = config;
+		this.warnings = warnings;
+		this.publish();
+	}
+	async loadAllTaps() {
+		const dir = paths().tapDir;
+		const names = await fs.readdir(dir).catch(() => null);
+		if (names === null) return;
+		const removed = this.dropGone(names);
+		await this.loadTaps(names.map((n) => `${dir}/${n}`), removed);
+	}
+	/** Forgets sessions whose files are gone (pruned after a week); true if any were. */
+	dropGone(names) {
+		const present = new Set(names.filter((n) => n.endsWith(".json")).map((n) => n.slice(0, -5)));
+		let removed = false;
+		for (const id of this.readings.keys()) {
+			if (present.has(id)) continue;
+			this.readings.delete(id);
+			removed = true;
+		}
+		return removed;
+	}
+	async loadTaps(files, changedAlready = false) {
+		let changed = changedAlready;
+		let missing = false;
+		for (const file of files) {
+			const name = file.slice(file.lastIndexOf("/") + 1);
+			if (!name.endsWith(".json") || name.startsWith(".")) continue;
+			const text = await readTextFile(file).catch(() => null);
+			if (text === null) missing = true;
+			const reading = text === null ? null : parseTapFile(text);
+			if (!reading) continue;
+			const known = this.readings.get(reading.sessionId);
+			if (known && known.at > reading.at) continue;
+			this.readings.set(reading.sessionId, reading);
+			this.lastActivity = Math.max(this.lastActivity, reading.at * 1e3);
+			changed = true;
+		}
+		if (missing && !changedAlready) {
+			const names = await fs.readdir(paths().tapDir).catch(() => null);
+			if (names !== null && this.dropGone(names)) changed = true;
+		}
+		if (!changed) return;
+		await this.updateKnown();
+		this.publish();
+	}
+	/** Folds the readings into the known limits, saves them if they moved, and notes the 5-hour level. */
+	async updateKnown() {
+		const next = latestLimits(this.readings.values(), this.known);
+		const moved = JSON.stringify(next) !== JSON.stringify(this.known);
+		this.known = next;
+		const five = limitsAt(next, Date.now() / 1e3).fiveHour;
+		if (five && five.window.resetsAt !== null) this.history.add({
+			t: five.firstSeen,
+			usedPct: five.window.usedPct,
+			resetsAt: five.window.resetsAt
+		});
+		if (moved) await this.saveKnown();
+	}
+	knownFile() {
+		return `${paths().configDir}/limits.json`;
+	}
+	async loadKnown() {
+		const text = await readTextFile(this.knownFile()).catch(() => null);
+		this.knownText = text;
+		this.known = mergeKnown(this.known, parseKnownLimits(text));
+	}
+	async saveKnown() {
+		const file = this.knownFile();
+		const text = serializeKnownLimits(this.known);
+		if (text === this.knownText) return;
+		try {
+			await fs.mkdir(paths().configDir, { recursive: true });
+			await writeTextFile(file, text, this.knownText);
+			this.knownText = text;
+		} catch {
+			try {
+				const current = await readTextFile(file).catch(() => null);
+				this.known = mergeKnown(this.known, parseKnownLimits(current));
+				const merged = serializeKnownLimits(this.known);
+				await writeTextFile(file, merged, current);
+				this.knownText = merged;
+			} catch {}
+		}
+	}
+	async poll(cx) {
+		const now = Date.now();
+		if (this.coverageFrom === null) this.coverageFrom = now / 1e3;
+		if (now - this.lastDiscover >= DISCOVER_MS) {
+			this.lastDiscover = now;
+			await this.discover();
+		}
+		const pass = readOrder([...this.offsets.keys()], this.hotTranscripts(), this.readTurn, MAX_TRANSCRIPTS);
+		this.readTurn = pass.next;
+		for (const file of pass.files) await this.readTranscript(file);
+		for (const file of [...this.backfill.keys()].slice(0, MAX_BACKFILLS)) await this.backfillTranscript(file);
+		this.meter.prune(now);
+		for (const [sid, m] of this.sessionMeters) {
+			m.prune(now);
+			if (m.size === 0) this.sessionMeters.delete(sid);
+		}
+		this.history.prune(now / 1e3);
+		this.updateSpeed(now);
+		await this.checkStatus(cx);
+		if (now - this.lastPrune >= PRUNE_MS) {
+			this.lastPrune = now;
+			await exec("find", [
+				paths().tapDir,
+				"-name",
+				"*.json",
+				"-mtime",
+				"+7",
+				"-delete"
+			]).catch(() => null);
+		}
+		if (now - this.lastConnectCheck >= CONNECT_CHECK_MS) await this.checkConnected();
+		this.publish();
+	}
+	claudeDir() {
+		return expandHome(this.config.claude.configDir, paths().home);
+	}
+	/** Transcripts written to within a 5-hour window, plus any a fresh reading names. */
+	async discover() {
+		const minutes = String(Math.max(this.config.pace.windowMin, FIVE_HOURS / 60) + 5);
+		const r = await exec("find", [
+			`${this.claudeDir()}/projects`,
+			"-type",
+			"f",
+			"-name",
+			"*.jsonl",
+			"-mmin",
+			`-${minutes}`
+		], { timeout: 2e4 }).catch(() => null);
+		const found = new Set((r?.stdout ?? "").split("\n").filter((l) => l.startsWith("/")));
+		const nowSec = Date.now() / 1e3;
+		for (const reading of this.readings.values()) if (reading.transcriptPath && nowSec - reading.at < 3600) found.add(reading.transcriptPath);
+		if (found.size > 0) this.sawTranscripts = true;
+		for (const file of found) if (!this.offsets.has(file)) this.offsets.set(file, -4194304);
+		for (const file of this.offsets.keys()) if (!found.has(file)) this.forget(file);
+	}
+	/** Transcripts to read on every pass: new ones, ones behind, and working agents' (with their subagents'). */
+	hotTranscripts() {
+		const hot = /* @__PURE__ */ new Set();
+		for (const file of this.offsets.keys()) if (!this.reach.has(file) && !this.backfill.has(file) || this.behind.has(file)) hot.add(file);
+		const working = new Set(agents$1().filter((a) => isClaude(a) && a.status === "working").map((a) => a.address));
+		const sessions = [];
+		for (const r of this.readings.values()) if (r.transcriptPath && r.terminal !== null && working.has(r.terminal)) {
+			hot.add(r.transcriptPath);
+			if (r.transcriptPath.endsWith(".jsonl")) sessions.push(`${r.transcriptPath.slice(0, -6)}/`);
+		}
+		if (sessions.length > 0) {
+			for (const file of this.offsets.keys()) if (sessions.some((dir) => file.startsWith(dir))) hot.add(file);
+		}
+		return hot;
+	}
+	forget(file) {
+		this.offsets.delete(file);
+		this.reach.delete(file);
+		this.backfill.delete(file);
+		this.behind.delete(file);
+	}
+	/** From when every transcript in play is fully read (unix seconds), or null while one isn't. */
+	coveredFrom() {
+		if (this.offsets.size === 0 || this.backfill.size > 0 || this.behind.size > 0) return null;
+		let latest = Number.NEGATIVE_INFINITY;
+		for (const file of this.offsets.keys()) {
+			const r = this.reach.get(file);
+			if (r === void 0) return null;
+			latest = Math.max(latest, r);
+		}
+		return latest;
+	}
+	/** Reads a transcript's slice; counts each new message once. Returns the earliest message's time. */
+	async readSlice(file, offset, end) {
+		const r = await exec("sh", [
+			"-c",
+			TAIL_SCRIPT,
+			"sh",
+			file,
+			String(offset),
+			String(READ_CAP),
+			String(end)
+		], { timeout: 2e4 }).catch(() => null);
+		if (!r || r.code !== 0) return null;
+		const chunk = parseTailOutput(r.stdout);
+		if (!chunk) return null;
+		let earliest = null;
+		const sid = sessionOfTranscript(file);
+		const keepFrom = Date.now() - KEEP_SESSION_MS;
+		for (const line of chunk.lines) {
+			const e = parseUsageLine(line);
+			if (!e) continue;
+			earliest = Math.min(earliest ?? e.t / 1e3, e.t / 1e3);
+			if (!this.seen.add(e.id)) continue;
+			const event = {
+				t: e.t,
+				input: e.input,
+				cacheCreate: e.cacheCreate,
+				cacheRead: e.cacheRead,
+				output: e.output
+			};
+			this.meter.add(event);
+			if (sid !== null && e.t > keepFrom) {
+				let m = this.sessionMeters.get(sid);
+				if (!m) {
+					m = new SpeedMeter(KEEP_SESSION_MS);
+					this.sessionMeters.set(sid, m);
+				}
+				m.add(event);
+			}
+			this.lastActivity = Math.max(this.lastActivity, e.t);
+		}
+		return {
+			chunk,
+			earliest
+		};
+	}
+	/** New lines since the last read; the first read takes the newest bytes and queues the older ones. */
+	async readTranscript(file) {
+		const first = !this.reach.has(file) && !this.backfill.has(file);
+		const read = await this.readSlice(file, this.offsets.get(file) ?? -4194304, 0);
+		if (!read) {
+			this.forget(file);
+			return;
+		}
+		const { chunk, earliest } = read;
+		this.offsets.set(file, nextOffset(chunk, READ_CAP));
+		if (chunk.start + chunk.length < chunk.size) this.behind.add(file);
+		else this.behind.delete(file);
+		if (!first) return;
+		if (chunk.start === 0) this.reach.set(file, Number.NEGATIVE_INFINITY);
+		else {
+			const from = Math.max(0, chunk.start - 8388608);
+			this.backfill.set(file, {
+				from,
+				next: from,
+				end: chunk.start + OVERLAP,
+				earliest
+			});
+		}
+	}
+	/** One step of reading a transcript's older bytes, for the speed limit over the whole window. */
+	async backfillTranscript(file) {
+		const b = this.backfill.get(file);
+		if (!b) return;
+		const read = await this.readSlice(file, b.next, b.end);
+		if (!read) {
+			this.forget(file);
+			return;
+		}
+		const { chunk, earliest } = read;
+		if (earliest !== null) b.earliest = Math.min(b.earliest ?? earliest, earliest);
+		const next = nextOffset(chunk, READ_CAP);
+		if (!(chunk.length === 0 || next >= b.end || next === chunk.start && chunk.length < READ_CAP)) {
+			b.next = next;
+			return;
+		}
+		this.backfill.delete(file);
+		this.reach.set(file, b.from === 0 ? Number.NEGATIVE_INFINITY : b.earliest ?? Date.now() / 1e3);
+	}
+	updateSpeed(now) {
+		const cfg = this.config;
+		const mode = cfg.speed.count;
+		const windowMs = cfg.speed.windowSec * 1e3;
+		const nowSec = now / 1e3;
+		this.speedPerMin = this.sawTranscripts ? this.meter.perMinute(now, windowMs, mode) : null;
+		const tokensBetween = (a, b) => this.meter.sum(a * 1e3, b * 1e3, mode);
+		const from = this.coverageFrom ?? nowSec;
+		const samples = this.history.recent(nowSec, cfg.pace.windowMin * 60).filter((s) => s.t >= from);
+		const fiveNow = limitsAt(this.known, nowSec).fiveHour?.window;
+		const learned = calibrate(samples, tokensBetween, cfg.pace.minDeltaPct) ?? (fiveNow ? windowCalibration(fiveNow.usedPct, fiveNow.resetsAt, 18e3, this.coveredFrom(), tokensBetween, nowSec) : null);
+		if (learned !== null) {
+			this.tokensPerPct = learned;
+			this.calibration = {
+				at: now,
+				mode
+			};
+		} else if (this.calibration && (this.calibration.mode !== mode || now - this.calibration.at > CALIBRATION_TTL_MS)) {
+			this.tokensPerPct = null;
+			this.calibration = null;
+		}
+		const limit = cfg.speed.limitLine && fiveNow ? speedLimit(this.tokensPerPct, fiveNow.usedPct, fiveNow.resetsAt, nowSec) : null;
+		const scale = scaleSetting(cfg.speed.scale);
+		if ("fixed" in scale) this.scaleMax = scale.fixed;
+		else {
+			const peak = this.meter.peak(now, windowMs, scale.spanMs, mode);
+			this.scaleMax = tapeScale(Math.max(peak, this.speedPerMin ?? 0), limit, null);
+		}
+		this.recentPerMin = this.sawTranscripts ? this.meter.perMinute(now, 18e5, mode) : null;
+		const covered = this.coveredFrom();
+		if (fiveNow?.resetsAt != null && covered !== null) {
+			const opened = fiveNow.resetsAt - FIVE_HOURS;
+			const start = Math.max(opened, covered);
+			this.curve = start < nowSec ? {
+				points: this.meter.cumulative(start * 1e3, now, CURVE_STEPS, mode),
+				fromStart: covered <= opened
+			} : null;
+		} else this.curve = null;
+	}
+	/** Reads status.claude.com every few minutes while the STATUS light is on. */
+	async checkStatus(cx) {
+		if (!this.config.lights.status) {
+			this.serviceRaw = null;
+			this.serviceError = false;
+			this.lastStatusCheck = 0;
+			return;
+		}
+		const now = Date.now();
+		if (this.statusChecking || now - this.lastStatusCheck < STATUS_EVERY_MS) return;
+		this.statusChecking = true;
+		this.lastStatusCheck = now;
+		try {
+			const answer = await Promise.race([fetch(STATUS_SUMMARY).then((r) => r.ok ? r.json() : null), cx.sleep(STATUS_TIMEOUT_MS).then(() => null)]);
+			const readable = answer !== null && parseStatusSummary(answer, "all") !== null;
+			if (readable) this.serviceRaw = answer;
+			this.serviceError = !readable;
+		} catch {
+			this.serviceError = true;
+		} finally {
+			this.statusChecking = false;
+		}
+	}
+	/**
+	* Types a command into an agent's prompt and presses Enter, through Herdr's
+	* own `hc send`, which holds it while you're typing there yourself.
+	*/
+	async typeInto(terminal, text, who) {
+		const r = await exec("hc", [
+			"send",
+			terminal,
+			text
+		], { timeout: 2e4 }).catch((e) => ({
+			code: -1,
+			stdout: "",
+			stderr: errorText(e)
+		}));
+		const why = r.stderr.trim() || r.stdout.trim() || `hc exited with ${r.code}`;
+		this.agentNote = r.code === 0 ? {
+			text: `Typed ${text} into ${who}.`,
+			error: false,
+			at: Date.now()
+		} : {
+			text: `Couldn't type into ${who}: ${why}`,
+			error: true,
+			at: Date.now()
+		};
+		this.publish();
+	}
+	/** Opens a web page in the default browser, without waiting for it. */
+	async openUrl(url) {
+		await exec("sh", [
+			"-c",
+			"(if command -v xdg-open >/dev/null 2>&1; then xdg-open \"$1\"; else open \"$1\"; fi) >/dev/null 2>&1 &",
+			"sh",
+			url
+		], { timeout: 1e4 }).catch(() => null);
+	}
+	async setConfig(path, value) {
+		try {
+			this.config = withValue(this.config, path, value);
+			if (path === "lights.status") this.lastStatusCheck = 0;
+		} catch (e) {
+			this.warnings = [errorText(e)];
+			this.publish();
+			return;
+		}
+		this.updateSpeed(Date.now());
+		this.publish();
+		await this.saveConfig();
+	}
+	async resetConfig() {
+		this.config = cloneConfig(DEFAULT_CONFIG);
+		this.warnings = [];
+		this.updateSpeed(Date.now());
+		this.publish();
+		await this.saveConfig();
+	}
+	async saveConfig() {
+		const p = paths();
+		const text = serializeConfig(this.config);
+		try {
+			await fs.mkdir(p.configDir, { recursive: true });
+			await writeTextFile(p.configFile, text, this.configText);
+			this.configText = text;
+		} catch {
+			try {
+				const current = await readTextFile(p.configFile);
+				await writeTextFile(p.configFile, text, current);
+				this.configText = text;
+			} catch (e) {
+				this.warnings = [`Couldn't save ${p.configFile}: ${errorText(e)}`];
+				this.publish();
+			}
+		}
+	}
+	settingsFile() {
+		return `${this.claudeDir()}/settings.json`;
+	}
+	/** settings.json, or the file it links to: a dotfiles symlink must stay a symlink. */
+	async realSettingsFile() {
+		const file = this.settingsFile();
+		const r = await exec("sh", [
+			"-c",
+			"if [ -L \"$1\" ]; then t=$(readlink \"$1\"); case $t in /*) ;; *) t=$(dirname \"$1\")/$t ;; esac; printf %s \"$t\"; else printf %s \"$1\"; fi",
+			"sh",
+			file
+		]).catch(() => null);
+		return r && r.code === 0 && r.stdout.startsWith("/") ? r.stdout : file;
+	}
+	async checkConnected() {
+		this.lastConnectCheck = Date.now();
+		const text = await readTextFile(this.settingsFile()).catch(() => null);
+		const now = isConnected(text);
+		if (now !== this.connected) {
+			this.connected = now;
+			this.publish();
+		}
+	}
+	tapExpr() {
+		const p = paths();
+		return tapPathExpr(p.home, p.tapScript);
+	}
+	/** Works out the change and shows it for confirmation. */
+	async prepare(action) {
+		this.connect = {
+			busy: true,
+			pending: null,
+			message: null,
+			error: false
+		};
+		this.publish();
+		const path = await this.realSettingsFile();
+		const text = await readTextFile(path).catch(() => null);
+		const plan = action === "connect" ? planConnect(text, this.tapExpr()) : planDisconnect(text);
+		if (!plan.ok) {
+			if (plan.reason === "already") this.connected = true;
+			if (plan.reason === "not-connected") this.connected = false;
+			const quiet = plan.reason === "already" || plan.reason === "not-connected";
+			this.connect = {
+				busy: false,
+				pending: null,
+				message: plan.message,
+				error: !quiet
+			};
+		} else this.connect = {
+			busy: false,
+			pending: {
+				action,
+				path,
+				before: plan.before,
+				after: plan.after
+			},
+			message: null,
+			error: false
+		};
+		this.publish();
+	}
+	/** Forgets the last Connect/Disconnect message, e.g. when Settings closes. */
+	clearMessage() {
+		if (this.connect.message === null || this.connect.busy) return;
+		this.connect = {
+			...this.connect,
+			message: null,
+			error: false
+		};
+	}
+	cancel() {
+		this.connect = {
+			busy: false,
+			pending: null,
+			message: null,
+			error: false
+		};
+		this.publish();
+	}
+	/** Applies the confirmed change: a backup first, then settings.json, only if it hasn't changed since. */
+	async apply() {
+		const pending = this.connect.pending;
+		if (!pending) return;
+		this.connect = {
+			...this.connect,
+			busy: true
+		};
+		this.publish();
+		try {
+			const text = await readTextFile(pending.path);
+			const plan = pending.action === "connect" ? planConnect(text, this.tapExpr()) : planDisconnect(text);
+			if (!plan.ok) throw new Error(plan.message);
+			if (text !== null) await writeTextFile(`${pending.path}.cockpit-backup-${stamp()}`, text, null);
+			await writeTextFile(pending.path, plan.text, text);
+			this.connected = pending.action === "connect";
+			this.connect = {
+				busy: false,
+				pending: null,
+				error: false,
+				message: this.connected ? "Connected. Each Claude Code session reports at its next reply; its status line looks the same." : "Disconnected. Your status line is back as it was."
+			};
+		} catch (e) {
+			this.connect = {
+				busy: false,
+				pending: null,
+				error: true,
+				message: `Nothing changed: ${errorText(e)}`
+			};
+		}
+		this.publish();
+	}
+	/** Connect or disconnect without asking: for `herdr-app do cockpit.connect`, run on the person's behalf. */
+	async now(action) {
+		await this.prepare(action);
+		if (this.connect.pending) await this.apply();
+	}
+	/** What the engine knows, for `herdr-app do cockpit.debug`: numbers only, no transcript text. */
+	diagnostics() {
+		const nowSec = Date.now() / 1e3;
+		const cfg = this.config;
+		return {
+			at: (/* @__PURE__ */ new Date()).toISOString(),
+			paths: paths(),
+			connected: this.connected,
+			readings: [...this.readings.values()].map((r) => ({
+				session: r.sessionId.slice(0, 8),
+				terminal: r.terminal,
+				ageSec: Math.round(nowSec - r.at),
+				fiveHour: r.fiveHour,
+				sevenDay: r.sevenDay,
+				context: r.context.usedPct
+			})),
+			limits: limitsAt(this.known, nowSec),
+			known: this.known,
+			history: this.history.recent(nowSec, cfg.pace.windowMin * 60),
+			coverageFrom: this.coverageFrom,
+			transcriptsReadFrom: this.coveredFrom(),
+			backfilling: this.backfill.size,
+			behind: this.behind.size,
+			transcripts: this.offsets.size,
+			events: this.meter.size,
+			speedPerMin: this.speedPerMin,
+			recentPerMin: this.recentPerMin,
+			tokensPerPct: this.tokensPerPct,
+			scaleMax: this.scaleMax,
+			sessions: this.sessionMeters.size,
+			curvePoints: this.curve?.points.length ?? 0,
+			curveFromStart: this.curve?.fromStart ?? null,
+			working: Object.fromEntries([...this.working].map(([k, w]) => [k, Math.round((Date.now() - w.since) / 1e3)])),
+			waiting: Object.fromEntries([...this.waiting].map(([k, at]) => [k, Math.round((Date.now() - at) / 1e3)])),
+			status: this.config.lights.status ? {
+				error: this.serviceError,
+				level: this.service()?.status?.level ?? null
+			} : "off",
+			owner: this.owner?.role ?? null,
+			warnings: this.warnings
+		};
+	}
+	async writeDiagnostics() {
+		const file = `${paths().configDir}/debug.json`;
+		const current = await readTextFile(file).catch(() => null);
+		await fs.mkdir(paths().configDir, { recursive: true });
+		await writeTextFile(file, `${JSON.stringify(this.diagnostics(), null, 2)}\n`, current);
+		return file;
+	}
+	service() {
+		if (!this.config.lights.status) return null;
+		return {
+			status: this.serviceRaw === null ? null : parseStatusSummary(this.serviceRaw, this.config.status.watch),
+			error: this.serviceError
+		};
+	}
+	model() {
+		const now = Date.now() / 1e3;
+		const nowMs = Date.now();
+		const latest = /* @__PURE__ */ new Map();
+		for (const r of this.readings.values()) {
+			if (r.terminal === null) continue;
+			const known = latest.get(r.terminal);
+			if (!known || r.at > known.at) latest.set(r.terminal, r);
+		}
+		const list = agents$1().filter(isClaude).map((a) => ({
+			address: a.address,
+			pane: a.pane,
+			status: a.status,
+			activity: this.activityFor(a.address, a.status, latest.get(a.address) ?? null, nowMs),
+			name: agentName({
+				address: a.address,
+				paneName: a.pane_name,
+				tabName: a.tab_name,
+				tabIndex: a.tab_index,
+				title: a.title,
+				programName: a.program.name,
+				programKey: a.program.key
+			}),
+			space: a.space_name,
+			focused: a.focused
+		}));
+		return buildModel({
+			now,
+			config: this.config,
+			readings: [...this.readings.values()],
+			limits: limitsAt(this.known, now),
+			speed: {
+				perMin: this.speedPerMin,
+				tokensPerPct: this.tokensPerPct,
+				scaleMax: this.scaleMax,
+				recentPerMin: this.recentPerMin
+			},
+			curve: this.curve,
+			service: this.service(),
+			agents: list,
+			focusedTerminal: focused()?.terminal ?? null,
+			connected: this.connected
+		});
+	}
+};
+const hub = new Hub();
+
+// src/core/bars.ts
+function unit(fraction) {
+	return Number.isFinite(fraction) ? Math.min(1, Math.max(0, fraction)) : 0;
+}
+/**
+* The fill's width: nothing at zero, and otherwise never narrower than the bar
+* is tall, so a sliver of 1% still has round ends instead of a square chip.
+*/
+function fillWidth(width, height, fraction) {
+	const f = unit(fraction);
+	if (f === 0 || width <= 0) return 0;
+	return Math.min(width, Math.max(Math.min(height, width), Math.round(width * f)));
+}
+/**
+* The left edge of a `line`-wide mark at `fraction` along the bar, kept off the
+* rounded ends (a radius of half the height) so it never pokes out past them.
+*/
+function markLeft(width, height, fraction, line = 2) {
+	const r = height / 2;
+	const at = Math.round(width * unit(fraction) - line / 2);
+	const lo = Math.ceil(r - line / 2);
+	const hi = Math.floor(width - r - line / 2);
+	return hi < lo ? Math.round((width - line) / 2) : Math.min(hi, Math.max(lo, at));
+}
+
+// src/ui/theme.ts
+function isColor(v) {
+	return typeof v === "string" && v.startsWith("#");
+}
+/** How light a #rrggbb color is, 0–1, to tell a light theme from a dark one. */
+function lightness(c) {
+	const n = Number.parseInt(c.slice(1, 7), 16);
+	if (!Number.isFinite(n)) return 0;
+	const r = n >> 16 & 255;
+	const g = n >> 8 & 255;
+	const b = n & 255;
+	return (.2126 * r + .7152 * g + .0722 * b) / 255;
+}
+/**
+* Okabe and Ito's color-blind-safe blue, orange and vermillion, in place of
+* green, amber and red; darker on a light background so they stay readable.
+*/
+const COLOR_BLIND = {
+	dark: {
+		ok: "#56b4e9",
+		warn: "#e69f00",
+		crit: "#ff7a45"
+	},
+	light: {
+		ok: "#0072b2",
+		warn: "#b86e00",
+		crit: "#d55e00"
+	}
+};
+function palette(glide = 600, colorBlind = false) {
+	const t = theme();
+	const pick = (key, fallback) => {
+		const v = t[key];
+		return isColor(v) ? v : fallback;
+	};
+	const base = paletteFrom(pick, glide);
+	if (!colorBlind) return base;
+	const set = lightness(base.background) > .5 ? COLOR_BLIND.light : COLOR_BLIND.dark;
+	return {
+		...base,
+		ok: set.ok,
+		warn: set.warn,
+		crit: set.crit
+	};
+}
+function paletteFrom(pick, glide) {
+	return {
+		background: pick("background", "#17191d"),
+		chrome: pick("chrome", "#101114"),
+		popover: pick("popover", "#1d1f23"),
+		raised: pick("raised", "#2c2e31"),
+		hover: pick("hover", "#ffffff10"),
+		selected: pick("selected", "#ffffff18"),
+		border: pick("border", "#ffffff18"),
+		input: pick("input", "#ffffff24"),
+		foreground: pick("foreground", "#eeeeef"),
+		muted: pick("muted", "#98999b"),
+		dim: pick("dim", "#696a6d"),
+		accent: pick("accent", "#96b2d7"),
+		accentForeground: pick("accent_foreground", "#101114"),
+		solid: pick("solid", "#eeeeef"),
+		solidForeground: pick("solid_foreground", "#101114"),
+		ok: pick("ansi2", "#a6bd91"),
+		warn: pick("working", "#e5c07b"),
+		crit: pick("blocked", "#f0705f"),
+		working: pick("working", "#e5c07b"),
+		done: pick("done", "#76a8ff"),
+		idle: pick("idle", "#696a6d"),
+		glide
+	};
+}
+function levelColor(p, level) {
+	switch (level) {
+		case "ok": return p.ok;
+		case "warn": return p.warn;
+		case "crit": return p.crit;
+		default: return p.dim;
+	}
+}
+/** A #rrggbb color with an alpha byte added, e.g. alpha(c, "26") for a tint. */
+function alpha(c, aa) {
+	return c.length === 7 ? `${c}${aa}` : c;
+}
+/** Herdr ships Geist Mono, so readouts keep their digits in place as they change. */
+const MONO = "Geist Mono";
+
+// src/ui/tokens.ts
+/** Text sizes, px. */
+const TEXT = {
+	/** Tick labels and light pills. */
+	micro: 10.5,
+	/** Secondary lines: resets, hints, cache, column heads. */
+	meta: 11,
+	/** Section titles, as Herdr's "Agents" header. */
+	section: 11.5,
+	/** Rows, labels and values. */
+	body: 12.5,
+	/** Window titles. */
+	title: 14,
+	/** The speed readout. */
+	hero: 26,
+	/** Herdr's status bar. */
+	strip: 11.8
+};
+/** Spacing, px. */
+const SPACE = {
+	xs: 4,
+	sm: 6,
+	md: 8,
+	lg: 12,
+	xl: 16
+};
+/** Corner radii, px. */
+const RADIUS = {
+	sm: 4,
+	md: 6,
+	lg: 8
+};
+/** Fixed sizes, px. */
+const SIZE = {
+	/** Height of the panel's and Settings' header bar. */
+	header: 44,
+	/** Square of an icon button, and the icon in it. */
+	iconButton: 26,
+	icon: 15,
+	/** Height of buttons and of a list row. */
+	button: 26,
+	row: 28,
+	/** Padding of the panel's content. */
+	pad: 16,
+	/** The panel window: tall enough for the glide chart and five agents. */
+	panelWidth: 460,
+	panelHeight: 640,
+	/** The model and effort dropdowns. */
+	menuWidth: 220
+};
+/**
+* Lines up a smaller text with a bigger one in a row. GPUI gives each line a
+* box 1.618 × its size tall and doesn't align baselines itself: with the boxes'
+* bottoms aligned (`items_end`), Geist's baseline sits 0.454 × the size above
+* the bottom, so the smaller text needs lifting by the difference.
+*/
+function baselineLift(big, small) {
+	return Math.round(.454 * (big - small) * 10) / 10;
+}
+
+// src/ui/parts.ts
+/** A native glide on `property` for the palette's animation setting; none when it's off. */
+function glide$1(el, property, p) {
+	return p.glide > 0 ? el.transition(property, {
+		duration: p.glide,
+		easing: "ease-out"
+	}) : el;
+}
+function icon(name, size, color) {
+	return svg(`mods/cockpit/icons/${name}.svg`).size(size).flex_none().text_color(color);
+}
+/**
+* Makes an element a control: it takes the click and stops the press, so a
+* press on it inside the panel window clicks rather than drags the window.
+*/
+function control(el, onClick) {
+	return el.cursor_pointer().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => {
+		cx.stop_propagation();
+		onClick(cx);
+	});
+}
+/** A square icon button, dim until hovered, as in Herdr's own lists. */
+function iconButton(id, name, tip, p, onClick) {
+	return control(h_flex().id(id).flex_none().size(SIZE.iconButton).items_center().justify_center().rounded(RADIUS.md).text_color(p.muted).hover((s) => s.bg(p.hover).text_color(p.foreground)).tooltip(tip).child(svg(`mods/cockpit/icons/${name}.svg`).size(SIZE.icon).flex_none()), onClick);
+}
+function sectionTitle(text, p) {
+	return div().text_size(TEXT.section).font_medium().text_color(p.dim).child(text);
+}
+function mono(text, size, color) {
+	return div().font_family(MONO).text_size(size).text_color(color).whitespace_nowrap().child(text);
+}
+/** A pill filling `width` × `height`: a bar's shape, round at both ends. */
+function pill(width, height) {
+	const r = height / 2;
+	return PathBuilder.fill().move_to(r, 0).line_to(width - r, 0).arc_to(r, r, 0, false, true, width - r, height).line_to(r, height).arc_to(r, r, 0, false, true, r, 0).close().build();
+}
+/**
+* Red stripes from `left` to the bar's end. Herdr clips to rectangles, not
+* rounded corners, so the stripes are painted as the whole bar's pill and the
+* part left of `left` is cut away: the right end stays round.
+*/
+function overspeed(width, height, left, p) {
+	return div().absolute().top(0).left(left).w(width - left).h(height).overflow_hidden().child(window.paint_path(pill(width, height), Background.pattern_slash(alpha(p.crit, "77"), Math.max(1, height / 4), Math.max(3, height * .75))).absolute().top(0).left(-left).w(width).h(height));
+}
+/**
+* The speed tape: a bar filled to the speed, a red line at the speed limit
+* and red stripes beyond it, the way an airspeed tape marks overspeed.
+*/
+function tape({ id, width, height, fraction, limitFraction, level, p }) {
+	const r = height / 2;
+	let el = div().id(id).relative().flex_none().w(width).h(height).rounded(r).bg(p.input);
+	if (limitFraction !== null) {
+		const left = Math.min(width, Math.max(0, Math.round(width * limitFraction)));
+		if (left < width) el = el.child(overspeed(width, height, left, p));
+	}
+	el = el.child(glide$1(div().absolute().top(0).left(0).h(height).w(fillWidth(width, height, fraction)).rounded(r).bg(levelColor(p, level === "idle" ? "ok" : level)), "width", p));
+	if (limitFraction !== null) el = el.child(glide$1(div().absolute().top(0).left(markLeft(width, height, limitFraction)).w(2).h(height).bg(p.crit), "left", p));
+	return el;
+}
+const TICK_LABEL = 44;
+/**
+* The tape's scale: a tick at each quarter with its label centred under it,
+* the first flush left and the last flush right, so nothing hangs past the tape.
+*/
+function tapeTicks(id, width, labels, p) {
+	const last = labels.length - 1;
+	let el = div().id(id).relative().flex_none().w(width).h(18);
+	labels.forEach((label, i) => {
+		const x = last > 0 ? Math.round(width * i / last) : 0;
+		el = el.child(div().absolute().top(0).left(Math.min(width - 1, Math.max(0, x - (i === last ? 1 : 0)))).w(1).h(4).bg(p.input));
+		const text = div().absolute().top(6).font_family(MONO).text_size(TEXT.micro).text_color(p.dim).whitespace_nowrap().child(label);
+		el = el.child(i === 0 ? text.left(0) : i === last ? text.right(0) : text.left(x - TICK_LABEL / 2).w(TICK_LABEL).text_center());
+	});
+	return el;
+}
+/** A plain level bar for fuel and context. */
+function bar(id, width, height, fraction, color, p) {
+	return div().id(id).relative().flex_none().w(width).h(height).rounded(height / 2).bg(p.input).child(glide$1(div().absolute().top(0).left(0).h(height).w(fillWidth(width, height, fraction)).rounded(height / 2).bg(color), "width", p));
+}
+/** A warning light, lit or dark; a lit one with something to do is a button. */
+function lightPill(l, p, act) {
+	const color = levelColor(p, l.level);
+	const box = h_flex().id(`light-${l.id}`).flex_none().h(20).px(SPACE.sm + 1).items_center().rounded(RADIUS.sm + 1).border_1().border_color(l.on ? alpha(color, "99") : p.border).when(l.on, (el) => el.bg(alpha(color, "22"))).text_size(TEXT.micro).font_semibold().text_color(l.on ? color : p.dim).tooltip(l.detail).child(l.label);
+	return act && l.on ? control(box.hover((st) => st.opacity(.8)), act) : box;
+}
+/** Solid for the one thing to do, quiet (outlined) for the rest, danger for undoing. */
+function button(id, label, kind, p, onClick) {
+	let el = h_flex().id(id).flex_none().h(SIZE.button).px(SPACE.lg).items_center().rounded(RADIUS.md).border_1().text_size(12).font_medium();
+	if (kind === "solid") el = el.bg(p.solid).border_color(p.solid).text_color(p.solidForeground).hover((s) => s.opacity(.88));
+	else if (kind === "danger") el = el.bg(alpha(p.crit, "1f")).border_color(alpha(p.crit, "66")).text_color(p.crit).hover((s) => s.bg(alpha(p.crit, "33")));
+	else el = el.border_color(p.input).text_color(p.foreground).hover((s) => s.bg(p.hover));
+	return control(el.child(label), onClick);
+}
+/** An on/off switch; its knob slides natively. */
+function toggle(id, on, p, onClick) {
+	return control(div().id(id).relative().flex_none().w(30).h(18).rounded(9).bg(on ? p.accent : p.raised).border_1().border_color(on ? p.accent : p.input), onClick).child(div().absolute().top(1).left(on ? 13 : 1).size(14).rounded(7).bg(on ? p.accentForeground : p.muted).transition("left", {
+		duration: 140,
+		easing: "ease-out"
+	}));
+}
+/** A row of choices, one of them picked. */
+function segmented(id, choices, value, p, onPick) {
+	return h_flex().id(id).flex_none().p(2).gap(2).rounded(RADIUS.md + 1).bg(p.raised).border_1().border_color(p.border).children(choices.map((c, i) => {
+		const on = c.value === value;
+		return control(h_flex().id(`${id}-${i}`).h(22).px(SPACE.md + 1).items_center().rounded(RADIUS.sm + 1).text_size(TEXT.meta + .5).when(on, (el) => el.bg(p.popover).text_color(p.foreground).font_medium()).when(!on, (el) => el.text_color(p.muted).hover((s) => s.text_color(p.foreground))).child(c.label), (cx) => onPick(c.value, cx));
+	}));
+}
+/**
+* A small dropdown list: a title, the items (the current one ticked), and a
+* line underneath saying what picking one does. `disabled` says why nothing
+* can be picked right now instead.
+*/
+function menu(id, title, items, footer, disabled, p, onPick) {
+	return control(v_flex().id(id).w(SIZE.menuWidth).p(SPACE.xs).gap(1).rounded(RADIUS.lg).bg(p.popover).border_1().border_color(p.input).shadow_lg().child(div().px(SPACE.md).pt(SPACE.xs).pb(SPACE.xs).text_size(TEXT.meta).text_color(p.dim).child(title)).children(items.map((item) => {
+		const row = h_flex().id(`${id}-${item.value}`).h(SIZE.row - 2).px(SPACE.md).gap(SPACE.md).items_center().rounded(RADIUS.md).text_size(TEXT.body).text_color(disabled ? p.dim : p.foreground).when(item.checked, (el) => el.bg(p.selected)).child(div().flex_1().min_w(0).truncate().child(item.label)).child(div().w(12).flex_none().text_color(p.accent).child(item.checked ? "✓" : ""));
+		return disabled ? row : control(row.hover((st) => st.bg(p.hover)), (cx) => onPick(item.value, cx));
+	})).child(div().px(SPACE.md).pt(SPACE.xs + 2).pb(SPACE.xs).mt(2).border_t(1).border_color(p.border).text_size(TEXT.micro).text_color(disabled ? p.warn : p.dim).whitespace_normal().child(disabled ?? footer)), () => void 0);
+}
+/** A polyline through `pts`, in pixels: open, or closed down to `baseY` for a fill. */
+function line(pts, stroke, baseY) {
+	let b = stroke === null ? PathBuilder.fill() : PathBuilder.stroke(stroke);
+	const first = pts[0];
+	if (!first) return b.build();
+	if (baseY !== void 0) b = b.move_to(first[0], baseY).line_to(first[0], first[1]);
+	else b = b.move_to(first[0], first[1]);
+	for (const [x, y] of pts.slice(1)) b = b.line_to(x, y);
+	const last = pts[pts.length - 1] ?? first;
+	if (baseY !== void 0) b = b.line_to(last[0], baseY).close();
+	return b.build();
+}
+function dashed(from, to, width) {
+	return PathBuilder.stroke(width).dash_array([3, 3]).move_to(from[0], from[1]).line_to(to[0], to[1]).build();
+}
+/**
+* The 5-hour glide path chart: the window from its opening (left) to its
+* reset (right), empty at the bottom and used up at the top. A dashed line is
+* the glide path; the solid one, real use; a dot, now; a dashed one from the
+* dot, where this speed is heading.
+*/
+function glideChart(c) {
+	const { width: w, height: h, p } = c;
+	const span = Math.max(1, c.resetsAt - c.opened);
+	const x = (t) => Math.round((t - c.opened) / span * (w - 2)) + 1;
+	const y = (pct) => Math.round((1 - Math.min(100, Math.max(0, pct)) / 100) * (h - 2)) + 1;
+	const pts = c.curve.map((q) => [x(q.t), y(q.pct)]);
+	const now = [x(c.now), y(c.usedPct)];
+	if (pts.length === 0 || (pts[pts.length - 1]?.[0] ?? -1) < now[0]) pts.push(now);
+	const layer = (path, paint) => window.paint_path(path, paint).absolute().top(0).left(0).w(w).h(h);
+	let el = div().id(c.id).relative().flex_none().w(w).h(h).rounded(RADIUS.md).border_1().border_color(p.border).child(div().absolute().left(1).top(Math.round(h / 2)).w(w - 2).h(1).bg(alpha(p.border, "80"))).child(layer(dashed([1, h - 1], [w - 1, 1], 1), p.dim));
+	if (pts.length > 1) el = el.child(layer(line(pts, null, h - 1), alpha(c.color, "22"))).child(layer(line(pts, 1.5), c.color));
+	if (c.projection) el = el.child(layer(dashed(now, [x(c.projection.t), y(c.projection.pct)], 1.5), c.ahead));
+	return el.child(div().absolute().left(now[0] - 4).top(now[1] - 4).size(8).rounded(4).bg(c.color).border_2().border_color(p.popover));
+}
+
+// src/ui/panel.ts
+/** Agents listed before "Show N more". */
+const COLLAPSED_ROWS = 5;
+/**
+* How far the header's small words sit above their box's bottom to share the
+* title's baseline. The header centres them on a fractional pixel, so the
+* rounded result lands a pixel low without this extra one (measured).
+*/
+const HEADER_LIFT = baselineLift(TEXT.title, TEXT.meta) + 1;
+/** The readout's small words on the big number's baseline. */
+const HERO_LIFT = baselineLift(TEXT.hero, TEXT.meta);
+const CHART_HEIGHT = 64;
+/** Claude Code's model aliases: each picks that family's latest model. */
+const MODELS = [
+	["fable", "Fable"],
+	["opus", "Opus"],
+	["sonnet", "Sonnet"],
+	["haiku", "Haiku"]
+];
+const EFFORTS = [
+	"auto",
+	"low",
+	"medium",
+	"high",
+	"xhigh",
+	"max"
+];
+/** About how wide a run of text is, for placing a dropdown under it. */
+function textWidth$1(text, size, em = .56) {
+	return Math.ceil(text.length * size * em);
+}
+function levelText(p, level) {
+	return level === "ok" ? p.muted : level === "idle" ? p.dim : levelColor(p, level);
+}
+/** A word in the header that opens a dropdown, on the title's baseline. */
+function chip(id, text, open, tip, p, onClick) {
+	return control(h_flex().id(id).flex_none().mb(HEADER_LIFT - 2).px(5).py(2).gap(3).items_center().rounded(RADIUS.sm).text_size(TEXT.meta).text_color(open ? p.foreground : p.muted).when(open, (el) => el.bg(p.selected)).hover((s) => s.bg(p.hover).text_color(p.foreground)).tooltip(tip).child(text).child(div().text_size(TEXT.micro - 2).text_color(p.dim).child("▼")), onClick);
+}
+function header(m, p, state, a) {
+	const t = m.header.target;
+	const modelText = m.header.model;
+	const effortText = m.header.effort ? `effort ${m.header.effort}` : null;
+	const who = t ? t.name : "";
+	const modelLeft = SIZE.pad + SIZE.icon + SPACE.md + textWidth$1("Cockpit", TEXT.title, .6) + SPACE.md - 5;
+	const effortLeft = modelLeft + (modelText ? textWidth$1(modelText, TEXT.meta) + 10 + 3 + 6 + SPACE.xs : 0);
+	const words = h_flex().flex_1().min_w(0).items_end().gap(SPACE.md).child(div().flex_none().text_size(TEXT.title).font_semibold().child("Cockpit"));
+	const small = (text) => div().min_w(0).truncate().pb(HEADER_LIFT).text_size(TEXT.meta).text_color(p.muted).child(text);
+	let group = words;
+	if (t && (modelText || effortText)) group = group.child(h_flex().flex_none().items_end().gap(SPACE.xs).when(modelText !== null, (el) => el.child(chip("header-model", modelText ?? "", state.menu === "model", `${who}'s model: click to change it`, p, (cx) => a.toggleMenu(state.menu === "model" ? null : "model", cx)))).when(effortText !== null, (el) => el.child(chip("header-effort", effortText ?? "", state.menu === "effort", `${who}'s effort: click to change it`, p, (cx) => a.toggleMenu(state.menu === "effort" ? null : "effort", cx)))));
+	else {
+		const sub = [modelText, effortText].filter(Boolean).join(" · ");
+		if (sub !== "") group = group.child(small(sub));
+	}
+	group = group.child(div().flex_1());
+	if (m.header.updated !== null) group = group.child(div().flex_none().pb(HEADER_LIFT).text_size(TEXT.meta).text_color(p.dim).child(`updated ${m.header.updated}`));
+	return {
+		el: h_flex().id("panel-header").flex_none().h(SIZE.header).pl(SIZE.pad).pr(SPACE.md + 2).gap(SPACE.md).items_center().border_b(1).border_color(p.border).child(icon("gauge", SIZE.icon, p.foreground)).child(group).child(h_flex().flex_none().gap(2).child(iconButton("open-settings", "sliders", "Settings", p, (cx) => a.settings(cx))).when(a.close !== null, (el) => el.child(iconButton("close-panel", "close", "Close", p, () => a.close?.())))),
+		layout: {
+			modelLeft,
+			effortLeft
+		}
+	};
+}
+/** The open dropdown, under its word in the header. */
+function headerMenu(kind, t, layout, width, p, a) {
+	const items = kind === "model" ? MODELS.map(([value, label]) => ({
+		value,
+		label,
+		checked: t.modelKey === value
+	})) : EFFORTS.map((value) => ({
+		value,
+		label: value,
+		checked: t.effort === value
+	}));
+	const disabled = t.status === "blocked" ? `${t.name} is waiting for you. Answer it first: Enter there would answer its question.` : null;
+	const left = Math.max(SPACE.md, Math.min(width - SIZE.menuWidth - SPACE.md, kind === "model" ? layout.modelLeft : layout.effortLeft));
+	return div().absolute().top(SIZE.header - 4).left(left).child(menu(`menu-${kind}`, kind === "model" ? `Model for ${t.name}` : `Effort for ${t.name}`, items, `Types /${kind} <choice> into ${t.name}, as if you had. It takes effect from its next reply.`, disabled, p, (value, cx) => a.pick(kind, value, t, cx)));
+}
+function rangeRow(m, p) {
+	if (!m.range) return null;
+	return div().id("panel-range").text_size(TEXT.meta).text_color(levelText(p, m.range.level)).tooltip("Range: how long what's left of the 5-hour limit lasts at your current speed. Amber when that's before the reset, red under 30 minutes.").child(m.range.text);
+}
+function speed(m, cfg, p, width) {
+	const t = m.tape;
+	const color = t.level === "crit" ? p.crit : t.level === "warn" ? p.warn : p.foreground;
+	const note = t.perMin === null ? div().text_color(p.dim).child("waiting for transcripts") : t.limitLabel ? div().text_color(p.crit).tooltip("The speed that would use exactly what's left of the 5-hour limit by its reset.").child(`speed limit ≈ ${t.limitLabel}`) : t.learning ? div().text_color(p.dim).tooltip("It shows once the transcripts are read back to the start of the 5-hour window.").child("learning the speed limit") : null;
+	const range = cfg.panel.range ? rangeRow(m, p) : null;
+	return v_flex().id("panel-speed").gap(SPACE.md).child(h_flex().items_end().gap(SPACE.sm).child(div().text_size(TEXT.hero).font_semibold().text_color(color).child(t.label)).child(div().pb(HERO_LIFT).text_size(TEXT.meta).text_color(p.muted).when(t.unitPending, (el) => el.tooltip("The speed shows as a share of the 5-hour limit once the speed limit is learned.")).child(t.unit)).child(div().flex_1()).when(note !== null, (el) => el.child((note ?? div()).flex_none().pb(HERO_LIFT).text_size(TEXT.meta)))).child(v_flex().gap(SPACE.xs).child(tape({
+		id: "panel-tape",
+		width,
+		height: 10,
+		fraction: t.fraction,
+		limitFraction: t.limitFraction,
+		level: t.level,
+		p
+	})).child(tapeTicks("panel-ticks", width, t.ticks, p))).when(range !== null, (el) => el.child(range ?? div()));
+}
+function fuelColumn(f, p, width) {
+	const color = levelColor(p, f.level);
+	return v_flex().id(`panel-${f.id}`).flex_1().min_w(0).gap(SPACE.sm).child(h_flex().items_end().justify_between().child(div().text_size(TEXT.body).font_medium().child(f.title)).child(mono(f.value, TEXT.body, color))).child(bar(`panel-${f.id}-bar`, width, 6, f.fraction, color, p)).child(v_flex().gap(2).child(div().text_size(TEXT.meta).text_color(p.muted).truncate().child(f.reset ?? "")).when(f.note !== null, (el) => el.child(div().text_size(TEXT.meta).text_color(f.noteLevel === "idle" ? p.dim : levelColor(p, f.noteLevel)).truncate().child(f.note ?? ""))));
+}
+function fuel(m, p, width, a) {
+	const cols = [m.fiveHour, m.sevenDay].filter((f) => f !== null);
+	if (cols.length > 0) {
+		const gap = SPACE.xl;
+		const colWidth = Math.floor((width - gap * (cols.length - 1)) / cols.length);
+		return h_flex().id("panel-fuel").items_start().gap(gap).children(cols.map((f) => fuelColumn(f, p, colWidth)));
+	}
+	if (m.connected === false) return h_flex().id("panel-fuel").gap(SPACE.lg).items_center().p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(icon("plug", SIZE.icon, p.accent)).child(div().flex_1().min_w(0).text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child("Your 5-hour and 7-day limits come from Claude Code's status line.")).child(button("panel-connect", "Connect…", "solid", p, (cx) => a.settings(cx)));
+	return div().id("panel-fuel").text_size(TEXT.meta).text_color(p.dim).child(m.connected === null ? "Looking for Claude Code…" : "Your limits show after Claude Code's next reply (Pro, Max and Ultra plans).");
+}
+function glide(m, p, width) {
+	const g = m.glide;
+	if (!g) return null;
+	const gl = g.glide;
+	const color = gl.level === "warn" || gl.level === "crit" ? levelColor(p, gl.level) : gl.level === "ok" ? p.ok : p.accent;
+	const span = Math.max(1, g.resetsAt - g.opened);
+	const nowX = Math.round((g.now - g.opened) / span * width);
+	const showNow = nowX > 56 && nowX < width - 56;
+	return v_flex().id("panel-glide").gap(SPACE.sm).child(h_flex().items_end().justify_between().child(h_flex().items_end().gap(SPACE.sm).child(sectionTitle("Glide path", p)).child(div().text_size(TEXT.meta).text_color(p.dim).child("5-hour"))).child(div().text_size(TEXT.meta).text_color(gl.level === "idle" ? p.muted : color).tooltip("The glide path runs straight from nothing used when the window opens to everything used at its reset. Above it you burn too fast to last; below it you have fuel to spare.").child(gl.label))).child(glideChart({
+		id: "glide-chart",
+		width,
+		height: CHART_HEIGHT,
+		opened: g.opened,
+		resetsAt: g.resetsAt,
+		now: g.now,
+		usedPct: g.usedPct,
+		curve: g.curve,
+		projection: g.projection,
+		color,
+		ahead: g.projectionLevel === "crit" ? p.crit : p.muted,
+		p
+	})).child(div().relative().w(width).h(14).text_size(TEXT.micro).text_color(p.dim).child(div().absolute().left(0).top(0).child(g.openedLabel)).when(showNow, (el) => el.child(div().absolute().left(nowX - 30).w(60).top(0).text_center().child("now"))).child(div().absolute().right(0).top(0).child(g.resetLabel)));
+}
+const CTX_BAR = 48;
+const PCT_W = 34;
+function count(n) {
+	return n < 1e3 ? String(Math.round(n)) : formatTokens(n);
+}
+/** A right-aligned cell `w` wide. */
+function right(w) {
+	return div().w(w).flex_none().text_right().text_size(TEXT.meta);
+}
+function columns(cfg, p) {
+	const c = cfg.agents;
+	const out = [];
+	if (c.context) out.push({
+		key: "context",
+		head: "context",
+		tip: "How full each agent's context window is.",
+		width: CTX_BAR + SPACE.md + PCT_W,
+		cell: (r) => {
+			const color = r.ctxLevel === "idle" ? p.dim : r.ctxLevel === "ok" ? p.accent : levelColor(p, r.ctxLevel);
+			return h_flex().flex_none().gap(SPACE.md).items_center().child(bar(`agent-${r.address}-ctx`, CTX_BAR, 4, (r.ctxPct ?? 0) / 100, color, p)).child(right(PCT_W).font_family(MONO).text_color(r.ctxLevel === "ok" || r.ctxLevel === "idle" ? p.muted : color).child(r.ctxPct === null ? "–" : `${Math.round(r.ctxPct)}%`));
+		}
+	});
+	if (c.speed) out.push({
+		key: "speed",
+		head: "speed",
+		tip: "Each agent's own tokens per minute.",
+		width: 46,
+		cell: (r) => right(46).font_family(MONO).text_color(r.speedPerMin !== null && r.speedPerMin >= 1 ? p.foreground : p.dim).child(r.speedPerMin === null ? "–" : count(r.speedPerMin))
+	});
+	if (c.cost) out.push({
+		key: "cost",
+		head: "cost",
+		tip: "What each session would cost at API prices (Claude Code's estimate).",
+		width: 52,
+		cell: (r) => right(52).font_family(MONO).text_color(p.muted).child(r.costUsd === null ? "–" : r.costUsd < 100 ? `$${r.costUsd.toFixed(2)}` : `$${Math.round(r.costUsd)}`)
+	});
+	if (c.lines) out.push({
+		key: "lines",
+		head: "lines",
+		tip: "Lines each session added and removed.",
+		width: 80,
+		cell: (r) => r.linesAdded === null && r.linesRemoved === null ? right(80).text_color(p.dim).child("–") : h_flex().w(80).flex_none().justify_end().gap(4).font_family(MONO).text_size(TEXT.meta).child(div().text_color(p.ok).child(`+${count(r.linesAdded ?? 0)}`)).child(div().text_color(p.crit).child(`−${count(r.linesRemoved ?? 0)}`))
+	});
+	if (c.time) out.push({
+		key: "time",
+		head: "time",
+		tip: "How long Claude has spent generating in each session.",
+		width: 44,
+		cell: (r) => right(44).font_family(MONO).text_color(p.muted).child(r.apiMs === null ? "–" : formatDuration(r.apiMs / 1e3))
+	});
+	if (c.cache) out.push({
+		key: "cache",
+		head: "cache",
+		tip: "How long each agent's prompt cache stays warm.",
+		width: 74,
+		cell: (r) => {
+			const text = r.cache ?? (r.reporting ? "" : "not reporting");
+			return right(74).truncate().text_color(r.cacheLevel === "warn" ? p.warn : p.dim).child(text);
+		}
+	});
+	return out;
+}
+function statusDot(status, p) {
+	const dot = div().size(7).flex_none().rounded(4);
+	if (status === "idle") return dot.border(1.5).border_color(p.idle);
+	if (status === "working") return dot.bg(p.working).loop("opacity", {
+		from: .45,
+		to: 1,
+		period: 1400
+	});
+	return dot.bg(status === "blocked" ? p.crit : p.done);
+}
+function agentRow(r, cols, connected, p, a) {
+	const quiet = r.status === "idle" && !r.focused;
+	const tip = [
+		r.space,
+		r.name,
+		r.model
+	].filter(Boolean).join(" · ");
+	return control(h_flex().id(`agent-${r.address}`).flex_none().h(SIZE.row).px(SPACE.md).gap(SPACE.md).items_center().rounded(RADIUS.lg).when(r.focused, (el) => el.bg(p.selected)).hover((s) => s.bg(p.hover)).tooltip(connected || r.reporting ? tip : `${tip} · not reporting yet`).child(statusDot(r.status, p)).child(div().flex_1().min_w(0).truncate().text_size(TEXT.body).text_color(quiet ? p.muted : p.foreground).child(r.name)).children(cols.map((c) => c.cell(r))), () => a.focusAgent(r.pane));
+}
+function agents(m, cfg, p, state, a) {
+	const rows = m.agents;
+	const shown = state.agentsExpanded ? rows : rows.slice(0, 5);
+	const hidden = rows.length - shown.length;
+	const cols = columns(cfg, p);
+	const head = (c) => div().w(c.width).flex_none().text_right().text_size(TEXT.meta).text_color(p.dim).tooltip(c.tip).child(c.head);
+	return v_flex().id("panel-agents").flex_1().min_h(0).mx(-SPACE.md).gap(SPACE.xs).child(h_flex().px(SPACE.md).gap(SPACE.md).items_end().child(h_flex().flex_1().min_w(0).items_end().gap(SPACE.sm).child(sectionTitle("Agents", p)).when(rows.length > 0, (el) => el.child(div().text_size(TEXT.meta).text_color(p.dim).child(String(rows.length))))).when(rows.length > 0, (el) => el.children(cols.map(head)))).when(rows.length === 0, (el) => el.child(div().px(SPACE.md).py(SPACE.xs).text_size(TEXT.body).text_color(p.dim).child("No Claude Code agent is running in Herdr."))).child(v_flex().id("agents-rows").flex_initial().min_h(0).overflow_y_scrollbar().children(shown.map((r) => agentRow(r, cols, m.connected === true, p, a)))).when(rows.length > 5, (el) => el.child(control(div().id("agents-more").self_start().mx(SPACE.md).py(2).text_size(TEXT.meta).text_color(p.muted).hover((s) => s.text_color(p.foreground)).child(hidden > 0 ? `Show ${hidden} more` : "Show fewer"), (cx) => a.toggleAgents(cx))));
+}
+function lightsFooter(lights, p, a) {
+	return h_flex().id("panel-lights").flex_none().flex_wrap().gap(SPACE.sm).px(SIZE.pad).py(SPACE.md + 2).border_t(1).border_color(p.border).children(lights.map((l) => {
+		const action = l.action;
+		return lightPill(l, p, action ? () => a.act(action) : void 0);
+	}));
+}
+function renderPanel(m, cfg, warnings, p, state, a) {
+	const width = state.width || SIZE.panelWidth;
+	const inner = Math.max(240, width - SIZE.pad * 2);
+	const lights = cfg.panel.lights ? m.lights : [];
+	const top = header(m, p, state, a);
+	const target = m.header.target;
+	const glideSection = cfg.panel.glide ? glide(m, p, inner) : null;
+	const rangeAlone = !cfg.panel.speed && cfg.panel.range ? rangeRow(m, p) : null;
+	return v_flex().id("cockpit-panel").relative().size_full().min_h(0).bg(p.popover).text_color(p.foreground).child(top.el).child(v_flex().id("panel-body").flex_1().min_h(0).overflow_hidden().px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).when(state.note !== null, (el) => el.child(div().id("agent-note").mt(-SPACE.sm).mb(-SPACE.sm).text_size(TEXT.meta).text_color(state.note?.error ? p.crit : p.muted).truncate().tooltip(state.note?.text ?? "").child(state.note?.text ?? ""))).when(cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner))).when(rangeAlone !== null, (el) => el.child(rangeAlone ?? div())).when(cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a))).when(glideSection !== null, (el) => el.child(glideSection ?? div())).when(cfg.panel.agents, (el) => el.child(agents(m, cfg, p, state, a))).when(warnings.length > 0, (el) => el.child(control(div().id("panel-warnings").self_start().text_size(TEXT.meta).text_color(p.warn).hover((s) => s.opacity(.8)).child(`config.json has ${warnings.length === 1 ? "a problem" : `${warnings.length} problems`}: see Settings`), (cx) => a.settings(cx))))).when(lights.length > 0, (el) => el.child(lightsFooter(lights, p, a))).when(state.menu !== null && target !== null, (el) => el.child(control(div().id("menu-backdrop").absolute().top(0).left(0).size_full(), (cx) => a.toggleMenu(null, cx))).child(headerMenu(state.menu ?? "model", target ?? NO_TARGET, top.layout, width, p, a)));
+}
+const NO_TARGET = {
+	terminal: "",
+	name: "",
+	status: "idle",
+	modelKey: null,
+	effort: null
+};
+
+// src/core/fit.ts
+function totalWidth(items, o) {
+	return items.reduce((w, i) => w + i.width, 0) + o.gap * Math.max(0, items.length - 1) + o.padding * 2;
+}
+/** The items that fit in `available`, dropping the highest priority numbers first; at least one stays. */
+function fitByPriority(items, available, o) {
+	if (available <= 0) return [...items];
+	let shown = [...items];
+	const order = items.toSorted((a, b) => b.priority - a.priority);
+	while (shown.length > 1 && totalWidth(shown, o) > available) {
+		const drop = order.shift();
+		shown = shown.filter((i) => i !== drop);
+	}
+	return shown;
+}
+/** Tries the full layout, then the compact one (no reset times), then drops items. */
+function fitStrip(full, compact, available, o) {
+	if (available <= 0 || totalWidth(full, o) <= available) return [...full];
+	if (totalWidth(compact, o) <= available) return [...compact];
+	return fitByPriority(compact, available, o);
+}
+/** About how wide a row of choices is in Settings: labels at 11.5px, padding and gaps. */
+function choicesWidth(labels) {
+	return labels.reduce((w, l) => w + l.length * 6.4 + 20, 4);
+}
+/**
+* Whether a row of choices goes under its label in Settings: beside it, the
+* label would get less room than it needs, or a hint would wrap into a column
+* of short lines.
+*/
+function stackChoices(label, hasHint, labels, available) {
+	return available - choicesWidth(labels) - 12 < Math.max(label.length * 7, hasHint ? 240 : 0);
+}
+/**
+* fitStrip, minding lights that repeat a gauge: fit without them first, so
+* they take no room while their gauge shows; only if a gauge has to go does
+* its light come back in its place.
+*/
+function fitWithRepeats(full, compact, available, o) {
+	const plain = (list) => list.filter((i) => i.repeats === void 0);
+	const first = fitStrip(plain(full), plain(compact), available, o);
+	const shown = new Set(first.map((i) => i.key));
+	if (!full.some((i) => i.repeats !== void 0 && !shown.has(i.repeats))) return first;
+	const second = fitStrip(full, compact, available, o);
+	const keys = new Set(second.map((i) => i.key));
+	return second.filter((i) => i.repeats === void 0 || !keys.has(i.repeats));
+}
+
+// src/ui/settings.ts
+function label(f, p) {
+	return v_flex().flex_1().min_w(0).gap(2).child(div().text_size(TEXT.body).text_color(p.foreground).child(f.label)).when(f.hint !== void 0, (el) => el.child(div().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(f.hint ?? "")));
+}
+function fieldRow(f, cfg, p, a) {
+	const value = getAt(cfg, f.path);
+	const row = h_flex().id(`row-${f.path}`).min_h(36).py(SPACE.sm).gap(SPACE.lg).items_center().tooltip(f.help).child(label(f, p));
+	if (f.control.kind === "switch") return row.child(toggle(`set-${f.path}`, value === true, p, (cx) => a.set(cx, f.path, value !== true)));
+	if (f.control.kind === "choice") {
+		const choices = segmented(`set-${f.path}`, f.control.choices, value, p, (v, cx) => a.set(cx, f.path, v));
+		const labels = f.control.choices.map((c) => c.label);
+		if (stackChoices(f.label, f.hint !== void 0, labels, SIZE.panelWidth - SIZE.pad * 2)) return v_flex().id(`row-${f.path}`).py(SPACE.sm).gap(SPACE.md).tooltip(f.help).child(label(f, p)).child(h_flex().child(choices));
+		return row.child(choices);
+	}
+	return null;
+}
+function claudeCard(info, p, a) {
+	const { connect: c, connected } = info;
+	const status = connected === true ? "Claude Code is connected" : connected === false ? "Claude Code isn't connected" : "Looking for Claude Code…";
+	const explain = connected === true ? "Each session's status line passes through cockpit-tap, which saves its usage numbers for Cockpit and prints exactly what your own status line prints." : "Cockpit reads your 5-hour and 7-day limits from Claude Code's status line. Connecting puts a small pass-through in front of yours in settings.json; it looks the same, and a backup is kept.";
+	const pending = c.pending;
+	const line = (tag, text, none) => h_flex().gap(SPACE.md).items_end().child(div().w(36).flex_none().text_size(TEXT.meta).text_color(p.dim).child(tag)).child(mono(text ?? none, TEXT.meta, text ? p.foreground : p.dim).flex_1().min_w(0).truncate().tooltip(text ?? none));
+	return v_flex().id("claude-card").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().gap(SPACE.md).items_center().child(div().size(8).flex_none().rounded(4).bg(connected === true ? p.ok : p.dim)).child(div().flex_1().min_w(0).text_size(TEXT.body).font_medium().child(status)).when(!pending && !c.busy && connected !== null, (el) => el.child(connected ? button("disconnect", "Disconnect…", "quiet", p, (cx) => a.prepare(cx, "disconnect")) : button("connect", "Connect…", "solid", p, (cx) => a.prepare(cx, "connect"))))).child(div().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(explain)).when(pending !== null, (el) => el.child(v_flex().id("connect-preview").gap(SPACE.sm).p(SPACE.md + 2).rounded(RADIUS.md).bg(p.popover).child(div().text_size(TEXT.meta).text_color(p.muted).truncate().tooltip(pending?.path ?? "").child(`statusLine in ${pending?.path ?? ""}`)).child(line("now", pending?.before ?? null, "no status line")).child(line("after", pending?.after ?? null, "no status line")).child(h_flex().gap(SPACE.md).justify_end().pt(SPACE.xs).child(button("cancel", "Cancel", "quiet", p, (cx) => a.cancel(cx))).child(button("apply", pending?.action === "disconnect" ? "Disconnect" : "Connect", pending?.action === "disconnect" ? "danger" : "solid", p, (cx) => a.apply(cx)))))).when(c.message !== null, (el) => el.child(div().text_size(TEXT.meta).text_color(c.error ? p.crit : p.ok).whitespace_normal().child(c.message ?? "")));
+}
+function renderSettings(info, p, a) {
+	const groups = sections().map((s) => ({
+		title: s.title,
+		rows: s.fields.map((f) => fieldRow(f, info.config, p, a)).filter((r) => r !== null)
+	})).filter((g) => g.rows.length > 0);
+	return v_flex().id("cockpit-settings").size_full().min_h(0).bg(p.popover).text_color(p.foreground).child(h_flex().id("settings-header").flex_none().h(SIZE.header).pl(SPACE.md + 2).pr(SPACE.md + 2).gap(SPACE.xs).items_center().border_b(1).border_color(p.border).child(iconButton("back", "back", "Back to the instruments", p, (cx) => a.back(cx))).child(div().text_size(TEXT.title).font_semibold().child("Settings")).child(div().flex_1()).when(a.close !== null, (el) => el.child(iconButton("close-settings", "close", "Close", p, () => a.close?.())))).child(v_flex().id("settings-body").flex_1().min_h(0).overflow_y_scrollbar().px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).child(claudeCard(info, p, a)).children(groups.map((g) => v_flex().id(`group-${g.title}`).gap(2).child(sectionTitle(g.title, p)).children(g.rows))).when(info.warnings.length > 0, (el) => el.child(v_flex().id("warnings").gap(SPACE.xs).child(div().text_size(TEXT.section).font_medium().text_color(p.warn).child("Problems in config.json")).children(info.warnings.map((w, i) => div().id(`warning-${i}`).text_size(TEXT.meta).text_color(p.warn).whitespace_normal().child(w))))).child(v_flex().id("file-note").gap(SPACE.md).pt(SPACE.md).border_t(1).border_color(p.border).child(div().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child("More settings, such as the tape scale, the color thresholds and the Claude Code folder, are in config.json. Edits there apply at once.")).child(mono(info.configFile, TEXT.meta, p.dim).truncate().tooltip(info.configFile)).child(h_flex().child(button("reset", "Reset to defaults", "quiet", p, (cx) => a.reset(cx))))));
+}
+
+// src/ui/strip.ts
+const GAP = 14;
+const PAD = 12;
+const INNER = 6;
+const PRIORITY = {
+	speed: 0,
+	fiveHour: 1,
+	connect: 1,
+	light: 2,
+	context: 3,
+	sevenDay: 4
+};
+/** About how wide text is at the strip's size: Geist Mono is 0.6em a glyph, Geist about 0.56em. */
+function textWidth(text, isMono = false) {
+	return Math.ceil(text.length * TEXT.strip * (isMono ? .6 : .56));
+}
+/** Dim when all is well, the level's color otherwise. */
+function quietColor(p, level) {
+	return level === "ok" || level === "idle" ? p.dim : levelColor(p, level);
+}
+function fuelItem(f, p, cfg, withReset) {
+	const color = levelColor(p, f.level);
+	const pct = formatPercent(f.shownPct);
+	const glide = cfg.strip.glide ? f.glide : null;
+	const range = cfg.strip.range ? f.range : null;
+	const reset = withReset && f.resetShort !== null ? `↻${f.resetShort}` : null;
+	const tip = [
+		`${f.title} limit: ${f.value}`,
+		f.glide ? `${f.glide.label.slice(2)} the glide path` : null,
+		f.range ? `range ${f.range.label} at this speed` : null,
+		f.reset,
+		f.note
+	].filter(Boolean).join(" · ");
+	return {
+		key: f.id,
+		priority: f.id === "fiveHour" ? PRIORITY.fiveHour : PRIORITY.sevenDay,
+		width: textWidth(f.short) + INNER + 34 + INNER + textWidth(pct, true) + (glide ? 4 + textWidth("▲") : 0) + (range ? INNER + textWidth(range.label, true) : 0) + (reset ? INNER + textWidth(reset) : 0),
+		el: h_flex().id(`strip-${f.id}`).flex_none().gap(INNER).items_center().tooltip(tip).child(div().child(f.short)).child(bar(`strip-${f.id}-bar`, 34, 4, f.fraction, color, p)).child(h_flex().gap(4).items_center().child(mono(pct, TEXT.strip, f.level === "ok" ? p.foreground : color)).when(glide !== null, (el) => el.child(div().text_size(TEXT.strip - 2).text_color(glide?.mark === "on" ? p.ok : quietColor(p, glide?.level ?? "idle")).child(glide?.symbol ?? "")))).when(range !== null, (el) => el.child(mono(range?.label ?? "", TEXT.strip, quietColor(p, range?.level ?? "ok")))).when(reset !== null, (el) => el.child(div().text_color(p.dim).child(reset ?? "")))
+	};
+}
+function items(m, cfg, p, withResets, a) {
+	const out = [];
+	const s = cfg.strip;
+	if (s.speed) {
+		const t = m.tape;
+		const limit = t.limitLabel ? ` · speed limit ≈ ${t.limitLabel}` : t.learning ? " · learning the speed limit" : "";
+		const tip = t.perMin === null ? "Speed: waiting for Claude Code's transcripts" : `Speed: ${t.label} ${t.unit}${limit}`;
+		const color = t.level === "crit" ? p.crit : t.level === "warn" ? p.warn : p.foreground;
+		out.push({
+			key: "speed",
+			priority: PRIORITY.speed,
+			width: 71 + textWidth(t.label, true) + textWidth(t.shortUnit),
+			el: h_flex().id("strip-speed").flex_none().gap(INNER).items_center().tooltip(tip).child(icon("gauge", 13, p.muted)).child(tape({
+				id: "strip-tape",
+				width: 46,
+				height: 5,
+				fraction: t.fraction,
+				limitFraction: t.limitFraction,
+				level: t.level,
+				p
+			})).child(h_flex().items_center().child(mono(t.label, TEXT.strip, color)).child(div().child(t.shortUnit)))
+		});
+	}
+	if (s.fiveHour && m.fiveHour) out.push(fuelItem(m.fiveHour, p, cfg, withResets && s.resetTimes));
+	if ((s.fiveHour || s.sevenDay) && !m.fiveHour && !m.sevenDay && m.connected === false) out.push({
+		key: "connect",
+		priority: PRIORITY.connect,
+		width: 17 + textWidth("connect Claude"),
+		el: control(h_flex().id("strip-connect").flex_none().gap(5).items_center().text_color(p.accent).hover((st) => st.opacity(.8)).tooltip("See your 5-hour and 7-day limits: connect Claude Code's status line").child(icon("plug", 12, p.accent)).child("connect Claude"), (cx) => a.open(cx, "settings"))
+	});
+	if (s.sevenDay && m.sevenDay) out.push(fuelItem(m.sevenDay, p, cfg, withResets && s.resetTimes));
+	if (s.context && m.context) {
+		const c = m.context;
+		const pct = formatPercent(c.pct);
+		out.push({
+			key: "context",
+			priority: PRIORITY.context,
+			width: textWidth("ctx") + 5 + textWidth(pct, true),
+			el: h_flex().id("strip-context").flex_none().gap(5).items_center().tooltip(`Context${c.of ? ` of ${c.of}` : ""}: ${pct} full`).child(div().child("ctx")).child(mono(pct, TEXT.strip, c.level === "ok" ? p.foreground : levelColor(p, c.level)))
+		});
+	}
+	if (s.lights) for (const l of m.lights.filter((x) => x.on)) {
+		const color = levelColor(p, l.level);
+		const word = l.label.toLowerCase();
+		const pill = h_flex().id(`strip-light-${l.id}`).flex_none().gap(5).items_center().tooltip(l.action ? `${l.detail} Click to ${l.action.kind === "open" ? "open the page" : "go there"}.` : l.detail).child(div().size(6).rounded(3).bg(color)).child(div().text_color(color).child(word));
+		const action = l.action;
+		out.push({
+			key: `light-${l.id}`,
+			priority: PRIORITY.light,
+			width: 11 + textWidth(word),
+			...l.id === "context" ? { repeats: "context" } : {},
+			el: action ? control(pill.hover((st) => st.opacity(.8)), () => a.act(action)) : pill
+		});
+	}
+	return out;
+}
+/** The instruments to show: all of them, the smart one, or none while quiet. */
+function pickItems(all, m, cfg) {
+	const isLight = (i) => i.key.startsWith("light-") || i.key === "connect";
+	if (m.quiet) return all.filter((i) => i.key.startsWith("light-"));
+	if (cfg.strip.smart) return all.filter((i) => isLight(i) || i.key === m.smart);
+	return all;
+}
+function renderStrip(m, cfg, p, width, a) {
+	const shown = fitWithRepeats(pickItems(items(m, cfg, p, true, a), m, cfg), pickItems(items(m, cfg, p, false, a), m, cfg), width, {
+		gap: GAP,
+		padding: PAD
+	});
+	const content = [
+		...shown.length === 0 || m.quiet ? [icon("gauge", 13, p.muted)] : [],
+		...shown.length === 0 && !m.quiet ? [div().child("Cockpit")] : [],
+		...shown.map((i) => i.el)
+	];
+	return h_flex().id("cockpit-strip").size_full().justify_end().items_center().overflow_hidden().bg(p.chrome).border_t(1).border_color(p.border).text_size(TEXT.strip).text_color(p.muted).child(h_flex().id("cockpit-instruments").h_full().flex_none().pl(PAD).pr(PAD).gap(GAP).items_center().border_l(1).border_color(p.border).cursor_pointer().hover((st) => st.bg(p.hover)).on_click((_e, cx) => a.open(cx, "main")).children(content));
+}
+
+// src/main.ts
+const PANEL_SIZE = {
+	width: SIZE.panelWidth,
+	height: SIZE.panelHeight
+};
+/** Gap between the panel and the window's right edge, and room for the status bar below it. */
+const PANEL_MARGIN = {
+	right: 10,
+	bottom: 40
+};
+/** How long the panel says what it typed into an agent. */
+const NOTE_MS = 8e3;
+function isRecord(v) {
+	return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+/** This mod's folder name: "cockpit", unless an installer had to rename it. */
+function modName() {
+	const dir = paths().modDir;
+	return dir.slice(dir.lastIndexOf("/") + 1) || "cockpit";
+}
+var Cockpit = class extends View {
+	role = "panel";
+	page = "main";
+	width = 0;
+	overlay = null;
+	/** Opened from the strip as a window, which needs its own close button. */
+	inWindow = false;
+	/** The agents list shows every agent rather than the first few. */
+	agentsExpanded = false;
+	/** The header's open dropdown, if any. */
+	menu = null;
+	/** The window's drawable size at the strip's last render, to place the panel above it. */
+	viewport = null;
+	init(_props, cx) {
+		const p = props();
+		const given = isRecord(p) ? p : {};
+		this.role = given.role === "strip" ? "strip" : "panel";
+		this.page = given.page === "settings" ? "settings" : "main";
+		this.inWindow = given.window === true;
+		this.overlay = typeof given.overlay === "string" ? given.overlay : null;
+		if (this.overlay) hub.panelOverlay = this.overlay;
+		if (checking()) return;
+		cx.spawn(async (cx) => {
+			for (;;) {
+				await hub.changed();
+				cx.notify();
+			}
+		});
+		cx.spawn(async (cx) => {
+			for (;;) {
+				this.command(await nextCommand(), cx);
+				cx.notify();
+			}
+		});
+		hub.tick(this, cx);
+		cx.timer.every(1e3, (cx) => hub.tick(this, cx));
+		cx.timer.every(this.role === "strip" ? 3e4 : 5e3, (cx) => cx.notify());
+	}
+	close() {
+		hub.detach(this);
+		if (this.role === "panel") hub.clearMessage();
+		if (this.overlay !== null && hub.panelOverlay === this.overlay) hub.panelOverlay = null;
+	}
+	/** Commands from keys.json, the palette or `herdr-app do cockpit.<command>`. */
+	command(c, cx) {
+		if (this.role === "panel") {
+			if (c === "settings") this.page = "settings";
+			return;
+		}
+		if (c === "panel") this.open("main");
+		else if (c === "settings") this.open("settings", true);
+		else if (c === "connect" || c === "disconnect") cx.spawn(async () => {
+			await hub.now(c);
+		});
+		else if (c === "debug") cx.spawn(async () => {
+			await hub.writeDiagnostics();
+		});
+	}
+	/**
+	* Opens the panel as a small window just above the strip, or closes it when
+	* it's open. A window, unlike a popup, opens where it's told even when a key
+	* or the palette opened it; people can drag it, and Herdr remembers where.
+	*/
+	open(page, keepOpen = false) {
+		if (hub.panelOverlay !== null) {
+			closeOverlay(hub.panelOverlay);
+			hub.panelOverlay = null;
+			if (page === "main" && !keepOpen) return;
+		}
+		const zoomSetting = settings().zoom;
+		const zoom = typeof zoomSetting === "number" && zoomSetting > 0 ? zoomSetting : 1;
+		const vp = this.viewport;
+		const at = vp ? {
+			x: Math.max(8, vp.width - (PANEL_SIZE.width + PANEL_MARGIN.right) * zoom),
+			y: Math.max(8, vp.height - (PANEL_SIZE.height + PANEL_MARGIN.bottom) * zoom)
+		} : void 0;
+		hub.panelOverlay = openOverlay({
+			mod: modName(),
+			kind: "window",
+			key: "cockpit-panel",
+			width: PANEL_SIZE.width,
+			height: PANEL_SIZE.height,
+			...at ? { at } : {},
+			props: {
+				role: "panel",
+				page,
+				window: true
+			}
+		});
+	}
+	closeSelf() {
+		if (this.overlay !== null) closeOverlay(this.overlay);
+	}
+	/** What a lit warning light does: jump to the agent it's about, or open its page. */
+	act(action) {
+		if (action.kind === "focus") run("pane.focus", { pane: action.pane });
+		else hub.openUrl(action.url);
+	}
+	panelActions() {
+		return {
+			settings: (cx) => {
+				this.page = "settings";
+				this.menu = null;
+				cx.notify();
+			},
+			close: this.inWindow ? () => this.closeSelf() : null,
+			focusAgent: (pane) => run("pane.focus", { pane }),
+			toggleAgents: (cx) => {
+				this.agentsExpanded = !this.agentsExpanded;
+				cx.notify();
+			},
+			toggleMenu: (kind, cx) => {
+				this.menu = kind;
+				cx.notify();
+			},
+			pick: (kind, value, target, cx) => {
+				this.menu = null;
+				cx.notify();
+				cx.spawn(async () => {
+					await hub.typeInto(target.terminal, `/${kind} ${value}`, target.name);
+				});
+			},
+			act: (action) => this.act(action)
+		};
+	}
+	/** The note under the panel's header, for a few seconds after typing into an agent. */
+	note() {
+		const n = hub.agentNote;
+		return n && Date.now() - n.at < NOTE_MS ? {
+			text: n.text,
+			error: n.error
+		} : null;
+	}
+	settingsActions() {
+		return {
+			close: this.inWindow ? () => this.closeSelf() : null,
+			back: (cx) => {
+				hub.clearMessage();
+				this.page = "main";
+				cx.notify();
+			},
+			set: (cx, path, value) => {
+				cx.spawn(async () => {
+					await hub.setConfig(path, value);
+				});
+			},
+			reset: (cx) => {
+				cx.spawn(async () => {
+					await hub.resetConfig();
+				});
+			},
+			prepare: (cx, action) => {
+				cx.spawn(async () => {
+					await hub.prepare(action);
+				});
+			},
+			apply: (cx) => {
+				cx.spawn(async () => {
+					await hub.apply();
+				});
+			},
+			cancel: () => hub.cancel()
+		};
+	}
+	render(_cx) {
+		const p = palette(glideMs(hub.config.animation), hub.config.display.colorBlind);
+		const onSize = (size, cx) => {
+			if (Math.round(size.width) !== Math.round(this.width)) {
+				this.width = size.width;
+				cx.notify();
+			}
+		};
+		if (this.role === "strip") {
+			try {
+				this.viewport = window.viewport_size();
+			} catch {
+				this.viewport = null;
+			}
+			return renderStrip(hub.model(), hub.config, p, this.width, {
+				open: (_cx, page) => this.open(page),
+				act: (action) => this.act(action)
+			}).on_size_change(onSize);
+		}
+		if (this.page === "settings") return renderSettings({
+			config: hub.config,
+			warnings: hub.warnings,
+			connect: hub.connect,
+			connected: hub.connected,
+			configFile: paths().configFile
+		}, p, this.settingsActions()).on_size_change(onSize);
+		return renderPanel(hub.model(), hub.config, hub.warnings, p, {
+			width: this.width,
+			agentsExpanded: this.agentsExpanded,
+			menu: this.menu,
+			note: this.note()
+		}, this.panelActions()).on_size_change(onSize);
+	}
+};
+
+export { Cockpit as default };

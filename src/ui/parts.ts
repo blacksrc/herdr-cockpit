@@ -1,0 +1,588 @@
+// Small pieces every view uses, sized from tokens.ts. Moving parts animate
+// natively (a transition on width or left), never with a timer.
+
+import {
+  Background,
+  div,
+  PathBuilder,
+  svg,
+  type Color,
+  type Context,
+  type NativeElement,
+  type Path,
+} from "gpui-kit";
+import { h_flex, v_flex } from "gpui-base";
+import { fillWidth, markLeft } from "../core/bars.ts";
+import type { Choice } from "../core/config.ts";
+import type { Level, Light } from "../core/model.ts";
+import { alpha, levelColor, MONO, type Palette } from "./theme.ts";
+import { RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
+
+/** A native glide on `property` for the palette's animation setting; none when it's off. */
+function glide<E extends NativeElement>(el: E, property: "width" | "left", p: Palette): E {
+  return p.glide > 0 ? el.transition(property, { duration: p.glide, easing: "ease-out" }) : el;
+}
+
+export type IconName = "gauge" | "sliders" | "back" | "plug" | "close";
+
+export function icon(name: IconName, size: number, color: Color): NativeElement {
+  return svg(`mods/cockpit/icons/${name}.svg`).size(size).flex_none().text_color(color);
+}
+
+/**
+ * Makes an element a control: it takes the click and stops the press, so a
+ * press on it inside the panel window clicks rather than drags the window.
+ */
+export function control(el: NativeElement, onClick: (cx: Context) => void): NativeElement {
+  return el
+    .cursor_pointer()
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_click((_e, cx) => {
+      cx.stop_propagation();
+      onClick(cx);
+    });
+}
+
+/** A square icon button, dim until hovered, as in Herdr's own lists. */
+export function iconButton(
+  id: string,
+  name: IconName,
+  tip: string,
+  p: Palette,
+  onClick: (cx: Context) => void,
+): NativeElement {
+  return control(
+    h_flex()
+      .id(id)
+      .flex_none()
+      .size(SIZE.iconButton)
+      .items_center()
+      .justify_center()
+      .rounded(RADIUS.md)
+      .text_color(p.muted)
+      .hover((s) => s.bg(p.hover).text_color(p.foreground))
+      .tooltip(tip)
+      .child(svg(`mods/cockpit/icons/${name}.svg`).size(SIZE.icon).flex_none()),
+    onClick,
+  );
+}
+
+export function sectionTitle(text: string, p: Palette): NativeElement {
+  return div().text_size(TEXT.section).font_medium().text_color(p.dim).child(text);
+}
+
+export function mono(text: string, size: number, color: Color): NativeElement {
+  return div().font_family(MONO).text_size(size).text_color(color).whitespace_nowrap().child(text);
+}
+
+/** A pill filling `width` × `height`: a bar's shape, round at both ends. */
+function pill(width: number, height: number): Path {
+  const r = height / 2;
+  return PathBuilder.fill()
+    .move_to(r, 0)
+    .line_to(width - r, 0)
+    .arc_to(r, r, 0, false, true, width - r, height)
+    .line_to(r, height)
+    .arc_to(r, r, 0, false, true, r, 0)
+    .close()
+    .build();
+}
+
+/**
+ * Red stripes from `left` to the bar's end. Herdr clips to rectangles, not
+ * rounded corners, so the stripes are painted as the whole bar's pill and the
+ * part left of `left` is cut away: the right end stays round.
+ */
+function overspeed(width: number, height: number, left: number, p: Palette): NativeElement {
+  return div()
+    .absolute()
+    .top(0)
+    .left(left)
+    .w(width - left)
+    .h(height)
+    .overflow_hidden()
+    .child(
+      window
+        .paint_path(
+          pill(width, height),
+          Background.pattern_slash(
+            alpha(p.crit, "77"),
+            Math.max(1, height / 4),
+            Math.max(3, height * 0.75),
+          ),
+        )
+        .absolute()
+        .top(0)
+        .left(-left)
+        .w(width)
+        .h(height),
+    );
+}
+
+export interface TapeSpec {
+  id: string;
+  width: number;
+  height: number;
+  fraction: number;
+  limitFraction: number | null;
+  level: Level;
+  p: Palette;
+}
+
+/**
+ * The speed tape: a bar filled to the speed, a red line at the speed limit
+ * and red stripes beyond it, the way an airspeed tape marks overspeed.
+ */
+export function tape({
+  id,
+  width,
+  height,
+  fraction,
+  limitFraction,
+  level,
+  p,
+}: TapeSpec): NativeElement {
+  const r = height / 2;
+  let el = div().id(id).relative().flex_none().w(width).h(height).rounded(r).bg(p.input);
+  if (limitFraction !== null) {
+    const left = Math.min(width, Math.max(0, Math.round(width * limitFraction)));
+    if (left < width) el = el.child(overspeed(width, height, left, p));
+  }
+  el = el.child(
+    glide(
+      div()
+        .absolute()
+        .top(0)
+        .left(0)
+        .h(height)
+        .w(fillWidth(width, height, fraction))
+        .rounded(r)
+        .bg(levelColor(p, level === "idle" ? "ok" : level)),
+      "width",
+      p,
+    ),
+  );
+  if (limitFraction !== null) {
+    el = el.child(
+      glide(
+        div()
+          .absolute()
+          .top(0)
+          .left(markLeft(width, height, limitFraction))
+          .w(2)
+          .h(height)
+          .bg(p.crit),
+        "left",
+        p,
+      ),
+    );
+  }
+  return el;
+}
+
+const TICK_LABEL = 44;
+
+/**
+ * The tape's scale: a tick at each quarter with its label centred under it,
+ * the first flush left and the last flush right, so nothing hangs past the tape.
+ */
+export function tapeTicks(
+  id: string,
+  width: number,
+  labels: readonly string[],
+  p: Palette,
+): NativeElement {
+  const last = labels.length - 1;
+  let el = div().id(id).relative().flex_none().w(width).h(18);
+  labels.forEach((label, i) => {
+    const x = last > 0 ? Math.round((width * i) / last) : 0;
+    el = el.child(
+      div()
+        .absolute()
+        .top(0)
+        .left(Math.min(width - 1, Math.max(0, x - (i === last ? 1 : 0))))
+        .w(1)
+        .h(4)
+        .bg(p.input),
+    );
+    const text = div()
+      .absolute()
+      .top(6)
+      .font_family(MONO)
+      .text_size(TEXT.micro)
+      .text_color(p.dim)
+      .whitespace_nowrap()
+      .child(label);
+    el = el.child(
+      i === 0
+        ? text.left(0)
+        : i === last
+          ? text.right(0)
+          : text
+              .left(x - TICK_LABEL / 2)
+              .w(TICK_LABEL)
+              .text_center(),
+    );
+  });
+  return el;
+}
+
+/** A plain level bar for fuel and context. */
+export function bar(
+  id: string,
+  width: number,
+  height: number,
+  fraction: number,
+  color: Color,
+  p: Palette,
+): NativeElement {
+  return div()
+    .id(id)
+    .relative()
+    .flex_none()
+    .w(width)
+    .h(height)
+    .rounded(height / 2)
+    .bg(p.input)
+    .child(
+      glide(
+        div()
+          .absolute()
+          .top(0)
+          .left(0)
+          .h(height)
+          .w(fillWidth(width, height, fraction))
+          .rounded(height / 2)
+          .bg(color),
+        "width",
+        p,
+      ),
+    );
+}
+
+/** A warning light, lit or dark; a lit one with something to do is a button. */
+export function lightPill(l: Light, p: Palette, act?: (cx: Context) => void): NativeElement {
+  const color = levelColor(p, l.level);
+  const box = h_flex()
+    .id(`light-${l.id}`)
+    .flex_none()
+    .h(20)
+    .px(SPACE.sm + 1)
+    .items_center()
+    .rounded(RADIUS.sm + 1)
+    .border_1()
+    .border_color(l.on ? alpha(color, "99") : p.border)
+    .when(l.on, (el) => el.bg(alpha(color, "22")))
+    .text_size(TEXT.micro)
+    .font_semibold()
+    .text_color(l.on ? color : p.dim)
+    .tooltip(l.detail)
+    .child(l.label);
+  return act && l.on
+    ? control(
+        box.hover((st) => st.opacity(0.8)),
+        act,
+      )
+    : box;
+}
+
+export type ButtonKind = "solid" | "quiet" | "danger";
+
+/** Solid for the one thing to do, quiet (outlined) for the rest, danger for undoing. */
+export function button(
+  id: string,
+  label: string,
+  kind: ButtonKind,
+  p: Palette,
+  onClick: (cx: Context) => void,
+): NativeElement {
+  let el = h_flex()
+    .id(id)
+    .flex_none()
+    .h(SIZE.button)
+    .px(SPACE.lg)
+    .items_center()
+    .rounded(RADIUS.md)
+    .border_1()
+    .text_size(12)
+    .font_medium();
+  if (kind === "solid") {
+    el = el
+      .bg(p.solid)
+      .border_color(p.solid)
+      .text_color(p.solidForeground)
+      .hover((s) => s.opacity(0.88));
+  } else if (kind === "danger") {
+    el = el
+      .bg(alpha(p.crit, "1f"))
+      .border_color(alpha(p.crit, "66"))
+      .text_color(p.crit)
+      .hover((s) => s.bg(alpha(p.crit, "33")));
+  } else {
+    el = el
+      .border_color(p.input)
+      .text_color(p.foreground)
+      .hover((s) => s.bg(p.hover));
+  }
+  return control(el.child(label), onClick);
+}
+
+/** An on/off switch; its knob slides natively. */
+export function toggle(
+  id: string,
+  on: boolean,
+  p: Palette,
+  onClick: (cx: Context) => void,
+): NativeElement {
+  return control(
+    div()
+      .id(id)
+      .relative()
+      .flex_none()
+      .w(30)
+      .h(18)
+      .rounded(9)
+      .bg(on ? p.accent : p.raised)
+      .border_1()
+      .border_color(on ? p.accent : p.input),
+    onClick,
+  ).child(
+    div()
+      .absolute()
+      .top(1)
+      .left(on ? 13 : 1)
+      .size(14)
+      .rounded(7)
+      .bg(on ? p.accentForeground : p.muted)
+      .transition("left", { duration: 140, easing: "ease-out" }),
+  );
+}
+
+/** A row of choices, one of them picked. */
+export function segmented(
+  id: string,
+  choices: readonly Choice[],
+  value: unknown,
+  p: Palette,
+  onPick: (value: Choice["value"], cx: Context) => void,
+): NativeElement {
+  return h_flex()
+    .id(id)
+    .flex_none()
+    .p(2)
+    .gap(2)
+    .rounded(RADIUS.md + 1)
+    .bg(p.raised)
+    .border_1()
+    .border_color(p.border)
+    .children(
+      choices.map((c, i) => {
+        const on = c.value === value;
+        return control(
+          h_flex()
+            .id(`${id}-${i}`)
+            .h(22)
+            .px(SPACE.md + 1)
+            .items_center()
+            .rounded(RADIUS.sm + 1)
+            .text_size(TEXT.meta + 0.5)
+            .when(on, (el) => el.bg(p.popover).text_color(p.foreground).font_medium())
+            .when(!on, (el) => el.text_color(p.muted).hover((s) => s.text_color(p.foreground)))
+            .child(c.label),
+          (cx) => onPick(c.value, cx),
+        );
+      }),
+    );
+}
+
+export interface MenuItem {
+  value: string;
+  label: string;
+  checked: boolean;
+}
+
+/**
+ * A small dropdown list: a title, the items (the current one ticked), and a
+ * line underneath saying what picking one does. `disabled` says why nothing
+ * can be picked right now instead.
+ */
+export function menu(
+  id: string,
+  title: string,
+  items: readonly MenuItem[],
+  footer: string,
+  disabled: string | null,
+  p: Palette,
+  onPick: (value: string, cx: Context) => void,
+): NativeElement {
+  return control(
+    v_flex()
+      .id(id)
+      .w(SIZE.menuWidth)
+      .p(SPACE.xs)
+      .gap(1)
+      .rounded(RADIUS.lg)
+      .bg(p.popover)
+      .border_1()
+      .border_color(p.input)
+      .shadow_lg()
+      .child(
+        div()
+          .px(SPACE.md)
+          .pt(SPACE.xs)
+          .pb(SPACE.xs)
+          .text_size(TEXT.meta)
+          .text_color(p.dim)
+          .child(title),
+      )
+      .children(
+        items.map((item) => {
+          const row = h_flex()
+            .id(`${id}-${item.value}`)
+            .h(SIZE.row - 2)
+            .px(SPACE.md)
+            .gap(SPACE.md)
+            .items_center()
+            .rounded(RADIUS.md)
+            .text_size(TEXT.body)
+            .text_color(disabled ? p.dim : p.foreground)
+            .when(item.checked, (el) => el.bg(p.selected))
+            .child(div().flex_1().min_w(0).truncate().child(item.label))
+            .child(
+              div()
+                .w(12)
+                .flex_none()
+                .text_color(p.accent)
+                .child(item.checked ? "✓" : ""),
+            );
+          return disabled
+            ? row
+            : control(
+                row.hover((st) => st.bg(p.hover)),
+                (cx) => onPick(item.value, cx),
+              );
+        }),
+      )
+      .child(
+        div()
+          .px(SPACE.md)
+          .pt(SPACE.xs + 2)
+          .pb(SPACE.xs)
+          .mt(2)
+          .border_t(1)
+          .border_color(p.border)
+          .text_size(TEXT.micro)
+          .text_color(disabled ? p.warn : p.dim)
+          .whitespace_normal()
+          .child(disabled ?? footer),
+      ),
+    () => undefined,
+  );
+}
+
+/** A polyline through `pts`, in pixels: open, or closed down to `baseY` for a fill. */
+function line(
+  pts: ReadonlyArray<readonly [number, number]>,
+  stroke: number | null,
+  baseY?: number,
+): Path {
+  let b = stroke === null ? PathBuilder.fill() : PathBuilder.stroke(stroke);
+  const first = pts[0];
+  if (!first) return b.build();
+  if (baseY !== undefined) {
+    b = b.move_to(first[0], baseY).line_to(first[0], first[1]);
+  } else {
+    b = b.move_to(first[0], first[1]);
+  }
+  for (const [x, y] of pts.slice(1)) b = b.line_to(x, y);
+  const last = pts[pts.length - 1] ?? first;
+  if (baseY !== undefined) b = b.line_to(last[0], baseY).close();
+  return b.build();
+}
+
+function dashed(
+  from: readonly [number, number],
+  to: readonly [number, number],
+  width: number,
+): Path {
+  return PathBuilder.stroke(width)
+    .dash_array([3, 3])
+    .move_to(from[0], from[1])
+    .line_to(to[0], to[1])
+    .build();
+}
+
+export interface ChartSpec {
+  id: string;
+  width: number;
+  height: number;
+  opened: number;
+  resetsAt: number;
+  now: number;
+  usedPct: number;
+  curve: ReadonlyArray<{ t: number; pct: number }>;
+  projection: { t: number; pct: number } | null;
+  /** The curve's color. */
+  color: Color;
+  /** The projection's color. */
+  ahead: Color;
+  p: Palette;
+}
+
+/**
+ * The 5-hour glide path chart: the window from its opening (left) to its
+ * reset (right), empty at the bottom and used up at the top. A dashed line is
+ * the glide path; the solid one, real use; a dot, now; a dashed one from the
+ * dot, where this speed is heading.
+ */
+export function glideChart(c: ChartSpec): NativeElement {
+  const { width: w, height: h, p } = c;
+  const span = Math.max(1, c.resetsAt - c.opened);
+  const x = (t: number) => Math.round(((t - c.opened) / span) * (w - 2)) + 1;
+  const y = (pct: number) => Math.round((1 - Math.min(100, Math.max(0, pct)) / 100) * (h - 2)) + 1;
+  const pts = c.curve.map((q) => [x(q.t), y(q.pct)] as const);
+  const now = [x(c.now), y(c.usedPct)] as const;
+  if (pts.length === 0 || (pts[pts.length - 1]?.[0] ?? -1) < now[0]) pts.push(now);
+  const layer = (path: Path, paint: Color | ReturnType<typeof Background.solid>) =>
+    window.paint_path(path, paint).absolute().top(0).left(0).w(w).h(h);
+
+  let el = div()
+    .id(c.id)
+    .relative()
+    .flex_none()
+    .w(w)
+    .h(h)
+    .rounded(RADIUS.md)
+    .border_1()
+    .border_color(p.border)
+    // Half full, faintly: a reference for the eye.
+    .child(
+      div()
+        .absolute()
+        .left(1)
+        .top(Math.round(h / 2))
+        .w(w - 2)
+        .h(1)
+        .bg(alpha(p.border, "80")),
+    )
+    .child(layer(dashed([1, h - 1], [w - 1, 1], 1), p.dim));
+  if (pts.length > 1) {
+    el = el
+      .child(layer(line(pts, null, h - 1), alpha(c.color, "22")))
+      .child(layer(line(pts, 1.5), c.color));
+  }
+  if (c.projection) {
+    el = el.child(layer(dashed(now, [x(c.projection.t), y(c.projection.pct)], 1.5), c.ahead));
+  }
+  return el.child(
+    div()
+      .absolute()
+      .left(now[0] - 4)
+      .top(now[1] - 4)
+      .size(8)
+      .rounded(4)
+      .bg(c.color)
+      .border_2()
+      .border_color(p.popover),
+  );
+}

@@ -1,0 +1,261 @@
+// Cockpit for Herdr: a speed tape and fuel gauges for Claude Code usage.
+//
+// One view, two roles, set by its props:
+// - "strip": the instruments in the status bar (a block in the layout);
+// - "panel": everything at full size, plus settings (an overlay).
+// All copies share the Hub, which reads Claude Code's numbers.
+
+import { View, type AsyncContext, type Context, type NativeElement } from "gpui-kit";
+import type { Props } from "gpui-shell";
+import { checking, closeOverlay, nextCommand, openOverlay, props, run, settings } from "herdr";
+import { paths } from "./host/env.ts";
+import { hub, type HubView, type Role } from "./host/hub.ts";
+import type { LightAction } from "./core/model.ts";
+import { renderPanel, type MenuKind, type PanelActions } from "./ui/panel.ts";
+import { renderSettings, type SettingsActions } from "./ui/settings.ts";
+import { renderStrip } from "./ui/strip.ts";
+import { palette } from "./ui/theme.ts";
+import { SIZE } from "./ui/tokens.ts";
+import { glideMs } from "./core/config.ts";
+
+type Page = "main" | "settings";
+
+const PANEL_SIZE = { width: SIZE.panelWidth, height: SIZE.panelHeight } as const;
+/** Gap between the panel and the window's right edge, and room for the status bar below it. */
+const PANEL_MARGIN = { right: 10, bottom: 40 } as const;
+/** How long the panel says what it typed into an agent. */
+const NOTE_MS = 8000;
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+/** This mod's folder name: "cockpit", unless an installer had to rename it. */
+function modName(): string {
+  const dir = paths().modDir;
+  return dir.slice(dir.lastIndexOf("/") + 1) || "cockpit";
+}
+
+export default class Cockpit extends View implements HubView {
+  role: Role = "panel";
+  private page: Page = "main";
+  private width = 0;
+  private overlay: string | null = null;
+  /** Opened from the strip as a window, which needs its own close button. */
+  private inWindow = false;
+  /** The agents list shows every agent rather than the first few. */
+  private agentsExpanded = false;
+  /** The header's open dropdown, if any. */
+  private menu: MenuKind | null = null;
+  /** The window's drawable size at the strip's last render, to place the panel above it. */
+  private viewport: { width: number; height: number } | null = null;
+
+  override init(_props: Props | undefined, cx: AsyncContext): void {
+    const p: unknown = props();
+    const given = isRecord(p) ? p : {};
+    this.role = given.role === "strip" ? "strip" : "panel";
+    this.page = given.page === "settings" ? "settings" : "main";
+    this.inWindow = given.window === true;
+    this.overlay = typeof given.overlay === "string" ? given.overlay : null;
+    if (this.overlay) hub.panelOverlay = this.overlay;
+    if (checking()) return;
+
+    cx.spawn(async (cx) => {
+      for (;;) {
+        await hub.changed();
+        cx.notify();
+      }
+    });
+    cx.spawn(async (cx) => {
+      for (;;) {
+        this.command(await nextCommand(), cx);
+        cx.notify();
+      }
+    });
+    hub.tick(this, cx);
+    // Every second: the hub only reads when the refresh interval has passed.
+    cx.timer.every(1000, (cx) => hub.tick(this, cx));
+    // Reset countdowns and "updated … ago" are text that ages.
+    cx.timer.every(this.role === "strip" ? 30_000 : 5000, (cx) => cx.notify());
+  }
+
+  override close(): void {
+    hub.detach(this);
+    if (this.role === "panel") hub.clearMessage();
+    if (this.overlay !== null && hub.panelOverlay === this.overlay) hub.panelOverlay = null;
+  }
+
+  /** Commands from keys.json, the palette or `herdr-app do cockpit.<command>`. */
+  private command(c: string, cx: AsyncContext): void {
+    if (this.role === "panel") {
+      if (c === "settings") this.page = "settings";
+      return;
+    }
+    if (c === "panel") this.open("main");
+    else if (c === "settings") this.open("settings", true);
+    else if (c === "connect" || c === "disconnect") {
+      cx.spawn(async () => {
+        await hub.now(c);
+      });
+    } else if (c === "debug") {
+      cx.spawn(async () => {
+        await hub.writeDiagnostics();
+      });
+    }
+  }
+
+  /**
+   * Opens the panel as a small window just above the strip, or closes it when
+   * it's open. A window, unlike a popup, opens where it's told even when a key
+   * or the palette opened it; people can drag it, and Herdr remembers where.
+   */
+  private open(page: Page, keepOpen = false): void {
+    if (hub.panelOverlay !== null) {
+      closeOverlay(hub.panelOverlay);
+      hub.panelOverlay = null;
+      if (page === "main" && !keepOpen) return;
+    }
+    const zoomSetting = settings().zoom;
+    const zoom = typeof zoomSetting === "number" && zoomSetting > 0 ? zoomSetting : 1;
+    const vp = this.viewport;
+    const at = vp
+      ? {
+          x: Math.max(8, vp.width - (PANEL_SIZE.width + PANEL_MARGIN.right) * zoom),
+          y: Math.max(8, vp.height - (PANEL_SIZE.height + PANEL_MARGIN.bottom) * zoom),
+        }
+      : undefined;
+    hub.panelOverlay = openOverlay({
+      mod: modName(),
+      kind: "window",
+      key: "cockpit-panel",
+      width: PANEL_SIZE.width,
+      height: PANEL_SIZE.height,
+      ...(at ? { at } : {}),
+      props: { role: "panel", page, window: true },
+    });
+  }
+
+  private closeSelf(): void {
+    if (this.overlay !== null) closeOverlay(this.overlay);
+  }
+
+  /** What a lit warning light does: jump to the agent it's about, or open its page. */
+  private act(action: LightAction): void {
+    if (action.kind === "focus") run("pane.focus", { pane: action.pane });
+    else void hub.openUrl(action.url);
+  }
+
+  private panelActions(): PanelActions {
+    return {
+      settings: (cx) => {
+        this.page = "settings";
+        this.menu = null;
+        cx.notify();
+      },
+      close: this.inWindow ? () => this.closeSelf() : null,
+      focusAgent: (pane) => run("pane.focus", { pane }),
+      toggleAgents: (cx) => {
+        this.agentsExpanded = !this.agentsExpanded;
+        cx.notify();
+      },
+      toggleMenu: (kind, cx) => {
+        this.menu = kind;
+        cx.notify();
+      },
+      pick: (kind, value, target, cx) => {
+        this.menu = null;
+        cx.notify();
+        cx.spawn(async () => {
+          await hub.typeInto(target.terminal, `/${kind} ${value}`, target.name);
+        });
+      },
+      act: (action) => this.act(action),
+    };
+  }
+
+  /** The note under the panel's header, for a few seconds after typing into an agent. */
+  private note(): { text: string; error: boolean } | null {
+    const n = hub.agentNote;
+    return n && Date.now() - n.at < NOTE_MS ? { text: n.text, error: n.error } : null;
+  }
+
+  private settingsActions(): SettingsActions {
+    return {
+      close: this.inWindow ? () => this.closeSelf() : null,
+      back: (cx) => {
+        hub.clearMessage();
+        this.page = "main";
+        cx.notify();
+      },
+      set: (cx, path, value) => {
+        cx.spawn(async () => {
+          await hub.setConfig(path, value);
+        });
+      },
+      reset: (cx) => {
+        cx.spawn(async () => {
+          await hub.resetConfig();
+        });
+      },
+      prepare: (cx, action) => {
+        cx.spawn(async () => {
+          await hub.prepare(action);
+        });
+      },
+      apply: (cx) => {
+        cx.spawn(async () => {
+          await hub.apply();
+        });
+      },
+      cancel: () => hub.cancel(),
+    };
+  }
+
+  override render(_cx: Context): NativeElement {
+    const p = palette(glideMs(hub.config.animation), hub.config.display.colorBlind);
+    const onSize = (size: { width: number; height: number }, cx: Context) => {
+      if (Math.round(size.width) !== Math.round(this.width)) {
+        this.width = size.width;
+        cx.notify();
+      }
+    };
+
+    if (this.role === "strip") {
+      try {
+        this.viewport = window.viewport_size();
+      } catch {
+        this.viewport = null;
+      }
+      return renderStrip(hub.model(), hub.config, p, this.width, {
+        open: (_cx, page) => this.open(page),
+        act: (action) => this.act(action),
+      }).on_size_change(onSize);
+    }
+    if (this.page === "settings") {
+      return renderSettings(
+        {
+          config: hub.config,
+          warnings: hub.warnings,
+          connect: hub.connect,
+          connected: hub.connected,
+          configFile: paths().configFile,
+        },
+        p,
+        this.settingsActions(),
+      ).on_size_change(onSize);
+    }
+    return renderPanel(
+      hub.model(),
+      hub.config,
+      hub.warnings,
+      p,
+      {
+        width: this.width,
+        agentsExpanded: this.agentsExpanded,
+        menu: this.menu,
+        note: this.note(),
+      },
+      this.panelActions(),
+    ).on_size_change(onSize);
+  }
+}
