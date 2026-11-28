@@ -2,7 +2,7 @@
   "place": "none",
   "version": "0.1.0",
   "title": "Cockpit",
-  "overlay": { "kind": "dialog", "width": 460, "height": 640 },
+  "overlay": { "kind": "dialog", "width": 460 },
   "palette": [
     {
       "title": "Cockpit",

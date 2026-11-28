@@ -43,7 +43,7 @@ Settings, where every item can be switched on or off.
   - Before Claude Code is connected: "connect Claude" in the accent color with a plug icon.
   - Smart strip (a setting): only the instrument that matters most right now. Quiet (a
     setting): only the icon and lit lights while no agent works.
-- **Panel** (a 460×640 window, opened just above the strip), top to bottom:
+- **Panel** (a 460px-wide window just above the strip, as tall as what it shows), top to bottom:
   - a 44px header bar with a divider below: gauge icon, "Cockpit", then the model and the
     effort as dropdowns ("Opus 5.5 ▾", "effort max ▾") and "updated 12s ago", all on one
     baseline, then settings (sliders) and close icon buttons. A dropdown lists Fable, Opus,
@@ -61,8 +61,8 @@ Settings, where every item can be switched on or off.
     before the reset), with the times underneath;
   - agents: column heads, then a row per Claude Code agent (28px, 8px corners, the focused
     one highlighted): a status dot, its name, and the chosen columns: context (bar and
-    percent), prompt cache, speed, cost, lines changed, time. Five show; "Show N more"
-    lists all, and only the rows scroll;
+    percent), prompt cache, speed, cost, lines changed, time. Up to six show; with more,
+    only the rows scroll;
   - a footer with a divider above: every enabled light as a pill, lit ones tinted.
 - **Setup card** at the top of the panel until both are done: "Put Cockpit in your status
   bar" with Add, and "Connect Claude Code" with Connect…; each turns into a tick. An ×
@@ -133,6 +133,12 @@ Settings, where every item can be switched on or off.
 
 - A popup opened from a key or the palette lands at the pointer, which may be outside
   the window: the panel is a `window` overlay with an explicit `at` instead.
+- A window or dialog with no `height` is as tall as its content and follows it, but a
+  window keeps its top edge where it opened and can't be moved by its mod. The strip
+  places it from the panel's last measured height (give or take agents since); when the
+  panel measures something else, it closes and opens again in the right place (not after
+  it was dragged). The window has no `key`: a key remembers where it was last dropped
+  (`windows.json`), even 2px off by a click, and then ignores `at`.
 - Herdr's QuickJS has no `Intl`, `TextEncoder` or `structuredClone`, and
   `import.meta.url` is undefined. The mod finds its folder from a stack trace, falling back
   to `mods/cockpit`.

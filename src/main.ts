@@ -18,12 +18,22 @@ import { renderStrip } from "./ui/strip.ts";
 import { palette } from "./ui/theme.ts";
 import { SIZE } from "./ui/tokens.ts";
 import { glideMs } from "./core/config.ts";
+import { expectedHeight, roomFor, rowSlots, topFor } from "./core/place.ts";
 
 type Page = "main" | "settings";
 
-const PANEL_SIZE = { width: SIZE.panelWidth, height: SIZE.panelHeight } as const;
-/** Gap between the panel and the window's right edge, and room for the status bar below it. */
-const PANEL_MARGIN = { right: 10, bottom: 40 } as const;
+const PANEL_WIDTH = SIZE.panelWidth;
+/** Gaps between the panel window and the edges of Herdr's window: room for the status bar below it. */
+const PANEL_MARGIN = { right: 10, bottom: 40, top: 8 } as const;
+/** Room a dialog leaves above and below it. */
+const DIALOG_MARGIN = 24;
+/**
+ * The main page's height besides its agent rows before it has been measured:
+ * the default sections and lights (measured). A wrong guess costs one move.
+ */
+const FIRST_GUESS = 470;
+/** A window placed for a height this far off opens again in the right place. */
+const REFIT_PX = 4;
 /** How long the panel says what it typed into an agent. */
 const NOTE_MS = 8000;
 /** How long the setup card and Settings say what adding or removing did. */
@@ -46,11 +56,14 @@ export default class Cockpit extends View implements HubView {
   private overlay: string | null = null;
   /** Opened from the strip as a window, which needs its own close button. */
   private inWindow = false;
-  /** The agents list shows every agent rather than the first few. */
-  private agentsExpanded = false;
+  /** The height (logical px) this window was placed for: its bottom edge sits just above the status bar. */
+  private placedFor: number | null = null;
+  /** Where a press on the panel began, and whether it has dragged the window since. */
+  private pressedAt: { x: number; y: number } | null = null;
+  private dragged = false;
   /** The header's open dropdown, if any. */
   private menu: MenuKind | null = null;
-  /** The window's drawable size at the strip's last render, to place the panel above it. */
+  /** Herdr's window's drawable size at the last render, to place and size the panel. */
   private viewport: { width: number; height: number } | null = null;
 
   override init(_props: Props | undefined, cx: AsyncContext): void {
@@ -59,6 +72,7 @@ export default class Cockpit extends View implements HubView {
     this.role = given.role === "strip" ? "strip" : "panel";
     this.page = given.page === "settings" ? "settings" : "main";
     this.inWindow = given.window === true;
+    this.placedFor = typeof given.placedFor === "number" ? given.placedFor : null;
     this.overlay = typeof given.overlay === "string" ? given.overlay : null;
     if (this.overlay) hub.panelOverlay = this.overlay;
     if (checking()) return;
@@ -123,7 +137,9 @@ export default class Cockpit extends View implements HubView {
   /**
    * Opens the panel as a small window just above the strip, or closes it when
    * it's open. A window, unlike a popup, opens where it's told even when a key
-   * or the palette opened it; people can drag it, and Herdr remembers where.
+   * or the palette opened it. People can drag it; it opens above the strip
+   * again next time (a window `key` would remember the spot instead, and its
+   * top edge with it, leaving a panel that changed height hanging off it).
    */
   private open(page: Page, keepOpen = false): void {
     if (hub.panelOverlay !== null) {
@@ -131,23 +147,83 @@ export default class Cockpit extends View implements HubView {
       hub.panelOverlay = null;
       if (page === "main" && !keepOpen) return;
     }
-    const zoomSetting = settings().zoom;
-    const zoom = typeof zoomSetting === "number" && zoomSetting > 0 ? zoomSetting : 1;
+    this.place(page, this.expectedHeight());
+  }
+
+  /**
+   * Opens the panel window on `page`, placed for `height`: Herdr makes the
+   * window as tall as the panel but keeps its top edge where it opened, so the
+   * top goes `height` above the status bar.
+   */
+  private place(page: Page, height: number): void {
     const vp = this.viewport;
+    const zoom = this.zoom();
     const at = vp
       ? {
-          x: Math.max(8, vp.width - (PANEL_SIZE.width + PANEL_MARGIN.right) * zoom),
-          y: Math.max(8, vp.height - (PANEL_SIZE.height + PANEL_MARGIN.bottom) * zoom),
+          x: Math.max(
+            PANEL_MARGIN.top,
+            Math.round(vp.width - (PANEL_WIDTH + PANEL_MARGIN.right) * zoom),
+          ),
+          y: topFor(vp.height, height, zoom, PANEL_MARGIN.bottom, PANEL_MARGIN.top),
         }
       : undefined;
     hub.panelOverlay = openOverlay({
       mod: modName(),
       kind: "window",
-      key: "cockpit-panel",
-      width: PANEL_SIZE.width,
-      height: PANEL_SIZE.height,
+      width: PANEL_WIDTH,
       ...(at ? { at } : {}),
-      props: { role: "panel", page, window: true },
+      props: { role: "panel", page, window: true, placedFor: height },
+    });
+  }
+
+  private zoom(): number {
+    const z = settings().zoom;
+    return typeof z === "number" && z > 0 ? z : 1;
+  }
+
+  /** The tallest the panel may be on this screen, logical px. */
+  private room(): number {
+    const vp = this.viewport;
+    if (!vp) return SIZE.panelHeight;
+    return this.role === "panel" && !this.inWindow
+      ? roomFor(vp.height, this.zoom(), DIALOG_MARGIN, DIALOG_MARGIN)
+      : roomFor(vp.height, this.zoom(), PANEL_MARGIN.bottom, PANEL_MARGIN.top);
+  }
+
+  /** Rows' worth of height the panel's agent list takes now. */
+  private rowSlots(): number {
+    return hub.shownConfig().panel.agents ? rowSlots(hub.model().agents.length) : 0;
+  }
+
+  /** How tall the panel's main page will be, from its last measured height. */
+  private expectedHeight(): number {
+    return Math.min(
+      this.room(),
+      expectedHeight(hub.panelFit, this.rowSlots(), SIZE.row, FIRST_GUESS),
+    );
+  }
+
+  /**
+   * The main page measured `height` tall. Keeps it for the next panel and,
+   * when this window was placed for another height (a guess, or agents came
+   * or went), opens it again in the right place: a window can't move itself.
+   */
+  private measured(height: number, cx: Context): void {
+    if (this.menu !== null) return; // An open dropdown stretches a short panel for a moment.
+    hub.panelFit = { height, rows: this.rowSlots() };
+    // Once dragged, the window stays where it was put.
+    if (!this.inWindow || this.placedFor === null || this.dragged) return;
+    if (Math.abs(height - this.placedFor) <= REFIT_PX) return;
+    const now = Date.now();
+    hub.panelRefits = hub.panelRefits.filter((t) => now - t < 5000);
+    if (hub.panelRefits.length >= 3) return;
+    hub.panelRefits.push(now);
+    this.placedFor = height;
+    cx.spawn(async () => {
+      if (this.overlay === null || hub.panelOverlay !== this.overlay) return;
+      closeOverlay(this.overlay);
+      hub.panelOverlay = null;
+      this.place("main", Math.min(this.room(), height));
     });
   }
 
@@ -172,10 +248,6 @@ export default class Cockpit extends View implements HubView {
       close: this.inWindow ? () => this.closeSelf() : null,
       focusAgent: (pane) => {
         if (!hub.demo) run("pane.focus", { pane });
-      },
-      toggleAgents: (cx) => {
-        this.agentsExpanded = !this.agentsExpanded;
-        cx.notify();
       },
       toggleMenu: (kind, cx) => {
         this.menu = kind;
@@ -281,6 +353,11 @@ export default class Cockpit extends View implements HubView {
   override render(_cx: Context): NativeElement {
     const cfg = hub.shownConfig();
     const p = palette(glideMs(cfg.animation), cfg.display.colorBlind);
+    try {
+      this.viewport = window.viewport_size();
+    } catch {
+      this.viewport = null;
+    }
     const onSize = (size: { width: number; height: number }, cx: Context) => {
       if (Math.round(size.width) !== Math.round(this.width)) {
         this.width = size.width;
@@ -289,11 +366,6 @@ export default class Cockpit extends View implements HubView {
     };
 
     if (this.role === "strip") {
-      try {
-        this.viewport = window.viewport_size();
-      } catch {
-        this.viewport = null;
-      }
       return renderStrip(hub.model(), cfg, p, this.width, {
         open: (_cx, page) => this.open(page),
         act: (action) => this.act(action),
@@ -319,6 +391,8 @@ export default class Cockpit extends View implements HubView {
         },
         p,
         this.settingsActions(),
+        // As tall as the instruments, so switching pages keeps the window's size.
+        Math.min(this.room(), this.placedFor ?? hub.panelFit?.height ?? this.expectedHeight()),
       ).on_size_change(onSize);
     }
     return renderPanel(
@@ -328,12 +402,30 @@ export default class Cockpit extends View implements HubView {
       p,
       {
         width: this.width,
-        agentsExpanded: this.agentsExpanded,
+        maxHeight: this.room(),
         menu: this.menu,
         note: this.note(),
         setup: this.setupState(),
       },
       this.panelActions(),
-    ).on_size_change(onSize);
+    )
+      .on_mouse_down("left", (e) => {
+        // Presses on the panel's controls stop before they get here.
+        this.pressedAt = e.position;
+      })
+      .on_mouse_move((e) => {
+        const from = this.pressedAt;
+        if (e.pressed_button !== "left" || from === null) return;
+        if (Math.abs(e.position.x - from.x) + Math.abs(e.position.y - from.y) > 4)
+          this.dragged = true;
+      })
+      .on_size_change((size, cx) => {
+        onSize(size, cx);
+        // Sizes come in window px when zoomed: the width tells which.
+        const zoom = this.zoom();
+        const px =
+          Math.abs(size.width - PANEL_WIDTH * zoom) < Math.abs(size.width - PANEL_WIDTH) ? zoom : 1;
+        this.measured(size.height / px, cx);
+      });
   }
 }

@@ -260,7 +260,13 @@ function statusBarCard(s: PlacementInfo, p: Palette, a: SettingsActions): Native
     );
 }
 
-export function renderSettings(info: SettingsInfo, p: Palette, a: SettingsActions): NativeElement {
+/** Settings, `height` tall (the panel's own height, so the window keeps its size); the list scrolls. */
+export function renderSettings(
+  info: SettingsInfo,
+  p: Palette,
+  a: SettingsActions,
+  height: number,
+): NativeElement {
   const groups = sections()
     .map((s) => ({
       title: s.title,
@@ -272,8 +278,8 @@ export function renderSettings(info: SettingsInfo, p: Palette, a: SettingsAction
 
   return v_flex()
     .id("cockpit-settings")
-    .size_full()
-    .min_h(0)
+    .w_full()
+    .h(height)
     .bg(p.popover)
     .text_color(p.foreground)
     .child(

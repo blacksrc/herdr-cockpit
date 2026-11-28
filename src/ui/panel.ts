@@ -1,11 +1,13 @@
 // The panel: every instrument at full size, in a small window above the strip
 // (or a dialog from the palette). A header bar, a body, and the warning lights
-// in a footer. Each section can be switched off in Settings.
+// in a footer. Each section can be switched off in Settings, and the panel is
+// only as tall as what it shows.
 
 import { div, type Color, type Context, type NativeElement } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import type { CockpitConfig } from "../core/config.ts";
 import { formatDuration, formatTokens } from "../core/format.ts";
+import { MAX_ROWS } from "../core/place.ts";
 import type {
   AgentRow,
   AgentStatus,
@@ -34,8 +36,11 @@ import {
 import { alpha, levelColor, MONO, type Palette } from "./theme.ts";
 import { baselineLift, RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
 
-/** Agents listed before "Show N more". */
-export const COLLAPSED_ROWS = 5;
+/**
+ * The height an open dropdown needs from the panel's top, so a short panel
+ * grows for it rather than cutting it off (six choices, a title and a note).
+ */
+const MENU_ROOM = 300;
 
 /**
  * How far the header's small words sit above their box's bottom to share the
@@ -47,6 +52,8 @@ const HEADER_LIFT = baselineLift(TEXT.title, TEXT.meta) + 1;
 const HERO_LIFT = baselineLift(TEXT.hero, TEXT.meta);
 
 const CHART_HEIGHT = 64;
+/** The note toast's height. */
+const NOTE_HEIGHT = 30;
 
 export type MenuKind = "model" | "effort";
 
@@ -55,7 +62,6 @@ export interface PanelActions {
   /** Null when the panel isn't a window (a dialog closes with Esc). */
   close: (() => void) | null;
   focusAgent(pane: string): void;
-  toggleAgents(cx: Context): void;
   /** Opens a dropdown, or closes the open one (null). */
   toggleMenu(kind: MenuKind | null, cx: Context): void;
   /** Types /model or /effort into the header's agent. */
@@ -78,7 +84,8 @@ export interface SetupState {
 
 export interface PanelState {
   width: number;
-  agentsExpanded: boolean;
+  /** The tallest the panel may be on this screen; beyond it, the agent list gives way. */
+  maxHeight: number;
   menu: MenuKind | null;
   /** Under the header for a few seconds: what was typed into an agent, or why it couldn't be. */
   note: { text: string; error: boolean } | null;
@@ -816,16 +823,8 @@ function agentRow(
   );
 }
 
-function agents(
-  m: Model,
-  cfg: CockpitConfig,
-  p: Palette,
-  state: PanelState,
-  a: PanelActions,
-): NativeElement {
+function agents(m: Model, cfg: CockpitConfig, p: Palette, a: PanelActions): NativeElement {
   const rows = m.agents;
-  const shown = state.agentsExpanded ? rows : rows.slice(0, COLLAPSED_ROWS);
-  const hidden = rows.length - shown.length;
   const cols = columns(cfg, p);
   const head = (c: Column) =>
     div()
@@ -841,7 +840,7 @@ function agents(
   // other sections. Everything inside is inset by the same 8px.
   return v_flex()
     .id("panel-agents")
-    .flex_1()
+    .flex_initial()
     .min_h(0)
     .mx(-SPACE.md)
     .gap(SPACE.xs)
@@ -865,38 +864,66 @@ function agents(
     )
     .when(rows.length === 0, (el) =>
       el.child(
-        div()
+        // One row tall, like the row it stands in for.
+        h_flex()
+          .flex_none()
+          .h(SIZE.row)
           .px(SPACE.md)
-          .py(SPACE.xs)
+          .items_center()
           .text_size(TEXT.body)
           .text_color(p.dim)
           .child("No Claude Code agent is running in Herdr."),
       ),
     )
-    .child(
-      // Only the rows scroll: as tall as they need, no taller than the room left.
-      v_flex()
-        .id("agents-rows")
-        .flex_initial()
-        .min_h(0)
-        .overflow_y_scrollbar()
-        .children(shown.map((r) => agentRow(r, cols, m.connected === true, p, a))),
-    )
-    .when(rows.length > COLLAPSED_ROWS, (el) =>
+    .when(rows.length > 0, (el) =>
       el.child(
-        control(
-          div()
-            .id("agents-more")
-            .self_start()
-            .mx(SPACE.md)
-            .py(2)
-            .text_size(TEXT.meta)
-            .text_color(p.muted)
-            .hover((s) => s.text_color(p.foreground))
-            .child(hidden > 0 ? `Show ${hidden} more` : "Show fewer"),
-          (cx) => a.toggleAgents(cx),
-        ),
+        // As tall as its rows, up to six; past that only the rows scroll. A
+        // scroll area needs a set height: with none it lays out at zero.
+        v_flex()
+          .id("agents-rows")
+          .flex_initial()
+          .min_h(0)
+          .h(Math.min(rows.length, MAX_ROWS) * SIZE.row)
+          .overflow_y_scrollbar()
+          .children(rows.map((r) => agentRow(r, cols, m.connected === true, p, a))),
       ),
+    );
+}
+
+/**
+ * For a few seconds after typing into an agent: what was typed, or why it
+ * couldn't be. A toast floating over the panel's foot, so the panel keeps its
+ * height; only the toast itself takes clicks.
+ */
+function noteToast(note: { text: string; error: boolean }, p: Palette): NativeElement {
+  return h_flex()
+    .absolute()
+    .left(0)
+    .bottom(SPACE.md)
+    .w_full()
+    .px(SIZE.pad)
+    .justify_center()
+    .child(
+      h_flex()
+        .id("agent-note")
+        .min_w(0)
+        .h(NOTE_HEIGHT)
+        .px(SPACE.lg)
+        .items_center()
+        .rounded(RADIUS.lg)
+        .bg(p.popover)
+        .border_1()
+        .border_color(note.error ? alpha(p.crit, "99") : p.border)
+        .shadow_lg()
+        .tooltip(note.text)
+        .child(
+          div()
+            .min_w(0)
+            .truncate()
+            .text_size(TEXT.meta)
+            .text_color(note.error ? p.crit : p.foreground)
+            .child(note.text),
+        ),
     );
 }
 
@@ -934,37 +961,27 @@ export function renderPanel(
   const glideSection = cfg.panel.glide ? glide(m, p, inner) : null;
   const rangeAlone = !cfg.panel.speed && cfg.panel.range ? rangeRow(m, p) : null;
 
+  // As tall as what it shows: Herdr sizes the window to this. On a short
+  // screen only the agent list gives way (it scrolls).
   return v_flex()
     .id("cockpit-panel")
     .relative()
-    .size_full()
-    .min_h(0)
+    .w_full()
+    .max_h(state.maxHeight)
+    .when(state.menu !== null, (el) => el.min_h(Math.min(MENU_ROOM, state.maxHeight)))
     .bg(p.popover)
     .text_color(p.foreground)
     .child(top.el)
     .child(
       v_flex()
         .id("panel-body")
-        .flex_1()
+        .flex_initial()
         .min_h(0)
         .overflow_hidden()
         .px(SIZE.pad)
         .pt(SIZE.pad)
         .pb(SIZE.pad)
         .gap(20)
-        .when(state.note !== null, (el) =>
-          el.child(
-            div()
-              .id("agent-note")
-              .mt(-SPACE.sm)
-              .mb(-SPACE.sm)
-              .text_size(TEXT.meta)
-              .text_color(state.note?.error ? p.crit : p.muted)
-              .truncate()
-              .tooltip(state.note?.text ?? "")
-              .child(state.note?.text ?? ""),
-          ),
-        )
         .when(state.setup !== null, (el) =>
           el.child(setupCard(m, state.setup ?? { placed: true, note: null, busy: false }, p, a)),
         )
@@ -972,7 +989,7 @@ export function renderPanel(
         .when(rangeAlone !== null, (el) => el.child(rangeAlone ?? div()))
         .when(cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a)))
         .when(glideSection !== null, (el) => el.child(glideSection ?? div()))
-        .when(cfg.panel.agents, (el) => el.child(agents(m, cfg, p, state, a)))
+        .when(cfg.panel.agents, (el) => el.child(agents(m, cfg, p, a)))
         .when(warnings.length > 0, (el) =>
           el.child(
             control(
@@ -991,6 +1008,9 @@ export function renderPanel(
         ),
     )
     .when(lights.length > 0, (el) => el.child(lightsFooter(lights, p, a)))
+    .when(state.note !== null, (el) =>
+      el.child(noteToast(state.note ?? { text: "", error: false }, p)),
+    )
     .when(state.menu !== null && target !== null, (el) =>
       el
         // A click anywhere else closes the dropdown.

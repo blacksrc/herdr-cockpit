@@ -61,6 +61,7 @@ import {
   windowCalibration,
 } from "../core/pace.ts";
 import { BoundedSet, SpeedMeter, tapeScale } from "../core/speed.ts";
+import type { PanelFit } from "../core/place.ts";
 import { parseStatusSummary, STATUS_SUMMARY } from "../core/status.ts";
 import { parseTapFile, type TapReading } from "../core/tap.ts";
 import {
@@ -143,6 +144,10 @@ class Hub {
   connect: ConnectState = { busy: false, pending: null, message: null, error: false };
   /** The open panel's overlay id, so a second click on the strip closes it. */
   panelOverlay: string | null = null;
+  /** The panel's main page as last measured, to open the next one in the right place. */
+  panelFit: PanelFit | null = null;
+  /** When the panel window last moved to fit its height, so a height that keeps changing can't keep it moving. */
+  panelRefits: number[] = [];
 
   private configText: string | null = null;
   private configLoaded = false;

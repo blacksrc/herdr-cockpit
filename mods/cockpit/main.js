@@ -2365,6 +2365,10 @@ var Hub = class {
 	};
 	/** The open panel's overlay id, so a second click on the strip closes it. */
 	panelOverlay = null;
+	/** The panel's main page as last measured, to open the next one in the right place. */
+	panelFit = null;
+	/** When the panel window last moved to fit its height, so a height that keeps changing can't keep it moving. */
+	panelRefits = [];
 	configText = null;
 	configLoaded = false;
 	readings = /* @__PURE__ */ new Map();
@@ -3497,6 +3501,33 @@ async function removeFromStatusBar(mod, cx) {
 	};
 }
 
+// src/core/place.ts
+/** Agent rows the panel shows; with more, the list scrolls. */
+const MAX_ROWS = 6;
+/** Rows' worth of height the agent list takes: the "no agent" line is one row tall. */
+function rowSlots(agents) {
+	return agents <= 0 ? 1 : Math.min(agents, 6);
+}
+/**
+* How tall the main page will be with `rows` row slots: its last measured
+* height, give or take the rows that came or went since, or `base` plus the
+* rows before it was ever measured.
+*/
+function expectedHeight(fit, rows, rowPx, base) {
+	return fit ? fit.height + (rows - fit.rows) * rowPx : base + rows * rowPx;
+}
+/**
+* Where a window `height` tall (logical px) puts its top edge, in window px,
+* to end `bottom` above the bottom of Herdr's window; never above `margin`.
+*/
+function topFor(viewportHeight, height, zoom, bottom, margin) {
+	return Math.max(margin, Math.round(viewportHeight - (height + bottom) * zoom));
+}
+/** The tallest the panel can be between `margin` at the top and `bottom`, logical px. */
+function roomFor(viewportHeight, zoom, bottom, margin) {
+	return Math.max(160, Math.floor(viewportHeight / zoom - bottom - margin));
+}
+
 // src/core/bars.ts
 function unit(fraction) {
 	return Number.isFinite(fraction) ? Math.min(1, Math.max(0, fraction)) : 0;
@@ -3652,8 +3683,9 @@ const SIZE = {
 	row: 28,
 	/** Padding of the panel's content. */
 	pad: 16,
-	/** The panel window: tall enough for the glide chart and five agents. */
+	/** The panel's width; its height follows what it shows. */
 	panelWidth: 460,
+	/** The tallest the panel gets when the screen's size isn't known. */
 	panelHeight: 640,
 	/** The model and effort dropdowns. */
 	menuWidth: 220
@@ -3823,8 +3855,11 @@ function glideChart(c) {
 }
 
 // src/ui/panel.ts
-/** Agents listed before "Show N more". */
-const COLLAPSED_ROWS = 5;
+/**
+* The height an open dropdown needs from the panel's top, so a short panel
+* grows for it rather than cutting it off (six choices, a title and a note).
+*/
+const MENU_ROOM = 300;
 /**
 * How far the header's small words sit above their box's bottom to share the
 * title's baseline. The header centres them on a fractional pixel, so the
@@ -3834,6 +3869,8 @@ const HEADER_LIFT = baselineLift(TEXT.title, TEXT.meta) + 1;
 /** The readout's small words on the big number's baseline. */
 const HERO_LIFT = baselineLift(TEXT.hero, TEXT.meta);
 const CHART_HEIGHT = 64;
+/** The note toast's height. */
+const NOTE_HEIGHT = 30;
 /** Claude Code's model aliases: each picks that family's latest model. */
 const MODELS = [
 	["fable", "Fable"],
@@ -4046,13 +4083,19 @@ function agentRow(r, cols, connected, p, a) {
 	].filter(Boolean).join(" · ");
 	return control(h_flex().id(`agent-${r.address}`).flex_none().h(SIZE.row).px(SPACE.md).gap(SPACE.md).items_center().rounded(RADIUS.lg).when(r.focused, (el) => el.bg(p.selected)).hover((s) => s.bg(p.hover)).tooltip(connected || r.reporting ? tip : `${tip} · not reporting yet`).child(statusDot(r.status, p)).child(div().flex_1().min_w(0).truncate().text_size(TEXT.body).text_color(quiet ? p.muted : p.foreground).child(r.name)).children(cols.map((c) => c.cell(r))), () => a.focusAgent(r.pane));
 }
-function agents(m, cfg, p, state, a) {
+function agents(m, cfg, p, a) {
 	const rows = m.agents;
-	const shown = state.agentsExpanded ? rows : rows.slice(0, 5);
-	const hidden = rows.length - shown.length;
 	const cols = columns(cfg, p);
 	const head = (c) => div().w(c.width).flex_none().text_right().text_size(TEXT.meta).text_color(p.dim).tooltip(c.tip).child(c.head);
-	return v_flex().id("panel-agents").flex_1().min_h(0).mx(-SPACE.md).gap(SPACE.xs).child(h_flex().px(SPACE.md).gap(SPACE.md).items_end().child(h_flex().flex_1().min_w(0).items_end().gap(SPACE.sm).child(sectionTitle("Agents", p)).when(rows.length > 0, (el) => el.child(div().text_size(TEXT.meta).text_color(p.dim).child(String(rows.length))))).when(rows.length > 0, (el) => el.children(cols.map(head)))).when(rows.length === 0, (el) => el.child(div().px(SPACE.md).py(SPACE.xs).text_size(TEXT.body).text_color(p.dim).child("No Claude Code agent is running in Herdr."))).child(v_flex().id("agents-rows").flex_initial().min_h(0).overflow_y_scrollbar().children(shown.map((r) => agentRow(r, cols, m.connected === true, p, a)))).when(rows.length > 5, (el) => el.child(control(div().id("agents-more").self_start().mx(SPACE.md).py(2).text_size(TEXT.meta).text_color(p.muted).hover((s) => s.text_color(p.foreground)).child(hidden > 0 ? `Show ${hidden} more` : "Show fewer"), (cx) => a.toggleAgents(cx))));
+	return v_flex().id("panel-agents").flex_initial().min_h(0).mx(-SPACE.md).gap(SPACE.xs).child(h_flex().px(SPACE.md).gap(SPACE.md).items_end().child(h_flex().flex_1().min_w(0).items_end().gap(SPACE.sm).child(sectionTitle("Agents", p)).when(rows.length > 0, (el) => el.child(div().text_size(TEXT.meta).text_color(p.dim).child(String(rows.length))))).when(rows.length > 0, (el) => el.children(cols.map(head)))).when(rows.length === 0, (el) => el.child(h_flex().flex_none().h(SIZE.row).px(SPACE.md).items_center().text_size(TEXT.body).text_color(p.dim).child("No Claude Code agent is running in Herdr."))).when(rows.length > 0, (el) => el.child(v_flex().id("agents-rows").flex_initial().min_h(0).h(Math.min(rows.length, 6) * SIZE.row).overflow_y_scrollbar().children(rows.map((r) => agentRow(r, cols, m.connected === true, p, a)))));
+}
+/**
+* For a few seconds after typing into an agent: what was typed, or why it
+* couldn't be. A toast floating over the panel's foot, so the panel keeps its
+* height; only the toast itself takes clicks.
+*/
+function noteToast(note, p) {
+	return h_flex().absolute().left(0).bottom(SPACE.md).w_full().px(SIZE.pad).justify_center().child(h_flex().id("agent-note").min_w(0).h(NOTE_HEIGHT).px(SPACE.lg).items_center().rounded(RADIUS.lg).bg(p.popover).border_1().border_color(note.error ? alpha(p.crit, "99") : p.border).shadow_lg().tooltip(note.text).child(div().min_w(0).truncate().text_size(TEXT.meta).text_color(note.error ? p.crit : p.foreground).child(note.text)));
 }
 function lightsFooter(lights, p, a) {
 	return h_flex().id("panel-lights").flex_none().flex_wrap().gap(SPACE.sm).px(SIZE.pad).py(SPACE.md + 2).border_t(1).border_color(p.border).children(lights.map((l) => {
@@ -4068,11 +4111,14 @@ function renderPanel(m, cfg, warnings, p, state, a) {
 	const target = m.header.target;
 	const glideSection = cfg.panel.glide ? glide(m, p, inner) : null;
 	const rangeAlone = !cfg.panel.speed && cfg.panel.range ? rangeRow(m, p) : null;
-	return v_flex().id("cockpit-panel").relative().size_full().min_h(0).bg(p.popover).text_color(p.foreground).child(top.el).child(v_flex().id("panel-body").flex_1().min_h(0).overflow_hidden().px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).when(state.note !== null, (el) => el.child(div().id("agent-note").mt(-SPACE.sm).mb(-SPACE.sm).text_size(TEXT.meta).text_color(state.note?.error ? p.crit : p.muted).truncate().tooltip(state.note?.text ?? "").child(state.note?.text ?? ""))).when(state.setup !== null, (el) => el.child(setupCard(m, state.setup ?? {
+	return v_flex().id("cockpit-panel").relative().w_full().max_h(state.maxHeight).when(state.menu !== null, (el) => el.min_h(Math.min(MENU_ROOM, state.maxHeight))).bg(p.popover).text_color(p.foreground).child(top.el).child(v_flex().id("panel-body").flex_initial().min_h(0).overflow_hidden().px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).when(state.setup !== null, (el) => el.child(setupCard(m, state.setup ?? {
 		placed: true,
 		note: null,
 		busy: false
-	}, p, a))).when(cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner))).when(rangeAlone !== null, (el) => el.child(rangeAlone ?? div())).when(cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a))).when(glideSection !== null, (el) => el.child(glideSection ?? div())).when(cfg.panel.agents, (el) => el.child(agents(m, cfg, p, state, a))).when(warnings.length > 0, (el) => el.child(control(div().id("panel-warnings").self_start().text_size(TEXT.meta).text_color(p.warn).hover((s) => s.opacity(.8)).child(`config.json has ${warnings.length === 1 ? "a problem" : `${warnings.length} problems`}: see Settings`), (cx) => a.settings(cx))))).when(lights.length > 0, (el) => el.child(lightsFooter(lights, p, a))).when(state.menu !== null && target !== null, (el) => el.child(control(div().id("menu-backdrop").absolute().top(0).left(0).size_full(), (cx) => a.toggleMenu(null, cx))).child(headerMenu(state.menu ?? "model", target ?? NO_TARGET, top.layout, width, p, a)));
+	}, p, a))).when(cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner))).when(rangeAlone !== null, (el) => el.child(rangeAlone ?? div())).when(cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a))).when(glideSection !== null, (el) => el.child(glideSection ?? div())).when(cfg.panel.agents, (el) => el.child(agents(m, cfg, p, a))).when(warnings.length > 0, (el) => el.child(control(div().id("panel-warnings").self_start().text_size(TEXT.meta).text_color(p.warn).hover((s) => s.opacity(.8)).child(`config.json has ${warnings.length === 1 ? "a problem" : `${warnings.length} problems`}: see Settings`), (cx) => a.settings(cx))))).when(lights.length > 0, (el) => el.child(lightsFooter(lights, p, a))).when(state.note !== null, (el) => el.child(noteToast(state.note ?? {
+		text: "",
+		error: false
+	}, p))).when(state.menu !== null && target !== null, (el) => el.child(control(div().id("menu-backdrop").absolute().top(0).left(0).size_full(), (cx) => a.toggleMenu(null, cx))).child(headerMenu(state.menu ?? "model", target ?? NO_TARGET, top.layout, width, p, a)));
 }
 const NO_TARGET = {
 	terminal: "",
@@ -4159,12 +4205,13 @@ function statusBarCard(s, p, a) {
 		if (!s.busy) a.addToStatusBar(cx);
 	}))).child(div().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(s.placed ? `In the layout "${s.layout}". Remove puts its status bar back as it was; the panel still opens from the palette.` : "At its right end, next to Herdr's own status. On one of Herdr's own layouts, Cockpit goes into a copy of it.")).when(s.note !== null, (el) => el.child(div().text_size(TEXT.meta).text_color(s.note?.ok ? p.ok : p.crit).whitespace_normal().child(s.note?.text ?? "")));
 }
-function renderSettings(info, p, a) {
+/** Settings, `height` tall (the panel's own height, so the window keeps its size); the list scrolls. */
+function renderSettings(info, p, a, height) {
 	const groups = sections().map((s) => ({
 		title: s.title,
 		rows: s.fields.map((f) => fieldRow(f, info.config, p, a)).filter((r) => r !== null)
 	})).filter((g) => g.rows.length > 0);
-	return v_flex().id("cockpit-settings").size_full().min_h(0).bg(p.popover).text_color(p.foreground).child(h_flex().id("settings-header").flex_none().h(SIZE.header).pl(SPACE.md + 2).pr(SPACE.md + 2).gap(SPACE.xs).items_center().border_b(1).border_color(p.border).child(iconButton("back", "back", "Back to the instruments", p, (cx) => a.back(cx))).child(div().text_size(TEXT.title).font_semibold().child("Settings")).child(div().flex_1()).when(a.close !== null, (el) => el.child(iconButton("close-settings", "close", "Close", p, () => a.close?.())))).child(v_flex().id("settings-body").flex_1().min_h(0).overflow_y_scrollbar().px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).child(claudeCard(info, p, a)).child(statusBarCard(info.placement, p, a)).children(groups.map((g) => v_flex().id(`group-${g.title}`).gap(2).child(sectionTitle(g.title, p)).children(g.rows))).when(info.warnings.length > 0, (el) => el.child(v_flex().id("warnings").gap(SPACE.xs).child(div().text_size(TEXT.section).font_medium().text_color(p.warn).child("Problems in config.json")).children(info.warnings.map((w, i) => div().id(`warning-${i}`).text_size(TEXT.meta).text_color(p.warn).whitespace_normal().child(w))))).child(v_flex().id("file-note").gap(SPACE.md).pt(SPACE.md).border_t(1).border_color(p.border).child(div().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child("More settings, such as the tape scale, the color thresholds and the Claude Code folder, are in config.json. Edits there apply at once.")).child(mono(info.configFile, TEXT.meta, p.dim).truncate().tooltip(info.configFile)).child(h_flex().child(button("reset", "Reset to defaults", "quiet", p, (cx) => a.reset(cx))))));
+	return v_flex().id("cockpit-settings").w_full().h(height).bg(p.popover).text_color(p.foreground).child(h_flex().id("settings-header").flex_none().h(SIZE.header).pl(SPACE.md + 2).pr(SPACE.md + 2).gap(SPACE.xs).items_center().border_b(1).border_color(p.border).child(iconButton("back", "back", "Back to the instruments", p, (cx) => a.back(cx))).child(div().text_size(TEXT.title).font_semibold().child("Settings")).child(div().flex_1()).when(a.close !== null, (el) => el.child(iconButton("close-settings", "close", "Close", p, () => a.close?.())))).child(v_flex().id("settings-body").flex_1().min_h(0).overflow_y_scrollbar().px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).child(claudeCard(info, p, a)).child(statusBarCard(info.placement, p, a)).children(groups.map((g) => v_flex().id(`group-${g.title}`).gap(2).child(sectionTitle(g.title, p)).children(g.rows))).when(info.warnings.length > 0, (el) => el.child(v_flex().id("warnings").gap(SPACE.xs).child(div().text_size(TEXT.section).font_medium().text_color(p.warn).child("Problems in config.json")).children(info.warnings.map((w, i) => div().id(`warning-${i}`).text_size(TEXT.meta).text_color(p.warn).whitespace_normal().child(w))))).child(v_flex().id("file-note").gap(SPACE.md).pt(SPACE.md).border_t(1).border_color(p.border).child(div().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child("More settings, such as the tape scale, the color thresholds and the Claude Code folder, are in config.json. Edits there apply at once.")).child(mono(info.configFile, TEXT.meta, p.dim).truncate().tooltip(info.configFile)).child(h_flex().child(button("reset", "Reset to defaults", "quiet", p, (cx) => a.reset(cx))))));
 }
 
 // src/ui/strip.ts
@@ -4284,15 +4331,22 @@ function renderStrip(m, cfg, p, width, a) {
 }
 
 // src/main.ts
-const PANEL_SIZE = {
-	width: SIZE.panelWidth,
-	height: SIZE.panelHeight
-};
-/** Gap between the panel and the window's right edge, and room for the status bar below it. */
+const PANEL_WIDTH = SIZE.panelWidth;
+/** Gaps between the panel window and the edges of Herdr's window: room for the status bar below it. */
 const PANEL_MARGIN = {
 	right: 10,
-	bottom: 40
+	bottom: 40,
+	top: 8
 };
+/** Room a dialog leaves above and below it. */
+const DIALOG_MARGIN = 24;
+/**
+* The main page's height besides its agent rows before it has been measured:
+* the default sections and lights (measured). A wrong guess costs one move.
+*/
+const FIRST_GUESS = 470;
+/** A window placed for a height this far off opens again in the right place. */
+const REFIT_PX = 4;
 /** How long the panel says what it typed into an agent. */
 const NOTE_MS = 8e3;
 /** How long the setup card and Settings say what adding or removing did. */
@@ -4312,11 +4366,14 @@ var Cockpit = class extends View {
 	overlay = null;
 	/** Opened from the strip as a window, which needs its own close button. */
 	inWindow = false;
-	/** The agents list shows every agent rather than the first few. */
-	agentsExpanded = false;
+	/** The height (logical px) this window was placed for: its bottom edge sits just above the status bar. */
+	placedFor = null;
+	/** Where a press on the panel began, and whether it has dragged the window since. */
+	pressedAt = null;
+	dragged = false;
 	/** The header's open dropdown, if any. */
 	menu = null;
-	/** The window's drawable size at the strip's last render, to place the panel above it. */
+	/** Herdr's window's drawable size at the last render, to place and size the panel. */
 	viewport = null;
 	init(_props, cx) {
 		const p = props();
@@ -4324,6 +4381,7 @@ var Cockpit = class extends View {
 		this.role = given.role === "strip" ? "strip" : "panel";
 		this.page = given.page === "settings" ? "settings" : "main";
 		this.inWindow = given.window === true;
+		this.placedFor = typeof given.placedFor === "number" ? given.placedFor : null;
 		this.overlay = typeof given.overlay === "string" ? given.overlay : null;
 		if (this.overlay) hub.panelOverlay = this.overlay;
 		if (checking()) return;
@@ -4376,7 +4434,9 @@ var Cockpit = class extends View {
 	/**
 	* Opens the panel as a small window just above the strip, or closes it when
 	* it's open. A window, unlike a popup, opens where it's told even when a key
-	* or the palette opened it; people can drag it, and Herdr remembers where.
+	* or the palette opened it. People can drag it; it opens above the strip
+	* again next time (a window `key` would remember the spot instead, and its
+	* top edge with it, leaving a panel that changed height hanging off it).
 	*/
 	open(page, keepOpen = false) {
 		if (hub.panelOverlay !== null) {
@@ -4384,25 +4444,74 @@ var Cockpit = class extends View {
 			hub.panelOverlay = null;
 			if (page === "main" && !keepOpen) return;
 		}
-		const zoomSetting = settings().zoom;
-		const zoom = typeof zoomSetting === "number" && zoomSetting > 0 ? zoomSetting : 1;
+		this.place(page, this.expectedHeight());
+	}
+	/**
+	* Opens the panel window on `page`, placed for `height`: Herdr makes the
+	* window as tall as the panel but keeps its top edge where it opened, so the
+	* top goes `height` above the status bar.
+	*/
+	place(page, height) {
 		const vp = this.viewport;
+		const zoom = this.zoom();
 		const at = vp ? {
-			x: Math.max(8, vp.width - (PANEL_SIZE.width + PANEL_MARGIN.right) * zoom),
-			y: Math.max(8, vp.height - (PANEL_SIZE.height + PANEL_MARGIN.bottom) * zoom)
+			x: Math.max(PANEL_MARGIN.top, Math.round(vp.width - (PANEL_WIDTH + PANEL_MARGIN.right) * zoom)),
+			y: topFor(vp.height, height, zoom, PANEL_MARGIN.bottom, PANEL_MARGIN.top)
 		} : void 0;
 		hub.panelOverlay = openOverlay({
 			mod: modName(),
 			kind: "window",
-			key: "cockpit-panel",
-			width: PANEL_SIZE.width,
-			height: PANEL_SIZE.height,
+			width: PANEL_WIDTH,
 			...at ? { at } : {},
 			props: {
 				role: "panel",
 				page,
-				window: true
+				window: true,
+				placedFor: height
 			}
+		});
+	}
+	zoom() {
+		const z = settings().zoom;
+		return typeof z === "number" && z > 0 ? z : 1;
+	}
+	/** The tallest the panel may be on this screen, logical px. */
+	room() {
+		const vp = this.viewport;
+		if (!vp) return SIZE.panelHeight;
+		return this.role === "panel" && !this.inWindow ? roomFor(vp.height, this.zoom(), DIALOG_MARGIN, DIALOG_MARGIN) : roomFor(vp.height, this.zoom(), PANEL_MARGIN.bottom, PANEL_MARGIN.top);
+	}
+	/** Rows' worth of height the panel's agent list takes now. */
+	rowSlots() {
+		return hub.shownConfig().panel.agents ? rowSlots(hub.model().agents.length) : 0;
+	}
+	/** How tall the panel's main page will be, from its last measured height. */
+	expectedHeight() {
+		return Math.min(this.room(), expectedHeight(hub.panelFit, this.rowSlots(), SIZE.row, FIRST_GUESS));
+	}
+	/**
+	* The main page measured `height` tall. Keeps it for the next panel and,
+	* when this window was placed for another height (a guess, or agents came
+	* or went), opens it again in the right place: a window can't move itself.
+	*/
+	measured(height, cx) {
+		if (this.menu !== null) return;
+		hub.panelFit = {
+			height,
+			rows: this.rowSlots()
+		};
+		if (!this.inWindow || this.placedFor === null || this.dragged) return;
+		if (Math.abs(height - this.placedFor) <= REFIT_PX) return;
+		const now = Date.now();
+		hub.panelRefits = hub.panelRefits.filter((t) => now - t < 5e3);
+		if (hub.panelRefits.length >= 3) return;
+		hub.panelRefits.push(now);
+		this.placedFor = height;
+		cx.spawn(async () => {
+			if (this.overlay === null || hub.panelOverlay !== this.overlay) return;
+			closeOverlay(this.overlay);
+			hub.panelOverlay = null;
+			this.place("main", Math.min(this.room(), height));
 		});
 	}
 	closeSelf() {
@@ -4424,10 +4533,6 @@ var Cockpit = class extends View {
 			close: this.inWindow ? () => this.closeSelf() : null,
 			focusAgent: (pane) => {
 				if (!hub.demo) run("pane.focus", { pane });
-			},
-			toggleAgents: (cx) => {
-				this.agentsExpanded = !this.agentsExpanded;
-				cx.notify();
 			},
 			toggleMenu: (kind, cx) => {
 				this.menu = kind;
@@ -4535,23 +4640,21 @@ var Cockpit = class extends View {
 	render(_cx) {
 		const cfg = hub.shownConfig();
 		const p = palette(glideMs(cfg.animation), cfg.display.colorBlind);
+		try {
+			this.viewport = window.viewport_size();
+		} catch {
+			this.viewport = null;
+		}
 		const onSize = (size, cx) => {
 			if (Math.round(size.width) !== Math.round(this.width)) {
 				this.width = size.width;
 				cx.notify();
 			}
 		};
-		if (this.role === "strip") {
-			try {
-				this.viewport = window.viewport_size();
-			} catch {
-				this.viewport = null;
-			}
-			return renderStrip(hub.model(), cfg, p, this.width, {
-				open: (_cx, page) => this.open(page),
-				act: (action) => this.act(action)
-			}).on_size_change(onSize);
-		}
+		if (this.role === "strip") return renderStrip(hub.model(), cfg, p, this.width, {
+			open: (_cx, page) => this.open(page),
+			act: (action) => this.act(action)
+		}).on_size_change(onSize);
 		if (this.page === "settings") return renderSettings({
 			config: hub.config,
 			warnings: hub.warnings,
@@ -4567,14 +4670,25 @@ var Cockpit = class extends View {
 				} : null,
 				busy: hub.setupBusy
 			}
-		}, p, this.settingsActions()).on_size_change(onSize);
+		}, p, this.settingsActions(), Math.min(this.room(), this.placedFor ?? hub.panelFit?.height ?? this.expectedHeight())).on_size_change(onSize);
 		return renderPanel(hub.model(), cfg, hub.warnings, p, {
 			width: this.width,
-			agentsExpanded: this.agentsExpanded,
+			maxHeight: this.room(),
 			menu: this.menu,
 			note: this.note(),
 			setup: this.setupState()
-		}, this.panelActions()).on_size_change(onSize);
+		}, this.panelActions()).on_mouse_down("left", (e) => {
+			this.pressedAt = e.position;
+		}).on_mouse_move((e) => {
+			const from = this.pressedAt;
+			if (e.pressed_button !== "left" || from === null) return;
+			if (Math.abs(e.position.x - from.x) + Math.abs(e.position.y - from.y) > 4) this.dragged = true;
+		}).on_size_change((size, cx) => {
+			onSize(size, cx);
+			const zoom = this.zoom();
+			const px = Math.abs(size.width - PANEL_WIDTH * zoom) < Math.abs(size.width - PANEL_WIDTH) ? zoom : 1;
+			this.measured(size.height / px, cx);
+		});
 	}
 };
 

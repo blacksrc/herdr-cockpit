@@ -38,8 +38,9 @@ export const SIZE = {
   row: 28,
   /** Padding of the panel's content. */
   pad: 16,
-  /** The panel window: tall enough for the glide chart and five agents. */
+  /** The panel's width; its height follows what it shows. */
   panelWidth: 460,
+  /** The tallest the panel gets when the screen's size isn't known. */
   panelHeight: 640,
   /** The model and effort dropdowns. */
   menuWidth: 220,
