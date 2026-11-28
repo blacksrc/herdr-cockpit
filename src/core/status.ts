@@ -78,8 +78,13 @@ export function parseStatusSummary(json: unknown, watch: "claude" | "all"): Serv
     if (state === "resolved" || state === "postmortem") continue;
     const affected = list(i.components).map((c) => text(c.name));
     if (watch === "claude" && !affected.some(isClaudeCodeComponent)) continue;
-    const impact = text(i.impact);
-    level = worse(level, impact === "major" || impact === "critical" ? "major" : "minor");
+    // Watching Claude Code, an incident that names it sets the level; watching
+    // everything, the page's own rating below does (an incident rated major for
+    // one add-in doesn't make the whole page red).
+    if (watch === "claude") {
+      const impact = text(i.impact);
+      level = worse(level, impact === "major" || impact === "critical" ? "major" : "minor");
+    }
     const name = text(i.name);
     if (name) problems.push(`${name} (${state || "open"})`);
   }

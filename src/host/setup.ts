@@ -4,7 +4,7 @@
 
 import type { AsyncContext } from "gpui-kit";
 import { layout, layouts, readTextFile, run, shared, writeTextFile } from "herdr";
-import { addStrip, freeLayoutName, hasStrip, removeStrip } from "../core/setup.ts";
+import { addStrip, copyNameFor, hasStrip, removeStrip } from "../core/setup.ts";
 import { paths } from "./env.ts";
 
 /** Herdr's own layouts: replaced at every start, so Cockpit goes into a copy of them. */
@@ -57,7 +57,7 @@ export async function addToStatusBar(mod: string, cx: AsyncContext): Promise<Set
   }
 
   const base = name || "main";
-  const copy = freeLayoutName(`${base}-cockpit`, layouts());
+  const copy = copyNameFor(base, layouts());
   const file = `${paths().layoutsDir}/${copy}.json`;
   try {
     const existing = await readTextFile(file).catch(() => null);

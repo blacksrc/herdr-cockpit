@@ -158,6 +158,15 @@ export function removeStrip(tree: unknown, mod: string): LayoutNode | null {
   return out;
 }
 
+/**
+ * The name for a copy of a layout with Cockpit in it ("main-cockpit"), made
+ * safe for a file name in the layouts folder and not in use yet.
+ */
+export function copyNameFor(layout: string, taken: readonly string[]): string {
+  const safe = layout.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[.-]+/, "") || "main";
+  return freeLayoutName(`${safe}-cockpit`, taken);
+}
+
 /** A layout name not in use yet: "main-cockpit", then "main-cockpit-2"… */
 export function freeLayoutName(base: string, taken: readonly string[]): string {
   let name = base;

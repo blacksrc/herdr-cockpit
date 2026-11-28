@@ -62,6 +62,7 @@ export default class Cockpit extends View implements HubView {
     this.overlay = typeof given.overlay === "string" ? given.overlay : null;
     if (this.overlay) hub.panelOverlay = this.overlay;
     if (checking()) return;
+    if (this.role === "strip") hub.strips.add(this);
 
     cx.spawn(async (cx) => {
       for (;;) {
@@ -83,6 +84,7 @@ export default class Cockpit extends View implements HubView {
   }
 
   override close(): void {
+    hub.strips.delete(this);
     hub.detach(this);
     if (this.role === "panel") hub.clearMessage();
     if (this.overlay !== null && hub.panelOverlay === this.overlay) hub.panelOverlay = null;
@@ -96,8 +98,13 @@ export default class Cockpit extends View implements HubView {
       return;
     }
     if (this.role === "panel") {
-      if (c === "settings") this.page = "settings";
-      return;
+      if (c === "settings") {
+        this.page = "settings";
+        return;
+      }
+      // With a strip showing, it answers the rest; without one, the panel does
+      // (except opening a panel, which it is).
+      if (hub.strips.size > 0 || c === "panel") return;
     }
     if (c === "panel") this.open("main");
     else if (c === "settings") this.open("settings", true);

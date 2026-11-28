@@ -157,6 +157,13 @@ Settings, where every item can be switched on or off.
 - status.claude.com lists every Claude product; most incidents (claude.ai, add-ins) don't
   touch Claude Code. By default STATUS watches only the "Claude Code" and "Claude API"
   components and the open incidents that name them.
+- Keep what Cockpit writes private: the tap folder is 700 and its readings 600, and the
+  settings.json backup is created empty under `umask 077` before `writeTextFile` fills it
+  (a rewrite keeps a file's mode; a new file gets the default one).
+- Readings are files any program of the person's could write: only read transcript paths
+  they name that are `.jsonl` files inside `<claude>/projects/`.
+- Connect must work without a settings.json (create it, only if it's still missing), and
+  the panel answers commands itself while no strip shows.
 - During development, the first key command after a hot reload can reach the old build;
   switch layouts away and back to start the mod fresh.
 

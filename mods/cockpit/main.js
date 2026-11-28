@@ -1318,6 +1318,15 @@ function sessionOfTranscript(path) {
 	if (sub > 0) return parts[sub - 1] || null;
 	return name.slice(0, -6) || null;
 }
+/**
+* Whether a path a reading names is a transcript Cockpit may read: a .jsonl
+* file inside Claude Code's projects folder, with no way out of it. Readings
+* are files any program of yours could write, so their paths aren't trusted.
+*/
+function isTranscriptPath(path, claudeDir) {
+	const projects = `${claudeDir.replace(/\/+$/, "")}/projects/`;
+	return path.startsWith(projects) && path.endsWith(".jsonl") && !path.split("/").some((part) => part === ".." || part === ".");
+}
 
 // src/core/speed.ts
 /** A set that forgets its oldest entries past `max`: message ids already counted. */
@@ -1515,8 +1524,10 @@ function parseStatusSummary(json, watch) {
 		if (state === "resolved" || state === "postmortem") continue;
 		const affected = list(i.components).map((c) => text(c.name));
 		if (watch === "claude" && !affected.some(isClaudeCodeComponent)) continue;
-		const impact = text(i.impact);
-		level = worse(level, impact === "major" || impact === "critical" ? "major" : "minor");
+		if (watch === "claude") {
+			const impact = text(i.impact);
+			level = worse(level, impact === "major" || impact === "critical" ? "major" : "minor");
+		}
 		const name = text(i.name);
 		if (name) problems.push(`${name} (${state || "open"})`);
 	}
@@ -2381,6 +2392,8 @@ var Hub = class {
 	recentPerMin = null;
 	/** Showing sample data (`cockpit.demo`), for screenshots. */
 	demo = false;
+	/** The strips showing now: without one, the panel answers commands itself. */
+	strips = /* @__PURE__ */ new Set();
 	/** When adding to or removing from the status bar started; 0 when nothing runs. */
 	setupAt = 0;
 	/** What the last Add or Remove did, or why it couldn't. */
@@ -2511,7 +2524,12 @@ var Hub = class {
 			}
 		});
 		cx.spawn(async (cx) => {
-			await exec("mkdir", ["-p", p.tapDir]).catch(() => null);
+			await exec("sh", [
+				"-c",
+				"umask 077 && mkdir -p \"$1\" && chmod 700 \"$1\" \"$(dirname \"$1\")\"",
+				"sh",
+				p.tapDir
+			]).catch(() => null);
 			await this.loadKnown();
 			await this.loadAllTaps();
 			for (;;) try {
@@ -2526,13 +2544,27 @@ var Hub = class {
 			await this.checkConnected();
 		});
 	}
+	/**
+	* Takes new settings. A different Claude Code folder means other
+	* transcripts and another settings.json: look again at once, not at the
+	* next round of checks a minute later.
+	*/
+	useConfig(next) {
+		const moved = next.claude.configDir !== this.config.claude.configDir;
+		this.config = next;
+		if (moved) {
+			this.lastDiscover = 0;
+			this.lastConnectCheck = 0;
+			this.lastPoll = 0;
+		}
+	}
 	async loadConfig() {
 		const text = await readTextFile(paths().configFile).catch(() => null);
 		if (this.configLoaded && text === this.configText) return;
 		this.configLoaded = true;
 		this.configText = text;
 		const { config, warnings } = parseConfigText(text);
-		this.config = config;
+		this.useConfig(config);
 		this.warnings = warnings;
 		this.publish();
 	}
@@ -2667,7 +2699,11 @@ var Hub = class {
 		], { timeout: 2e4 }).catch(() => null);
 		const found = new Set((r?.stdout ?? "").split("\n").filter((l) => l.startsWith("/")));
 		const nowSec = Date.now() / 1e3;
-		for (const reading of this.readings.values()) if (reading.transcriptPath && nowSec - reading.at < 3600) found.add(reading.transcriptPath);
+		const dir = this.claudeDir();
+		for (const reading of this.readings.values()) {
+			const t = reading.transcriptPath;
+			if (t && nowSec - reading.at < 3600 && isTranscriptPath(t, dir)) found.add(t);
+		}
 		if (found.size > 0) this.sawTranscripts = true;
 		for (const file of found) if (!this.offsets.has(file)) this.offsets.set(file, -4194304);
 		for (const file of this.offsets.keys()) if (!found.has(file)) this.forget(file);
@@ -2859,6 +2895,17 @@ var Hub = class {
 	* own `hc send`, which holds it while you're typing there yourself.
 	*/
 	async typeInto(terminal, text, who) {
+		const agent = agents$1().find((a) => isClaude(a) && a.address === terminal);
+		const refused = !/^\/(model|effort) [a-z0-9][a-z0-9.-]*$/.test(text) ? `${text} isn't a model or effort command.` : !agent ? `${who} isn't running any more.` : agent.status === "blocked" ? `${who} is waiting for you. Answer it first: Enter there would answer its question.` : null;
+		if (refused !== null) {
+			this.agentNote = {
+				text: `Didn't type into ${who}: ${refused}`,
+				error: true,
+				at: Date.now()
+			};
+			this.publish();
+			return;
+		}
 		const r = await exec("hc", [
 			"send",
 			terminal,
@@ -2882,6 +2929,7 @@ var Hub = class {
 	}
 	/** Opens a web page in the default browser, without waiting for it. */
 	async openUrl(url) {
+		if (!/^https:\/\/[^\s"'`]+$/.test(url)) return;
 		await exec("sh", [
 			"-c",
 			"(if command -v xdg-open >/dev/null 2>&1; then xdg-open \"$1\"; else open \"$1\"; fi) >/dev/null 2>&1 &",
@@ -2891,7 +2939,7 @@ var Hub = class {
 	}
 	async setConfig(path, value) {
 		try {
-			this.config = withValue(this.config, path, value);
+			this.useConfig(withValue(this.config, path, value));
 			if (path === "lights.status") this.lastStatusCheck = 0;
 		} catch (e) {
 			this.warnings = [errorText(e)];
@@ -2903,7 +2951,7 @@ var Hub = class {
 		await this.saveConfig();
 	}
 	async resetConfig() {
-		this.config = cloneConfig(DEFAULT_CONFIG);
+		this.useConfig(cloneConfig(DEFAULT_CONFIG));
 		this.warnings = [];
 		this.updateSpeed(Date.now());
 		this.publish();
@@ -3017,10 +3065,10 @@ var Hub = class {
 		};
 		this.publish();
 		try {
-			const text = await readTextFile(pending.path);
+			const text = await readTextFile(pending.path).catch(() => null);
 			const plan = pending.action === "connect" ? planConnect(text, this.tapExpr()) : planDisconnect(text);
 			if (!plan.ok) throw new Error(plan.message);
-			if (text !== null) await writeTextFile(`${pending.path}.cockpit-backup-${stamp()}`, text, null);
+			if (text !== null) await this.backUp(pending.path, text);
 			await writeTextFile(pending.path, plan.text, text);
 			this.connected = pending.action === "connect";
 			this.connect = {
@@ -3038,6 +3086,21 @@ var Hub = class {
 			};
 		}
 		this.publish();
+	}
+	/**
+	* Keeps a copy of settings.json next to it before changing it. The copy is
+	* private from the start (600), since settings.json can hold API keys: it's
+	* created empty with a strict umask, then filled, which keeps its mode.
+	*/
+	async backUp(path, text) {
+		const file = `${path}.cockpit-backup-${stamp()}`;
+		const made = await exec("sh", [
+			"-c",
+			"umask 077 && : > \"$1\"",
+			"sh",
+			file
+		]).catch(() => null);
+		await writeTextFile(file, text, made?.code === 0 ? "" : null);
 	}
 	/** Connect or disconnect without asking: for `herdr-app do cockpit.connect`, run on the person's behalf. */
 	async now(action) {
@@ -3336,6 +3399,13 @@ function removeStrip(tree, mod) {
 	}
 	return out;
 }
+/**
+* The name for a copy of a layout with Cockpit in it ("main-cockpit"), made
+* safe for a file name in the layouts folder and not in use yet.
+*/
+function copyNameFor(layout, taken) {
+	return freeLayoutName(`${layout.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[.-]+/, "") || "main"}-cockpit`, taken);
+}
 /** A layout name not in use yet: "main-cockpit", then "main-cockpit-2"… */
 function freeLayoutName(base, taken) {
 	let name = base;
@@ -3391,7 +3461,7 @@ async function addToStatusBar(mod, cx) {
 		};
 	}
 	const base = name || "main";
-	const copy = freeLayoutName(`${base}-cockpit`, layouts());
+	const copy = copyNameFor(base, layouts());
 	const file = `${paths().layoutsDir}/${copy}.json`;
 	try {
 		if (await readTextFile(file).catch(() => null) !== null) throw new Error(`${copy}.json exists already`);
@@ -4257,6 +4327,7 @@ var Cockpit = class extends View {
 		this.overlay = typeof given.overlay === "string" ? given.overlay : null;
 		if (this.overlay) hub.panelOverlay = this.overlay;
 		if (checking()) return;
+		if (this.role === "strip") hub.strips.add(this);
 		cx.spawn(async (cx) => {
 			for (;;) {
 				await hub.changed();
@@ -4274,6 +4345,7 @@ var Cockpit = class extends View {
 		cx.timer.every(this.role === "strip" ? 3e4 : 5e3, (cx) => cx.notify());
 	}
 	close() {
+		hub.strips.delete(this);
 		hub.detach(this);
 		if (this.role === "panel") hub.clearMessage();
 		if (this.overlay !== null && hub.panelOverlay === this.overlay) hub.panelOverlay = null;
@@ -4285,8 +4357,11 @@ var Cockpit = class extends View {
 			return;
 		}
 		if (this.role === "panel") {
-			if (c === "settings") this.page = "settings";
-			return;
+			if (c === "settings") {
+				this.page = "settings";
+				return;
+			}
+			if (hub.strips.size > 0 || c === "panel") return;
 		}
 		if (c === "panel") this.open("main");
 		else if (c === "settings") this.open("settings", true);

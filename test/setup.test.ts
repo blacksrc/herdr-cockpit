@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   addStrip,
   BAR_PX,
+  copyNameFor,
   freeLayoutName,
   hasStrip,
   removeStrip,
@@ -146,5 +147,18 @@ describe("freeLayoutName", () => {
   it("finds a name for a copy", () => {
     expect(freeLayoutName("main-cockpit", ["main"])).toBe("main-cockpit");
     expect(freeLayoutName("main-cockpit", ["main", "main-cockpit"])).toBe("main-cockpit-2");
+  });
+});
+
+describe("copyNameFor", () => {
+  it("names the copy after the layout", () => {
+    expect(copyNameFor("main", ["main"])).toBe("main-cockpit");
+    expect(copyNameFor("Herdr 98", [])).toBe("Herdr-98-cockpit");
+  });
+
+  it("can't reach outside the layouts folder", () => {
+    expect(copyNameFor("../../etc/x", [])).toBe("etc-x-cockpit");
+    expect(copyNameFor("..", [])).toBe("main-cockpit");
+    expect(copyNameFor("", [])).toBe("main-cockpit");
   });
 });

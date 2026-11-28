@@ -67,8 +67,10 @@ describe("parseStatusSummary", () => {
       ],
     });
     expect(parseStatusSummary(json, "claude")?.level).toBe("none");
+    // Watching everything follows the page's own rating ("minor"), not the
+    // add-in incident's.
     const all = parseStatusSummary(json, "all");
-    expect(all?.level).toBe("major");
+    expect(all?.level).toBe("minor");
     expect(all?.problems).toContain("claude.ai: degraded performance");
   });
 
@@ -99,5 +101,9 @@ describe("parseStatusSummary", () => {
     expect(parseStatusSummary(null, "claude")).toBeNull();
     expect(parseStatusSummary({ status: {} }, "claude")).toBeNull();
     expect(parseStatusSummary("<html>", "all")).toBeNull();
+  });
+
+  it("goes red for everything when the page itself says major", () => {
+    expect(parseStatusSummary(summary({ indicator: "major" }), "all")?.level).toBe("major");
   });
 });

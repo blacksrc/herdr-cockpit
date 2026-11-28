@@ -167,3 +167,17 @@ export function sessionOfTranscript(path: string): string | null {
   if (sub > 0) return parts[sub - 1] || null;
   return name.slice(0, -".jsonl".length) || null;
 }
+
+/**
+ * Whether a path a reading names is a transcript Cockpit may read: a .jsonl
+ * file inside Claude Code's projects folder, with no way out of it. Readings
+ * are files any program of yours could write, so their paths aren't trusted.
+ */
+export function isTranscriptPath(path: string, claudeDir: string): boolean {
+  const projects = `${claudeDir.replace(/\/+$/, "")}/projects/`;
+  return (
+    path.startsWith(projects) &&
+    path.endsWith(".jsonl") &&
+    !path.split("/").some((part) => part === ".." || part === ".")
+  );
+}

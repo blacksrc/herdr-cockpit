@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import {
   countTokens,
+  isTranscriptPath,
   nextOffset,
   parseTailOutput,
   parseUsageLine,
@@ -249,5 +250,23 @@ describe("sessionOfTranscript", () => {
 
   it("ignores anything else", () => {
     expect(sessionOfTranscript("/h/.claude/projects/-h-app/notes.txt")).toBeNull();
+  });
+});
+
+describe("isTranscriptPath", () => {
+  const claude = "/h/.claude";
+
+  it("takes Claude Code's own transcripts, subagents' included", () => {
+    expect(isTranscriptPath("/h/.claude/projects/-h-app/5f2b8c1e.jsonl", claude)).toBe(true);
+    expect(
+      isTranscriptPath("/h/.claude/projects/-h-app/5f2b8c1e/subagents/a.jsonl", "/h/.claude/"),
+    ).toBe(true);
+  });
+
+  it("refuses anything else a reading might name", () => {
+    expect(isTranscriptPath("/h/.ssh/id_ed25519", claude)).toBe(false);
+    expect(isTranscriptPath("/h/.claude/projects/../../.ssh/x.jsonl", claude)).toBe(false);
+    expect(isTranscriptPath("/h/.claude/projects/-h-app/notes.txt", claude)).toBe(false);
+    expect(isTranscriptPath("/h/.claude/projectsX/a.jsonl", claude)).toBe(false);
   });
 });

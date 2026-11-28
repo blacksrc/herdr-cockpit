@@ -67,6 +67,7 @@ import {
   nextOffset,
   parseTailOutput,
   parseUsageLine,
+  isTranscriptPath,
   readOrder,
   sessionOfTranscript,
   TAIL_SCRIPT,
@@ -170,6 +171,8 @@ class Hub {
   private recentPerMin: number | null = null;
   /** Showing sample data (`cockpit.demo`), for screenshots. */
   demo = false;
+  /** The strips showing now: without one, the panel answers commands itself. */
+  readonly strips = new Set<HubView>();
   /** When adding to or removing from the status bar started; 0 when nothing runs. */
   private setupAt = 0;
   /** What the last Add or Remove did, or why it couldn't. */
@@ -325,7 +328,13 @@ class Hub {
       }
     });
     cx.spawn(async (cx) => {
-      await exec("mkdir", ["-p", p.tapDir]).catch(() => null);
+      // Private, like the readings in it: they name your sessions and folders.
+      await exec("sh", [
+        "-c",
+        'umask 077 && mkdir -p "$1" && chmod 700 "$1" "$(dirname "$1")"',
+        "sh",
+        p.tapDir,
+      ]).catch(() => null);
       await this.loadKnown();
       await this.loadAllTaps();
       for (;;) {
@@ -348,13 +357,28 @@ class Hub {
     });
   }
 
+  /**
+   * Takes new settings. A different Claude Code folder means other
+   * transcripts and another settings.json: look again at once, not at the
+   * next round of checks a minute later.
+   */
+  private useConfig(next: CockpitConfig): void {
+    const moved = next.claude.configDir !== this.config.claude.configDir;
+    this.config = next;
+    if (moved) {
+      this.lastDiscover = 0;
+      this.lastConnectCheck = 0;
+      this.lastPoll = 0;
+    }
+  }
+
   private async loadConfig(): Promise<void> {
     const text = await readTextFile(paths().configFile).catch(() => null);
     if (this.configLoaded && text === this.configText) return;
     this.configLoaded = true;
     this.configText = text;
     const { config, warnings } = parseConfigText(text);
-    this.config = config;
+    this.useConfig(config);
     this.warnings = warnings;
     this.publish();
   }
@@ -510,8 +534,10 @@ class Hub {
     ).catch(() => null);
     const found = new Set((r?.stdout ?? "").split("\n").filter((l) => l.startsWith("/")));
     const nowSec = Date.now() / 1000;
+    const dir = this.claudeDir();
     for (const reading of this.readings.values()) {
-      if (reading.transcriptPath && nowSec - reading.at < 3600) found.add(reading.transcriptPath);
+      const t = reading.transcriptPath;
+      if (t && nowSec - reading.at < 3600 && isTranscriptPath(t, dir)) found.add(t);
     }
     if (found.size > 0) this.sawTranscripts = true;
     for (const file of found) if (!this.offsets.has(file)) this.offsets.set(file, -READ_CAP);
@@ -762,6 +788,20 @@ class Hub {
    * own `hc send`, which holds it while you're typing there yourself.
    */
   async typeInto(terminal: string, text: string, who: string): Promise<void> {
+    // Checked again now, not when the menu opened: Enter on a question answers it.
+    const agent = agents().find((a) => isClaude(a) && a.address === terminal);
+    const refused = !/^\/(model|effort) [a-z0-9][a-z0-9.-]*$/.test(text)
+      ? `${text} isn't a model or effort command.`
+      : !agent
+        ? `${who} isn't running any more.`
+        : agent.status === "blocked"
+          ? `${who} is waiting for you. Answer it first: Enter there would answer its question.`
+          : null;
+    if (refused !== null) {
+      this.agentNote = { text: `Didn't type into ${who}: ${refused}`, error: true, at: Date.now() };
+      this.publish();
+      return;
+    }
     const r = await exec("hc", ["send", terminal, text], { timeout: 20_000 }).catch(
       (e: unknown) => ({ code: -1, stdout: "", stderr: errorText(e) }),
     );
@@ -775,6 +815,7 @@ class Hub {
 
   /** Opens a web page in the default browser, without waiting for it. */
   async openUrl(url: string): Promise<void> {
+    if (!/^https:\/\/[^\s"'`]+$/.test(url)) return;
     const script =
       '(if command -v xdg-open >/dev/null 2>&1; then xdg-open "$1"; else open "$1"; fi) >/dev/null 2>&1 &';
     await exec("sh", ["-c", script, "sh", url], { timeout: 10_000 }).catch(() => null);
@@ -784,7 +825,7 @@ class Hub {
 
   async setConfig(path: string, value: unknown): Promise<void> {
     try {
-      this.config = withValue(this.config, path, value);
+      this.useConfig(withValue(this.config, path, value));
       if (path === "lights.status") this.lastStatusCheck = 0;
     } catch (e) {
       this.warnings = [errorText(e)];
@@ -797,7 +838,7 @@ class Hub {
   }
 
   async resetConfig(): Promise<void> {
-    this.config = cloneConfig(DEFAULT_CONFIG);
+    this.useConfig(cloneConfig(DEFAULT_CONFIG));
     this.warnings = [];
     this.updateSpeed(Date.now());
     this.publish();
@@ -896,12 +937,12 @@ class Hub {
     this.connect = { ...this.connect, busy: true };
     this.publish();
     try {
-      const text = await readTextFile(pending.path);
+      // No settings.json yet is fine: Connect then creates it (and only if it's still missing).
+      const text = await readTextFile(pending.path).catch(() => null);
       const plan =
         pending.action === "connect" ? planConnect(text, this.tapExpr()) : planDisconnect(text);
       if (!plan.ok) throw new Error(plan.message);
-      if (text !== null)
-        await writeTextFile(`${pending.path}.cockpit-backup-${stamp()}`, text, null);
+      if (text !== null) await this.backUp(pending.path, text);
       await writeTextFile(pending.path, plan.text, text);
       this.connected = pending.action === "connect";
       this.connect = {
@@ -921,6 +962,17 @@ class Hub {
       };
     }
     this.publish();
+  }
+
+  /**
+   * Keeps a copy of settings.json next to it before changing it. The copy is
+   * private from the start (600), since settings.json can hold API keys: it's
+   * created empty with a strict umask, then filled, which keeps its mode.
+   */
+  private async backUp(path: string, text: string): Promise<void> {
+    const file = `${path}.cockpit-backup-${stamp()}`;
+    const made = await exec("sh", ["-c", 'umask 077 && : > "$1"', "sh", file]).catch(() => null);
+    await writeTextFile(file, text, made?.code === 0 ? "" : null);
   }
 
   /** Connect or disconnect without asking: for `herdr-app do cockpit.connect`, run on the person's behalf. */
