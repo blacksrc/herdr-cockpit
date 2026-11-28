@@ -20,6 +20,17 @@ export interface SettingsActions {
   prepare(cx: Context, action: "connect" | "disconnect"): void;
   apply(cx: Context): void;
   cancel(cx: Context): void;
+  addToStatusBar(cx: Context): void;
+  removeFromStatusBar(cx: Context): void;
+}
+
+export interface PlacementInfo {
+  /** Cockpit's strip is in the layout showing now. */
+  placed: boolean;
+  /** The layout showing now. */
+  layout: string;
+  note: { text: string; ok: boolean } | null;
+  busy: boolean;
 }
 
 export interface SettingsInfo {
@@ -28,6 +39,7 @@ export interface SettingsInfo {
   connect: ConnectState;
   connected: boolean | null;
   configFile: string;
+  placement: PlacementInfo;
 }
 
 function label(f: Field, p: Palette): NativeElement {
@@ -192,6 +204,62 @@ function claudeCard(info: SettingsInfo, p: Palette, a: SettingsActions): NativeE
     );
 }
 
+function statusBarCard(s: PlacementInfo, p: Palette, a: SettingsActions): NativeElement {
+  return v_flex()
+    .id("status-bar-card")
+    .gap(SPACE.md)
+    .p(SPACE.lg)
+    .rounded(RADIUS.lg)
+    .bg(p.raised)
+    .child(
+      h_flex()
+        .gap(SPACE.md)
+        .items_center()
+        .child(
+          div()
+            .size(8)
+            .flex_none()
+            .rounded(4)
+            .bg(s.placed ? p.ok : p.dim),
+        )
+        .child(
+          div()
+            .flex_1()
+            .min_w(0)
+            .text_size(TEXT.body)
+            .font_medium()
+            .child(s.placed ? "Cockpit is in your status bar" : "Cockpit isn't in your status bar"),
+        )
+        .child(
+          s.placed
+            ? button("remove-strip", "Remove", "quiet", p, (cx) => a.removeFromStatusBar(cx))
+            : button("add-strip", s.busy ? "Adding…" : "Add to status bar", "solid", p, (cx) => {
+                if (!s.busy) a.addToStatusBar(cx);
+              }),
+        ),
+    )
+    .child(
+      div()
+        .text_size(TEXT.meta)
+        .text_color(p.muted)
+        .whitespace_normal()
+        .child(
+          s.placed
+            ? `In the layout "${s.layout}". Remove puts its status bar back as it was; the panel still opens from the palette.`
+            : "At its right end, next to Herdr's own status. On one of Herdr's own layouts, Cockpit goes into a copy of it.",
+        ),
+    )
+    .when(s.note !== null, (el) =>
+      el.child(
+        div()
+          .text_size(TEXT.meta)
+          .text_color(s.note?.ok ? p.ok : p.crit)
+          .whitespace_normal()
+          .child(s.note?.text ?? ""),
+      ),
+    );
+}
+
 export function renderSettings(info: SettingsInfo, p: Palette, a: SettingsActions): NativeElement {
   const groups = sections()
     .map((s) => ({
@@ -237,6 +305,7 @@ export function renderSettings(info: SettingsInfo, p: Palette, a: SettingsAction
         .pb(SIZE.pad)
         .gap(20)
         .child(claudeCard(info, p, a))
+        .child(statusBarCard(info.placement, p, a))
         .children(
           groups.map((g) =>
             v_flex().id(`group-${g.title}`).gap(2).child(sectionTitle(g.title, p)).children(g.rows),

@@ -11,16 +11,18 @@ Settings, where every item can be switched on or off.
 ## Installing it (for the agent doing it)
 
 1. Copy `mods/cockpit` to `~/.config/herdr-app/mods/cockpit` (rename it if the name is
-   taken). Run `herdr-app check` on it.
-2. Clone the person's current layout if it's a shipped one
-   (`herdr-app do layout.clone '{"name":"main","as":"main-cockpit"}'`), then replace its
-   `status` block with a row: Herdr's `workspace-status` block, then a `cockpit` block of
-   580px with `"props": {"role": "strip"}` (see the README). Give the row 30px.
-3. Tell the person: Cockpit runs `sh`, `tail`, `awk`, `wc`, `find` and `mkdir`; reads
-   `~/.claude/projects/**/*.jsonl` and `~/.claude/settings.json`; makes no network
-   requests; and edits `~/.claude/settings.json` only when they connect it.
+   taken) and run `herdr-app check` on it.
+2. Tell the person: Cockpit runs `sh`, `tail`, `awk`, `wc`, `find`, `mkdir` and `hc`
+   (only when they pick a model or effort in its header); reads
+   `~/.claude/projects/**/*.jsonl` and `~/.claude/settings.json`; edits
+   `~/.claude/settings.json` only when they connect it; and makes no network requests
+   unless they turn on its STATUS light.
+3. Open it and put it in the status bar: `herdr-app do mod.open '{"name":"cockpit"}'`
+   (wait a second or two after copying), then `herdr-app do cockpit.setup`. On one of
+   Herdr's own layouts this writes a copy with the strip (`main-cockpit`) and switches to
+   it; on the person's own layout it adds the strip in place.
 4. Ask before connecting Claude Code. With their yes, run `herdr-app do cockpit.connect`,
-   or let them click Settings → Connect…, which previews the change.
+   or let them click Connect…, which previews the change to settings.json.
 5. Offer `keys.json` (`ctrl-shift-g` opens the panel); ask before replacing a key they use.
 
 ## What you see
@@ -62,8 +64,11 @@ Settings, where every item can be switched on or off.
     percent), prompt cache, speed, cost, lines changed, time. Five show; "Show N more"
     lists all, and only the rows scroll;
   - a footer with a divider above: every enabled light as a pill, lit ones tinted.
+- **Setup card** at the top of the panel until both are done: "Put Cockpit in your status
+  bar" with Add, and "Connect Claude Code" with Connect…; each turns into a tick. An ×
+  hides it (Settings → Panel → Setup card).
 - **Settings** (in the same window): Claude Code's connection with Connect…/Disconnect…
-  and a preview of the change; then switches and choices grouped as Status bar, Panel,
+  and a preview of the change; the status bar placement with Add or Remove; then switches and choices grouped as Status bar, Panel,
   Agent columns, Warning lights, Runaway/wait/status, Speed, Fuel, Context, Display and
   Refresh. Every row explains itself in a tooltip. Then the config file's path and
   "Reset to defaults".

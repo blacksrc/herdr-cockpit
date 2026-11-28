@@ -13,6 +13,8 @@ export interface Paths {
   tapDir: string;
   configDir: string;
   configFile: string;
+  /** Herdr's layouts, one file each. */
+  layoutsDir: string;
 }
 
 let cached: Paths | null = null;
@@ -39,6 +41,7 @@ export function paths(): Paths {
     tapDir: `${h}/.cache/herdr-cockpit/claude`,
     configDir: `${app}/data/cockpit`,
     configFile: `${app}/data/cockpit/config.json`,
+    layoutsDir: `${app}/layouts`,
   };
   return cached;
 }

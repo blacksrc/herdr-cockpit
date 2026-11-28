@@ -170,6 +170,10 @@ class Hub {
   private recentPerMin: number | null = null;
   /** Showing sample data (`cockpit.demo`), for screenshots. */
   demo = false;
+  /** When adding to or removing from the status bar started; 0 when nothing runs. */
+  private setupAt = 0;
+  /** What the last Add or Remove did, or why it couldn't. */
+  setupNote: { text: string; ok: boolean; at: number } | null = null;
   /** A note under the panel's header after typing into an agent, or why it failed. */
   agentNote: { text: string; error: boolean; at: number } | null = null;
   private readonly seen = new BoundedSet<string>(50_000);
@@ -992,6 +996,28 @@ class Hub {
           : parseStatusSummary(this.serviceRaw, this.config.status.watch),
       error: this.serviceError,
     };
+  }
+
+  /**
+   * Marks an Add or Remove as running; false when one runs already. A layout
+   * switch can end the task that started it, so a mark older than 15 s lapses.
+   */
+  beginSetup(): boolean {
+    if (Date.now() - this.setupAt < 15_000) return false;
+    this.setupAt = Date.now();
+    this.setupNote = null;
+    this.publish();
+    return true;
+  }
+
+  endSetup(result: { ok: boolean; text: string }): void {
+    this.setupAt = 0;
+    this.setupNote = { ...result, at: Date.now() };
+    this.publish();
+  }
+
+  get setupBusy(): boolean {
+    return Date.now() - this.setupAt < 15_000;
   }
 
   /** Shows made-up agents and usage with the default settings, or the real ones again. */

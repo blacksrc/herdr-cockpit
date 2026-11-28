@@ -10,8 +10,9 @@ import type { Props } from "gpui-shell";
 import { checking, closeOverlay, nextCommand, openOverlay, props, run, settings } from "herdr";
 import { paths } from "./host/env.ts";
 import { hub, type HubView, type Role } from "./host/hub.ts";
+import { addToStatusBar, inStatusBar, removeFromStatusBar, shownLayout } from "./host/setup.ts";
 import type { LightAction } from "./core/model.ts";
-import { renderPanel, type MenuKind, type PanelActions } from "./ui/panel.ts";
+import { renderPanel, type MenuKind, type PanelActions, type SetupState } from "./ui/panel.ts";
 import { renderSettings, type SettingsActions } from "./ui/settings.ts";
 import { renderStrip } from "./ui/strip.ts";
 import { palette } from "./ui/theme.ts";
@@ -25,6 +26,8 @@ const PANEL_SIZE = { width: SIZE.panelWidth, height: SIZE.panelHeight } as const
 const PANEL_MARGIN = { right: 10, bottom: 40 } as const;
 /** How long the panel says what it typed into an agent. */
 const NOTE_MS = 8000;
+/** How long the setup card and Settings say what adding or removing did. */
+const SETUP_NOTE_MS = 60_000;
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -87,6 +90,11 @@ export default class Cockpit extends View implements HubView {
 
   /** Commands from keys.json, the palette or `herdr-app do cockpit.<command>`. */
   private command(c: string, cx: AsyncContext): void {
+    // For an agent installing or removing Cockpit: works from the panel as well as the strip.
+    if (c === "setup" || c === "remove") {
+      this.setup(c === "setup" ? "add" : "remove", cx);
+      return;
+    }
     if (this.role === "panel") {
       if (c === "settings") this.page = "settings";
       return;
@@ -175,6 +183,51 @@ export default class Cockpit extends View implements HubView {
         });
       },
       act: (action) => this.act(action),
+      addToStatusBar: (cx) => this.setup("add", cx),
+      connect: (cx) => {
+        this.page = "settings";
+        cx.notify();
+        cx.spawn(async () => {
+          await hub.prepare("connect");
+        });
+      },
+      hideSetup: (cx) => {
+        cx.spawn(async () => {
+          await hub.setConfig("panel.setup", false);
+        });
+      },
+    };
+  }
+
+  /**
+   * Adds Cockpit to the status bar, or takes it out. Adding to one of Herdr's
+   * own layouts switches to a copy, which closes this window: the hub keeps
+   * the outcome for whichever copy shows next.
+   */
+  private setup(kind: "add" | "remove", cx: Context | AsyncContext): void {
+    if (hub.demo || !hub.beginSetup()) return;
+    cx.spawn(async (cx) => {
+      const mod = modName();
+      try {
+        hub.endSetup(
+          kind === "add" ? await addToStatusBar(mod, cx) : await removeFromStatusBar(mod, cx),
+        );
+      } catch (e) {
+        hub.endSetup({ ok: false, text: e instanceof Error ? e.message : String(e) });
+      }
+    });
+  }
+
+  /** The panel's setup card while something is left to set up, or null. */
+  private setupState(): SetupState | null {
+    if (hub.demo || !hub.config.panel.setup) return null;
+    const placed = inStatusBar(modName());
+    if (placed && hub.connected !== false) return null;
+    const n = hub.setupNote;
+    return {
+      placed,
+      note: n && Date.now() - n.at < SETUP_NOTE_MS ? { text: n.text, ok: n.ok } : null,
+      busy: hub.setupBusy,
     };
   }
 
@@ -213,6 +266,8 @@ export default class Cockpit extends View implements HubView {
         });
       },
       cancel: () => hub.cancel(),
+      addToStatusBar: (cx) => this.setup("add", cx),
+      removeFromStatusBar: (cx) => this.setup("remove", cx),
     };
   }
 
@@ -245,6 +300,15 @@ export default class Cockpit extends View implements HubView {
           connect: hub.connect,
           connected: hub.connected,
           configFile: paths().configFile,
+          placement: {
+            placed: inStatusBar(modName()),
+            layout: shownLayout(),
+            note:
+              hub.setupNote && Date.now() - hub.setupNote.at < SETUP_NOTE_MS
+                ? { text: hub.setupNote.text, ok: hub.setupNote.ok }
+                : null,
+            busy: hub.setupBusy,
+          },
         },
         p,
         this.settingsActions(),
@@ -260,6 +324,7 @@ export default class Cockpit extends View implements HubView {
         agentsExpanded: this.agentsExpanded,
         menu: this.menu,
         note: this.note(),
+        setup: this.setupState(),
       },
       this.panelActions(),
     ).on_size_change(onSize);

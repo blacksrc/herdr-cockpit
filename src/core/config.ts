@@ -30,6 +30,7 @@ export interface CockpitConfig {
     quiet: boolean;
   };
   panel: {
+    setup: boolean;
     speed: boolean;
     range: boolean;
     fuel: boolean;
@@ -247,6 +248,13 @@ export const FIELDS: readonly Field[] = [
     "While no agent is working, the status bar shows only the gauge icon and any warning lights that are on.",
   ),
 
+  bool(
+    "panel.setup",
+    true,
+    PANEL,
+    "Setup card",
+    "A card at the top of the panel until Cockpit is in your status bar and Claude Code is connected, with a button for each. Hide it to set Cockpit up your own way.",
+  ),
   bool(
     "panel.speed",
     true,

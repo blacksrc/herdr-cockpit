@@ -33,63 +33,25 @@ You need the [Herdr desktop app](https://herdr.dev) (0.1.18 or later) and Claude
 on Linux or macOS. The usage limits need a Pro, Max or Ultra plan; with an API key you
 get everything except the limits.
 
-### The easy way: ask your agent
-
-In Herdr, tell your agent:
-
-> Install the Herdr mod github.com/blacksrc/herdr-cockpit in my status bar
-
-It follows [`RECIPE.md`](RECIPE.md): it copies the mod, adds the strip to a copy of
-your layout, and asks you before connecting Claude Code.
-
-### By hand
-
-**1. Copy the mod into Herdr.**
+With Herdr open, paste this into a terminal:
 
 ```sh
-git clone https://github.com/blacksrc/herdr-cockpit
-cp -R herdr-cockpit/mods/cockpit ~/.config/herdr-app/mods/
-herdr-app check ~/.config/herdr-app/mods/cockpit
+curl -fsSL https://github.com/blacksrc/herdr-cockpit/archive/main.tar.gz | tar -xz -C ~/.config/herdr-app/mods --strip-components=2 herdr-cockpit-main/mods/cockpit && sleep 2 && herdr-app do mod.open '{"name":"cockpit"}'
 ```
 
-**2. Put it in your status bar.** Make your own copy of Herdr's main layout:
+It puts the mod in Herdr's `mods` folder and opens Cockpit, with two buttons:
 
-```sh
-herdr-app do layout.clone '{"name":"main","as":"main-cockpit"}'
-```
+1. **Add** puts Cockpit at the right end of your status bar. On one of Herdr's own
+   layouts (they're reset at every start) it makes a copy, `main-cockpit`, and switches
+   to it; the original stays as it was.
+2. **Connect…** lets Claude Code report its limits and context to Cockpit. You see the
+   exact change to `~/.claude/settings.json` before it's made, and a backup is kept.
 
-Open `~/.config/herdr-app/layouts/main-cockpit.json`, find the block whose `"id"` is
-`"status"`, and replace it with this row: Herdr's own status on the left, Cockpit on
-the right.
+That's all. If Cockpit doesn't open by itself, choose **Cockpit** in the command
+palette. To update later, run the same command again.
 
-```json
-{
-  "id": "status",
-  "type": "row",
-  "size": { "px": 30 },
-  "resizable": false,
-  "children": [
-    { "id": "status-herdr", "type": "block", "content": { "mod": "workspace-status" } },
-    {
-      "id": "cockpit",
-      "type": "block",
-      "size": { "px": 580 },
-      "content": { "mod": "cockpit", "props": { "role": "strip" } }
-    }
-  ]
-}
-```
-
-Then switch to it:
-
-```sh
-herdr-app do layout.switch '{"name":"main-cockpit"}'
-```
-
-**3. Connect Claude Code.** Click the strip, open Settings (the sliders icon) and
-choose **Connect…**. Cockpit shows you the exact change to `~/.claude/settings.json`
-before making it, and keeps a backup next to it. Each Claude Code session starts
-reporting at its next reply.
+**Or ask your agent.** In Herdr, tell it: "Add herdr.dev/mods/blacksrc/herdr-cockpit". It
+follows [`RECIPE.md`](RECIPE.md) and asks you before connecting Claude Code.
 
 **Optional: a key.** Merge [`keys.json`](keys.json) into `~/.config/herdr-app/keys.json`
 to open the panel with `ctrl-shift-g`.
@@ -130,6 +92,8 @@ From the command palette, a key, or a shell:
 ```sh
 herdr-app do cockpit.panel        # open or close the panel
 herdr-app do cockpit.settings     # open Settings
+herdr-app do cockpit.setup        # put Cockpit in the status bar (Add)
+herdr-app do cockpit.remove       # take it out again
 herdr-app do cockpit.connect      # connect Claude Code without asking (for an agent installing it)
 herdr-app do cockpit.disconnect
 ```
@@ -155,6 +119,7 @@ problem.
 | `strip.smart`                | `false`       | Smart strip: One instrument instead of all of them: whichever matters most right now. The speed normally; the 5-hour fuel when it runs low; the context when it's nearly full. Warning lights still show.                                                                                        |
 | `strip.quiet`                | `false`       | Quiet while idle: While no agent is working, the status bar shows only the gauge icon and any warning lights that are on.                                                                                                                                                                        |
 | **Panel**                    |               |                                                                                                                                                                                                                                                                                                  |
+| `panel.setup`                | `true`        | Setup card: A card at the top of the panel until Cockpit is in your status bar and Claude Code is connected, with a button for each. Hide it to set Cockpit up your own way.                                                                                                                     |
 | `panel.speed`                | `true`        | Speed tape: The big speed readout and tape, with the speed limit line and its scale.                                                                                                                                                                                                             |
 | `panel.range`                | `true`        | Range: A line under the tape: how long the 5-hour limit lasts at this speed, and when it resets.                                                                                                                                                                                                 |
 | `panel.fuel`                 | `true`        | Fuel gauges: The 5-hour and 7-day limits side by side, with their reset times and run-dry estimates.                                                                                                                                                                                             |
@@ -257,10 +222,13 @@ or Disconnect, with a backup first.
 
 ## Uninstall
 
-1. Settings → **Disconnect…** (or `herdr-app do cockpit.disconnect`).
-2. Switch back to your old layout (`herdr-app do layout.switch '{"name":"main"}'`).
-3. Delete `~/.config/herdr-app/mods/cockpit`, `~/.config/herdr-app/data/cockpit` and
-   `~/.cache/herdr-cockpit`.
+1. In Settings, **Remove** Cockpit from the status bar and **Disconnect…** Claude Code
+   (or `herdr-app do cockpit.remove` and `herdr-app do cockpit.disconnect`).
+2. Delete its files:
+
+   ```sh
+   rm -rf ~/.config/herdr-app/mods/cockpit ~/.config/herdr-app/data/cockpit ~/.cache/herdr-cockpit
+   ```
 
 ## Development
 

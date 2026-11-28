@@ -1,7 +1,7 @@
 // Cockpit for Herdr, built from src/ by Rolldown. Edit the TypeScript in src/, not this file.
 
 import { Background, PathBuilder, View, div, svg } from "gpui-kit";
-import { agents as agents$1, appHome, checking, closeOverlay, exec, focused, home, nextCommand, openOverlay, props, readTextFile, run, settings, theme, watchFolder, window as window$1, writeTextFile } from "herdr";
+import { agents as agents$1, appHome, checking, closeOverlay, exec, focused, home, layout, layouts, nextCommand, openOverlay, props, readTextFile, run, settings, shared, theme, watchFolder, window as window$1, writeTextFile } from "herdr";
 import * as fs from "fs/promises";
 import { h_flex, v_flex } from "gpui-base";
 
@@ -48,7 +48,8 @@ function paths() {
 		tapScript: `${modDir}/bin/cockpit-tap`,
 		tapDir: `${h}/.cache/herdr-cockpit/claude`,
 		configDir: `${app}/data/cockpit`,
-		configFile: `${app}/data/cockpit/config.json`
+		configFile: `${app}/data/cockpit/config.json`,
+		layoutsDir: `${app}/layouts`
 	};
 	return cached;
 }
@@ -121,6 +122,7 @@ const FIELDS = [
 	bool("strip.resetTimes", false, STRIP, "Time to reset", "When each limit refills, after its gauge (↻3h12m). Dropped first when the status bar is narrow."),
 	bool("strip.smart", false, STRIP, "Smart strip", "One instrument instead of all of them: whichever matters most right now. The speed normally; the 5-hour fuel when it runs low; the context when it's nearly full. Warning lights still show."),
 	bool("strip.quiet", false, STRIP, "Quiet while idle", "While no agent is working, the status bar shows only the gauge icon and any warning lights that are on."),
+	bool("panel.setup", true, PANEL, "Setup card", "A card at the top of the panel until Cockpit is in your status bar and Claude Code is connected, with a button for each. Hide it to set Cockpit up your own way."),
 	bool("panel.speed", true, PANEL, "Speed tape", "The big speed readout and tape, with the speed limit line and its scale."),
 	bool("panel.range", true, PANEL, "Range", "A line under the tape: how long the 5-hour limit lasts at this speed, and when it resets."),
 	bool("panel.fuel", true, PANEL, "Fuel gauges", "The 5-hour and 7-day limits side by side, with their reset times and run-dry estimates."),
@@ -2379,6 +2381,10 @@ var Hub = class {
 	recentPerMin = null;
 	/** Showing sample data (`cockpit.demo`), for screenshots. */
 	demo = false;
+	/** When adding to or removing from the status bar started; 0 when nothing runs. */
+	setupAt = 0;
+	/** What the last Add or Remove did, or why it couldn't. */
+	setupNote = null;
 	/** A note under the panel's header after typing into an agent, or why it failed. */
 	agentNote = null;
 	seen = new BoundedSet(5e4);
@@ -3094,6 +3100,28 @@ var Hub = class {
 			error: this.serviceError
 		};
 	}
+	/**
+	* Marks an Add or Remove as running; false when one runs already. A layout
+	* switch can end the task that started it, so a mark older than 15 s lapses.
+	*/
+	beginSetup() {
+		if (Date.now() - this.setupAt < 15e3) return false;
+		this.setupAt = Date.now();
+		this.setupNote = null;
+		this.publish();
+		return true;
+	}
+	endSetup(result) {
+		this.setupAt = 0;
+		this.setupNote = {
+			...result,
+			at: Date.now()
+		};
+		this.publish();
+	}
+	get setupBusy() {
+		return Date.now() - this.setupAt < 15e3;
+	}
 	/** Shows made-up agents and usage with the default settings, or the real ones again. */
 	toggleDemo() {
 		this.demo = !this.demo;
@@ -3150,6 +3178,254 @@ var Hub = class {
 	}
 };
 const hub = new Hub();
+
+// src/core/setup.ts
+/** The strip's width in the status bar, and the height of a bar of its own. */
+const STRIP_PX = 580;
+const BAR_PX = 30;
+/** The id of the column Cockpit wraps a layout in to give it a bottom bar. */
+const WRAP_ID = "cockpit-root";
+/** What a node is made of; anything else on the top node is the layout's look. */
+const NODE_KEYS = /* @__PURE__ */ new Set([
+	"id",
+	"type",
+	"size",
+	"children",
+	"content",
+	"resizable"
+]);
+function isNode(v) {
+	return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+function kids(n) {
+	return Array.isArray(n.children) ? n.children.filter(isNode) : [];
+}
+function contentOf(n) {
+	return isNode(n.content) ? n.content : null;
+}
+function copy(v) {
+	return JSON.parse(JSON.stringify(v));
+}
+/** Is this block Cockpit's strip (the mod in `mod`, with role "strip")? */
+function isStrip(n, mod) {
+	const c = contentOf(n);
+	const props = c && isNode(c.props) ? c.props : null;
+	return n.type === "block" && c?.mod === mod && props?.role === "strip";
+}
+function hasStrip(tree, mod) {
+	if (!isNode(tree)) return false;
+	return isStrip(tree, mod) || kids(tree).some((k) => hasStrip(k, mod));
+}
+function ids(n, out = /* @__PURE__ */ new Set()) {
+	if (typeof n.id === "string") out.add(n.id);
+	for (const k of kids(n)) ids(k, out);
+	return out;
+}
+function freeId(base, taken) {
+	let id = base;
+	for (let i = 2; taken.has(id); i++) id = `${base}-${i}`;
+	taken.add(id);
+	return id;
+}
+function strip(mod, id, px) {
+	return {
+		id,
+		type: "block",
+		size: { px },
+		content: {
+			mod,
+			props: { role: "strip" }
+		}
+	};
+}
+function isHerdrStatus(n) {
+	return contentOf(n)?.mod === "workspace-status";
+}
+/** Herdr's status bar and where it sits. */
+function findStatus(n, parent = null) {
+	if (n.id === "status" || n.type === "block" && isHerdrStatus(n)) return {
+		node: n,
+		parent
+	};
+	for (const k of kids(n)) {
+		const found = findStatus(k, n);
+		if (found) return found;
+	}
+	return null;
+}
+/** The layout with Cockpit's strip in its status bar; null when it's there already. */
+function addStrip(tree, mod) {
+	if (!isNode(tree) || hasStrip(tree, mod)) return null;
+	const root = copy(tree);
+	const taken = ids(root);
+	const found = findStatus(root);
+	if (found?.node.type === "row") {
+		found.node.children = [...kids(found.node), strip(mod, freeId("cockpit", taken), 580)];
+		return {
+			tree: root,
+			where: "status"
+		};
+	}
+	if (found?.node.type === "block" && found.parent) {
+		const { size, id, ...rest } = found.node;
+		const row = {
+			id: id ?? "status",
+			type: "row",
+			size: size ?? { px: 30 },
+			resizable: false,
+			children: [{
+				...rest,
+				id: freeId("status-herdr", taken)
+			}, strip(mod, freeId("cockpit", taken), 580)]
+		};
+		found.parent.children = kids(found.parent).map((k) => k === found.node ? row : k);
+		return {
+			tree: root,
+			where: "status"
+		};
+	}
+	const bar = strip(mod, freeId("cockpit", taken), 30);
+	if (root.type === "column") {
+		root.children = [...kids(root), bar];
+		return {
+			tree: root,
+			where: "bottom"
+		};
+	}
+	const look = {};
+	const inner = {};
+	for (const [k, v] of Object.entries(root)) (NODE_KEYS.has(k) ? inner : look)[k] = v;
+	return {
+		tree: {
+			...look,
+			id: freeId(WRAP_ID, taken),
+			type: "column",
+			children: [inner, bar]
+		},
+		where: "bottom"
+	};
+}
+/** The layout without Cockpit's strip, put back as it was; null when it isn't there. */
+function removeStrip(tree, mod) {
+	if (!isNode(tree) || !hasStrip(tree, mod)) return null;
+	const root = copy(tree);
+	const prune = (n) => {
+		if (!Array.isArray(n.children)) return n;
+		const left = kids(n).filter((k) => !isStrip(k, mod)).map(prune);
+		n.children = left;
+		const only = left[0];
+		if (n.type === "row" && left.length === 1 && only && isHerdrStatus(only)) {
+			const { id: _inner, size: _none, ...block } = only;
+			return {
+				...block,
+				id: n.id,
+				...n.size === void 0 ? {} : { size: n.size }
+			};
+		}
+		return n;
+	};
+	const out = prune(root);
+	const inner = kids(out)[0];
+	if (out.id === WRAP_ID && kids(out).length === 1 && inner) {
+		const look = {};
+		for (const [k, v] of Object.entries(out)) if (!NODE_KEYS.has(k)) look[k] = v;
+		return {
+			...look,
+			...inner
+		};
+	}
+	return out;
+}
+/** A layout name not in use yet: "main-cockpit", then "main-cockpit-2"… */
+function freeLayoutName(base, taken) {
+	let name = base;
+	for (let i = 2; taken.includes(name); i++) name = `${base}-${i}`;
+	return name;
+}
+
+// src/host/setup.ts
+/** Herdr's own layouts: replaced at every start, so Cockpit goes into a copy of them. */
+const SHIPPED = /* @__PURE__ */ new Set([
+	"main",
+	"terminals",
+	"win98"
+]);
+/** The name of the layout showing now. */
+function shownLayout() {
+	const name = shared("layout");
+	return typeof name === "string" ? name : "";
+}
+function inStatusBar(mod) {
+	return hasStrip(layout(), mod);
+}
+async function until(cx, test, ms = 3e3) {
+	for (let waited = 0; waited < ms; waited += 150) {
+		if (test()) return true;
+		await cx.sleep(150);
+	}
+	return test();
+}
+/**
+* Adds the strip to the layout showing now. A layout of Herdr's gets a copy
+* ("main-cockpit"), written as a file and switched to as the very last step:
+* a switch closes windows, the panel's included, so nothing may follow it.
+*/
+async function addToStatusBar(mod, cx) {
+	const name = shownLayout();
+	const tree = layout();
+	if (hasStrip(tree, mod)) return {
+		ok: true,
+		text: "Cockpit is in your status bar already."
+	};
+	const placed = addStrip(tree, mod);
+	if (!placed) return {
+		ok: false,
+		text: "Herdr didn't say which layout is showing."
+	};
+	const where = placed.where === "status" ? "at the right end of your status bar" : "in a bar of its own along the bottom (your layout has no status bar)";
+	if (name !== "" && !SHIPPED.has(name)) {
+		run("layout.set", { layout: placed.tree });
+		if (await until(cx, () => hasStrip(layout(), mod))) return {
+			ok: true,
+			text: `Cockpit is ${where}.`
+		};
+	}
+	const base = name || "main";
+	const copy = freeLayoutName(`${base}-cockpit`, layouts());
+	const file = `${paths().layoutsDir}/${copy}.json`;
+	try {
+		if (await readTextFile(file).catch(() => null) !== null) throw new Error(`${copy}.json exists already`);
+		await writeTextFile(file, `${JSON.stringify(placed.tree, null, 2)}\n`, null);
+	} catch (e) {
+		return {
+			ok: false,
+			text: `Couldn't write ${file}: ${e instanceof Error ? e.message : String(e)}`
+		};
+	}
+	await until(cx, () => layouts().includes(copy));
+	run("layout.switch", { name: copy });
+	return {
+		ok: true,
+		text: `Cockpit is ${where}, in a copy of "${base}" called "${copy}". "${base}" stays as it was.`
+	};
+}
+/** Takes the strip out of the layout showing now, putting its status bar back as it was. */
+async function removeFromStatusBar(mod, cx) {
+	const out = removeStrip(layout(), mod);
+	if (!out) return {
+		ok: true,
+		text: "Cockpit isn't in this layout's status bar."
+	};
+	run("layout.set", { layout: out });
+	const ok = await until(cx, () => !hasStrip(layout(), mod));
+	return ok ? {
+		ok,
+		text: "Cockpit is out of the status bar. The panel still opens from the palette."
+	} : {
+		ok,
+		text: "Herdr didn't take the change; remove the cockpit block from the layout by hand."
+	};
+}
 
 // src/core/bars.ts
 function unit(fraction) {
@@ -3554,6 +3830,15 @@ function headerMenu(kind, t, layout, width, p, a) {
 	const left = Math.max(SPACE.md, Math.min(width - SIZE.menuWidth - SPACE.md, kind === "model" ? layout.modelLeft : layout.effortLeft));
 	return div().absolute().top(SIZE.header - 4).left(left).child(menu(`menu-${kind}`, kind === "model" ? `Model for ${t.name}` : `Effort for ${t.name}`, items, `Types /${kind} <choice> into ${t.name}, as if you had. It takes effect from its next reply.`, disabled, p, (value, cx) => a.pick(kind, value, t, cx)));
 }
+function setupStep(id, done, doneText, title, hint, action, p) {
+	return h_flex().id(id).gap(SPACE.md).items_center().child(div().size(16).flex_none().rounded(8).text_size(TEXT.micro).text_center().when(done, (el) => el.bg(alpha(p.ok, "33")).text_color(p.ok).child("✓")).when(!done, (el) => el.border_1().border_color(p.input))).child(v_flex().flex_1().min_w(0).gap(1).child(div().text_size(TEXT.body).text_color(done ? p.muted : p.foreground).child(title)).child(div().text_size(TEXT.meta).text_color(p.dim).whitespace_normal().child(done ? doneText : hint))).when(!done, (el) => el.child(action));
+}
+function setupCard(m, s, p, a) {
+	const connected = m.connected === true;
+	return v_flex().id("panel-setup").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().items_center().child(div().flex_1().text_size(TEXT.body).font_medium().child("Set up Cockpit")).child(iconButton("hide-setup", "close", "Hide this card (Settings → Panel → Setup card)", p, (cx) => a.hideSetup(cx)))).child(setupStep("setup-strip", s.placed, "In your status bar.", "Put Cockpit in your status bar", "At its right end, next to Herdr's own. On one of Herdr's layouts, in a copy of it.", button("setup-add", s.busy ? "Adding…" : "Add", "solid", p, (cx) => {
+		if (!s.busy) a.addToStatusBar(cx);
+	}), p)).child(setupStep("setup-connect", connected, "Claude Code reports to Cockpit.", "Connect Claude Code", "So Cockpit sees your limits and context. It shows the change to settings.json first.", button("setup-connect-button", "Connect…", s.placed ? "solid" : "quiet", p, (cx) => a.connect(cx)), p)).when(s.note !== null, (el) => el.child(div().text_size(TEXT.meta).text_color(s.note?.ok ? p.muted : p.crit).whitespace_normal().child(s.note?.text ?? "")));
+}
 function rangeRow(m, p) {
 	if (!m.range) return null;
 	return div().id("panel-range").text_size(TEXT.meta).text_color(levelText(p, m.range.level)).tooltip("Range: how long what's left of the 5-hour limit lasts at your current speed. Amber when that's before the reset, red under 30 minutes.").child(m.range.text);
@@ -3713,7 +3998,11 @@ function renderPanel(m, cfg, warnings, p, state, a) {
 	const target = m.header.target;
 	const glideSection = cfg.panel.glide ? glide(m, p, inner) : null;
 	const rangeAlone = !cfg.panel.speed && cfg.panel.range ? rangeRow(m, p) : null;
-	return v_flex().id("cockpit-panel").relative().size_full().min_h(0).bg(p.popover).text_color(p.foreground).child(top.el).child(v_flex().id("panel-body").flex_1().min_h(0).overflow_hidden().px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).when(state.note !== null, (el) => el.child(div().id("agent-note").mt(-SPACE.sm).mb(-SPACE.sm).text_size(TEXT.meta).text_color(state.note?.error ? p.crit : p.muted).truncate().tooltip(state.note?.text ?? "").child(state.note?.text ?? ""))).when(cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner))).when(rangeAlone !== null, (el) => el.child(rangeAlone ?? div())).when(cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a))).when(glideSection !== null, (el) => el.child(glideSection ?? div())).when(cfg.panel.agents, (el) => el.child(agents(m, cfg, p, state, a))).when(warnings.length > 0, (el) => el.child(control(div().id("panel-warnings").self_start().text_size(TEXT.meta).text_color(p.warn).hover((s) => s.opacity(.8)).child(`config.json has ${warnings.length === 1 ? "a problem" : `${warnings.length} problems`}: see Settings`), (cx) => a.settings(cx))))).when(lights.length > 0, (el) => el.child(lightsFooter(lights, p, a))).when(state.menu !== null && target !== null, (el) => el.child(control(div().id("menu-backdrop").absolute().top(0).left(0).size_full(), (cx) => a.toggleMenu(null, cx))).child(headerMenu(state.menu ?? "model", target ?? NO_TARGET, top.layout, width, p, a)));
+	return v_flex().id("cockpit-panel").relative().size_full().min_h(0).bg(p.popover).text_color(p.foreground).child(top.el).child(v_flex().id("panel-body").flex_1().min_h(0).overflow_hidden().px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).when(state.note !== null, (el) => el.child(div().id("agent-note").mt(-SPACE.sm).mb(-SPACE.sm).text_size(TEXT.meta).text_color(state.note?.error ? p.crit : p.muted).truncate().tooltip(state.note?.text ?? "").child(state.note?.text ?? ""))).when(state.setup !== null, (el) => el.child(setupCard(m, state.setup ?? {
+		placed: true,
+		note: null,
+		busy: false
+	}, p, a))).when(cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner))).when(rangeAlone !== null, (el) => el.child(rangeAlone ?? div())).when(cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a))).when(glideSection !== null, (el) => el.child(glideSection ?? div())).when(cfg.panel.agents, (el) => el.child(agents(m, cfg, p, state, a))).when(warnings.length > 0, (el) => el.child(control(div().id("panel-warnings").self_start().text_size(TEXT.meta).text_color(p.warn).hover((s) => s.opacity(.8)).child(`config.json has ${warnings.length === 1 ? "a problem" : `${warnings.length} problems`}: see Settings`), (cx) => a.settings(cx))))).when(lights.length > 0, (el) => el.child(lightsFooter(lights, p, a))).when(state.menu !== null && target !== null, (el) => el.child(control(div().id("menu-backdrop").absolute().top(0).left(0).size_full(), (cx) => a.toggleMenu(null, cx))).child(headerMenu(state.menu ?? "model", target ?? NO_TARGET, top.layout, width, p, a)));
 }
 const NO_TARGET = {
 	terminal: "",
@@ -3795,12 +4084,17 @@ function claudeCard(info, p, a) {
 	const line = (tag, text, none) => h_flex().gap(SPACE.md).items_end().child(div().w(36).flex_none().text_size(TEXT.meta).text_color(p.dim).child(tag)).child(mono(text ?? none, TEXT.meta, text ? p.foreground : p.dim).flex_1().min_w(0).truncate().tooltip(text ?? none));
 	return v_flex().id("claude-card").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().gap(SPACE.md).items_center().child(div().size(8).flex_none().rounded(4).bg(connected === true ? p.ok : p.dim)).child(div().flex_1().min_w(0).text_size(TEXT.body).font_medium().child(status)).when(!pending && !c.busy && connected !== null, (el) => el.child(connected ? button("disconnect", "Disconnect…", "quiet", p, (cx) => a.prepare(cx, "disconnect")) : button("connect", "Connect…", "solid", p, (cx) => a.prepare(cx, "connect"))))).child(div().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(explain)).when(pending !== null, (el) => el.child(v_flex().id("connect-preview").gap(SPACE.sm).p(SPACE.md + 2).rounded(RADIUS.md).bg(p.popover).child(div().text_size(TEXT.meta).text_color(p.muted).truncate().tooltip(pending?.path ?? "").child(`statusLine in ${pending?.path ?? ""}`)).child(line("now", pending?.before ?? null, "no status line")).child(line("after", pending?.after ?? null, "no status line")).child(h_flex().gap(SPACE.md).justify_end().pt(SPACE.xs).child(button("cancel", "Cancel", "quiet", p, (cx) => a.cancel(cx))).child(button("apply", pending?.action === "disconnect" ? "Disconnect" : "Connect", pending?.action === "disconnect" ? "danger" : "solid", p, (cx) => a.apply(cx)))))).when(c.message !== null, (el) => el.child(div().text_size(TEXT.meta).text_color(c.error ? p.crit : p.ok).whitespace_normal().child(c.message ?? "")));
 }
+function statusBarCard(s, p, a) {
+	return v_flex().id("status-bar-card").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().gap(SPACE.md).items_center().child(div().size(8).flex_none().rounded(4).bg(s.placed ? p.ok : p.dim)).child(div().flex_1().min_w(0).text_size(TEXT.body).font_medium().child(s.placed ? "Cockpit is in your status bar" : "Cockpit isn't in your status bar")).child(s.placed ? button("remove-strip", "Remove", "quiet", p, (cx) => a.removeFromStatusBar(cx)) : button("add-strip", s.busy ? "Adding…" : "Add to status bar", "solid", p, (cx) => {
+		if (!s.busy) a.addToStatusBar(cx);
+	}))).child(div().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(s.placed ? `In the layout "${s.layout}". Remove puts its status bar back as it was; the panel still opens from the palette.` : "At its right end, next to Herdr's own status. On one of Herdr's own layouts, Cockpit goes into a copy of it.")).when(s.note !== null, (el) => el.child(div().text_size(TEXT.meta).text_color(s.note?.ok ? p.ok : p.crit).whitespace_normal().child(s.note?.text ?? "")));
+}
 function renderSettings(info, p, a) {
 	const groups = sections().map((s) => ({
 		title: s.title,
 		rows: s.fields.map((f) => fieldRow(f, info.config, p, a)).filter((r) => r !== null)
 	})).filter((g) => g.rows.length > 0);
-	return v_flex().id("cockpit-settings").size_full().min_h(0).bg(p.popover).text_color(p.foreground).child(h_flex().id("settings-header").flex_none().h(SIZE.header).pl(SPACE.md + 2).pr(SPACE.md + 2).gap(SPACE.xs).items_center().border_b(1).border_color(p.border).child(iconButton("back", "back", "Back to the instruments", p, (cx) => a.back(cx))).child(div().text_size(TEXT.title).font_semibold().child("Settings")).child(div().flex_1()).when(a.close !== null, (el) => el.child(iconButton("close-settings", "close", "Close", p, () => a.close?.())))).child(v_flex().id("settings-body").flex_1().min_h(0).overflow_y_scrollbar().px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).child(claudeCard(info, p, a)).children(groups.map((g) => v_flex().id(`group-${g.title}`).gap(2).child(sectionTitle(g.title, p)).children(g.rows))).when(info.warnings.length > 0, (el) => el.child(v_flex().id("warnings").gap(SPACE.xs).child(div().text_size(TEXT.section).font_medium().text_color(p.warn).child("Problems in config.json")).children(info.warnings.map((w, i) => div().id(`warning-${i}`).text_size(TEXT.meta).text_color(p.warn).whitespace_normal().child(w))))).child(v_flex().id("file-note").gap(SPACE.md).pt(SPACE.md).border_t(1).border_color(p.border).child(div().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child("More settings, such as the tape scale, the color thresholds and the Claude Code folder, are in config.json. Edits there apply at once.")).child(mono(info.configFile, TEXT.meta, p.dim).truncate().tooltip(info.configFile)).child(h_flex().child(button("reset", "Reset to defaults", "quiet", p, (cx) => a.reset(cx))))));
+	return v_flex().id("cockpit-settings").size_full().min_h(0).bg(p.popover).text_color(p.foreground).child(h_flex().id("settings-header").flex_none().h(SIZE.header).pl(SPACE.md + 2).pr(SPACE.md + 2).gap(SPACE.xs).items_center().border_b(1).border_color(p.border).child(iconButton("back", "back", "Back to the instruments", p, (cx) => a.back(cx))).child(div().text_size(TEXT.title).font_semibold().child("Settings")).child(div().flex_1()).when(a.close !== null, (el) => el.child(iconButton("close-settings", "close", "Close", p, () => a.close?.())))).child(v_flex().id("settings-body").flex_1().min_h(0).overflow_y_scrollbar().px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).child(claudeCard(info, p, a)).child(statusBarCard(info.placement, p, a)).children(groups.map((g) => v_flex().id(`group-${g.title}`).gap(2).child(sectionTitle(g.title, p)).children(g.rows))).when(info.warnings.length > 0, (el) => el.child(v_flex().id("warnings").gap(SPACE.xs).child(div().text_size(TEXT.section).font_medium().text_color(p.warn).child("Problems in config.json")).children(info.warnings.map((w, i) => div().id(`warning-${i}`).text_size(TEXT.meta).text_color(p.warn).whitespace_normal().child(w))))).child(v_flex().id("file-note").gap(SPACE.md).pt(SPACE.md).border_t(1).border_color(p.border).child(div().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child("More settings, such as the tape scale, the color thresholds and the Claude Code folder, are in config.json. Edits there apply at once.")).child(mono(info.configFile, TEXT.meta, p.dim).truncate().tooltip(info.configFile)).child(h_flex().child(button("reset", "Reset to defaults", "quiet", p, (cx) => a.reset(cx))))));
 }
 
 // src/ui/strip.ts
@@ -3931,6 +4225,8 @@ const PANEL_MARGIN = {
 };
 /** How long the panel says what it typed into an agent. */
 const NOTE_MS = 8e3;
+/** How long the setup card and Settings say what adding or removing did. */
+const SETUP_NOTE_MS = 6e4;
 function isRecord(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
@@ -3984,6 +4280,10 @@ var Cockpit = class extends View {
 	}
 	/** Commands from keys.json, the palette or `herdr-app do cockpit.<command>`. */
 	command(c, cx) {
+		if (c === "setup" || c === "remove") {
+			this.setup(c === "setup" ? "add" : "remove", cx);
+			return;
+		}
 		if (this.role === "panel") {
 			if (c === "settings") this.page = "settings";
 			return;
@@ -4066,7 +4366,54 @@ var Cockpit = class extends View {
 					await hub.typeInto(target.terminal, `/${kind} ${value}`, target.name);
 				});
 			},
-			act: (action) => this.act(action)
+			act: (action) => this.act(action),
+			addToStatusBar: (cx) => this.setup("add", cx),
+			connect: (cx) => {
+				this.page = "settings";
+				cx.notify();
+				cx.spawn(async () => {
+					await hub.prepare("connect");
+				});
+			},
+			hideSetup: (cx) => {
+				cx.spawn(async () => {
+					await hub.setConfig("panel.setup", false);
+				});
+			}
+		};
+	}
+	/**
+	* Adds Cockpit to the status bar, or takes it out. Adding to one of Herdr's
+	* own layouts switches to a copy, which closes this window: the hub keeps
+	* the outcome for whichever copy shows next.
+	*/
+	setup(kind, cx) {
+		if (hub.demo || !hub.beginSetup()) return;
+		cx.spawn(async (cx) => {
+			const mod = modName();
+			try {
+				hub.endSetup(kind === "add" ? await addToStatusBar(mod, cx) : await removeFromStatusBar(mod, cx));
+			} catch (e) {
+				hub.endSetup({
+					ok: false,
+					text: e instanceof Error ? e.message : String(e)
+				});
+			}
+		});
+	}
+	/** The panel's setup card while something is left to set up, or null. */
+	setupState() {
+		if (hub.demo || !hub.config.panel.setup) return null;
+		const placed = inStatusBar(modName());
+		if (placed && hub.connected !== false) return null;
+		const n = hub.setupNote;
+		return {
+			placed,
+			note: n && Date.now() - n.at < SETUP_NOTE_MS ? {
+				text: n.text,
+				ok: n.ok
+			} : null,
+			busy: hub.setupBusy
 		};
 	}
 	/** The note under the panel's header, for a few seconds after typing into an agent. */
@@ -4105,7 +4452,9 @@ var Cockpit = class extends View {
 					await hub.apply();
 				});
 			},
-			cancel: () => hub.cancel()
+			cancel: () => hub.cancel(),
+			addToStatusBar: (cx) => this.setup("add", cx),
+			removeFromStatusBar: (cx) => this.setup("remove", cx)
 		};
 	}
 	render(_cx) {
@@ -4133,13 +4482,23 @@ var Cockpit = class extends View {
 			warnings: hub.warnings,
 			connect: hub.connect,
 			connected: hub.connected,
-			configFile: paths().configFile
+			configFile: paths().configFile,
+			placement: {
+				placed: inStatusBar(modName()),
+				layout: shownLayout(),
+				note: hub.setupNote && Date.now() - hub.setupNote.at < SETUP_NOTE_MS ? {
+					text: hub.setupNote.text,
+					ok: hub.setupNote.ok
+				} : null,
+				busy: hub.setupBusy
+			}
 		}, p, this.settingsActions()).on_size_change(onSize);
 		return renderPanel(hub.model(), cfg, hub.warnings, p, {
 			width: this.width,
 			agentsExpanded: this.agentsExpanded,
 			menu: this.menu,
-			note: this.note()
+			note: this.note(),
+			setup: this.setupState()
 		}, this.panelActions()).on_size_change(onSize);
 	}
 };

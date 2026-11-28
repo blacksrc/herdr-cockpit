@@ -31,7 +31,7 @@ import {
   tapeTicks,
   type MenuItem,
 } from "./parts.ts";
-import { levelColor, MONO, type Palette } from "./theme.ts";
+import { alpha, levelColor, MONO, type Palette } from "./theme.ts";
 import { baselineLift, RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
 
 /** Agents listed before "Show N more". */
@@ -62,6 +62,18 @@ export interface PanelActions {
   pick(kind: MenuKind, value: string, target: HeaderTarget, cx: Context): void;
   /** What a lit warning light does when clicked. */
   act(action: LightAction): void;
+  /** The setup card's buttons. */
+  addToStatusBar(cx: Context): void;
+  connect(cx: Context): void;
+  hideSetup(cx: Context): void;
+}
+
+export interface SetupState {
+  /** Cockpit's strip is in the layout showing now. */
+  placed: boolean;
+  /** What the last Add did, or why it couldn't. */
+  note: { text: string; ok: boolean } | null;
+  busy: boolean;
 }
 
 export interface PanelState {
@@ -70,6 +82,8 @@ export interface PanelState {
   menu: MenuKind | null;
   /** Under the header for a few seconds: what was typed into an agent, or why it couldn't be. */
   note: { text: string; error: boolean } | null;
+  /** The setup card, while there's something left to set up; null hides it. */
+  setup: SetupState | null;
 }
 
 /** Claude Code's model aliases: each picks that family's latest model. */
@@ -268,6 +282,112 @@ function headerMenu(
         disabled,
         p,
         (value, cx) => a.pick(kind, value, t, cx),
+      ),
+    );
+}
+
+// ---- setup -------------------------------------------------------------------
+
+function setupStep(
+  id: string,
+  done: boolean,
+  doneText: string,
+  title: string,
+  hint: string,
+  action: NativeElement,
+  p: Palette,
+): NativeElement {
+  return h_flex()
+    .id(id)
+    .gap(SPACE.md)
+    .items_center()
+    .child(
+      div()
+        .size(16)
+        .flex_none()
+        .rounded(8)
+        .text_size(TEXT.micro)
+        .text_center()
+        .when(done, (el) => el.bg(alpha(p.ok, "33")).text_color(p.ok).child("✓"))
+        .when(!done, (el) => el.border_1().border_color(p.input)),
+    )
+    .child(
+      v_flex()
+        .flex_1()
+        .min_w(0)
+        .gap(1)
+        .child(
+          div()
+            .text_size(TEXT.body)
+            .text_color(done ? p.muted : p.foreground)
+            .child(title),
+        )
+        .child(
+          div()
+            .text_size(TEXT.meta)
+            .text_color(p.dim)
+            .whitespace_normal()
+            .child(done ? doneText : hint),
+        ),
+    )
+    .when(!done, (el) => el.child(action));
+}
+
+function setupCard(m: Model, s: SetupState, p: Palette, a: PanelActions): NativeElement {
+  const connected = m.connected === true;
+  return v_flex()
+    .id("panel-setup")
+    .gap(SPACE.md)
+    .p(SPACE.lg)
+    .rounded(RADIUS.lg)
+    .bg(p.raised)
+    .child(
+      h_flex()
+        .items_center()
+        .child(div().flex_1().text_size(TEXT.body).font_medium().child("Set up Cockpit"))
+        .child(
+          iconButton(
+            "hide-setup",
+            "close",
+            "Hide this card (Settings → Panel → Setup card)",
+            p,
+            (cx) => a.hideSetup(cx),
+          ),
+        ),
+    )
+    .child(
+      setupStep(
+        "setup-strip",
+        s.placed,
+        "In your status bar.",
+        "Put Cockpit in your status bar",
+        "At its right end, next to Herdr's own. On one of Herdr's layouts, in a copy of it.",
+        button("setup-add", s.busy ? "Adding…" : "Add", "solid", p, (cx) => {
+          if (!s.busy) a.addToStatusBar(cx);
+        }),
+        p,
+      ),
+    )
+    .child(
+      setupStep(
+        "setup-connect",
+        connected,
+        "Claude Code reports to Cockpit.",
+        "Connect Claude Code",
+        "So Cockpit sees your limits and context. It shows the change to settings.json first.",
+        button("setup-connect-button", "Connect…", s.placed ? "solid" : "quiet", p, (cx) =>
+          a.connect(cx),
+        ),
+        p,
+      ),
+    )
+    .when(s.note !== null, (el) =>
+      el.child(
+        div()
+          .text_size(TEXT.meta)
+          .text_color(s.note?.ok ? p.muted : p.crit)
+          .whitespace_normal()
+          .child(s.note?.text ?? ""),
       ),
     );
 }
@@ -844,6 +964,9 @@ export function renderPanel(
               .tooltip(state.note?.text ?? "")
               .child(state.note?.text ?? ""),
           ),
+        )
+        .when(state.setup !== null, (el) =>
+          el.child(setupCard(m, state.setup ?? { placed: true, note: null, busy: false }, p, a)),
         )
         .when(cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner)))
         .when(rangeAlone !== null, (el) => el.child(rangeAlone ?? div()))
