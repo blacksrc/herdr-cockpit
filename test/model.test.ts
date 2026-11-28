@@ -514,6 +514,49 @@ describe("HOLD and Resume at reset", () => {
   });
 });
 
+describe("spare fuel", () => {
+  // 60% of the 5-hour limit left, 20 minutes before it resets.
+  const nearReset = reading({ fiveHour: { usedPct: 40, resetsAt: NOW + 20 * 60 } });
+  const slow = { perMin: 100, tokensPerPct: 1000, scaleMax: 40_000 };
+
+  it("nudges to use a limit that would go unused before its reset", () => {
+    const m = buildModel(input({ readings: [nearReset], speed: slow }));
+    expect(m.spare).toMatchObject({ id: "fiveHour", leftPct: 60, label: "spare 60%" });
+    expect(m.spare?.detail).toBe(
+      "60% of your 5-hour limit is left, and it resets in 20m. What's left doesn't carry over: a good time to start something big.",
+    );
+    expect(m.fiveHour).toMatchObject({
+      spare: true,
+      note: "60% to spare: use it before the reset",
+      noteLevel: "ok",
+    });
+  });
+
+  it("stays quiet when this speed uses it up anyway", () => {
+    // 18.4k a minute at 1000 tokens a point: 60 points last about 3 minutes.
+    expect(buildModel(input({ readings: [nearReset] })).spare).toBeNull();
+  });
+
+  it("needs enough left, close enough to the reset, and the setting on", () => {
+    const far = reading({ fiveHour: { usedPct: 40, resetsAt: NOW + 2 * 3600 } });
+    expect(buildModel(input({ readings: [far], speed: slow })).spare).toBeNull();
+    const little = reading({ fiveHour: { usedPct: 70, resetsAt: NOW + 20 * 60 } });
+    expect(buildModel(input({ readings: [little], speed: slow })).spare).toBeNull();
+    const off = withValue(DEFAULT_CONFIG, "fuel.spare", false);
+    expect(buildModel(input({ readings: [nearReset], speed: slow }, off)).spare).toBeNull();
+  });
+
+  it("nudges for the 7-day limit within a day of its reset", () => {
+    const week = reading({
+      fiveHour: { usedPct: 10, resetsAt: NOW + 3 * 3600 },
+      sevenDay: { usedPct: 50, resetsAt: NOW + 10 * 3600 },
+    });
+    const m = buildModel(input({ readings: [week], speed: slow }));
+    expect(m.spare).toMatchObject({ id: "sevenDay", label: "spare 50%" });
+    expect(m.sevenDay?.note).toBe("50% to spare: use it before the reset");
+  });
+});
+
 describe("strip modes", () => {
   it("picks the instrument that matters most for a smart strip", () => {
     // 18.4k a minute against a 361-token limit: the speed.

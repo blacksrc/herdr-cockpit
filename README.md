@@ -29,6 +29,8 @@ Or tell your Herdr agent: "Add herdr.dev/mods/blacksrc/herdr-cockpit".
   mark (▲ too fast, ◆ on pace, ▼ fuel to spare) and the range at your current speed.
 - **Warning lights:** PACE, CTX, CACHE, FAST, STALE, RUNAWAY, WAIT, HOLD and STATUS
   (Claude's status page; off until you turn it on).
+- **Spare fuel:** near a reset with much left that would go unused, a green "spare 58%":
+  a good time to start something big.
 - **Resume at reset:** when a usage limit stops an agent, Cockpit types "continue" into
   it a minute after the limit resets (HOLD shows when). Switch it off in Settings.
 - **The panel** (click the strip): everything at full size, a chart of the 5-hour

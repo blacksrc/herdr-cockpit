@@ -38,6 +38,9 @@ Settings, where every item can be switched on or off.
     at its reset, ◆ on it, ▼ below), the range ("42m": how long it lasts at this speed,
     amber when that's before the reset, red under 30 minutes) and the reset ("↻4h41m");
   - `7d` fuel and its reset, `ctx 64%` for the focused agent;
+  - spare fuel, green like a light: "spare 58%" when at least 40% of the 5-hour limit is
+    left within 30 minutes of its reset (or of the 7-day one within a day), and this speed
+    won't use it up (Settings → Fuel);
   - lit warning lights as a colored dot and a lowercase word ("wait"; HOLD adds when its
     agent goes on: "hold 16:40"); RUNAWAY, WAIT and HOLD jump to their agent when
     clicked, STATUS opens the status page.
@@ -55,7 +58,8 @@ Settings, where every item can be switched on or off.
     "learning the speed limit", a 10px tape across the panel with round tick labels, then
     the range line ("Range 42m at this speed · resets in 4h 41m");
   - fuel: 5-hour and 7-day side by side, each with its value ("65% left"), a 6px bar, the
-    reset and the pace ("empty by Sat at this pace", amber);
+    reset and the pace ("empty by Sat at this pace", amber), or near a reset with fuel
+    that would go unused, "58% to spare: use it before the reset" in green;
   - glide path: "Glide path · 5-hour" with "▲ 8 pts above" on the right, then a 64px chart
     from the window's opening to its reset: the dashed glide path, real use as a line with
     a light fill, a dot at now and a dashed projection at this speed (red when it empties

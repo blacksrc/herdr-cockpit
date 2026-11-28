@@ -69,7 +69,15 @@ export interface CockpitConfig {
     scale: ScaleMode;
     limitLine: boolean;
   };
-  fuel: { show: FuelShow; paceFrom: PaceFrom; warnBelow: number; critBelow: number };
+  fuel: {
+    show: FuelShow;
+    paceFrom: PaceFrom;
+    warnBelow: number;
+    critBelow: number;
+    spare: boolean;
+    spareLeft: number;
+    spareWithin: number;
+  };
   context: { source: ContextSource; warnAt: number; critAt: number };
   display: { clock: ClockStyle; resets: ResetStyle; colorBlind: boolean; privacy: boolean };
   pace: { windowMin: number; minDeltaPct: number; glideBand: number };
@@ -585,6 +593,40 @@ export const FIELDS: readonly Field[] = [
       [10, "10%"],
       [15, "15%"],
       [20, "20%"],
+    ],
+  ),
+  bool(
+    "fuel.spare",
+    true,
+    "Fuel",
+    "Spare fuel",
+    "When much of a limit is left close to its reset and this speed won't use it up, its gauge says so in green and the status bar shows \"spare 58%\": what's left doesn't carry over, so it's a good time to start something big. The 5-hour limit within the time below; the 7-day one within a day of its reset.",
+    "Use it or lose it, near a reset",
+  ),
+  numbers(
+    "fuel.spareLeft",
+    40,
+    [10, 90],
+    "Fuel",
+    "Spare at",
+    "How much of a limit must be left, close to its reset, for the spare-fuel nudge.",
+    [
+      [25, "25% left"],
+      [40, "40% left"],
+      [60, "60% left"],
+    ],
+  ),
+  numbers(
+    "fuel.spareWithin",
+    30,
+    [5, 120],
+    "Fuel",
+    "Spare within",
+    "How close to the 5-hour limit's reset the spare-fuel nudge may start.",
+    [
+      [15, "15 min"],
+      [30, "30 min"],
+      [60, "1 hour"],
     ],
   ),
 

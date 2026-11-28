@@ -200,6 +200,17 @@ const FIELDS = [
 		[15, "15%"],
 		[20, "20%"]
 	]),
+	bool("fuel.spare", true, "Fuel", "Spare fuel", "When much of a limit is left close to its reset and this speed won't use it up, its gauge says so in green and the status bar shows \"spare 58%\": what's left doesn't carry over, so it's a good time to start something big. The 5-hour limit within the time below; the 7-day one within a day of its reset.", "Use it or lose it, near a reset"),
+	numbers("fuel.spareLeft", 40, [10, 90], "Fuel", "Spare at", "How much of a limit must be left, close to its reset, for the spare-fuel nudge.", [
+		[25, "25% left"],
+		[40, "40% left"],
+		[60, "60% left"]
+	]),
+	numbers("fuel.spareWithin", 30, [5, 120], "Fuel", "Spare within", "How close to the 5-hour limit's reset the spare-fuel nudge may start.", [
+		[15, "15 min"],
+		[30, "30 min"],
+		[60, "1 hour"]
+	]),
 	choice("context.source", "focused", "Context", "Show the context of", "Which agent's context the status bar and the CTX light follow: the one you're focused on (or the latest to report), or whichever is fullest.", [["focused", "Focused agent"], ["highest", "Fullest agent"]]),
 	numbers("context.warnAt", 80, [1, 100], "Context", "Amber at", "A context turns amber, and CTX lights, when it's at least this full.", [
 		[60, "60%"],
@@ -1819,6 +1830,8 @@ function fuel$1(id, input) {
 	const shown = config.fuel.show === "left" ? left : used;
 	const level = left < config.fuel.critBelow ? "crit" : left < config.fuel.warnBelow ? "warn" : "ok";
 	const pace = (id === "fiveHour" && config.fuel.paceFrom === "recent" ? recentPace(used, w.resetsAt, input) : null) ?? averagePace(used, w.resetsAt, windowSec, now);
+	const range = id === "fiveHour" ? rangeModel(used, w.resetsAt, input) : null;
+	const spare = isSpare(id, left, w.resetsAt, range, input);
 	let note = null;
 	let noteLevel = "idle";
 	if (used >= 100 && w.resetsAt !== null) {
@@ -1827,6 +1840,9 @@ function fuel$1(id, input) {
 	} else if (pace?.alarm && pace.dryAt !== null) {
 		note = `empty ${formatDeadline(pace.dryAt, now, style.clock)} at this pace`;
 		noteLevel = pace.dryAt - now < 1800 ? "crit" : "warn";
+	} else if (spare) {
+		note = `${formatPercent(left)} to spare: use it before the reset`;
+		noteLevel = "ok";
 	} else if (pace) note = "on pace";
 	let reset = "new window";
 	let resetShort = null;
@@ -1850,7 +1866,33 @@ function fuel$1(id, input) {
 		note,
 		noteLevel,
 		glide: id === "fiveHour" ? glideModel(used, w.resetsAt, input) : null,
-		range: id === "fiveHour" ? rangeModel(used, w.resetsAt, input) : null
+		range,
+		spare
+	};
+}
+/**
+* Whether what's left of a limit would go unused: at least the set share is
+* left, the reset is close (the set time for the 5-hour limit, a day for the
+* 7-day one), and at this speed it wouldn't run out first.
+*/
+function isSpare(id, left, resetsAt, range, input) {
+	const cfg = input.config.fuel;
+	if (!cfg.spare || resetsAt === null) return false;
+	const toReset = resetsAt - input.now;
+	const within = id === "fiveHour" ? cfg.spareWithin * 60 : 86400;
+	if (toReset <= 0 || toReset > within || left < cfg.spareLeft) return false;
+	return range === null || input.now + range.sec >= resetsAt;
+}
+function spareModel(five, seven) {
+	const f = five?.spare ? five : seven?.spare ? seven : null;
+	if (!f) return null;
+	const left = 100 - f.usedPct;
+	const pct = formatPercent(left);
+	return {
+		id: f.id,
+		leftPct: left,
+		label: `spare ${pct}`,
+		detail: `${pct} of your ${f.title} limit is left, and it ${f.reset ?? "resets soon"}. What's left doesn't carry over: a good time to start something big.`
 	};
 }
 function rangeLine(five, input) {
@@ -2159,6 +2201,7 @@ function buildModel(input) {
 		fiveHour,
 		sevenDay,
 		glide: glideChart$1(fiveHour, input),
+		spare: spareModel(fiveHour, sevenDay),
 		context,
 		agents: rows,
 		lights: lights(input, tapeModel, fiveHour, sevenDay, context, rows),
@@ -4532,6 +4575,15 @@ function items(m, cfg, p, withResets, a) {
 			priority: PRIORITY.context,
 			width: textWidth("ctx") + 5 + textWidth(pct, true),
 			el: h_flex().id("strip-context").flex_none().gap(5).items_center().tooltip(`Context${c.of ? ` of ${c.of}` : ""}: ${pct} full`).child(div().child("ctx")).child(mono(pct, TEXT.strip, c.level === "ok" ? p.foreground : levelColor(p, c.level)))
+		});
+	}
+	if (m.spare) {
+		const word = m.spare.label;
+		out.push({
+			key: "light-spare",
+			priority: PRIORITY.light,
+			width: 11 + textWidth(word),
+			el: h_flex().id("strip-spare").flex_none().gap(5).items_center().tooltip(m.spare.detail).child(div().size(6).rounded(3).bg(p.ok)).child(div().text_color(p.ok).child(word))
 		});
 	}
 	if (s.lights) for (const l of m.lights.filter((x) => x.on)) {

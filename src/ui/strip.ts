@@ -206,6 +206,25 @@ function items(
     });
   }
 
+  // Use it or lose it: a limit with much left, close to its reset. It stays
+  // like a light (green) as the strip narrows, and shows when it's quiet too.
+  if (m.spare) {
+    const word = m.spare.label;
+    out.push({
+      key: "light-spare",
+      priority: PRIORITY.light,
+      width: 6 + 5 + textWidth(word),
+      el: h_flex()
+        .id("strip-spare")
+        .flex_none()
+        .gap(5)
+        .items_center()
+        .tooltip(m.spare.detail)
+        .child(div().size(6).rounded(3).bg(p.ok))
+        .child(div().text_color(p.ok).child(word)),
+    });
+  }
+
   if (s.lights) {
     for (const l of m.lights.filter((x) => x.on)) {
       const color = levelColor(p, l.level);

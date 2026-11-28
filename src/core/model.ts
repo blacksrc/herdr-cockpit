@@ -168,6 +168,18 @@ export interface FuelModel {
   glide: GlideModel | null;
   /** The 5-hour window only: how long it lasts at this speed. */
   range: RangeModel | null;
+  /** Much is left, the reset is near, and this speed won't use it up. */
+  spare: boolean;
+}
+
+/** A nudge to use a limit before it resets (what's left doesn't carry over). */
+export interface SpareModel {
+  id: "fiveHour" | "sevenDay";
+  /** Percent of the limit left. */
+  leftPct: number;
+  /** For the status bar: "spare 58%". */
+  label: string;
+  detail: string;
 }
 
 export interface GlideChart {
@@ -259,6 +271,8 @@ export interface Model {
   fiveHour: FuelModel | null;
   sevenDay: FuelModel | null;
   glide: GlideChart | null;
+  /** The limit to use before it resets, if any (the 5-hour one first). */
+  spare: SpareModel | null;
   context: ContextModel | null;
   agents: AgentRow[];
   lights: Light[];
@@ -447,6 +461,8 @@ function fuel(id: "fiveHour" | "sevenDay", input: ModelInput): FuelModel | null 
     (id === "fiveHour" && config.fuel.paceFrom === "recent"
       ? recentPace(used, w.resetsAt, input)
       : null) ?? averagePace(used, w.resetsAt, windowSec, now);
+  const range = id === "fiveHour" ? rangeModel(used, w.resetsAt, input) : null;
+  const spare = isSpare(id, left, w.resetsAt, range, input);
   let note: string | null = null;
   let noteLevel: Level = "idle";
   if (used >= 100 && w.resetsAt !== null) {
@@ -455,6 +471,9 @@ function fuel(id: "fiveHour" | "sevenDay", input: ModelInput): FuelModel | null 
   } else if (pace?.alarm && pace.dryAt !== null) {
     note = `empty ${formatDeadline(pace.dryAt, now, style.clock)} at this pace`;
     noteLevel = pace.dryAt - now < 1800 ? "crit" : "warn";
+  } else if (spare) {
+    note = `${formatPercent(left)} to spare: use it before the reset`;
+    noteLevel = "ok";
   } else if (pace) {
     note = "on pace";
   }
@@ -480,7 +499,41 @@ function fuel(id: "fiveHour" | "sevenDay", input: ModelInput): FuelModel | null 
     note,
     noteLevel,
     glide: id === "fiveHour" ? glideModel(used, w.resetsAt, input) : null,
-    range: id === "fiveHour" ? rangeModel(used, w.resetsAt, input) : null,
+    range,
+    spare,
+  };
+}
+
+/**
+ * Whether what's left of a limit would go unused: at least the set share is
+ * left, the reset is close (the set time for the 5-hour limit, a day for the
+ * 7-day one), and at this speed it wouldn't run out first.
+ */
+function isSpare(
+  id: "fiveHour" | "sevenDay",
+  left: number,
+  resetsAt: number | null,
+  range: RangeModel | null,
+  input: ModelInput,
+): boolean {
+  const cfg = input.config.fuel;
+  if (!cfg.spare || resetsAt === null) return false;
+  const toReset = resetsAt - input.now;
+  const within = id === "fiveHour" ? cfg.spareWithin * 60 : 86_400;
+  if (toReset <= 0 || toReset > within || left < cfg.spareLeft) return false;
+  return range === null || input.now + range.sec >= resetsAt;
+}
+
+function spareModel(five: FuelModel | null, seven: FuelModel | null): SpareModel | null {
+  const f = five?.spare ? five : seven?.spare ? seven : null;
+  if (!f) return null;
+  const left = 100 - f.usedPct;
+  const pct = formatPercent(left);
+  return {
+    id: f.id,
+    leftPct: left,
+    label: `spare ${pct}`,
+    detail: `${pct} of your ${f.title} limit is left, and it ${f.reset ?? "resets soon"}. What's left doesn't carry over: a good time to start something big.`,
   };
 }
 
@@ -889,6 +942,7 @@ export function buildModel(input: ModelInput): Model {
     fiveHour,
     sevenDay,
     glide: glideChart(fiveHour, input),
+    spare: spareModel(fiveHour, sevenDay),
     context,
     agents: rows,
     lights: lights(input, tapeModel, fiveHour, sevenDay, context, rows),
