@@ -27,8 +27,10 @@ Or tell your Herdr agent: "Add herdr.dev/mods/blacksrc/herdr-cockpit".
   pace that uses what's left of your 5-hour limit exactly by its reset.
 - **5h and 7d:** what's left of each usage limit and when it resets, with a glide-slope
   mark (▲ too fast, ◆ on pace, ▼ fuel to spare) and the range at your current speed.
-- **Warning lights:** PACE, CTX, CACHE, FAST, STALE, RUNAWAY, WAIT and STATUS (Claude's
-  status page; off until you turn it on).
+- **Warning lights:** PACE, CTX, CACHE, FAST, STALE, RUNAWAY, WAIT, HOLD and STATUS
+  (Claude's status page; off until you turn it on).
+- **Resume at reset:** when a usage limit stops an agent, Cockpit types "continue" into
+  it a minute after the limit resets (HOLD shows when). Switch it off in Settings.
 - **The panel** (click the strip): everything at full size, a chart of the 5-hour
   window, and each agent's context and prompt cache. Click an agent to jump to it, or
   the model or effort in the header to change them.

@@ -8,6 +8,7 @@ import {
   formatClock,
   formatDeadline,
   formatDuration,
+  formatMoment,
   formatPercent,
   formatReset,
   formatTokens,
@@ -24,6 +25,7 @@ import {
   type CurvePoint,
   type GlideMark,
 } from "./glide.ts";
+import { limitName, type LimitHit } from "./hold.ts";
 import type { AccountLimits } from "./limits.ts";
 import { averagePace, FIVE_HOURS, SEVEN_DAYS, speedLimit, type PaceInfo } from "./pace.ts";
 import { scaleTicks } from "./speed.ts";
@@ -40,6 +42,7 @@ export type LightId =
   | "stale"
   | "runaway"
   | "wait"
+  | "hold"
   | "status";
 export type StripKey = "speed" | "fiveHour" | "sevenDay" | "context";
 
@@ -73,6 +76,8 @@ export interface AgentLite {
   space: string;
   focused: boolean;
   activity?: AgentActivity;
+  /** The usage limit that stopped it, while it waits for the reset. */
+  hold?: LimitHit | null;
 }
 
 export interface ModelInput {
@@ -210,6 +215,17 @@ export interface AgentRow {
   waitingSec: number;
   /** Tokens per minute over the runaway window. */
   ratePerMin: number | null;
+  /** Stopped at a usage limit until it resets. */
+  hold: AgentHold | null;
+}
+
+export interface AgentHold {
+  /** When the limit resets, unix seconds. */
+  until: number;
+  /** "5-hour", "weekly"… */
+  limit: string;
+  /** For the agent's row: "resumes 16:40", or "held till 16:40" with Resume at reset off. */
+  label: string;
 }
 
 export type LightAction = { kind: "focus"; pane: string } | { kind: "open"; url: string };
@@ -220,6 +236,8 @@ export interface Light {
   on: boolean;
   level: Level;
   detail: string;
+  /** A few characters the status bar shows after the light's name: "hold 16:40". */
+  value?: string;
   /** What clicking the light does, if anything. */
   action?: LightAction;
 }
@@ -653,6 +671,39 @@ function lights(
     });
   }
 
+  if (config.lights.hold) {
+    const held = rows
+      .filter((r): r is AgentRow & { hold: AgentHold } => r.hold !== null)
+      .toSorted((a, b) => a.hold.until - b.hold.until);
+    const first = held[0];
+    const resets = (t: number) => {
+      if (t <= now) return "which has reset";
+      const day = formatMoment(t, now, clock);
+      const time = formatClock(t, clock);
+      return `which resets ${day === time ? `at ${time}` : /^\d+d$/.test(day) ? `in ${day}` : `${day} ${time}`}`;
+    };
+    const then = config.resume.auto
+      ? ` Cockpit types "continue" into ${held.length === 1 ? "it" : "them"} a minute after.`
+      : " Resume at reset is off.";
+    out.push({
+      id: "hold",
+      label: "HOLD",
+      on: first !== undefined,
+      level: "warn",
+      detail: first
+        ? held
+            .map((r) => `${r.name} stopped at the ${r.hold.limit} limit, ${resets(r.hold.until)}.`)
+            .join(" ") + then
+        : "No agent is stopped at a usage limit.",
+      ...(first
+        ? {
+            value: formatMoment(first.hold.until, now, clock),
+            action: { kind: "focus" as const, pane: first.pane },
+          }
+        : {}),
+    });
+  }
+
   if (config.lights.status) {
     const s = input.service ?? null;
     const status = s?.status ?? null;
@@ -711,6 +762,29 @@ function sortRows(rows: AgentRow[], cfg: CockpitConfig): void {
   }
 }
 
+/** An agent's stop at a usage limit, worded for its row. */
+function holdOf(
+  hit: LimitHit | null | undefined,
+  config: CockpitConfig,
+  now: number,
+): AgentHold | null {
+  if (!hit) return null;
+  const auto = config.resume.auto;
+  const at = formatMoment(hit.resetsAt, now, config.display.clock);
+  return {
+    until: hit.resetsAt,
+    limit: limitName(hit.kind),
+    label:
+      hit.resetsAt <= now
+        ? auto
+          ? "resuming"
+          : "limit reset"
+        : auto
+          ? `resumes ${at}`
+          : `held till ${at}`,
+  };
+}
+
 /** The one instrument a smart strip shows: whichever matters most right now. */
 export function smartPick(
   cfg: CockpitConfig,
@@ -760,6 +834,7 @@ export function buildModel(input: ModelInput): Model {
       workingSec: a.activity?.workingSec ?? 0,
       waitingSec: a.activity?.waitingSec ?? 0,
       ratePerMin: a.activity?.ratePerMin ?? null,
+      hold: holdOf(a.hold, config, now),
     };
   });
   sortRows(rows, config);

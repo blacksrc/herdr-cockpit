@@ -38,8 +38,9 @@ Settings, where every item can be switched on or off.
     at its reset, ◆ on it, ▼ below), the range ("42m": how long it lasts at this speed,
     amber when that's before the reset, red under 30 minutes) and the reset ("↻4h41m");
   - `7d` fuel and its reset, `ctx 64%` for the focused agent;
-  - lit warning lights as a colored dot and a lowercase word ("wait"); RUNAWAY and WAIT
-    jump to their agent when clicked, STATUS opens the status page.
+  - lit warning lights as a colored dot and a lowercase word ("wait"; HOLD adds when its
+    agent goes on: "hold 16:40"); RUNAWAY, WAIT and HOLD jump to their agent when
+    clicked, STATUS opens the status page.
   - Before Claude Code is connected: "connect Claude" in the accent color with a plug icon.
   - Smart strip (a setting): only the instrument that matters most right now. Quiet (a
     setting): only the icon and lit lights while no agent works.
@@ -91,12 +92,19 @@ Settings, where every item can be switched on or off.
   minutes while Claude Code is connected. RUNAWAY lights when one agent's own speed,
   averaged over 15 minutes of non-stop work (it never waited for you), beats the speed limit
   (20k a minute until it's learned). WAIT lights when an agent has waited for you for 2
-  minutes. STATUS (off by default) lights when status.claude.com reports Claude Code or the
+  minutes. HOLD lights when a usage limit stopped an agent (its row says "resumes 16:40").
+  STATUS (off by default) lights when status.claude.com reports Claude Code or the
   Claude API degraded (amber) or down (red); it's read every 5 minutes.
+- Resume at reset (on by default): Claude Code writes a limit's refusal into the transcript
+  (`apiError: "usage_limit_reached"` with `resetsAt` and `rateLimitType`). When an agent's
+  last main-thread turn is one, Cockpit types "continue" into it with `hc send` a minute
+  after the reset, only within 30 minutes of it, never while the agent is blocked or
+  working, at most twice (3 minutes apart). While a limit is 95% used or an agent waits,
+  Cockpit keeps reading every 30 s even with Herdr's window hidden.
 - Agent status dots: working amber, blocked red, done blue, idle a hollow ring.
 - Fills and the limit line glide (native width and left transitions), as fast as the Bar
   animation setting says; nothing animates on a timer. Work pauses while the window is
-  hidden. The speed and bars refresh at the Refresh every setting while an agent works
+  hidden (except for Resume at reset, above). The speed and bars refresh at the Refresh every setting while an agent works
   (every 30 s when none does); limits update the moment Claude Code reports them.
 - Clicking the strip opens the panel; clicking it again closes it. The window can be dragged;
   its controls don't start a drag. Clicking an agent focuses its pane.

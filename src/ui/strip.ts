@@ -209,7 +209,7 @@ function items(
   if (s.lights) {
     for (const l of m.lights.filter((x) => x.on)) {
       const color = levelColor(p, l.level);
-      const word = l.label.toLowerCase();
+      const word = l.value ? `${l.label.toLowerCase()} ${l.value}` : l.label.toLowerCase();
       const pill = h_flex()
         .id(`strip-light-${l.id}`)
         .flex_none()

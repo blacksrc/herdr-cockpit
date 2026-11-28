@@ -300,6 +300,7 @@ describe("lights", () => {
       "fast",
       "runaway",
       "wait",
+      "hold",
     ]);
   });
 });
@@ -456,6 +457,60 @@ describe("runaway, wait and status lights", () => {
       detail: "Reading status.claude.com…",
     });
     expect(buildModel(input()).lights.map((l) => l.id)).not.toContain("status");
+  });
+});
+
+describe("HOLD and Resume at reset", () => {
+  // NOW is 12:00 UTC; the 5-hour limit resets at 13:40.
+  const hit = { resetsAt: NOW + 100 * 60, kind: "five_hour" };
+  const held = (over: Partial<AgentLite> = {}) =>
+    agent({ status: "done", focused: false, hold: hit, ...over });
+
+  it("lights HOLD for an agent a limit stopped, with when it goes on", () => {
+    const m = buildModel(input({ agents: [held()] }));
+    expect(m.lights.find((l) => l.id === "hold")).toMatchObject({
+      on: true,
+      level: "warn",
+      value: "13:40",
+      detail:
+        'api-refactor stopped at the 5-hour limit, which resets at 13:40. Cockpit types "continue" into it a minute after.',
+      action: { kind: "focus", pane: "p1" },
+    });
+    expect(m.agents[0]?.hold).toEqual({
+      until: hit.resetsAt,
+      limit: "5-hour",
+      label: "resumes 13:40",
+    });
+  });
+
+  it("says when Resume at reset is off", () => {
+    const off = withValue(DEFAULT_CONFIG, "resume.auto", false);
+    const m = buildModel(input({ agents: [held()] }, off));
+    expect(m.lights.find((l) => l.id === "hold")?.detail).toContain("Resume at reset is off.");
+    expect(m.agents[0]?.hold?.label).toBe("held till 13:40");
+  });
+
+  it("names the soonest of several, and a weekly limit's day", () => {
+    const weekly = { resetsAt: NOW + 2 * 86_400, kind: "seven_day" };
+    const m = buildModel(
+      input({
+        agents: [
+          held({ address: "t2", pane: "p2", name: "docs", hold: weekly }),
+          held({ address: "t1", pane: "p1" }),
+        ],
+      }),
+    );
+    const light = m.lights.find((l) => l.id === "hold");
+    expect(light).toMatchObject({ value: "13:40", action: { kind: "focus", pane: "p1" } });
+    expect(light?.detail).toContain("docs stopped at the weekly limit, which resets Sun 12:00.");
+    expect(light?.detail).toContain("into them a minute after");
+  });
+
+  it("is off with no agent held, and says when the reset has passed", () => {
+    expect(lit(buildModel(input()))).not.toContain("hold");
+    const passed = buildModel(input({ now: NOW + 101 * 60, agents: [held()] }));
+    expect(passed.agents[0]?.hold?.label).toBe("resuming");
+    expect(passed.lights.find((l) => l.id === "hold")?.detail).toContain("which has reset");
   });
 });
 

@@ -9,6 +9,7 @@
 // block), each with the same usage, so events are counted once per message id.
 
 import type { CountMode } from "./config.ts";
+import { limitHit, type LastTurn } from "./hold.ts";
 
 /**
  * POSIX sh. Arguments: file, offset, cap, and an optional end offset to stop
@@ -82,7 +83,14 @@ function isObj(v: unknown): v is Obj {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-export function parseUsageLine(line: string): UsageEvent | null {
+/** What one assistant line tells: its usage, and how the turn went on the main thread. */
+export interface AssistantLine {
+  usage: UsageEvent | null;
+  /** Null for a subagent's line (a sidechain) or one without a time. */
+  turn: LastTurn | null;
+}
+
+export function parseAssistantLine(line: string): AssistantLine | null {
   let o: unknown;
   try {
     o = JSON.parse(line);
@@ -90,10 +98,20 @@ export function parseUsageLine(line: string): UsageEvent | null {
     return null;
   }
   if (!isObj(o) || o.type !== "assistant") return null;
+  const t = typeof o.timestamp === "string" ? Date.parse(o.timestamp) : Number.NaN;
+  const turn =
+    Number.isFinite(t) && o.isSidechain !== true ? { t: t / 1000, limit: limitHit(o) } : null;
+  return { usage: usageOf(o, t), turn };
+}
+
+export function parseUsageLine(line: string): UsageEvent | null {
+  return parseAssistantLine(line)?.usage ?? null;
+}
+
+function usageOf(o: Obj, t: number): UsageEvent | null {
   const m = o.message;
   if (!isObj(m) || !isObj(m.usage)) return null;
   const u = m.usage;
-  const t = typeof o.timestamp === "string" ? Date.parse(o.timestamp) : Number.NaN;
   if (!Number.isFinite(t)) return null;
   const id =
     typeof m.id === "string"

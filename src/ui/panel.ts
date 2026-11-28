@@ -795,7 +795,14 @@ function agentRow(
   a: PanelActions,
 ): NativeElement {
   const quiet = r.status === "idle" && !r.focused;
-  const tip = [r.space, r.name, r.model].filter(Boolean).join(" · ");
+  const tip = [
+    r.space,
+    r.name,
+    r.model,
+    r.hold ? `stopped at the ${r.hold.limit} limit: ${r.hold.label}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return control(
     h_flex()
       .id(`agent-${r.address}`)
@@ -817,6 +824,16 @@ function agentRow(
           .text_size(TEXT.body)
           .text_color(quiet ? p.muted : p.foreground)
           .child(r.name),
+      )
+      // Stopped at a usage limit: when it goes on.
+      .when(r.hold !== null, (el) =>
+        el.child(
+          div()
+            .flex_none()
+            .text_size(TEXT.meta)
+            .text_color(p.warn)
+            .child(r.hold?.label ?? ""),
+        ),
       )
       .children(cols.map((c) => c.cell(r))),
     () => a.focusAgent(r.pane),
@@ -928,21 +945,24 @@ function noteToast(note: { text: string; error: boolean }, p: Palette): NativeEl
 }
 
 function lightsFooter(lights: readonly Light[], p: Palette, a: PanelActions): NativeElement {
-  return h_flex()
-    .id("panel-lights")
-    .flex_none()
-    .flex_wrap()
-    .gap(SPACE.sm)
-    .px(SIZE.pad)
-    .py(SPACE.md + 2)
-    .border_t(1)
-    .border_color(p.border)
-    .children(
-      lights.map((l) => {
-        const action = l.action;
-        return lightPill(l, p, action ? () => a.act(action) : undefined);
-      }),
-    );
+  return (
+    h_flex()
+      .id("panel-lights")
+      .flex_none()
+      .flex_wrap()
+      // Tight enough for all nine lights on one line.
+      .gap(SPACE.xs)
+      .px(SIZE.pad)
+      .py(SPACE.md + 2)
+      .border_t(1)
+      .border_color(p.border)
+      .children(
+        lights.map((l) => {
+          const action = l.action;
+          return lightPill(l, p, action ? () => a.act(action) : undefined);
+        }),
+      )
+  );
 }
 
 export function renderPanel(

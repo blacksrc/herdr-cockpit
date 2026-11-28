@@ -55,10 +55,12 @@ export interface CockpitConfig {
     stale: boolean;
     runaway: boolean;
     wait: boolean;
+    hold: boolean;
     status: boolean;
   };
   runaway: { over: RunawayOver; minutes: number };
   wait: { minutes: number };
+  resume: { auto: boolean };
   status: { watch: StatusWatch };
   speed: {
     unit: SpeedUnit;
@@ -404,6 +406,13 @@ export const FIELDS: readonly Field[] = [
     "An agent has been waiting for you (a question or a permission) for longer than the time set below. Click it to jump to that agent.",
   ),
   bool(
+    "lights.hold",
+    true,
+    "Warning lights",
+    "HOLD",
+    'A usage limit stopped an agent, and it waits for the limit to reset. With Resume at reset on, Cockpit types "continue" into it then. Click it to jump to that agent.',
+  ),
+  bool(
     "lights.status",
     false,
     "Warning lights",
@@ -450,6 +459,14 @@ export const FIELDS: readonly Field[] = [
       [2, "2 min"],
       [5, "5 min"],
     ],
+  ),
+  bool(
+    "resume.auto",
+    true,
+    "Runaway, wait and status",
+    "Resume at reset",
+    'When a usage limit stops an agent, Cockpit types "continue" into it a minute after the limit resets, so its work goes on without you. Only agents the limit stopped, only within half an hour of the reset, and never one that\'s asking you something. Type into it yourself any time.',
+    'Types "continue" when the limit resets',
   ),
   choice(
     "status.watch",

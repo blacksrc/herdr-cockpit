@@ -52,6 +52,15 @@ import {
   type Model,
 } from "../core/model.ts";
 import { demoConfig, demoInput } from "../core/demo.ts";
+import {
+  heldAt,
+  limitName,
+  RESUME_TEXT,
+  RESUME_WITHIN_SEC,
+  resumeDue,
+  type LastTurn,
+  type LimitHit,
+} from "../core/hold.ts";
 import { agentName } from "../core/names.ts";
 import {
   calibrate,
@@ -66,8 +75,8 @@ import { parseStatusSummary, STATUS_SUMMARY } from "../core/status.ts";
 import { parseTapFile, type TapReading } from "../core/tap.ts";
 import {
   nextOffset,
+  parseAssistantLine,
   parseTailOutput,
-  parseUsageLine,
   isTranscriptPath,
   readOrder,
   sessionOfTranscript,
@@ -105,6 +114,10 @@ const STATUS_TIMEOUT_MS = 15_000;
 const CURVE_STEPS = 120;
 /** Transcripts read per pass; with more, the rest take turns. */
 const MAX_TRANSCRIPTS = 16;
+/** A session's last turn is forgotten this long after it, unless a limit stopped it. */
+const KEEP_TURN_MS = 6 * 3600_000;
+/** A limit this nearly used up keeps Cockpit reading while Herdr is hidden: an agent may stop at it. */
+const NEAR_LIMIT_PCT = 95;
 
 export type Role = "strip" | "panel";
 
@@ -166,6 +179,11 @@ class Hub {
   private readonly working = new Map<string, { since: number; last: number }>();
   /** Per terminal: since when an agent has waited for you. */
   private readonly waiting = new Map<string, number>();
+  /** Per session: its latest turn on the main thread, to tell when a usage limit stopped it. */
+  private readonly lastTurns = new Map<string, LastTurn>();
+  /** Per session and reset: how often Cockpit typed "continue" into it, and when last. */
+  private readonly resumeTries = new Map<string, { count: number; at: number }>();
+  private resuming = false;
   /** The status page's last summary, and whether the last read failed. */
   private serviceRaw: unknown = null;
   private serviceError = false;
@@ -245,8 +263,12 @@ class Hub {
     }
     const now = Date.now();
     this.trackAgents(now);
-    if (herdrWindow()?.visible === false) return;
-    const active = this.anyWorking() || now - this.lastActivity < ACTIVE_FOR_MS;
+    this.resumeHeld(cx);
+    // Hidden, Cockpit reads only while an agent may be stopping at a limit
+    // (to type "continue" into it when it resets).
+    const hidden = herdrWindow()?.visible === false;
+    if (hidden && !this.mayHold(now / 1000)) return;
+    const active = !hidden && (this.anyWorking() || now - this.lastActivity < ACTIVE_FOR_MS);
     const every = active
       ? this.config.pollSec * 1000
       : Math.max(IDLE_POLL_MS, this.config.pollSec * 1000);
@@ -512,6 +534,7 @@ class Hub {
       if (m.size === 0) this.sessionMeters.delete(sid);
     }
     this.history.prune(now / 1000);
+    this.pruneTurns(now / 1000);
     this.updateSpeed(now);
     await this.checkStatus(cx);
     if (now - this.lastPrune >= PRUNE_MS) {
@@ -614,9 +637,16 @@ class Hub {
     if (!chunk) return null;
     let earliest: number | null = null;
     const sid = sessionOfTranscript(file);
+    // The session's own transcript tells how its turns end; its subagents' don't.
+    const own = sid !== null && !file.includes("/subagents/");
     const keepFrom = Date.now() - KEEP_SESSION_MS;
     for (const line of chunk.lines) {
-      const e = parseUsageLine(line);
+      const parsed = parseAssistantLine(line);
+      if (own && parsed?.turn) {
+        const last = this.lastTurns.get(sid);
+        if (!last || parsed.turn.t >= last.t) this.lastTurns.set(sid, parsed.turn);
+      }
+      const e = parsed?.usage;
       if (!e) continue;
       earliest = Math.min(earliest ?? e.t / 1000, e.t / 1000);
       if (!this.seen.add(e.id)) continue;
@@ -815,6 +845,101 @@ class Hub {
       r.code === 0
         ? { text: `Typed ${text} into ${who}.`, error: false, at: Date.now() }
         : { text: `Couldn't type into ${who}: ${why}`, error: true, at: Date.now() };
+    this.publish();
+  }
+
+  /** The latest reading of each terminal's session. */
+  private latestByTerminal(): Map<string, TapReading> {
+    const latest = new Map<string, TapReading>();
+    for (const r of this.readings.values()) {
+      if (r.terminal === null) continue;
+      const known = latest.get(r.terminal);
+      if (!known || r.at > known.at) latest.set(r.terminal, r);
+    }
+    return latest;
+  }
+
+  /** The usage limit that stopped the agent in a terminal, while it waits for the reset. */
+  private holdOf(
+    address: string,
+    status: AgentStatus,
+    latest: ReadonlyMap<string, TapReading>,
+    now: number,
+  ): LimitHit | null {
+    const session = latest.get(address)?.sessionId;
+    return session ? heldAt(this.lastTurns.get(session), status === "working", now) : null;
+  }
+
+  /** Whether an agent waits at a limit, or one is nearly used up (an agent may stop at it). */
+  private mayHold(now: number): boolean {
+    if (!this.config.resume.auto) return false;
+    const limits = limitsAt(this.known, now);
+    const near = [limits.fiveHour, limits.sevenDay].some(
+      (l) => l !== null && l.window.usedPct >= NEAR_LIMIT_PCT,
+    );
+    return near || [...this.lastTurns.values()].some((t) => heldAt(t, false, now) !== null);
+  }
+
+  /** Forgets old turns: a limit's once its reset is long past, others after a few hours. */
+  private pruneTurns(now: number): void {
+    for (const [sid, turn] of this.lastTurns) {
+      const gone = turn.limit
+        ? now > turn.limit.resetsAt + RESUME_WITHIN_SEC
+        : now * 1000 - turn.t * 1000 > KEEP_TURN_MS;
+      if (gone) this.lastTurns.delete(sid);
+    }
+    for (const [key, tries] of this.resumeTries) {
+      if (now - tries.at > 2 * RESUME_WITHIN_SEC) this.resumeTries.delete(key);
+    }
+  }
+
+  /**
+   * Resume at reset: a minute after a usage limit resets, types "continue"
+   * into each agent it stopped (one per tick), unless the agent asks you
+   * something or works already.
+   */
+  private resumeHeld(cx: AsyncContext): void {
+    if (!this.config.resume.auto || this.resuming || this.demo) return;
+    const now = Date.now() / 1000;
+    const latest = this.latestByTerminal();
+    for (const a of agents()) {
+      if (!isClaude(a) || a.status === "blocked") continue;
+      const hit = this.holdOf(a.address, a.status, latest, now);
+      const session = latest.get(a.address)?.sessionId;
+      if (!hit || !session) continue;
+      const key = `${session}:${hit.resetsAt}`;
+      const tries = this.resumeTries.get(key);
+      if (!resumeDue(hit, now, tries)) continue;
+      this.resumeTries.set(key, { count: (tries?.count ?? 0) + 1, at: now });
+      this.resuming = true;
+      const who = this.model().agents.find((r) => r.address === a.address)?.name ?? "an agent";
+      cx.spawn(async () => {
+        try {
+          await this.resume(a.address, who, hit);
+        } finally {
+          this.resuming = false;
+        }
+      });
+      return;
+    }
+  }
+
+  /** Types "continue" into an agent whose limit has reset, checking first that it still waits. */
+  private async resume(terminal: string, who: string, hit: LimitHit): Promise<void> {
+    const agent = agents().find((a) => isClaude(a) && a.address === terminal);
+    if (!agent || agent.status === "working" || agent.status === "blocked") return;
+    const r = await exec("hc", ["send", terminal, RESUME_TEXT], { timeout: 20_000 }).catch(
+      (e: unknown) => ({ code: -1, stdout: "", stderr: errorText(e) }),
+    );
+    const why = r.stderr.trim() || r.stdout.trim() || `hc exited with ${r.code}`;
+    this.agentNote =
+      r.code === 0
+        ? {
+            text: `Typed ${RESUME_TEXT} into ${who}: its ${limitName(hit.kind)} limit reset.`,
+            error: false,
+            at: Date.now(),
+          }
+        : { text: `Couldn't resume ${who}: ${why}`, error: true, at: Date.now() };
     this.publish();
   }
 
@@ -1026,6 +1151,14 @@ class Hub {
       waiting: Object.fromEntries(
         [...this.waiting].map(([k, at]) => [k, Math.round((Date.now() - at) / 1000)]),
       ),
+      held: [...this.lastTurns]
+        .filter(([, t]) => t.limit !== null)
+        .map(([sid, t]) => ({
+          session: sid.slice(0, 8),
+          resetsAt: t.limit?.resetsAt,
+          kind: t.limit?.kind,
+        })),
+      resumeTries: this.resumeTries.size,
       status: this.config.lights.status
         ? { error: this.serviceError, level: this.service()?.status?.level ?? null }
         : "off",
@@ -1092,12 +1225,7 @@ class Hub {
     const now = Date.now() / 1000;
     if (this.demo) return buildModel(demoInput(now));
     const nowMs = Date.now();
-    const latest = new Map<string, TapReading>();
-    for (const r of this.readings.values()) {
-      if (r.terminal === null) continue;
-      const known = latest.get(r.terminal);
-      if (!known || r.at > known.at) latest.set(r.terminal, r);
-    }
+    const latest = this.latestByTerminal();
     const list: AgentLite[] = agents()
       .filter(isClaude)
       .map((a) => ({
@@ -1116,6 +1244,7 @@ class Hub {
         }),
         space: a.space_name,
         focused: a.focused,
+        hold: this.holdOf(a.address, a.status, latest, now),
       }));
     return buildModel({
       now,

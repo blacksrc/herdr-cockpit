@@ -7,6 +7,7 @@ import {
   countTokens,
   isTranscriptPath,
   nextOffset,
+  parseAssistantLine,
   parseTailOutput,
   parseUsageLine,
   readOrder,
@@ -191,6 +192,41 @@ describe("parseUsageLine", () => {
     ["a fragment of a skipped line", 'usage" and "assistant" in text'],
   ])("ignores %s", (_why, line) => {
     expect(parseUsageLine(line)).toBeNull();
+  });
+});
+
+describe("parseAssistantLine", () => {
+  it("tells how a main-thread turn ended", () => {
+    const line = assistant("msg_2", "2026-11-28T09:00:00Z", { output_tokens: 5 });
+    expect(parseAssistantLine(line)?.turn).toEqual({
+      t: Date.parse("2026-11-28T09:00:00Z") / 1000,
+      limit: null,
+    });
+    expect(parseAssistantLine(line)?.usage?.output).toBe(5);
+  });
+
+  it("notes a usage limit that stopped it", () => {
+    const line = assistant(
+      "msg_3",
+      "2026-11-28T09:00:00Z",
+      { input_tokens: 0, output_tokens: 0 },
+      {
+        isApiErrorMessage: true,
+        apiError: "usage_limit_reached",
+        apiErrorParams: {
+          rate_limit_info: { resetsAt: 1_795_828_800, rateLimitType: "five_hour" },
+        },
+      },
+    );
+    expect(parseAssistantLine(line)?.turn?.limit).toEqual({
+      resetsAt: 1_795_828_800,
+      kind: "five_hour",
+    });
+  });
+
+  it("leaves a subagent's turns out", () => {
+    const line = assistant("msg_4", "2026-11-28T09:00:00Z", {}, { isSidechain: true });
+    expect(parseAssistantLine(line)?.turn).toBeNull();
   });
 });
 

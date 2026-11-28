@@ -267,7 +267,7 @@ export function lightPill(l: Light, p: Palette, act?: (cx: Context) => void): Na
     .id(`light-${l.id}`)
     .flex_none()
     .h(20)
-    .px(SPACE.sm + 1)
+    .px(SPACE.xs + 1)
     .items_center()
     .rounded(RADIUS.sm + 1)
     .border_1()
