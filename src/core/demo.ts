@@ -1,0 +1,168 @@
+// Sample data for `herdr-app do cockpit.demo`: made-up agents and usage with
+// the default settings, for screenshots (preview.png) that show nobody's real
+// sessions. Halfway through a 5-hour window and a little too fast: the speed
+// is over its limit, the 5-hour gauge is above its glide path, and one agent
+// is waiting for you.
+
+import { cloneConfig, DEFAULT_CONFIG, type CockpitConfig } from "./config.ts";
+import type { AccountLimits } from "./limits.ts";
+import type { AgentLite, AgentStatus, ModelInput } from "./model.ts";
+import type { TapReading } from "./tap.ts";
+
+/** The settings the sample shows: the defaults, with reset times in the status bar. */
+export function demoConfig(): CockpitConfig {
+  const c = cloneConfig(DEFAULT_CONFIG);
+  c.strip.resetTimes = true;
+  return c;
+}
+
+interface SampleAgent {
+  name: string;
+  status: AgentStatus;
+  ctx: number;
+  cacheMin: number | null;
+  perMin: number;
+  workingMin: number;
+  waitingMin: number;
+}
+
+const AGENTS: readonly SampleAgent[] = [
+  {
+    name: "api-refactor",
+    status: "working",
+    ctx: 64,
+    cacheMin: 4,
+    perMin: 9800,
+    workingMin: 12,
+    waitingMin: 0,
+  },
+  {
+    name: "landing-page",
+    status: "working",
+    ctx: 38,
+    cacheMin: 58,
+    perMin: 5300,
+    workingMin: 6,
+    waitingMin: 0,
+  },
+  {
+    name: "test-runner",
+    status: "blocked",
+    ctx: 22,
+    cacheMin: 3,
+    perMin: 0,
+    workingMin: 0,
+    waitingMin: 3.4,
+  },
+  {
+    name: "docs-site",
+    status: "idle",
+    ctx: 9,
+    cacheMin: null,
+    perMin: 0,
+    workingMin: 0,
+    waitingMin: 0,
+  },
+  {
+    name: "db-migrations",
+    status: "done",
+    ctx: 81,
+    cacheMin: 41,
+    perMin: 0,
+    workingMin: 0,
+    waitingMin: 0,
+  },
+];
+
+const FIVE_HOURS = 5 * 3600;
+/** What one point of the 5-hour limit costs in the sample. */
+const TOKENS_PER_PCT = 29_000;
+const USED_5H = 50;
+
+function reading(i: number, a: SampleAgent, now: number, limits: boolean): TapReading {
+  return {
+    sessionId: `demo-${i}`,
+    terminal: `demo-t${i}`,
+    at: now - 3 - i,
+    transcriptPath: null,
+    cwd: null,
+    sessionName: a.name,
+    modelId: "claude-opus-5-5",
+    modelName: "Opus 5.5",
+    effort: "high",
+    fast: false,
+    costUsd: 4.2 + i * 3.1,
+    linesAdded: 320 + i * 140,
+    linesRemoved: 90 + i * 35,
+    apiMs: (25 + i * 11) * 60_000,
+    context: { usedPct: a.ctx, size: 1_000_000, tokens: a.ctx * 10_000 },
+    cache:
+      a.cacheMin === null
+        ? { warm: false, expiresAt: null, ttl: null, hitRatio: null }
+        : { warm: true, expiresAt: now + a.cacheMin * 60, ttl: "1h", hitRatio: 0.95 },
+    fiveHour: limits ? { usedPct: USED_5H, resetsAt: now + 2 * 3600 + 50 * 60 } : null,
+    sevenDay: limits ? { usedPct: 41, resetsAt: now + 3.6 * 86_400 } : null,
+    spend: null,
+  };
+}
+
+/**
+ * Tokens added up over the window so far, in bursts and lulls, ending at what
+ * the 5-hour percentage says was used.
+ */
+function sampleCurve(opened: number, now: number): Array<{ t: number; tokens: number }> {
+  const steps = 120;
+  const weights: number[] = [];
+  for (let k = 0; k < steps; k++) {
+    const x = k / steps;
+    const lull = x > 0.32 && x < 0.41 ? 0.15 : 1;
+    weights.push(lull * (0.55 + 0.45 * Math.sin(k / 3.7) ** 2 + 0.6 * x));
+  }
+  const total = USED_5H * TOKENS_PER_PCT;
+  const sum = weights.reduce((s, w) => s + w, 0);
+  const out = [{ t: opened, tokens: 0 }];
+  let acc = 0;
+  for (let k = 0; k < steps; k++) {
+    acc += ((weights[k] ?? 0) / sum) * total;
+    out.push({ t: opened + ((now - opened) * (k + 1)) / steps, tokens: acc });
+  }
+  return out;
+}
+
+/** Everything the views need, made up, as of `now` (unix seconds). */
+export function demoInput(now: number): ModelInput {
+  const readings = AGENTS.map((a, i) => reading(i + 1, a, now, i === 0));
+  const first = readings[0];
+  const limits: AccountLimits = {
+    fiveHour: first?.fiveHour ? { window: first.fiveHour, firstSeen: now - 600 } : null,
+    sevenDay: first?.sevenDay ? { window: first.sevenDay, firstSeen: now - 600 } : null,
+    spend: null,
+  };
+  const agents: AgentLite[] = AGENTS.map((a, i) => ({
+    address: `demo-t${i + 1}`,
+    pane: `demo-p${i + 1}`,
+    status: a.status,
+    name: a.name,
+    space: "work",
+    focused: i === 0,
+    activity: {
+      perMin: a.perMin,
+      ratePerMin: a.perMin,
+      workingSec: a.workingMin * 60,
+      waitingSec: a.waitingMin * 60,
+    },
+  }));
+  const resetsAt = first?.fiveHour?.resetsAt ?? now + 3 * 3600;
+  return {
+    now,
+    config: demoConfig(),
+    readings,
+    limits,
+    speed: { perMin: 15_100, tokensPerPct: TOKENS_PER_PCT, scaleMax: 25_000, recentPerMin: 12_400 },
+    agents,
+    focusedTerminal: "demo-t1",
+    connected: true,
+    curve: { points: sampleCurve(resetsAt - FIVE_HOURS, now), fromStart: true },
+    service: null,
+  };
+}

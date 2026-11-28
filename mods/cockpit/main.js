@@ -1098,7 +1098,7 @@ function projection(usedPct, now, resetsAt, range) {
 }
 
 // src/core/pace.ts
-const FIVE_HOURS = 18e3;
+const FIVE_HOURS$1 = 18e3;
 const SEVEN_DAYS = 604800;
 /** Too early to tell during the first 5% of a window. */
 const MIN_ELAPSED_SHARE = .05;
@@ -1652,7 +1652,7 @@ function tape$1(input) {
 	};
 }
 function glideModel(usedPct, resetsAt, input) {
-	const g = glideSlope(usedPct, resetsAt, FIVE_HOURS, input.now, input.config.pace.glideBand);
+	const g = glideSlope(usedPct, resetsAt, FIVE_HOURS$1, input.now, input.config.pace.glideBand);
 	if (!g) return null;
 	const level = g.mark === "above" ? g.deviation > GLIDE_CRIT_PTS ? "crit" : "warn" : g.mark === "on" ? "ok" : "idle";
 	return {
@@ -1703,7 +1703,7 @@ function fuel$1(id, input) {
 	const { config, now } = input;
 	const style = timeStyle(config);
 	const w = seen.window;
-	const windowSec = id === "fiveHour" ? FIVE_HOURS : SEVEN_DAYS;
+	const windowSec = id === "fiveHour" ? FIVE_HOURS$1 : SEVEN_DAYS;
 	const used = clamp(w.usedPct, 0, 100);
 	const left = 100 - used;
 	const shown = config.fuel.show === "left" ? left : used;
@@ -1763,7 +1763,7 @@ function glideChart$1(five, input) {
 	const resetsAt = input.limits.fiveHour?.window.resetsAt ?? null;
 	if (!five?.glide || resetsAt === null) return null;
 	const { now, config } = input;
-	const opened = resetsAt - FIVE_HOURS;
+	const opened = resetsAt - FIVE_HOURS$1;
 	const curve = input.curve ? glideCurve(input.curve.points, five.usedPct, input.speed.tokensPerPct, input.curve.fromStart).filter((p) => p.t >= opened && p.t <= now) : [];
 	const proj = projection(five.usedPct, now, resetsAt, five.range?.sec ?? null);
 	return {
@@ -2028,6 +2028,187 @@ function buildModel(input) {
 	};
 }
 
+// src/core/demo.ts
+/** The settings the sample shows: the defaults, with reset times in the status bar. */
+function demoConfig() {
+	const c = cloneConfig(DEFAULT_CONFIG);
+	c.strip.resetTimes = true;
+	return c;
+}
+const AGENTS = [
+	{
+		name: "api-refactor",
+		status: "working",
+		ctx: 64,
+		cacheMin: 4,
+		perMin: 9800,
+		workingMin: 12,
+		waitingMin: 0
+	},
+	{
+		name: "landing-page",
+		status: "working",
+		ctx: 38,
+		cacheMin: 58,
+		perMin: 5300,
+		workingMin: 6,
+		waitingMin: 0
+	},
+	{
+		name: "test-runner",
+		status: "blocked",
+		ctx: 22,
+		cacheMin: 3,
+		perMin: 0,
+		workingMin: 0,
+		waitingMin: 3.4
+	},
+	{
+		name: "docs-site",
+		status: "idle",
+		ctx: 9,
+		cacheMin: null,
+		perMin: 0,
+		workingMin: 0,
+		waitingMin: 0
+	},
+	{
+		name: "db-migrations",
+		status: "done",
+		ctx: 81,
+		cacheMin: 41,
+		perMin: 0,
+		workingMin: 0,
+		waitingMin: 0
+	}
+];
+const FIVE_HOURS = 18e3;
+/** What one point of the 5-hour limit costs in the sample. */
+const TOKENS_PER_PCT = 29e3;
+const USED_5H = 50;
+function reading(i, a, now, limits) {
+	return {
+		sessionId: `demo-${i}`,
+		terminal: `demo-t${i}`,
+		at: now - 3 - i,
+		transcriptPath: null,
+		cwd: null,
+		sessionName: a.name,
+		modelId: "claude-opus-5-5",
+		modelName: "Opus 5.5",
+		effort: "high",
+		fast: false,
+		costUsd: 4.2 + i * 3.1,
+		linesAdded: 320 + i * 140,
+		linesRemoved: 90 + i * 35,
+		apiMs: (25 + i * 11) * 6e4,
+		context: {
+			usedPct: a.ctx,
+			size: 1e6,
+			tokens: a.ctx * 1e4
+		},
+		cache: a.cacheMin === null ? {
+			warm: false,
+			expiresAt: null,
+			ttl: null,
+			hitRatio: null
+		} : {
+			warm: true,
+			expiresAt: now + a.cacheMin * 60,
+			ttl: "1h",
+			hitRatio: .95
+		},
+		fiveHour: limits ? {
+			usedPct: USED_5H,
+			resetsAt: now + 7200 + 3e3
+		} : null,
+		sevenDay: limits ? {
+			usedPct: 41,
+			resetsAt: now + 311040
+		} : null,
+		spend: null
+	};
+}
+/**
+* Tokens added up over the window so far, in bursts and lulls, ending at what
+* the 5-hour percentage says was used.
+*/
+function sampleCurve(opened, now) {
+	const steps = 120;
+	const weights = [];
+	for (let k = 0; k < steps; k++) {
+		const x = k / steps;
+		const lull = x > .32 && x < .41 ? .15 : 1;
+		weights.push(lull * (.55 + .45 * Math.sin(k / 3.7) ** 2 + .6 * x));
+	}
+	const total = USED_5H * TOKENS_PER_PCT;
+	const sum = weights.reduce((s, w) => s + w, 0);
+	const out = [{
+		t: opened,
+		tokens: 0
+	}];
+	let acc = 0;
+	for (let k = 0; k < steps; k++) {
+		acc += (weights[k] ?? 0) / sum * total;
+		out.push({
+			t: opened + (now - opened) * (k + 1) / steps,
+			tokens: acc
+		});
+	}
+	return out;
+}
+/** Everything the views need, made up, as of `now` (unix seconds). */
+function demoInput(now) {
+	const readings = AGENTS.map((a, i) => reading(i + 1, a, now, i === 0));
+	const first = readings[0];
+	const limits = {
+		fiveHour: first?.fiveHour ? {
+			window: first.fiveHour,
+			firstSeen: now - 600
+		} : null,
+		sevenDay: first?.sevenDay ? {
+			window: first.sevenDay,
+			firstSeen: now - 600
+		} : null,
+		spend: null
+	};
+	const agents = AGENTS.map((a, i) => ({
+		address: `demo-t${i + 1}`,
+		pane: `demo-p${i + 1}`,
+		status: a.status,
+		name: a.name,
+		space: "work",
+		focused: i === 0,
+		activity: {
+			perMin: a.perMin,
+			ratePerMin: a.perMin,
+			workingSec: a.workingMin * 60,
+			waitingSec: a.waitingMin * 60
+		}
+	}));
+	const resetsAt = first?.fiveHour?.resetsAt ?? now + 10800;
+	return {
+		now,
+		config: demoConfig(),
+		readings,
+		limits,
+		speed: {
+			perMin: 15100,
+			tokensPerPct: TOKENS_PER_PCT,
+			scaleMax: 25e3,
+			recentPerMin: 12400
+		},
+		agents,
+		focusedTerminal: "demo-t1",
+		connected: true,
+		curve: {
+			points: sampleCurve(resetsAt - FIVE_HOURS, now),
+			fromStart: true
+		},
+		service: null
+	};
+}
+
 // src/core/names.ts
 /** A title without the status glyphs agents put in front ("✳ Fix login" → "Fix login"). */
 function cleanTitle(title) {
@@ -2196,6 +2377,8 @@ var Hub = class {
 	/** Tokens added up over the 5-hour window, for the glide chart. */
 	curve = null;
 	recentPerMin = null;
+	/** Showing sample data (`cockpit.demo`), for screenshots. */
+	demo = false;
 	/** A note under the panel's header after typing into an agent, or why it failed. */
 	agentNote = null;
 	seen = new BoundedSet(5e4);
@@ -2466,7 +2649,7 @@ var Hub = class {
 	}
 	/** Transcripts written to within a 5-hour window, plus any a fresh reading names. */
 	async discover() {
-		const minutes = String(Math.max(this.config.pace.windowMin, FIVE_HOURS / 60) + 5);
+		const minutes = String(Math.max(this.config.pace.windowMin, FIVE_HOURS$1 / 60) + 5);
 		const r = await exec("find", [
 			`${this.claudeDir()}/projects`,
 			"-type",
@@ -2634,7 +2817,7 @@ var Hub = class {
 		this.recentPerMin = this.sawTranscripts ? this.meter.perMinute(now, 18e5, mode) : null;
 		const covered = this.coveredFrom();
 		if (fiveNow?.resetsAt != null && covered !== null) {
-			const opened = fiveNow.resetsAt - FIVE_HOURS;
+			const opened = fiveNow.resetsAt - FIVE_HOURS$1;
 			const start = Math.max(opened, covered);
 			this.curve = start < nowSec ? {
 				points: this.meter.cumulative(start * 1e3, now, CURVE_STEPS, mode),
@@ -2911,8 +3094,18 @@ var Hub = class {
 			error: this.serviceError
 		};
 	}
+	/** Shows made-up agents and usage with the default settings, or the real ones again. */
+	toggleDemo() {
+		this.demo = !this.demo;
+		this.publish();
+	}
+	/** The settings the views follow: the sample's while it shows. */
+	shownConfig() {
+		return this.demo ? demoConfig() : this.config;
+	}
 	model() {
 		const now = Date.now() / 1e3;
+		if (this.demo) return buildModel(demoInput(now));
 		const nowMs = Date.now();
 		const latest = /* @__PURE__ */ new Map();
 		for (const r of this.readings.values()) {
@@ -3797,6 +3990,7 @@ var Cockpit = class extends View {
 		}
 		if (c === "panel") this.open("main");
 		else if (c === "settings") this.open("settings", true);
+		else if (c === "demo") hub.toggleDemo();
 		else if (c === "connect" || c === "disconnect") cx.spawn(async () => {
 			await hub.now(c);
 		});
@@ -3841,6 +4035,7 @@ var Cockpit = class extends View {
 	}
 	/** What a lit warning light does: jump to the agent it's about, or open its page. */
 	act(action) {
+		if (hub.demo) return;
 		if (action.kind === "focus") run("pane.focus", { pane: action.pane });
 		else hub.openUrl(action.url);
 	}
@@ -3852,7 +4047,9 @@ var Cockpit = class extends View {
 				cx.notify();
 			},
 			close: this.inWindow ? () => this.closeSelf() : null,
-			focusAgent: (pane) => run("pane.focus", { pane }),
+			focusAgent: (pane) => {
+				if (!hub.demo) run("pane.focus", { pane });
+			},
 			toggleAgents: (cx) => {
 				this.agentsExpanded = !this.agentsExpanded;
 				cx.notify();
@@ -3864,6 +4061,7 @@ var Cockpit = class extends View {
 			pick: (kind, value, target, cx) => {
 				this.menu = null;
 				cx.notify();
+				if (hub.demo) return;
 				cx.spawn(async () => {
 					await hub.typeInto(target.terminal, `/${kind} ${value}`, target.name);
 				});
@@ -3911,7 +4109,8 @@ var Cockpit = class extends View {
 		};
 	}
 	render(_cx) {
-		const p = palette(glideMs(hub.config.animation), hub.config.display.colorBlind);
+		const cfg = hub.shownConfig();
+		const p = palette(glideMs(cfg.animation), cfg.display.colorBlind);
 		const onSize = (size, cx) => {
 			if (Math.round(size.width) !== Math.round(this.width)) {
 				this.width = size.width;
@@ -3924,7 +4123,7 @@ var Cockpit = class extends View {
 			} catch {
 				this.viewport = null;
 			}
-			return renderStrip(hub.model(), hub.config, p, this.width, {
+			return renderStrip(hub.model(), cfg, p, this.width, {
 				open: (_cx, page) => this.open(page),
 				act: (action) => this.act(action)
 			}).on_size_change(onSize);
@@ -3936,7 +4135,7 @@ var Cockpit = class extends View {
 			connected: hub.connected,
 			configFile: paths().configFile
 		}, p, this.settingsActions()).on_size_change(onSize);
-		return renderPanel(hub.model(), hub.config, hub.warnings, p, {
+		return renderPanel(hub.model(), cfg, hub.warnings, p, {
 			width: this.width,
 			agentsExpanded: this.agentsExpanded,
 			menu: this.menu,

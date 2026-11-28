@@ -3,7 +3,7 @@
 Instruments for your Claude Code agents, in [Herdr](https://herdr.dev)'s status bar: a
 speed tape with a speed limit, fuel gauges for your usage limits, and warning lights.
 
-<!-- ![Cockpit's strip and panel](preview.png) -->
+![Cockpit's panel above its strip in Herdr's status bar (sample data)](preview.png)
 
 ## What you get
 
@@ -273,6 +273,9 @@ pnpm herdr:link     # link mods/cockpit into ~/.config/herdr-app/mods
 pnpm dev            # rebuild on save; Herdr reloads within a second
 pnpm verify         # lint, format, typecheck, test, build
 ```
+
+`herdr-app do cockpit.demo` switches Cockpit to made-up agents and usage with the default
+settings, and back. `preview.png` is a capture of that, so it shows nobody's sessions.
 
 | Path                           |                                                                                   |
 | ------------------------------ | --------------------------------------------------------------------------------- |

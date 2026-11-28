@@ -51,6 +51,7 @@ import {
   type AgentStatus,
   type Model,
 } from "../core/model.ts";
+import { demoConfig, demoInput } from "../core/demo.ts";
 import { agentName } from "../core/names.ts";
 import {
   calibrate,
@@ -167,6 +168,8 @@ class Hub {
   /** Tokens added up over the 5-hour window, for the glide chart. */
   private curve: { points: Array<{ t: number; tokens: number }>; fromStart: boolean } | null = null;
   private recentPerMin: number | null = null;
+  /** Showing sample data (`cockpit.demo`), for screenshots. */
+  demo = false;
   /** A note under the panel's header after typing into an agent, or why it failed. */
   agentNote: { text: string; error: boolean; at: number } | null = null;
   private readonly seen = new BoundedSet<string>(50_000);
@@ -991,8 +994,20 @@ class Hub {
     };
   }
 
+  /** Shows made-up agents and usage with the default settings, or the real ones again. */
+  toggleDemo(): void {
+    this.demo = !this.demo;
+    this.publish();
+  }
+
+  /** The settings the views follow: the sample's while it shows. */
+  shownConfig(): CockpitConfig {
+    return this.demo ? demoConfig() : this.config;
+  }
+
   model(): Model {
     const now = Date.now() / 1000;
+    if (this.demo) return buildModel(demoInput(now));
     const nowMs = Date.now();
     const latest = new Map<string, TapReading>();
     for (const r of this.readings.values()) {

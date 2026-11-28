@@ -93,6 +93,7 @@ export default class Cockpit extends View implements HubView {
     }
     if (c === "panel") this.open("main");
     else if (c === "settings") this.open("settings", true);
+    else if (c === "demo") hub.toggleDemo();
     else if (c === "connect" || c === "disconnect") {
       cx.spawn(async () => {
         await hub.now(c);
@@ -141,6 +142,7 @@ export default class Cockpit extends View implements HubView {
 
   /** What a lit warning light does: jump to the agent it's about, or open its page. */
   private act(action: LightAction): void {
+    if (hub.demo) return;
     if (action.kind === "focus") run("pane.focus", { pane: action.pane });
     else void hub.openUrl(action.url);
   }
@@ -153,7 +155,9 @@ export default class Cockpit extends View implements HubView {
         cx.notify();
       },
       close: this.inWindow ? () => this.closeSelf() : null,
-      focusAgent: (pane) => run("pane.focus", { pane }),
+      focusAgent: (pane) => {
+        if (!hub.demo) run("pane.focus", { pane });
+      },
       toggleAgents: (cx) => {
         this.agentsExpanded = !this.agentsExpanded;
         cx.notify();
@@ -165,6 +169,7 @@ export default class Cockpit extends View implements HubView {
       pick: (kind, value, target, cx) => {
         this.menu = null;
         cx.notify();
+        if (hub.demo) return;
         cx.spawn(async () => {
           await hub.typeInto(target.terminal, `/${kind} ${value}`, target.name);
         });
@@ -212,7 +217,8 @@ export default class Cockpit extends View implements HubView {
   }
 
   override render(_cx: Context): NativeElement {
-    const p = palette(glideMs(hub.config.animation), hub.config.display.colorBlind);
+    const cfg = hub.shownConfig();
+    const p = palette(glideMs(cfg.animation), cfg.display.colorBlind);
     const onSize = (size: { width: number; height: number }, cx: Context) => {
       if (Math.round(size.width) !== Math.round(this.width)) {
         this.width = size.width;
@@ -226,7 +232,7 @@ export default class Cockpit extends View implements HubView {
       } catch {
         this.viewport = null;
       }
-      return renderStrip(hub.model(), hub.config, p, this.width, {
+      return renderStrip(hub.model(), cfg, p, this.width, {
         open: (_cx, page) => this.open(page),
         act: (action) => this.act(action),
       }).on_size_change(onSize);
@@ -246,7 +252,7 @@ export default class Cockpit extends View implements HubView {
     }
     return renderPanel(
       hub.model(),
-      hub.config,
+      cfg,
       hub.warnings,
       p,
       {
