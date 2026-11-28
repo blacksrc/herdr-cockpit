@@ -1,0 +1,146 @@
+// Your usual 5-hour window: how much of the limit you had used by each point
+// of the windows Cockpit has seen. It records the 5-hour limit as Claude Code
+// reports it (a sample whenever it moves, and every few minutes), keeps the
+// last windows in data/cockpit/windows.json, and the glide chart draws their
+// median faintly: "faster than usual today".
+
+/** One 5-hour window as Cockpit saw it. */
+export interface WindowRecord {
+  /** When it reset, unix seconds; it opened five hours before. */
+  resetsAt: number;
+  /** [minutes since it opened, percent used], oldest first. */
+  samples: Array<[number, number]>;
+}
+
+/** The usual window: percent used by each point, the median of the windows seen. */
+export interface UsualWindow {
+  /** [minutes since opening, percent used], every STEP_MIN minutes from 0 to 300. */
+  points: Array<[number, number]>;
+  /** How many windows it's the median of. */
+  count: number;
+}
+
+export const WINDOW_MIN = 300;
+/** A sample at least this often while the limit doesn't move. */
+const SAMPLE_MIN = 5;
+/** Windows kept, newest; and no older than this. */
+const KEEP_WINDOWS = 30;
+const KEEP_DAYS = 21;
+/** The usual line shows once this many windows were seen. */
+export const MIN_WINDOWS = 3;
+const STEP_MIN = 5;
+
+type Obj = Record<string, unknown>;
+
+function isObj(v: unknown): v is Obj {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function finite(v: unknown): v is number {
+  return typeof v === "number" && Number.isFinite(v);
+}
+
+function round1(n: number): number {
+  return Math.round(n * 10) / 10;
+}
+
+/**
+ * The windows with a reading of the 5-hour limit added: `usedPct` at `now`,
+ * in the window that resets at `resetsAt`. Null when nothing needs keeping
+ * (the limit hasn't moved, and the last sample is recent).
+ */
+export function recordWindow(
+  windows: readonly WindowRecord[],
+  resetsAt: number,
+  now: number,
+  usedPct: number,
+): WindowRecord[] | null {
+  const key = Math.round(resetsAt / 60) * 60;
+  const minutes = round1(Math.min(WINDOW_MIN, Math.max(0, (now - (key - WINDOW_MIN * 60)) / 60)));
+  const pct = round1(Math.min(100, Math.max(0, usedPct)));
+  if (!(now < key) || !finite(minutes)) return null;
+  const at = windows.findIndex((w) => w.resetsAt === key);
+  const w = at >= 0 ? windows[at] : undefined;
+  const last = w?.samples[w.samples.length - 1];
+  if (last && pct === last[1] && minutes - last[0] < SAMPLE_MIN) return null;
+  if (last && minutes <= last[0]) return null;
+  const next: WindowRecord = { resetsAt: key, samples: [...(w?.samples ?? []), [minutes, pct]] };
+  const out = windows.filter((x) => x.resetsAt !== key);
+  out.push(next);
+  return prune(out, now);
+}
+
+/** The newest KEEP_WINDOWS, none older than KEEP_DAYS, oldest first. */
+function prune(windows: WindowRecord[], now: number): WindowRecord[] {
+  return windows
+    .filter((w) => now - w.resetsAt < KEEP_DAYS * 86_400)
+    .toSorted((a, b) => a.resetsAt - b.resetsAt)
+    .slice(-KEEP_WINDOWS);
+}
+
+/**
+ * Percent used `minutes` into a window: straight from nothing at its opening
+ * to the first sample, straight between samples, flat after the last.
+ */
+export function usedAt(samples: ReadonlyArray<readonly [number, number]>, minutes: number): number {
+  let prev: readonly [number, number] = [0, 0];
+  for (const s of samples) {
+    if (minutes <= s[0]) {
+      const span = s[0] - prev[0];
+      return span <= 0 ? s[1] : prev[1] + ((s[1] - prev[1]) * (minutes - prev[0])) / span;
+    }
+    prev = s;
+  }
+  return prev[1];
+}
+
+/** A finished window seen well enough to count: from near its opening (or with little used then), with a few samples. */
+function usable(w: WindowRecord, now: number): boolean {
+  const first = w.samples[0];
+  if (w.resetsAt > now || w.samples.length < 3 || !first) return false;
+  return first[0] <= 60 || first[1] <= 10;
+}
+
+function median(values: number[]): number {
+  const s = values.toSorted((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 === 1 ? (s[mid] ?? 0) : ((s[mid - 1] ?? 0) + (s[mid] ?? 0)) / 2;
+}
+
+/** The usual window from the finished ones; null until MIN_WINDOWS of them were seen. */
+export function usualWindow(windows: readonly WindowRecord[], now: number): UsualWindow | null {
+  const seen = windows.filter((w) => usable(w, now));
+  if (seen.length < MIN_WINDOWS) return null;
+  const points: Array<[number, number]> = [];
+  for (let m = 0; m <= WINDOW_MIN; m += STEP_MIN) {
+    points.push([m, round1(median(seen.map((w) => usedAt(w.samples, m))))]);
+  }
+  return { points, count: seen.length };
+}
+
+/** windows.json's text: the windows, compact. */
+export function serializeWindows(windows: readonly WindowRecord[]): string {
+  return `${JSON.stringify({ version: 1, windows })}\n`;
+}
+
+/** The windows in windows.json; anything unreadable is left out. */
+export function parseWindows(text: string | null): WindowRecord[] {
+  if (text === null) return [];
+  let o: unknown;
+  try {
+    o = JSON.parse(text);
+  } catch {
+    return [];
+  }
+  if (!isObj(o) || !Array.isArray(o.windows)) return [];
+  const out: WindowRecord[] = [];
+  for (const w of o.windows) {
+    if (!isObj(w) || !finite(w.resetsAt) || !Array.isArray(w.samples)) continue;
+    const samples = w.samples.filter(
+      (s): s is [number, number] =>
+        Array.isArray(s) && s.length === 2 && finite(s[0]) && finite(s[1]),
+    );
+    out.push({ resetsAt: w.resetsAt, samples });
+  }
+  return out.toSorted((a, b) => a.resetsAt - b.resetsAt).slice(-KEEP_WINDOWS);
+}

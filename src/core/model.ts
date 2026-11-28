@@ -26,6 +26,7 @@ import {
   type GlideMark,
 } from "./glide.ts";
 import type { Action } from "./doing.ts";
+import { usedAt, type UsualWindow } from "./ghost.ts";
 import { limitName, type LimitHit } from "./hold.ts";
 import type { AccountLimits } from "./limits.ts";
 import { averagePace, FIVE_HOURS, SEVEN_DAYS, speedLimit, type PaceInfo } from "./pace.ts";
@@ -106,6 +107,8 @@ export interface ModelInput {
   curve?: { points: ReadonlyArray<{ t: number; tokens: number }>; fromStart: boolean } | null;
   /** The status page, once read; null while STATUS is off. */
   service?: { status: ServiceStatus | null; error: boolean } | null;
+  /** Your usual 5-hour window, once enough windows were seen. */
+  usual?: UsualWindow | null;
 }
 
 export interface TapeModel {
@@ -200,6 +203,10 @@ export interface GlideChart {
   glide: GlideModel;
   openedLabel: string;
   resetLabel: string;
+  /** Your usual window over this one's span, drawn faintly; null until enough were seen. */
+  ghost: CurvePoint[] | null;
+  /** This window against the usual one: "faster than usual". */
+  usual: { text: string; detail: string } | null;
 }
 
 export interface ContextModel {
@@ -574,6 +581,7 @@ function glideChart(five: FuelModel | null, input: ModelInput): GlideChart | nul
       ).filter((p) => p.t >= opened && p.t <= now)
     : [];
   const proj = projection(five.usedPct, now, resetsAt, five.range?.sec ?? null);
+  const usual = config.panel.ghost ? (input.usual ?? null) : null;
   return {
     opened,
     resetsAt,
@@ -585,6 +593,26 @@ function glideChart(five: FuelModel | null, input: ModelInput): GlideChart | nul
     glide: five.glide,
     openedLabel: formatClock(opened, config.display.clock),
     resetLabel: formatClock(resetsAt, config.display.clock),
+    ghost: usual ? usual.points.map(([m, pct]) => ({ t: opened + m * 60, pct })) : null,
+    usual: usual ? usualNote(usual, five.usedPct, (now - opened) / 60) : null,
+  };
+}
+
+/** This window against the usual one, by now: "faster than usual" within 5 points either way is "as usual". */
+function usualNote(
+  usual: UsualWindow,
+  usedPct: number,
+  minutes: number,
+): { text: string; detail: string } {
+  const typical = usedAt(usual.points, minutes);
+  const diff = usedPct - typical;
+  const pts = Math.round(Math.abs(diff));
+  const text = pts < 5 ? "as usual" : diff > 0 ? "faster than usual" : "slower than usual";
+  const by =
+    pts < 1 ? "the same" : `${pts} ${pts === 1 ? "point" : "points"} ${diff > 0 ? "more" : "less"}`;
+  return {
+    text,
+    detail: `The faint line is your usual 5-hour window: the median of the last ${usual.count} windows Cockpit saw. By this point you usually use ${formatPercent(typical)}; this window, ${formatPercent(usedPct)} (${by}).`,
   };
 }
 

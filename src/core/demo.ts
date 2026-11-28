@@ -5,6 +5,7 @@
 // is waiting for you.
 
 import { cloneConfig, DEFAULT_CONFIG, type CockpitConfig } from "./config.ts";
+import type { UsualWindow } from "./ghost.ts";
 import type { AccountLimits } from "./limits.ts";
 import type { AgentLite, AgentStatus, ModelInput } from "./model.ts";
 import type { TapReading } from "./tap.ts";
@@ -14,6 +15,16 @@ export function demoConfig(): CockpitConfig {
   const c = cloneConfig(DEFAULT_CONFIG);
   c.strip.resetTimes = true;
   return c;
+}
+
+/** The sample's usual window: a calmer day than this one, about 70% used by the reset. */
+function sampleUsual(): UsualWindow {
+  const points: Array<[number, number]> = [];
+  for (let m = 0; m <= 300; m += 5) {
+    const x = m / 300;
+    points.push([m, Math.round(700 * (3 * x * x - 2 * x * x * x)) / 10]);
+  }
+  return { points, count: 12 };
 }
 
 interface SampleAgent {
@@ -172,5 +183,6 @@ export function demoInput(now: number): ModelInput {
     connected: true,
     curve: { points: sampleCurve(resetsAt - FIVE_HOURS, now), fromStart: true },
     service: null,
+    usual: sampleUsual(),
   };
 }

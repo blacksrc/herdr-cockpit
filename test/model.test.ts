@@ -559,6 +559,40 @@ describe("now doing", () => {
   });
 });
 
+describe("usual window", () => {
+  // Usually 1% every 5 minutes; this window is 2 hours in with 35% used.
+  const points: Array<[number, number]> = [];
+  for (let m = 0; m <= 300; m += 5) points.push([m, m / 5]);
+  const usual = { points, count: 9 };
+
+  it("draws your usual window faintly and says how this one compares", () => {
+    const g = buildModel(input({ usual })).glide;
+    const opened = NOW - 2 * 3600;
+    expect(g?.ghost?.[0]).toEqual({ t: opened, pct: 0 });
+    expect(g?.ghost?.at(-1)).toEqual({ t: opened + 300 * 60, pct: 60 });
+    expect(g?.usual).toEqual({
+      text: "faster than usual",
+      detail:
+        "The faint line is your usual 5-hour window: the median of the last 9 windows Cockpit saw. By this point you usually use 24%; this window, 35% (11 points more).",
+    });
+  });
+
+  it("calls a few points either way as usual, and fewer slower", () => {
+    const near = reading({ fiveHour: { usedPct: 27, resetsAt: NOW + 3 * 3600 } });
+    expect(buildModel(input({ usual, readings: [near] })).glide?.usual?.text).toBe("as usual");
+    const low = reading({ fiveHour: { usedPct: 10, resetsAt: NOW + 3 * 3600 } });
+    expect(buildModel(input({ usual, readings: [low] })).glide?.usual?.text).toBe(
+      "slower than usual",
+    );
+  });
+
+  it("is left out before enough windows were seen, or with the setting off", () => {
+    expect(buildModel(input()).glide).toMatchObject({ ghost: null, usual: null });
+    const off = withValue(DEFAULT_CONFIG, "panel.ghost", false);
+    expect(buildModel(input({ usual }, off)).glide?.ghost).toBeNull();
+  });
+});
+
 describe("spare fuel", () => {
   // 60% of the 5-hour limit left, 20 minutes before it resets.
   const nearReset = reading({ fiveHour: { usedPct: 40, resetsAt: NOW + 20 * 60 } });

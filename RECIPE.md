@@ -63,7 +63,12 @@ Settings, where every item can be switched on or off.
   - glide path: "Glide path · 5-hour" with "▲ 8 pts above" on the right, then a 64px chart
     from the window's opening to its reset: the dashed glide path, real use as a line with
     a light fill, a dot at now and a dashed projection at this speed (red when it empties
-    before the reset), with the times underneath;
+    before the reset), with the times underneath; and faintly, your usual window, with
+    "· faster than usual" (or "as usual", "slower than usual") after the title;
+  - the usual window: Cockpit samples the 5-hour limit as it's reported (when it moves,
+    and every 5 minutes) into `data/cockpit/windows.json` (times and percentages only, the
+    last 30 windows), and draws the median of the finished windows it saw from near their
+    opening, once there are 3 (Settings → Panel → Usual window);
   - agents: column heads, then a row per Claude Code agent (40px, 8px corners, the focused
     one highlighted): a status dot, its name with "now doing" under it, and the chosen
     columns: context (bar and percent), prompt cache, speed, cost, lines changed, time. Up

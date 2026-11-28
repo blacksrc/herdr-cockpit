@@ -1,0 +1,135 @@
+import { describe, expect, it } from "vitest";
+import {
+  MIN_WINDOWS,
+  parseWindows,
+  recordWindow,
+  serializeWindows,
+  usedAt,
+  usualWindow,
+  type WindowRecord,
+} from "../src/core/ghost.ts";
+
+const H = 3600;
+// A window that resets on the hour; it opened five hours before.
+const RESET = 1_795_828_800;
+const OPEN = RESET - 5 * H;
+
+/** A finished window that used `pct(minutes)`, sampled every 30 minutes. */
+function finished(resetsAt: number, pct: (m: number) => number): WindowRecord {
+  const samples: Array<[number, number]> = [];
+  for (let m = 10; m <= 300; m += 30) samples.push([m, pct(m)]);
+  return { resetsAt, samples };
+}
+
+describe("recordWindow", () => {
+  it("starts a window with its first reading, minutes after it opened", () => {
+    expect(recordWindow([], RESET, OPEN + 12 * 60, 3)).toEqual([
+      { resetsAt: RESET, samples: [[12, 3]] },
+    ]);
+  });
+
+  it("adds a sample when the limit moves, or every few minutes", () => {
+    const one = recordWindow([], RESET, OPEN + 600, 3) ?? [];
+    expect(recordWindow(one, RESET, OPEN + 660, 3)).toBeNull();
+    expect(recordWindow(one, RESET, OPEN + 660, 4)?.[0]?.samples).toEqual([
+      [10, 3],
+      [11, 4],
+    ]);
+    expect(recordWindow(one, RESET, OPEN + 900, 3)?.[0]?.samples).toHaveLength(2);
+  });
+
+  it("ignores a reading of a window that has reset", () => {
+    expect(recordWindow([], RESET, RESET + 5, 40)).toBeNull();
+  });
+
+  it("keeps the newest windows, oldest first", () => {
+    let windows: WindowRecord[] = [];
+    for (let i = 0; i < 40; i++) {
+      const reset = RESET + i * 5 * H;
+      windows = recordWindow(windows, reset, reset - 4 * H, 10) ?? windows;
+    }
+    expect(windows).toHaveLength(30);
+    expect(windows[0]?.resetsAt).toBe(RESET + 10 * 5 * H);
+    expect(windows[29]?.resetsAt).toBe(RESET + 39 * 5 * H);
+  });
+});
+
+describe("usedAt", () => {
+  const samples: Array<[number, number]> = [
+    [60, 20],
+    [120, 30],
+  ];
+
+  it("goes straight from nothing at the opening, between samples, and flat after", () => {
+    expect(usedAt(samples, 0)).toBe(0);
+    expect(usedAt(samples, 30)).toBe(10);
+    expect(usedAt(samples, 90)).toBe(25);
+    expect(usedAt(samples, 250)).toBe(30);
+  });
+});
+
+const steady = (r: number) => finished(r, (m) => Math.round(m / 4));
+
+describe("usualWindow", () => {
+  it(`waits for ${MIN_WINDOWS} finished windows`, () => {
+    const two = [steady(RESET - 10 * H), steady(RESET - 5 * H)];
+    expect(usualWindow(two, RESET + 60)).toBeNull();
+    const three = [...two, steady(RESET)];
+    expect(usualWindow(three, RESET + 60)?.count).toBe(3);
+  });
+
+  it("is the median at each point", () => {
+    const windows = [
+      finished(RESET - 10 * H, () => 10),
+      finished(RESET - 5 * H, () => 50),
+      finished(RESET, () => 30),
+    ];
+    const usual = usualWindow(windows, RESET + 60);
+    expect(usual?.points[0]).toEqual([0, 0]);
+    expect(usual?.points.find(([m]) => m === 150)?.[1]).toBe(30);
+    expect(usual?.points.at(-1)).toEqual([300, 30]);
+  });
+
+  it("leaves out the window still open, and ones seen only late", () => {
+    const late: WindowRecord = {
+      resetsAt: RESET - 15 * H,
+      samples: [
+        [200, 60],
+        [250, 70],
+        [290, 75],
+      ],
+    };
+    const open = steady(RESET + 5 * H);
+    const windows = [late, steady(RESET - 10 * H), steady(RESET - 5 * H), open];
+    expect(usualWindow(windows, RESET + 60)).toBeNull();
+  });
+});
+
+describe("windows.json", () => {
+  it("reads back what it wrote", () => {
+    const windows = [steadyWindow()];
+    expect(parseWindows(serializeWindows(windows))).toEqual(windows);
+  });
+
+  it("skips what it can't read", () => {
+    expect(parseWindows(null)).toEqual([]);
+    expect(parseWindows("{oops")).toEqual([]);
+    const text = JSON.stringify({
+      windows: [
+        { resetsAt: "soon", samples: [] },
+        {
+          resetsAt: RESET,
+          samples: [
+            [1, 2],
+            ["x", 3],
+          ],
+        },
+      ],
+    });
+    expect(parseWindows(text)).toEqual([{ resetsAt: RESET, samples: [[1, 2]] }]);
+  });
+});
+
+function steadyWindow(): WindowRecord {
+  return finished(RESET, (m) => Math.round(m / 5));
+}

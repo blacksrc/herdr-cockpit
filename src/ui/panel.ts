@@ -584,7 +584,18 @@ function glide(m: Model, p: Palette, width: number): NativeElement | null {
             .items_end()
             .gap(SPACE.sm)
             .child(sectionTitle("Glide path", p))
-            .child(div().text_size(TEXT.meta).text_color(p.dim).child("5-hour")),
+            .child(div().text_size(TEXT.meta).text_color(p.dim).child("5-hour"))
+            // Against your usual window, the faint line.
+            .when(g.usual !== null, (el) =>
+              el.child(
+                div()
+                  .id("glide-usual")
+                  .text_size(TEXT.meta)
+                  .text_color(p.muted)
+                  .tooltip(g.usual?.detail ?? "")
+                  .child(`· ${g.usual?.text ?? ""}`),
+              ),
+            ),
         )
         .child(
           div()
@@ -607,6 +618,7 @@ function glide(m: Model, p: Palette, width: number): NativeElement | null {
         usedPct: g.usedPct,
         curve: g.curve,
         projection: g.projection,
+        ghost: g.ghost,
         color,
         ahead: g.projectionLevel === "crit" ? p.crit : p.muted,
         p,

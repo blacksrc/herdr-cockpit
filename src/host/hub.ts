@@ -54,6 +54,14 @@ import {
 import { demoConfig, demoInput } from "../core/demo.ts";
 import type { Action } from "../core/doing.ts";
 import {
+  parseWindows,
+  recordWindow,
+  serializeWindows,
+  usualWindow,
+  type UsualWindow,
+  type WindowRecord,
+} from "../core/ghost.ts";
+import {
   heldAt,
   limitName,
   RESUME_TEXT,
@@ -119,6 +127,8 @@ const MAX_TRANSCRIPTS = 16;
 const KEEP_TURN_MS = 6 * 3600_000;
 /** A limit this nearly used up keeps Cockpit reading while Herdr is hidden: an agent may stop at it. */
 const NEAR_LIMIT_PCT = 95;
+/** windows.json is written at most this often while a window fills. */
+const SAVE_WINDOWS_MS = 5 * 60_000;
 
 export type Role = "strip" | "panel";
 
@@ -170,6 +180,12 @@ class Hub {
   private known: AccountLimits = NO_LIMITS;
   /** limits.json's text when last read or written, for writing it safely. */
   private knownText: string | null = null;
+  /** The 5-hour windows seen, for your usual window (windows.json), and that file's text. */
+  private windows: WindowRecord[] = [];
+  private windowsText: string | null = null;
+  private windowsDirty = false;
+  private windowsSavedAt = 0;
+  private usual: UsualWindow | null = null;
   /** Where the transcripts beyond one pass's share take turns from. */
   private readTurn = 0;
   private readonly history = new LimitHistory();
@@ -366,6 +382,7 @@ class Hub {
         p.tapDir,
       ]).catch(() => null);
       await this.loadKnown();
+      await this.loadWindows();
       await this.loadAllTaps();
       for (;;) {
         try {
@@ -467,15 +484,63 @@ class Hub {
     const next = latestLimits(this.readings.values(), this.known);
     const moved = JSON.stringify(next) !== JSON.stringify(this.known);
     this.known = next;
-    const five = limitsAt(next, Date.now() / 1000).fiveHour;
+    const nowSec = Date.now() / 1000;
+    const five = limitsAt(next, nowSec).fiveHour;
+    let rolled = false;
     if (five && five.window.resetsAt !== null) {
       this.history.add({
         t: five.firstSeen,
         usedPct: five.window.usedPct,
         resetsAt: five.window.resetsAt,
       });
+      const windows = recordWindow(this.windows, five.window.resetsAt, nowSec, five.window.usedPct);
+      if (windows) {
+        // A new window: the last one is done, so the usual one may change.
+        rolled = !this.windows.some((w) => w.resetsAt === windows[windows.length - 1]?.resetsAt);
+        this.windows = windows;
+        this.windowsDirty = true;
+        if (rolled) this.usual = usualWindow(this.windows, nowSec);
+      }
     }
     if (moved) await this.saveKnown();
+    await this.saveWindows(rolled);
+  }
+
+  private windowsFile(): string {
+    return `${paths().configDir}/windows.json`;
+  }
+
+  private async loadWindows(): Promise<void> {
+    const text = await readTextFile(this.windowsFile()).catch(() => null);
+    this.windowsText = text;
+    this.windows = parseWindows(text);
+    this.usual = usualWindow(this.windows, Date.now() / 1000);
+  }
+
+  /** Saves the windows seen, at most every few minutes while one fills. */
+  private async saveWindows(force = false): Promise<void> {
+    if (!this.windowsDirty || (!force && Date.now() - this.windowsSavedAt < SAVE_WINDOWS_MS))
+      return;
+    const file = this.windowsFile();
+    try {
+      await fs.mkdir(paths().configDir, { recursive: true });
+      // Another Herdr window may write it too: whichever writes last keeps its own.
+      const current = await readTextFile(file).catch(() => null);
+      if (current !== this.windowsText && current !== null) {
+        const theirs = parseWindows(current);
+        const mine = new Set(this.windows.map((w) => w.resetsAt));
+        this.windows = [...theirs.filter((w) => !mine.has(w.resetsAt)), ...this.windows].toSorted(
+          (a, b) => a.resetsAt - b.resetsAt,
+        );
+      }
+      const merged = serializeWindows(this.windows);
+      await writeTextFile(file, merged, current);
+      this.windowsText = merged;
+      this.windowsDirty = false;
+      this.windowsSavedAt = Date.now();
+    } catch {
+      // Kept in memory; saved with a later reading.
+    }
   }
 
   private knownFile(): string {
@@ -1276,6 +1341,7 @@ class Hub {
       },
       curve: this.curve,
       service: this.service(),
+      usual: this.usual,
       agents: list,
       focusedTerminal: focused()?.terminal ?? null,
       connected: this.connected,

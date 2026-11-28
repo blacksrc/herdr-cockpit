@@ -522,6 +522,8 @@ export interface ChartSpec {
   usedPct: number;
   curve: ReadonlyArray<{ t: number; pct: number }>;
   projection: { t: number; pct: number } | null;
+  /** Your usual window, drawn faintly under the rest; null to leave it out. */
+  ghost?: ReadonlyArray<{ t: number; pct: number }> | null;
   /** The curve's color. */
   color: Color;
   /** The projection's color. */
@@ -533,7 +535,7 @@ export interface ChartSpec {
  * The 5-hour glide path chart: the window from its opening (left) to its
  * reset (right), empty at the bottom and used up at the top. A dashed line is
  * the glide path; the solid one, real use; a dot, now; a dashed one from the
- * dot, where this speed is heading.
+ * dot, where this speed is heading; a faint one, your usual window.
  */
 export function glideChart(c: ChartSpec): NativeElement {
   const { width: w, height: h, p } = c;
@@ -566,6 +568,8 @@ export function glideChart(c: ChartSpec): NativeElement {
         .bg(alpha(p.border, "80")),
     )
     .child(layer(dashed([1, h - 1], [w - 1, 1], 1), p.dim));
+  const ghost = (c.ghost ?? []).map((q) => [x(q.t), y(q.pct)] as const);
+  if (ghost.length > 1) el = el.child(layer(line(ghost, 1), alpha(p.muted, "70")));
   if (pts.length > 1) {
     el = el
       .child(layer(line(pts, null, h - 1), alpha(c.color, "22")))

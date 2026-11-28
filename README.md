@@ -34,7 +34,7 @@ Or tell your Herdr agent: "Add herdr.dev/mods/blacksrc/herdr-cockpit".
 - **Resume at reset:** when a usage limit stops an agent, Cockpit types "continue" into
   it a minute after the limit resets (HOLD shows when). Switch it off in Settings.
 - **The panel** (click the strip): everything at full size, a chart of the 5-hour
-  window, and each agent's context, prompt cache and what it's doing right now
+  window with your usual one faintly behind it, and each agent's context, prompt cache and what it's doing right now
   ("editing hub.ts", "waiting for you · 3m"). Click an agent to jump to it, or the model
   or effort in the header to change them.
 

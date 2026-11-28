@@ -127,6 +127,7 @@ const FIELDS = [
 	bool("panel.range", true, PANEL, "Range", "A line under the tape: how long the 5-hour limit lasts at this speed, and when it resets."),
 	bool("panel.fuel", true, PANEL, "Fuel gauges", "The 5-hour and 7-day limits side by side, with their reset times and run-dry estimates."),
 	bool("panel.glide", true, PANEL, "Glide path chart", "A chart of the 5-hour window: your real use against the straight line that would empty it exactly at the reset, with where this speed takes you."),
+	bool("panel.ghost", true, PANEL, "Usual window", "A faint line on the glide path chart: how much of your 5-hour limit you usually use by each point of the window, the median of the last windows Cockpit saw (kept in windows.json next to config.json: times and percentages only). It shows once Cockpit has seen 3 windows.", "A faint line of your usual 5-hour window"),
 	bool("panel.agents", true, PANEL, "Agents", "Every Claude Code agent in Herdr, one row each. Click a row to jump to its pane."),
 	bool("panel.lights", true, PANEL, "Warning lights", "Every warning light at the bottom of the panel, lit or dark, so you can see what's being watched."),
 	bool("agents.context", true, "Agent columns", "Context", "How full each agent's context window is, as a bar and a percentage."),
@@ -602,7 +603,7 @@ function parseTapCommand(cmd) {
 		parsed: false
 	};
 }
-function isObj$6(v) {
+function isObj$7(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 function errorMessage(e) {
@@ -623,7 +624,7 @@ function readSettings(text) {
 			message: `settings.json isn't valid JSON (${errorMessage(e)}). Fix it first; Cockpit won't overwrite it.`
 		};
 	}
-	if (!isObj$6(root)) return {
+	if (!isObj$7(root)) return {
 		ok: false,
 		reason: "not-object",
 		message: "settings.json doesn't hold a JSON object."
@@ -655,7 +656,7 @@ function planConnect(text, pathExpr) {
 			after
 		};
 	}
-	if (!isObj$6(existing)) return {
+	if (!isObj$7(existing)) return {
 		ok: false,
 		reason: "unsupported",
 		message: "statusLine in settings.json isn't an object."
@@ -691,9 +692,9 @@ function planDisconnect(text) {
 	if (!read.ok) return read;
 	const root = read.root;
 	const line = root.statusLine;
-	const command = isObj$6(line) && typeof line.command === "string" ? line.command : null;
+	const command = isObj$7(line) && typeof line.command === "string" ? line.command : null;
 	const parsed = command === null ? { tap: false } : parseTapCommand(command);
-	if (!isObj$6(line) || command === null || !parsed.tap) return {
+	if (!isObj$7(line) || command === null || !parsed.tap) return {
 		ok: false,
 		reason: "not-connected",
 		message: "Claude Code isn't connected to Cockpit."
@@ -728,7 +729,7 @@ function isConnected(text) {
 	const read = readSettings(text);
 	if (!read.ok) return false;
 	const line = read.root.statusLine;
-	return isObj$6(line) && typeof line.command === "string" && parseTapCommand(line.command).tap;
+	return isObj$7(line) && typeof line.command === "string" && parseTapCommand(line.command).tap;
 }
 /** Expands a leading ~ to the home folder. */
 function expandHome(path, home) {
@@ -990,7 +991,7 @@ function limitsAt(known, now) {
 		spend: windowAt(known.spend, now)
 	};
 }
-function isObj$5(v) {
+function isObj$6(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 function num$1(v) {
@@ -1000,7 +1001,7 @@ function numOrNull(v) {
 	return v === null ? null : num$1(v) ?? void 0;
 }
 function parseSeen(v) {
-	if (!isObj$5(v) || !isObj$5(v.window)) return null;
+	if (!isObj$6(v) || !isObj$6(v.window)) return null;
 	const usedPct = num$1(v.window.usedPct);
 	const resetsAt = numOrNull(v.window.resetsAt);
 	const firstSeen = num$1(v.firstSeen);
@@ -1015,7 +1016,7 @@ function parseSeen(v) {
 }
 function parseSpend(v) {
 	const seen = parseSeen(v);
-	if (!seen || !isObj$5(v) || !isObj$5(v.window)) return null;
+	if (!seen || !isObj$6(v) || !isObj$6(v.window)) return null;
 	const w = v.window;
 	const period = typeof w.period === "string" ? w.period : null;
 	return {
@@ -1037,7 +1038,7 @@ function parseKnownLimits(text) {
 	} catch {
 		return NO_LIMITS;
 	}
-	if (!isObj$5(root) || root.v !== 1) return NO_LIMITS;
+	if (!isObj$6(root) || root.v !== 1) return NO_LIMITS;
 	return {
 		fiveHour: parseSeen(root.fiveHour),
 		sevenDay: parseSeen(root.sevenDay),
@@ -1118,6 +1119,116 @@ function projection(usedPct, now, resetsAt, range) {
 		t: resetsAt,
 		pct: usedPct + (100 - usedPct) * (resetsAt - now) / range
 	};
+}
+
+// src/core/ghost.ts
+const WINDOW_MIN = 300;
+/** A sample at least this often while the limit doesn't move. */
+const SAMPLE_MIN = 5;
+const KEEP_DAYS = 21;
+/** The usual line shows once this many windows were seen. */
+const MIN_WINDOWS = 3;
+const STEP_MIN = 5;
+function isObj$5(v) {
+	return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+function finite(v) {
+	return typeof v === "number" && Number.isFinite(v);
+}
+function round1(n) {
+	return Math.round(n * 10) / 10;
+}
+/**
+* The windows with a reading of the 5-hour limit added: `usedPct` at `now`,
+* in the window that resets at `resetsAt`. Null when nothing needs keeping
+* (the limit hasn't moved, and the last sample is recent).
+*/
+function recordWindow(windows, resetsAt, now, usedPct) {
+	const key = Math.round(resetsAt / 60) * 60;
+	const minutes = round1(Math.min(300, Math.max(0, (now - (key - 300 * 60)) / 60)));
+	const pct = round1(Math.min(100, Math.max(0, usedPct)));
+	if (!(now < key) || !finite(minutes)) return null;
+	const at = windows.findIndex((w) => w.resetsAt === key);
+	const w = at >= 0 ? windows[at] : void 0;
+	const last = w?.samples[w.samples.length - 1];
+	if (last && pct === last[1] && minutes - last[0] < SAMPLE_MIN) return null;
+	if (last && minutes <= last[0]) return null;
+	const next = {
+		resetsAt: key,
+		samples: [...w?.samples ?? [], [minutes, pct]]
+	};
+	const out = windows.filter((x) => x.resetsAt !== key);
+	out.push(next);
+	return prune(out, now);
+}
+/** The newest KEEP_WINDOWS, none older than KEEP_DAYS, oldest first. */
+function prune(windows, now) {
+	return windows.filter((w) => now - w.resetsAt < KEEP_DAYS * 86400).toSorted((a, b) => a.resetsAt - b.resetsAt).slice(-30);
+}
+/**
+* Percent used `minutes` into a window: straight from nothing at its opening
+* to the first sample, straight between samples, flat after the last.
+*/
+function usedAt(samples, minutes) {
+	let prev = [0, 0];
+	for (const s of samples) {
+		if (minutes <= s[0]) {
+			const span = s[0] - prev[0];
+			return span <= 0 ? s[1] : prev[1] + (s[1] - prev[1]) * (minutes - prev[0]) / span;
+		}
+		prev = s;
+	}
+	return prev[1];
+}
+/** A finished window seen well enough to count: from near its opening (or with little used then), with a few samples. */
+function usable(w, now) {
+	const first = w.samples[0];
+	if (w.resetsAt > now || w.samples.length < 3 || !first) return false;
+	return first[0] <= 60 || first[1] <= 10;
+}
+function median(values) {
+	const s = values.toSorted((a, b) => a - b);
+	const mid = Math.floor(s.length / 2);
+	return s.length % 2 === 1 ? s[mid] ?? 0 : ((s[mid - 1] ?? 0) + (s[mid] ?? 0)) / 2;
+}
+/** The usual window from the finished ones; null until MIN_WINDOWS of them were seen. */
+function usualWindow(windows, now) {
+	const seen = windows.filter((w) => usable(w, now));
+	if (seen.length < 3) return null;
+	const points = [];
+	for (let m = 0; m <= 300; m += STEP_MIN) points.push([m, round1(median(seen.map((w) => usedAt(w.samples, m))))]);
+	return {
+		points,
+		count: seen.length
+	};
+}
+/** windows.json's text: the windows, compact. */
+function serializeWindows(windows) {
+	return `${JSON.stringify({
+		version: 1,
+		windows
+	})}\n`;
+}
+/** The windows in windows.json; anything unreadable is left out. */
+function parseWindows(text) {
+	if (text === null) return [];
+	let o;
+	try {
+		o = JSON.parse(text);
+	} catch {
+		return [];
+	}
+	if (!isObj$5(o) || !Array.isArray(o.windows)) return [];
+	const out = [];
+	for (const w of o.windows) {
+		if (!isObj$5(w) || !finite(w.resetsAt) || !Array.isArray(w.samples)) continue;
+		const samples = w.samples.filter((s) => Array.isArray(s) && s.length === 2 && finite(s[0]) && finite(s[1]));
+		out.push({
+			resetsAt: w.resetsAt,
+			samples
+		});
+	}
+	return out.toSorted((a, b) => a.resetsAt - b.resetsAt).slice(-30);
 }
 
 // src/core/hold.ts
@@ -2050,6 +2161,7 @@ function glideChart$1(five, input) {
 	const opened = resetsAt - FIVE_HOURS$1;
 	const curve = input.curve ? glideCurve(input.curve.points, five.usedPct, input.speed.tokensPerPct, input.curve.fromStart).filter((p) => p.t >= opened && p.t <= now) : [];
 	const proj = projection(five.usedPct, now, resetsAt, five.range?.sec ?? null);
+	const usual = config.panel.ghost ? input.usual ?? null : null;
 	return {
 		opened,
 		resetsAt,
@@ -2060,7 +2172,24 @@ function glideChart$1(five, input) {
 		projectionLevel: proj && proj.pct >= 100 && proj.t < resetsAt ? "crit" : "ok",
 		glide: five.glide,
 		openedLabel: formatClock(opened, config.display.clock),
-		resetLabel: formatClock(resetsAt, config.display.clock)
+		resetLabel: formatClock(resetsAt, config.display.clock),
+		ghost: usual ? usual.points.map(([m, pct]) => ({
+			t: opened + m * 60,
+			pct
+		})) : null,
+		usual: usual ? usualNote(usual, five.usedPct, (now - opened) / 60) : null
+	};
+}
+/** This window against the usual one, by now: "faster than usual" within 5 points either way is "as usual". */
+function usualNote(usual, usedPct, minutes) {
+	const typical = usedAt(usual.points, minutes);
+	const diff = usedPct - typical;
+	const pts = Math.round(Math.abs(diff));
+	const text = pts < 5 ? "as usual" : diff > 0 ? "faster than usual" : "slower than usual";
+	const by = pts < 1 ? "the same" : `${pts} ${pts === 1 ? "point" : "points"} ${diff > 0 ? "more" : "less"}`;
+	return {
+		text,
+		detail: `The faint line is your usual 5-hour window: the median of the last ${usual.count} windows Cockpit saw. By this point you usually use ${formatPercent(typical)}; this window, ${formatPercent(usedPct)} (${by}).`
 	};
 }
 function lights(input, tapeModel, five, seven, context, rows) {
@@ -2395,6 +2524,18 @@ function demoConfig() {
 	c.strip.resetTimes = true;
 	return c;
 }
+/** The sample's usual window: a calmer day than this one, about 70% used by the reset. */
+function sampleUsual() {
+	const points = [];
+	for (let m = 0; m <= 300; m += 5) {
+		const x = m / 300;
+		points.push([m, Math.round(700 * (3 * x * x - 2 * x * x * x)) / 10]);
+	}
+	return {
+		points,
+		count: 12
+	};
+}
 const AGENTS = [
 	{
 		name: "api-refactor",
@@ -2595,7 +2736,8 @@ function demoInput(now) {
 			points: sampleCurve(resetsAt - FIVE_HOURS, now),
 			fromStart: true
 		},
-		service: null
+		service: null,
+		usual: sampleUsual()
 	};
 }
 
@@ -2725,6 +2867,8 @@ const MAX_TRANSCRIPTS = 16;
 const KEEP_TURN_MS = 216e5;
 /** A limit this nearly used up keeps Cockpit reading while Herdr is hidden: an agent may stop at it. */
 const NEAR_LIMIT_PCT = 95;
+/** windows.json is written at most this often while a window fills. */
+const SAVE_WINDOWS_MS = 3e5;
 function isClaude(a) {
 	return a.app === "claude-code" || a.program.key === "claude";
 }
@@ -2757,6 +2901,12 @@ var Hub = class {
 	known = NO_LIMITS;
 	/** limits.json's text when last read or written, for writing it safely. */
 	knownText = null;
+	/** The 5-hour windows seen, for your usual window (windows.json), and that file's text. */
+	windows = [];
+	windowsText = null;
+	windowsDirty = false;
+	windowsSavedAt = 0;
+	usual = null;
 	/** Where the transcripts beyond one pass's share take turns from. */
 	readTurn = 0;
 	history = new LimitHistory();
@@ -2925,6 +3075,7 @@ var Hub = class {
 				p.tapDir
 			]).catch(() => null);
 			await this.loadKnown();
+			await this.loadWindows();
 			await this.loadAllTaps();
 			for (;;) try {
 				const changed = await watchFolder(p.tapDir);
@@ -3009,13 +3160,53 @@ var Hub = class {
 		const next = latestLimits(this.readings.values(), this.known);
 		const moved = JSON.stringify(next) !== JSON.stringify(this.known);
 		this.known = next;
-		const five = limitsAt(next, Date.now() / 1e3).fiveHour;
-		if (five && five.window.resetsAt !== null) this.history.add({
-			t: five.firstSeen,
-			usedPct: five.window.usedPct,
-			resetsAt: five.window.resetsAt
-		});
+		const nowSec = Date.now() / 1e3;
+		const five = limitsAt(next, nowSec).fiveHour;
+		let rolled = false;
+		if (five && five.window.resetsAt !== null) {
+			this.history.add({
+				t: five.firstSeen,
+				usedPct: five.window.usedPct,
+				resetsAt: five.window.resetsAt
+			});
+			const windows = recordWindow(this.windows, five.window.resetsAt, nowSec, five.window.usedPct);
+			if (windows) {
+				rolled = !this.windows.some((w) => w.resetsAt === windows[windows.length - 1]?.resetsAt);
+				this.windows = windows;
+				this.windowsDirty = true;
+				if (rolled) this.usual = usualWindow(this.windows, nowSec);
+			}
+		}
 		if (moved) await this.saveKnown();
+		await this.saveWindows(rolled);
+	}
+	windowsFile() {
+		return `${paths().configDir}/windows.json`;
+	}
+	async loadWindows() {
+		const text = await readTextFile(this.windowsFile()).catch(() => null);
+		this.windowsText = text;
+		this.windows = parseWindows(text);
+		this.usual = usualWindow(this.windows, Date.now() / 1e3);
+	}
+	/** Saves the windows seen, at most every few minutes while one fills. */
+	async saveWindows(force = false) {
+		if (!this.windowsDirty || !force && Date.now() - this.windowsSavedAt < SAVE_WINDOWS_MS) return;
+		const file = this.windowsFile();
+		try {
+			await fs.mkdir(paths().configDir, { recursive: true });
+			const current = await readTextFile(file).catch(() => null);
+			if (current !== this.windowsText && current !== null) {
+				const theirs = parseWindows(current);
+				const mine = new Set(this.windows.map((w) => w.resetsAt));
+				this.windows = [...theirs.filter((w) => !mine.has(w.resetsAt)), ...this.windows].toSorted((a, b) => a.resetsAt - b.resetsAt);
+			}
+			const merged = serializeWindows(this.windows);
+			await writeTextFile(file, merged, current);
+			this.windowsText = merged;
+			this.windowsDirty = false;
+			this.windowsSavedAt = Date.now();
+		} catch {}
 	}
 	knownFile() {
 		return `${paths().configDir}/limits.json`;
@@ -3732,6 +3923,7 @@ var Hub = class {
 			},
 			curve: this.curve,
 			service: this.service(),
+			usual: this.usual,
 			agents: list,
 			focusedTerminal: focused()?.terminal ?? null,
 			connected: this.connected
@@ -4333,7 +4525,7 @@ function dashed(from, to, width) {
 * The 5-hour glide path chart: the window from its opening (left) to its
 * reset (right), empty at the bottom and used up at the top. A dashed line is
 * the glide path; the solid one, real use; a dot, now; a dashed one from the
-* dot, where this speed is heading.
+* dot, where this speed is heading; a faint one, your usual window.
 */
 function glideChart(c) {
 	const { width: w, height: h, p } = c;
@@ -4345,6 +4537,8 @@ function glideChart(c) {
 	if (pts.length === 0 || (pts[pts.length - 1]?.[0] ?? -1) < now[0]) pts.push(now);
 	const layer = (path, paint) => window.paint_path(path, paint).absolute().top(0).left(0).w(w).h(h);
 	let el = div().id(c.id).relative().flex_none().w(w).h(h).rounded(RADIUS.md).border_1().border_color(p.border).child(div().absolute().left(1).top(Math.round(h / 2)).w(w - 2).h(1).bg(alpha(p.border, "80"))).child(layer(dashed([1, h - 1], [w - 1, 1], 1), p.dim));
+	const ghost = (c.ghost ?? []).map((q) => [x(q.t), y(q.pct)]);
+	if (ghost.length > 1) el = el.child(layer(line(ghost, 1), alpha(p.muted, "70")));
 	if (pts.length > 1) el = el.child(layer(line(pts, null, h - 1), alpha(c.color, "22"))).child(layer(line(pts, 1.5), c.color));
 	if (c.projection) el = el.child(layer(dashed(now, [x(c.projection.t), y(c.projection.pct)], 1.5), c.ahead));
 	return el.child(div().absolute().left(now[0] - 4).top(now[1] - 4).size(8).rounded(4).bg(c.color).border_2().border_color(p.popover));
@@ -4483,7 +4677,7 @@ function glide(m, p, width) {
 	const span = Math.max(1, g.resetsAt - g.opened);
 	const nowX = Math.round((g.now - g.opened) / span * width);
 	const showNow = nowX > 56 && nowX < width - 56;
-	return v_flex().id("panel-glide").gap(SPACE.sm).child(h_flex().items_end().justify_between().child(h_flex().items_end().gap(SPACE.sm).child(sectionTitle("Glide path", p)).child(div().text_size(TEXT.meta).text_color(p.dim).child("5-hour"))).child(div().text_size(TEXT.meta).text_color(gl.level === "idle" ? p.muted : color).tooltip("The glide path runs straight from nothing used when the window opens to everything used at its reset. Above it you burn too fast to last; below it you have fuel to spare.").child(gl.label))).child(glideChart({
+	return v_flex().id("panel-glide").gap(SPACE.sm).child(h_flex().items_end().justify_between().child(h_flex().items_end().gap(SPACE.sm).child(sectionTitle("Glide path", p)).child(div().text_size(TEXT.meta).text_color(p.dim).child("5-hour")).when(g.usual !== null, (el) => el.child(div().id("glide-usual").text_size(TEXT.meta).text_color(p.muted).tooltip(g.usual?.detail ?? "").child(`· ${g.usual?.text ?? ""}`)))).child(div().text_size(TEXT.meta).text_color(gl.level === "idle" ? p.muted : color).tooltip("The glide path runs straight from nothing used when the window opens to everything used at its reset. Above it you burn too fast to last; below it you have fuel to spare.").child(gl.label))).child(glideChart({
 		id: "glide-chart",
 		width,
 		height: CHART_HEIGHT,
@@ -4493,6 +4687,7 @@ function glide(m, p, width) {
 		usedPct: g.usedPct,
 		curve: g.curve,
 		projection: g.projection,
+		ghost: g.ghost,
 		color,
 		ahead: g.projectionLevel === "crit" ? p.crit : p.muted,
 		p
