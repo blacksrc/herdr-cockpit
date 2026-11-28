@@ -25,6 +25,7 @@ import {
   type CurvePoint,
   type GlideMark,
 } from "./glide.ts";
+import type { Action } from "./doing.ts";
 import { limitName, type LimitHit } from "./hold.ts";
 import type { AccountLimits } from "./limits.ts";
 import { averagePace, FIVE_HOURS, SEVEN_DAYS, speedLimit, type PaceInfo } from "./pace.ts";
@@ -78,6 +79,8 @@ export interface AgentLite {
   activity?: AgentActivity;
   /** The usage limit that stopped it, while it waits for the reset. */
   hold?: LimitHit | null;
+  /** Its latest action, from its transcript. */
+  action?: Action | null;
 }
 
 export interface ModelInput {
@@ -229,6 +232,14 @@ export interface AgentRow {
   ratePerMin: number | null;
   /** Stopped at a usage limit until it resets. */
   hold: AgentHold | null;
+  /** The "now doing" line under its name; null with that setting off. */
+  doing: Doing | null;
+}
+
+export interface Doing {
+  /** "editing hub.ts · 2m", "waiting for you · 3m", "finished 4m ago". */
+  text: string;
+  level: Level;
 }
 
 export interface AgentHold {
@@ -815,6 +826,45 @@ function sortRows(rows: AgentRow[], cfg: CockpitConfig): void {
   }
 }
 
+/**
+ * An agent's "now doing" line: its action while it works (with how long it
+ * has run, past a minute), that it waits for you, when it finished, or the
+ * stop at a limit. Privacy mode leaves out file names and commands.
+ */
+function doingOf(
+  a: AgentLite | undefined,
+  hold: AgentHold | null,
+  config: CockpitConfig,
+  now: number,
+): Doing | null {
+  if (!a) return null;
+  if (hold) return { text: hold.label, level: "warn" };
+  const act = a.action ?? null;
+  const what = act ? (config.display.privacy ? act.plain : act.text) : null;
+  const since = act ? Math.max(0, now - act.t) : 0;
+  switch (a.status) {
+    case "working":
+      return {
+        text: what ? (since >= 60 ? `${what} · ${formatDuration(since)}` : what) : "working",
+        level: "idle",
+      };
+    case "blocked": {
+      const wait = a.activity?.waitingSec ?? 0;
+      return {
+        text: wait >= 60 ? `waiting for you · ${formatDuration(wait)}` : "waiting for you",
+        level: "warn",
+      };
+    }
+    case "done":
+      return { text: act ? `finished ${formatAgo(since)}` : "finished", level: "idle" };
+    default:
+      return {
+        text: act && since >= 60 ? `idle for ${formatDuration(since, true)}` : "idle",
+        level: "idle",
+      };
+  }
+}
+
 /** An agent's stop at a usage limit, worded for its row. */
 function holdOf(
   hit: LimitHit | null | undefined,
@@ -888,8 +938,13 @@ export function buildModel(input: ModelInput): Model {
       waitingSec: a.activity?.waitingSec ?? 0,
       ratePerMin: a.activity?.ratePerMin ?? null,
       hold: holdOf(a.hold, config, now),
+      doing: null,
     };
   });
+  if (config.agents.doing) {
+    for (const [i, row] of rows.entries())
+      row.doing = doingOf(input.agents[i], row.hold, config, now);
+  }
   sortRows(rows, config);
 
   let context: ContextModel | null = null;

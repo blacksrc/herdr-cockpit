@@ -135,6 +135,7 @@ const FIELDS = [
 	bool("agents.cost", false, "Agent columns", "Cost", "What each session would cost at API prices, as Claude Code estimates it. On Pro and Max plans you don't pay this; it shows what your plan is worth."),
 	bool("agents.lines", false, "Agent columns", "Lines changed", "Lines each session added and removed (+1.2k −340), as Claude Code counts them."),
 	bool("agents.time", false, "Agent columns", "Time", "How long Claude has spent generating in each session (its API time), not counting the time it waited for you."),
+	bool("agents.doing", true, "Agent columns", "Now doing", "A second line under each agent's name: what it's doing right now (\"editing hub.ts\", \"running pnpm test\"), that it waits for you, or when it finished. Privacy mode leaves out file names and commands (\"editing a file\")."),
 	choice("agents.sort", "focus", "Agent columns", "Sort by", "The agents' order: the focused one first, then those at work, then idle ones; or by speed or context (highest first); or by name.", [
 		["focus", "Focus"],
 		["speed", "Speed"],
@@ -601,7 +602,7 @@ function parseTapCommand(cmd) {
 		parsed: false
 	};
 }
-function isObj$5(v) {
+function isObj$6(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 function errorMessage(e) {
@@ -622,7 +623,7 @@ function readSettings(text) {
 			message: `settings.json isn't valid JSON (${errorMessage(e)}). Fix it first; Cockpit won't overwrite it.`
 		};
 	}
-	if (!isObj$5(root)) return {
+	if (!isObj$6(root)) return {
 		ok: false,
 		reason: "not-object",
 		message: "settings.json doesn't hold a JSON object."
@@ -654,7 +655,7 @@ function planConnect(text, pathExpr) {
 			after
 		};
 	}
-	if (!isObj$5(existing)) return {
+	if (!isObj$6(existing)) return {
 		ok: false,
 		reason: "unsupported",
 		message: "statusLine in settings.json isn't an object."
@@ -690,9 +691,9 @@ function planDisconnect(text) {
 	if (!read.ok) return read;
 	const root = read.root;
 	const line = root.statusLine;
-	const command = isObj$5(line) && typeof line.command === "string" ? line.command : null;
+	const command = isObj$6(line) && typeof line.command === "string" ? line.command : null;
 	const parsed = command === null ? { tap: false } : parseTapCommand(command);
-	if (!isObj$5(line) || command === null || !parsed.tap) return {
+	if (!isObj$6(line) || command === null || !parsed.tap) return {
 		ok: false,
 		reason: "not-connected",
 		message: "Claude Code isn't connected to Cockpit."
@@ -727,7 +728,7 @@ function isConnected(text) {
 	const read = readSettings(text);
 	if (!read.ok) return false;
 	const line = read.root.statusLine;
-	return isObj$5(line) && typeof line.command === "string" && parseTapCommand(line.command).tap;
+	return isObj$6(line) && typeof line.command === "string" && parseTapCommand(line.command).tap;
 }
 /** Expands a leading ~ to the home folder. */
 function expandHome(path, home) {
@@ -989,7 +990,7 @@ function limitsAt(known, now) {
 		spend: windowAt(known.spend, now)
 	};
 }
-function isObj$4(v) {
+function isObj$5(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 function num$1(v) {
@@ -999,7 +1000,7 @@ function numOrNull(v) {
 	return v === null ? null : num$1(v) ?? void 0;
 }
 function parseSeen(v) {
-	if (!isObj$4(v) || !isObj$4(v.window)) return null;
+	if (!isObj$5(v) || !isObj$5(v.window)) return null;
 	const usedPct = num$1(v.window.usedPct);
 	const resetsAt = numOrNull(v.window.resetsAt);
 	const firstSeen = num$1(v.firstSeen);
@@ -1014,7 +1015,7 @@ function parseSeen(v) {
 }
 function parseSpend(v) {
 	const seen = parseSeen(v);
-	if (!seen || !isObj$4(v) || !isObj$4(v.window)) return null;
+	if (!seen || !isObj$5(v) || !isObj$5(v.window)) return null;
 	const w = v.window;
 	const period = typeof w.period === "string" ? w.period : null;
 	return {
@@ -1036,7 +1037,7 @@ function parseKnownLimits(text) {
 	} catch {
 		return NO_LIMITS;
 	}
-	if (!isObj$4(root) || root.v !== 1) return NO_LIMITS;
+	if (!isObj$5(root) || root.v !== 1) return NO_LIMITS;
 	return {
 		fiveHour: parseSeen(root.fiveHour),
 		sevenDay: parseSeen(root.sevenDay),
@@ -1132,7 +1133,7 @@ const RESUME_WITHIN_SEC = 1800;
 /** Another try this long after one that didn't take (too early, or hc failed). */
 const RETRY_SEC = 180;
 const MAX_TRIES = 2;
-function isObj$3(v) {
+function isObj$4(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 /** Unix seconds from seconds or milliseconds. */
@@ -1147,9 +1148,9 @@ function text$1(v) {
 function limitHit(o) {
 	if (o.type !== "assistant") return null;
 	if (o.apiError === "usage_limit_reached") {
-		const params = isObj$3(o.apiErrorParams) ? o.apiErrorParams : {};
-		const info = isObj$3(params.rate_limit_info) ? params.rate_limit_info : {};
-		const quota = isObj$3(o.quotaLimits) ? o.quotaLimits : {};
+		const params = isObj$4(o.apiErrorParams) ? o.apiErrorParams : {};
+		const info = isObj$4(params.rate_limit_info) ? params.rate_limit_info : {};
+		const quota = isObj$4(o.quotaLimits) ? o.quotaLimits : {};
 		const resetsAt = seconds(info.resetsAt) ?? seconds(quota.resetsAt);
 		if (resetsAt === null) return null;
 		return {
@@ -1158,10 +1159,10 @@ function limitHit(o) {
 		};
 	}
 	if (o.isApiErrorMessage !== true) return null;
-	const message = isObj$3(o.message) ? o.message : {};
+	const message = isObj$4(o.message) ? o.message : {};
 	const parts = Array.isArray(message.content) ? message.content : [];
 	for (const part of parts) {
-		if (!isObj$3(part) || typeof part.text !== "string") continue;
+		if (!isObj$4(part) || typeof part.text !== "string") continue;
 		const old = /usage limit reached\|(\d{9,13})/i.exec(part.text);
 		const resetsAt = old ? seconds(Number(old[1])) : null;
 		if (resetsAt !== null) return {
@@ -1289,6 +1290,135 @@ function speedLimit(tokensPerPct, usedPct, resetsAt, now) {
 	return Math.max(0, 100 - usedPct) * tokensPerPct / minutes;
 }
 
+// src/core/doing.ts
+/** Longest a phrase's own words get, before an ellipsis. */
+const MAX_WORDS = 60;
+function isObj$3(v) {
+	return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+/** One line of text, at most MAX_WORDS characters; null when empty. */
+function words(v) {
+	if (typeof v !== "string") return null;
+	const one = v.replace(/\s+/g, " ").trim();
+	if (one === "") return null;
+	return one.length > MAX_WORDS ? `${one.slice(0, 59)}…` : one;
+}
+/** A path's last part: "src/host/hub.ts" → "hub.ts". */
+function fileName(v) {
+	if (typeof v !== "string") return null;
+	return words(v.split(/[\\/]/).findLast((part) => part !== "") ?? null);
+}
+/** A URL's host: "https://docs.example.com/a" → "docs.example.com". */
+function host(v) {
+	if (typeof v !== "string") return null;
+	const m = /^[a-z]+:\/\/([^/?#:]+)/i.exec(v.trim());
+	return m?.[1] ? words(m[1]) : null;
+}
+/** The part of a shell line worth showing: its first line, past a leading `cd somewhere &&`. */
+function shell(v) {
+	if (typeof v !== "string") return null;
+	return words((v.trim().split("\n")[0] ?? "").replace(/^cd\s+[^&;|]+(?:&&|;)\s*/, ""));
+}
+function lowerFirst(s) {
+	return s.charAt(0).toLowerCase() + s.slice(1);
+}
+/** "editing hub.ts", plainly "editing a file". */
+function named(verb, what, thing) {
+	return {
+		text: `${verb} ${what ?? thing}`,
+		plain: `${verb} ${thing}`
+	};
+}
+/** A phrase with no names in it. */
+function same(text) {
+	return {
+		text,
+		plain: text
+	};
+}
+/** What a tool call does, as a phrase and its plain twin. */
+function toolAction(name, input) {
+	switch (name) {
+		case "Edit":
+		case "MultiEdit": return named("editing", fileName(input.file_path), "a file");
+		case "Write": return named("writing", fileName(input.file_path), "a file");
+		case "Read": return named("reading", fileName(input.file_path), "a file");
+		case "NotebookEdit": return named("editing", fileName(input.notebook_path), "a notebook");
+		case "Bash": {
+			const why = words(input.description);
+			const cmd = shell(input.command);
+			return {
+				text: why ? lowerFirst(why) : cmd ? `running ${cmd}` : "running a command",
+				plain: "running a command"
+			};
+		}
+		case "BashOutput": return same("checking a background command");
+		case "KillShell":
+		case "KillBash": return same("stopping a background command");
+		case "Grep": {
+			const pattern = words(input.pattern);
+			return {
+				text: pattern ? `searching for ${pattern}` : "searching",
+				plain: "searching the code"
+			};
+		}
+		case "Glob": return named("finding", words(input.pattern), "files");
+		case "WebFetch": return named("reading", host(input.url), "a web page");
+		case "WebSearch": {
+			const query = words(input.query);
+			return {
+				text: query ? `searching the web for ${query}` : "searching the web",
+				plain: "searching the web"
+			};
+		}
+		case "Task":
+		case "Agent": {
+			const what = words(input.description);
+			return {
+				text: what ? `delegating: ${lowerFirst(what)}` : "running a subagent",
+				plain: "running a subagent"
+			};
+		}
+		case "TodoWrite": return same("updating its to-do list");
+		case "AskUserQuestion": return same("asking you a question");
+		case "ExitPlanMode": return same("proposing a plan");
+		case "Skill": return named("using the skill", words(input.skill), "a skill");
+		default:
+			if (name.startsWith("mcp__")) return {
+				text: `using ${(name.split("__").slice(2).join("__") || name).replace(/_/g, " ")}`,
+				plain: "using a connector"
+			};
+			return {
+				text: `using ${name}`,
+				plain: "using a tool"
+			};
+	}
+}
+/** The action a transcript entry's last content block starts, or null. */
+function actionOf(o, t) {
+	if (o.isApiErrorMessage === true) return null;
+	const message = isObj$3(o.message) ? o.message : null;
+	const blocks = message && Array.isArray(message.content) ? message.content : [];
+	for (const block of blocks.toReversed()) {
+		if (!isObj$3(block)) continue;
+		if (block.type === "tool_use" && typeof block.name === "string") return {
+			t,
+			...toolAction(block.name, isObj$3(block.input) ? block.input : {})
+		};
+		if (block.type === "text") return {
+			t,
+			text: "writing a reply",
+			plain: "writing a reply"
+		};
+		if (block.type === "thinking" || block.type === "redacted_thinking") return {
+			t,
+			text: "thinking",
+			plain: "thinking"
+		};
+	}
+	return null;
+}
+
 // src/core/transcript.ts
 /**
 * POSIX sh. Arguments: file, offset, cap, and an optional end offset to stop
@@ -1359,13 +1489,15 @@ function parseAssistantLine(line) {
 	}
 	if (!isObj$2(o) || o.type !== "assistant") return null;
 	const t = typeof o.timestamp === "string" ? Date.parse(o.timestamp) : NaN;
-	const turn = Number.isFinite(t) && o.isSidechain !== true ? {
+	const main = Number.isFinite(t) && o.isSidechain !== true;
+	const turn = main ? {
 		t: t / 1e3,
 		limit: limitHit(o)
 	} : null;
 	return {
 		usage: usageOf(o, t),
-		turn
+		turn,
+		action: main ? actionOf(o, t / 1e3) : null
 	};
 }
 function usageOf(o, t) {
@@ -2105,6 +2237,42 @@ function sortRows(rows, cfg) {
 		}
 	}
 }
+/**
+* An agent's "now doing" line: its action while it works (with how long it
+* has run, past a minute), that it waits for you, when it finished, or the
+* stop at a limit. Privacy mode leaves out file names and commands.
+*/
+function doingOf(a, hold, config, now) {
+	if (!a) return null;
+	if (hold) return {
+		text: hold.label,
+		level: "warn"
+	};
+	const act = a.action ?? null;
+	const what = act ? config.display.privacy ? act.plain : act.text : null;
+	const since = act ? Math.max(0, now - act.t) : 0;
+	switch (a.status) {
+		case "working": return {
+			text: what ? since >= 60 ? `${what} · ${formatDuration(since)}` : what : "working",
+			level: "idle"
+		};
+		case "blocked": {
+			const wait = a.activity?.waitingSec ?? 0;
+			return {
+				text: wait >= 60 ? `waiting for you · ${formatDuration(wait)}` : "waiting for you",
+				level: "warn"
+			};
+		}
+		case "done": return {
+			text: act ? `finished ${formatAgo(since)}` : "finished",
+			level: "idle"
+		};
+		default: return {
+			text: act && since >= 60 ? `idle for ${formatDuration(since, true)}` : "idle",
+			level: "idle"
+		};
+	}
+}
 /** An agent's stop at a usage limit, worded for its row. */
 function holdOf(hit, config, now) {
 	if (!hit) return null;
@@ -2157,9 +2325,11 @@ function buildModel(input) {
 			workingSec: a.activity?.workingSec ?? 0,
 			waitingSec: a.activity?.waitingSec ?? 0,
 			ratePerMin: a.activity?.ratePerMin ?? null,
-			hold: holdOf(a.hold, config, now)
+			hold: holdOf(a.hold, config, now),
+			doing: null
 		};
 	});
+	if (config.agents.doing) for (const [i, row] of rows.entries()) row.doing = doingOf(input.agents[i], row.hold, config, now);
 	sortRows(rows, config);
 	let context = null;
 	const withCtx = rows.filter((r) => r.ctxPct !== null);
@@ -2233,7 +2403,12 @@ const AGENTS = [
 		cacheMin: 4,
 		perMin: 9800,
 		workingMin: 12,
-		waitingMin: 0
+		waitingMin: 0,
+		doing: {
+			text: "editing routes.ts",
+			plain: "editing a file",
+			min: .4
+		}
 	},
 	{
 		name: "landing-page",
@@ -2242,7 +2417,12 @@ const AGENTS = [
 		cacheMin: 58,
 		perMin: 5300,
 		workingMin: 6,
-		waitingMin: 0
+		waitingMin: 0,
+		doing: {
+			text: "running npm run build",
+			plain: "running a command",
+			min: 2.2
+		}
 	},
 	{
 		name: "test-runner",
@@ -2251,7 +2431,12 @@ const AGENTS = [
 		cacheMin: 3,
 		perMin: 0,
 		workingMin: 0,
-		waitingMin: 3.4
+		waitingMin: 3.4,
+		doing: {
+			text: "run the flaky e2e tests",
+			plain: "running a command",
+			min: 3.4
+		}
 	},
 	{
 		name: "docs-site",
@@ -2260,7 +2445,12 @@ const AGENTS = [
 		cacheMin: null,
 		perMin: 0,
 		workingMin: 0,
-		waitingMin: 0
+		waitingMin: 0,
+		doing: {
+			text: "writing a reply",
+			plain: "writing a reply",
+			min: 25
+		}
 	},
 	{
 		name: "db-migrations",
@@ -2269,7 +2459,12 @@ const AGENTS = [
 		cacheMin: 41,
 		perMin: 0,
 		workingMin: 0,
-		waitingMin: 0
+		waitingMin: 0,
+		doing: {
+			text: "writing a reply",
+			plain: "writing a reply",
+			min: 4
+		}
 	}
 ];
 const FIVE_HOURS = 18e3;
@@ -2374,6 +2569,11 @@ function demoInput(now) {
 			ratePerMin: a.perMin,
 			workingSec: a.workingMin * 60,
 			waitingSec: a.waitingMin * 60
+		},
+		action: {
+			t: now - a.doing.min * 60,
+			text: a.doing.text,
+			plain: a.doing.plain
 		}
 	}));
 	const resetsAt = first?.fiveHour?.resetsAt ?? now + 10800;
@@ -2569,6 +2769,8 @@ var Hub = class {
 	waiting = /* @__PURE__ */ new Map();
 	/** Per session: its latest turn on the main thread, to tell when a usage limit stopped it. */
 	lastTurns = /* @__PURE__ */ new Map();
+	/** Per session: what it last started doing on its main thread (a tool, a reply, thinking). */
+	lastActions = /* @__PURE__ */ new Map();
 	/** Per session and reset: how often Cockpit typed "continue" into it, and when last. */
 	resumeTries = /* @__PURE__ */ new Map();
 	resuming = false;
@@ -2957,6 +3159,10 @@ var Hub = class {
 				const last = this.lastTurns.get(sid);
 				if (!last || parsed.turn.t >= last.t) this.lastTurns.set(sid, parsed.turn);
 			}
+			if (own && parsed?.action) {
+				const last = this.lastActions.get(sid);
+				if (!last || parsed.action.t >= last.t) this.lastActions.set(sid, parsed.action);
+			}
 			const e = parsed?.usage;
 			if (!e) continue;
 			earliest = Math.min(earliest ?? e.t / 1e3, e.t / 1e3);
@@ -3141,6 +3347,11 @@ var Hub = class {
 		const session = latest.get(address)?.sessionId;
 		return session ? heldAt(this.lastTurns.get(session), status === "working", now) : null;
 	}
+	/** What the agent in a terminal last started doing, from its session's transcript. */
+	actionOf(address, latest) {
+		const session = latest.get(address)?.sessionId;
+		return session ? this.lastActions.get(session) ?? null : null;
+	}
 	/** Whether an agent waits at a limit, or one is nearly used up (an agent may stop at it). */
 	mayHold(now) {
 		if (!this.config.resume.auto) return false;
@@ -3150,6 +3361,7 @@ var Hub = class {
 	/** Forgets old turns: a limit's once its reset is long past, others after a few hours. */
 	pruneTurns(now) {
 		for (const [sid, turn] of this.lastTurns) if (turn.limit ? now > turn.limit.resetsAt + 1800 : now * 1e3 - turn.t * 1e3 > KEEP_TURN_MS) this.lastTurns.delete(sid);
+		for (const [sid, action] of this.lastActions) if (now * 1e3 - action.t * 1e3 > KEEP_TURN_MS) this.lastActions.delete(sid);
 		for (const [key, tries] of this.resumeTries) if (now - tries.at > 2 * 1800) this.resumeTries.delete(key);
 	}
 	/**
@@ -3504,7 +3716,8 @@ var Hub = class {
 			}),
 			space: a.space_name,
 			focused: a.focused,
-			hold: this.holdOf(a.address, a.status, latest, now)
+			hold: this.holdOf(a.address, a.status, latest, now),
+			action: this.actionOf(a.address, latest)
 		}));
 		return buildModel({
 			now,
@@ -3962,6 +4175,8 @@ const SIZE = {
 	/** Height of buttons and of a list row. */
 	button: 26,
 	row: 28,
+	/** An agent row with its "now doing" line. */
+	row2: 40,
 	/** Padding of the panel's content. */
 	pad: 16,
 	/** The panel's width; its height follows what it shows. */
@@ -4357,19 +4572,21 @@ function statusDot(status, p) {
 }
 function agentRow(r, cols, connected, p, a) {
 	const quiet = r.status === "idle" && !r.focused;
+	const doing = r.doing;
+	const name = div().min_w(0).truncate().text_size(TEXT.body).text_color(quiet ? p.muted : p.foreground).child(r.name);
 	const tip = [
 		r.space,
 		r.name,
 		r.model,
 		r.hold ? `stopped at the ${r.hold.limit} limit: ${r.hold.label}` : null
 	].filter(Boolean).join(" · ");
-	return control(h_flex().id(`agent-${r.address}`).flex_none().h(SIZE.row).px(SPACE.md).gap(SPACE.md).items_center().rounded(RADIUS.lg).when(r.focused, (el) => el.bg(p.selected)).hover((s) => s.bg(p.hover)).tooltip(connected || r.reporting ? tip : `${tip} · not reporting yet`).child(statusDot(r.status, p)).child(div().flex_1().min_w(0).truncate().text_size(TEXT.body).text_color(quiet ? p.muted : p.foreground).child(r.name)).when(r.hold !== null, (el) => el.child(div().flex_none().text_size(TEXT.meta).text_color(p.warn).child(r.hold?.label ?? ""))).children(cols.map((c) => c.cell(r))), () => a.focusAgent(r.pane));
+	return control(h_flex().id(`agent-${r.address}`).flex_none().h(doing ? SIZE.row2 : SIZE.row).px(SPACE.md).gap(SPACE.md).items_center().rounded(RADIUS.lg).when(r.focused, (el) => el.bg(p.selected)).hover((s) => s.bg(p.hover)).tooltip(connected || r.reporting ? tip : `${tip} · not reporting yet`).child(statusDot(r.status, p)).child(doing ? v_flex().flex_1().min_w(0).child(name).child(div().min_w(0).truncate().text_size(TEXT.meta).text_color(doing.level === "idle" ? p.muted : levelColor(p, doing.level)).child(doing.text)) : name.flex_1()).when(!doing && r.hold !== null, (el) => el.child(div().flex_none().text_size(TEXT.meta).text_color(p.warn).child(r.hold?.label ?? ""))).children(cols.map((c) => c.cell(r))), () => a.focusAgent(r.pane));
 }
 function agents(m, cfg, p, a) {
 	const rows = m.agents;
 	const cols = columns(cfg, p);
 	const head = (c) => div().w(c.width).flex_none().text_right().text_size(TEXT.meta).text_color(p.dim).tooltip(c.tip).child(c.head);
-	return v_flex().id("panel-agents").flex_initial().min_h(0).mx(-SPACE.md).gap(SPACE.xs).child(h_flex().px(SPACE.md).gap(SPACE.md).items_end().child(h_flex().flex_1().min_w(0).items_end().gap(SPACE.sm).child(sectionTitle("Agents", p)).when(rows.length > 0, (el) => el.child(div().text_size(TEXT.meta).text_color(p.dim).child(String(rows.length))))).when(rows.length > 0, (el) => el.children(cols.map(head)))).when(rows.length === 0, (el) => el.child(h_flex().flex_none().h(SIZE.row).px(SPACE.md).items_center().text_size(TEXT.body).text_color(p.dim).child("No Claude Code agent is running in Herdr."))).when(rows.length > 0, (el) => el.child(v_flex().id("agents-rows").flex_initial().min_h(0).h(Math.min(rows.length, 6) * SIZE.row).overflow_y_scrollbar().children(rows.map((r) => agentRow(r, cols, m.connected === true, p, a)))));
+	return v_flex().id("panel-agents").flex_initial().min_h(0).mx(-SPACE.md).gap(SPACE.xs).child(h_flex().px(SPACE.md).gap(SPACE.md).items_end().child(h_flex().flex_1().min_w(0).items_end().gap(SPACE.sm).child(sectionTitle("Agents", p)).when(rows.length > 0, (el) => el.child(div().text_size(TEXT.meta).text_color(p.dim).child(String(rows.length))))).when(rows.length > 0, (el) => el.children(cols.map(head)))).when(rows.length === 0, (el) => el.child(h_flex().flex_none().h(SIZE.row).px(SPACE.md).items_center().text_size(TEXT.body).text_color(p.dim).child("No Claude Code agent is running in Herdr."))).when(rows.length > 0, (el) => el.child(v_flex().id("agents-rows").flex_initial().min_h(0).h(Math.min(rows.length, 6) * (cfg.agents.doing ? SIZE.row2 : SIZE.row)).overflow_y_scrollbar().children(rows.map((r) => agentRow(r, cols, m.connected === true, p, a)))));
 }
 /**
 * For a few seconds after typing into an agent: what was typed, or why it
@@ -4778,7 +4995,8 @@ var Cockpit = class extends View {
 	}
 	/** How tall the panel's main page will be, from its last measured height. */
 	expectedHeight() {
-		return Math.min(this.room(), expectedHeight(hub.panelFit, this.rowSlots(), SIZE.row, FIRST_GUESS));
+		const rowPx = hub.shownConfig().agents.doing ? SIZE.row2 : SIZE.row;
+		return Math.min(this.room(), expectedHeight(hub.panelFit, this.rowSlots(), rowPx, FIRST_GUESS));
 	}
 	/**
 	* The main page measured `height` tall. Keeps it for the next panel and,

@@ -52,6 +52,7 @@ import {
   type Model,
 } from "../core/model.ts";
 import { demoConfig, demoInput } from "../core/demo.ts";
+import type { Action } from "../core/doing.ts";
 import {
   heldAt,
   limitName,
@@ -181,6 +182,8 @@ class Hub {
   private readonly waiting = new Map<string, number>();
   /** Per session: its latest turn on the main thread, to tell when a usage limit stopped it. */
   private readonly lastTurns = new Map<string, LastTurn>();
+  /** Per session: what it last started doing on its main thread (a tool, a reply, thinking). */
+  private readonly lastActions = new Map<string, Action>();
   /** Per session and reset: how often Cockpit typed "continue" into it, and when last. */
   private readonly resumeTries = new Map<string, { count: number; at: number }>();
   private resuming = false;
@@ -646,6 +649,10 @@ class Hub {
         const last = this.lastTurns.get(sid);
         if (!last || parsed.turn.t >= last.t) this.lastTurns.set(sid, parsed.turn);
       }
+      if (own && parsed?.action) {
+        const last = this.lastActions.get(sid);
+        if (!last || parsed.action.t >= last.t) this.lastActions.set(sid, parsed.action);
+      }
       const e = parsed?.usage;
       if (!e) continue;
       earliest = Math.min(earliest ?? e.t / 1000, e.t / 1000);
@@ -870,6 +877,12 @@ class Hub {
     return session ? heldAt(this.lastTurns.get(session), status === "working", now) : null;
   }
 
+  /** What the agent in a terminal last started doing, from its session's transcript. */
+  private actionOf(address: string, latest: ReadonlyMap<string, TapReading>): Action | null {
+    const session = latest.get(address)?.sessionId;
+    return session ? (this.lastActions.get(session) ?? null) : null;
+  }
+
   /** Whether an agent waits at a limit, or one is nearly used up (an agent may stop at it). */
   private mayHold(now: number): boolean {
     if (!this.config.resume.auto) return false;
@@ -887,6 +900,9 @@ class Hub {
         ? now > turn.limit.resetsAt + RESUME_WITHIN_SEC
         : now * 1000 - turn.t * 1000 > KEEP_TURN_MS;
       if (gone) this.lastTurns.delete(sid);
+    }
+    for (const [sid, action] of this.lastActions) {
+      if (now * 1000 - action.t * 1000 > KEEP_TURN_MS) this.lastActions.delete(sid);
     }
     for (const [key, tries] of this.resumeTries) {
       if (now - tries.at > 2 * RESUME_WITHIN_SEC) this.resumeTries.delete(key);
@@ -1245,6 +1261,7 @@ class Hub {
         space: a.space_name,
         focused: a.focused,
         hold: this.holdOf(a.address, a.status, latest, now),
+        action: this.actionOf(a.address, latest),
       }));
     return buildModel({
       now,

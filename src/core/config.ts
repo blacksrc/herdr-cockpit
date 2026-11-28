@@ -45,6 +45,7 @@ export interface CockpitConfig {
     cost: boolean;
     lines: boolean;
     time: boolean;
+    doing: boolean;
     sort: AgentSort;
   };
   lights: {
@@ -349,6 +350,13 @@ export const FIELDS: readonly Field[] = [
     "Agent columns",
     "Time",
     "How long Claude has spent generating in each session (its API time), not counting the time it waited for you.",
+  ),
+  bool(
+    "agents.doing",
+    true,
+    "Agent columns",
+    "Now doing",
+    'A second line under each agent\'s name: what it\'s doing right now ("editing hub.ts", "running pnpm test"), that it waits for you, or when it finished. Privacy mode leaves out file names and commands ("editing a file").',
   ),
   choice(
     "agents.sort",

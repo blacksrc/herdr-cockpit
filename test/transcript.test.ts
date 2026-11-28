@@ -227,6 +227,16 @@ describe("parseAssistantLine", () => {
   it("leaves a subagent's turns out", () => {
     const line = assistant("msg_4", "2026-11-28T09:00:00Z", {}, { isSidechain: true });
     expect(parseAssistantLine(line)?.turn).toBeNull();
+    expect(parseAssistantLine(line)?.action).toBeNull();
+  });
+
+  it("says what the main thread started doing", () => {
+    const line = assistant("msg_5", "2026-11-28T09:00:00Z", { output_tokens: 1 });
+    expect(parseAssistantLine(line)?.action).toEqual({
+      t: Date.parse("2026-11-28T09:00:00Z") / 1000,
+      text: "writing a reply",
+      plain: "writing a reply",
+    });
   });
 });
 

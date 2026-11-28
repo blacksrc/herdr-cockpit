@@ -64,10 +64,15 @@ Settings, where every item can be switched on or off.
     from the window's opening to its reset: the dashed glide path, real use as a line with
     a light fill, a dot at now and a dashed projection at this speed (red when it empties
     before the reset), with the times underneath;
-  - agents: column heads, then a row per Claude Code agent (28px, 8px corners, the focused
-    one highlighted): a status dot, its name, and the chosen columns: context (bar and
-    percent), prompt cache, speed, cost, lines changed, time. Up to six show; with more,
-    only the rows scroll;
+  - agents: column heads, then a row per Claude Code agent (40px, 8px corners, the focused
+    one highlighted): a status dot, its name with "now doing" under it, and the chosen
+    columns: context (bar and percent), prompt cache, speed, cost, lines changed, time. Up
+    to six show; with more, only the rows scroll;
+  - now doing: from the newest main-thread line of the agent's transcript: the tool it
+    runs ("editing hub.ts", a Bash call's own description, "searching for TODO"), "writing
+    a reply" or "thinking", with how long past a minute ("· 2m"); "waiting for you · 3m",
+    "finished 4m ago", "idle for 25m" otherwise, and a stop at a limit ("resumes 16:40")
+    first. Privacy mode leaves out names ("editing a file"). Off: 28px one-line rows;
   - a footer with a divider above: every enabled light as a pill, lit ones tinted.
 - **Setup card** at the top of the panel until both are done: "Put Cockpit in your status
   bar" with Add, and "Connect Claude Code" with Connect…; each turns into a tick. An ×

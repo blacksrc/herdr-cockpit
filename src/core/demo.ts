@@ -24,6 +24,8 @@ interface SampleAgent {
   perMin: number;
   workingMin: number;
   waitingMin: number;
+  /** What it last started doing, and how many minutes ago. */
+  doing: { text: string; plain: string; min: number };
 }
 
 const AGENTS: readonly SampleAgent[] = [
@@ -35,6 +37,7 @@ const AGENTS: readonly SampleAgent[] = [
     perMin: 9800,
     workingMin: 12,
     waitingMin: 0,
+    doing: { text: "editing routes.ts", plain: "editing a file", min: 0.4 },
   },
   {
     name: "landing-page",
@@ -44,6 +47,7 @@ const AGENTS: readonly SampleAgent[] = [
     perMin: 5300,
     workingMin: 6,
     waitingMin: 0,
+    doing: { text: "running npm run build", plain: "running a command", min: 2.2 },
   },
   {
     name: "test-runner",
@@ -53,6 +57,7 @@ const AGENTS: readonly SampleAgent[] = [
     perMin: 0,
     workingMin: 0,
     waitingMin: 3.4,
+    doing: { text: "run the flaky e2e tests", plain: "running a command", min: 3.4 },
   },
   {
     name: "docs-site",
@@ -62,6 +67,7 @@ const AGENTS: readonly SampleAgent[] = [
     perMin: 0,
     workingMin: 0,
     waitingMin: 0,
+    doing: { text: "writing a reply", plain: "writing a reply", min: 25 },
   },
   {
     name: "db-migrations",
@@ -71,6 +77,7 @@ const AGENTS: readonly SampleAgent[] = [
     perMin: 0,
     workingMin: 0,
     waitingMin: 0,
+    doing: { text: "writing a reply", plain: "writing a reply", min: 4 },
   },
 ];
 
@@ -151,6 +158,7 @@ export function demoInput(now: number): ModelInput {
       workingSec: a.workingMin * 60,
       waitingSec: a.waitingMin * 60,
     },
+    action: { t: now - a.doing.min * 60, text: a.doing.text, plain: a.doing.plain },
   }));
   const resetsAt = first?.fiveHour?.resetsAt ?? now + 3 * 3600;
   return {

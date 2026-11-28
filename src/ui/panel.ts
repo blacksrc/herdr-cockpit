@@ -795,6 +795,13 @@ function agentRow(
   a: PanelActions,
 ): NativeElement {
   const quiet = r.status === "idle" && !r.focused;
+  const doing = r.doing;
+  const name = div()
+    .min_w(0)
+    .truncate()
+    .text_size(TEXT.body)
+    .text_color(quiet ? p.muted : p.foreground)
+    .child(r.name);
   const tip = [
     r.space,
     r.name,
@@ -807,7 +814,7 @@ function agentRow(
     h_flex()
       .id(`agent-${r.address}`)
       .flex_none()
-      .h(SIZE.row)
+      .h(doing ? SIZE.row2 : SIZE.row)
       .px(SPACE.md)
       .gap(SPACE.md)
       .items_center()
@@ -817,16 +824,24 @@ function agentRow(
       .tooltip(connected || r.reporting ? tip : `${tip} · not reporting yet`)
       .child(statusDot(r.status, p))
       .child(
-        div()
-          .flex_1()
-          .min_w(0)
-          .truncate()
-          .text_size(TEXT.body)
-          .text_color(quiet ? p.muted : p.foreground)
-          .child(r.name),
+        doing
+          ? // Its name, and under it what it's doing (or the stop at a limit).
+            v_flex()
+              .flex_1()
+              .min_w(0)
+              .child(name)
+              .child(
+                div()
+                  .min_w(0)
+                  .truncate()
+                  .text_size(TEXT.meta)
+                  .text_color(doing.level === "idle" ? p.muted : levelColor(p, doing.level))
+                  .child(doing.text),
+              )
+          : name.flex_1(),
       )
-      // Stopped at a usage limit: when it goes on.
-      .when(r.hold !== null, (el) =>
+      // Without the second line, a stop at a usage limit says when it goes on here.
+      .when(!doing && r.hold !== null, (el) =>
         el.child(
           div()
             .flex_none()
@@ -900,7 +915,7 @@ function agents(m: Model, cfg: CockpitConfig, p: Palette, a: PanelActions): Nati
           .id("agents-rows")
           .flex_initial()
           .min_h(0)
-          .h(Math.min(rows.length, MAX_ROWS) * SIZE.row)
+          .h(Math.min(rows.length, MAX_ROWS) * (cfg.agents.doing ? SIZE.row2 : SIZE.row))
           .overflow_y_scrollbar()
           .children(rows.map((r) => agentRow(r, cols, m.connected === true, p, a))),
       ),

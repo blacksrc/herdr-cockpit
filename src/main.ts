@@ -197,10 +197,8 @@ export default class Cockpit extends View implements HubView {
 
   /** How tall the panel's main page will be, from its last measured height. */
   private expectedHeight(): number {
-    return Math.min(
-      this.room(),
-      expectedHeight(hub.panelFit, this.rowSlots(), SIZE.row, FIRST_GUESS),
-    );
+    const rowPx = hub.shownConfig().agents.doing ? SIZE.row2 : SIZE.row;
+    return Math.min(this.room(), expectedHeight(hub.panelFit, this.rowSlots(), rowPx, FIRST_GUESS));
   }
 
   /**

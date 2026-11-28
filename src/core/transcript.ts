@@ -9,6 +9,7 @@
 // block), each with the same usage, so events are counted once per message id.
 
 import type { CountMode } from "./config.ts";
+import { actionOf, type Action } from "./doing.ts";
 import { limitHit, type LastTurn } from "./hold.ts";
 
 /**
@@ -88,6 +89,8 @@ export interface AssistantLine {
   usage: UsageEvent | null;
   /** Null for a subagent's line (a sidechain) or one without a time. */
   turn: LastTurn | null;
+  /** What it started doing (a tool, a reply, thinking); main-thread lines only. */
+  action: Action | null;
 }
 
 export function parseAssistantLine(line: string): AssistantLine | null {
@@ -99,9 +102,9 @@ export function parseAssistantLine(line: string): AssistantLine | null {
   }
   if (!isObj(o) || o.type !== "assistant") return null;
   const t = typeof o.timestamp === "string" ? Date.parse(o.timestamp) : Number.NaN;
-  const turn =
-    Number.isFinite(t) && o.isSidechain !== true ? { t: t / 1000, limit: limitHit(o) } : null;
-  return { usage: usageOf(o, t), turn };
+  const main = Number.isFinite(t) && o.isSidechain !== true;
+  const turn = main ? { t: t / 1000, limit: limitHit(o) } : null;
+  return { usage: usageOf(o, t), turn, action: main ? actionOf(o, t / 1000) : null };
 }
 
 export function parseUsageLine(line: string): UsageEvent | null {

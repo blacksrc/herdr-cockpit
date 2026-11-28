@@ -36,6 +36,8 @@ export const SIZE = {
   /** Height of buttons and of a list row. */
   button: 26,
   row: 28,
+  /** An agent row with its "now doing" line. */
+  row2: 40,
   /** Padding of the panel's content. */
   pad: 16,
   /** The panel's width; its height follows what it shows. */

@@ -514,6 +514,51 @@ describe("HOLD and Resume at reset", () => {
   });
 });
 
+const act = (text: string, ago: number) => ({ t: NOW - ago, text, plain: "editing a file" });
+const doing = (over: Partial<AgentLite>, cfg: CockpitConfig = DEFAULT_CONFIG) =>
+  buildModel(input({ agents: [agent(over)] }, cfg)).agents[0]?.doing;
+
+describe("now doing", () => {
+  it("says what a working agent does, and for how long past a minute", () => {
+    expect(doing({ action: act("editing hub.ts", 20) })).toEqual({
+      text: "editing hub.ts",
+      level: "idle",
+    });
+    expect(doing({ action: act("run the test suite", 130) })?.text).toBe("run the test suite · 2m");
+    expect(doing({ action: null })?.text).toBe("working");
+  });
+
+  it("says an agent waits for you, finished, or idles", () => {
+    expect(
+      doing({
+        status: "blocked",
+        activity: { perMin: 0, ratePerMin: 0, workingSec: 0, waitingSec: 200 },
+      }),
+    ).toEqual({ text: "waiting for you · 3m", level: "warn" });
+    expect(doing({ status: "done", action: act("writing a reply", 240) })?.text).toBe(
+      "finished 4m ago",
+    );
+    expect(doing({ status: "idle", action: act("writing a reply", 2 * 3600) })?.text).toBe(
+      "idle for 2h",
+    );
+  });
+
+  it("shows a stop at a limit first", () => {
+    const hold = { resetsAt: NOW + 600, kind: "five_hour" };
+    expect(doing({ status: "done", hold, action: act("writing a reply", 60) })).toEqual({
+      text: "resumes 12:10",
+      level: "warn",
+    });
+  });
+
+  it("leaves names out in privacy mode, and the line out when it's off", () => {
+    const privacy = withValue(DEFAULT_CONFIG, "display.privacy", true);
+    expect(doing({ action: act("editing hub.ts", 5) }, privacy)?.text).toBe("editing a file");
+    const off = withValue(DEFAULT_CONFIG, "agents.doing", false);
+    expect(doing({ action: act("editing hub.ts", 5) }, off)).toBeNull();
+  });
+});
+
 describe("spare fuel", () => {
   // 60% of the 5-hour limit left, 20 minutes before it resets.
   const nearReset = reading({ fiveHour: { usedPct: 40, resetsAt: NOW + 20 * 60 } });
