@@ -86,6 +86,7 @@ export interface CockpitConfig {
   claude: { configDir: string };
   pollSec: number;
   animation: Animation;
+  net: { ping: boolean; light: boolean; hideIp: boolean };
 }
 
 export interface Choice {
@@ -435,7 +436,7 @@ export const FIELDS: readonly Field[] = [
     true,
     "Warning lights",
     "HOLD",
-    'A usage limit stopped an agent, and it waits for the limit to reset. With Resume at reset on, Cockpit types "continue" into it then. Click it to jump to that agent.',
+    'A usage limit stopped an agent, and it waits for the limit to reset. With Resume at reset on, Cockpit types "continue" into it if it hasn\'t carried on by itself 5 minutes after. Click it to jump to that agent.',
   ),
   bool(
     "lights.status",
@@ -490,7 +491,7 @@ export const FIELDS: readonly Field[] = [
     true,
     "Runaway, wait and status",
     "Resume at reset",
-    'When a usage limit stops an agent, Cockpit types "continue" into it a minute after the limit resets, so its work goes on without you. Only agents the limit stopped, only within half an hour of the reset, and never one that\'s asking you something. Type into it yourself any time.',
+    "When a usage limit stops an agent, its work goes on without you after the reset. Newer Claude Code carries on by itself; if an agent hasn't 5 minutes after the reset, Cockpit types \"continue\" into it. Only agents the limit stopped, only within half an hour of the reset, and never one that's asking you something or showing a menu. Type into it yourself any time.",
     'Types "continue" when the limit resets',
   ),
   choice(
@@ -743,6 +744,29 @@ export const FIELDS: readonly Field[] = [
     ],
   ),
 
+  bool(
+    "net.ping",
+    true,
+    "Network",
+    "Ping chart",
+    "While the Network tab is open, pings your router and Cloudflare (1.1.1.1) once a second and charts the last 3 minutes. Spikes on the router's line are your Wi-Fi or cable; on the internet's alone, something past your router.",
+  ),
+  bool(
+    "net.light",
+    false,
+    "Network",
+    "NET light",
+    "A light in the status bar when the internet is down or a sign-in page is in the way, and a note when it's back. It checks once a minute with a tiny request to Cloudflare (1.1.1.1), only while this is on.",
+    "Checks once a minute while on",
+  ),
+  bool(
+    "net.hideIp",
+    false,
+    "Network",
+    "Hide external IP",
+    "Shows the address the internet sees as dots until you click it, so it doesn't end up in a screen share or a screenshot.",
+  ),
+
   {
     path: "pace.windowMin",
     type: "int",
@@ -789,6 +813,22 @@ export const FIELDS: readonly Field[] = [
     help: "Claude Code's folder, if you moved it with CLAUDE_CONFIG_DIR. Cockpit reads transcripts from its projects/ and connects through its settings.json.",
     control: FILE,
   },
+];
+
+export type SettingsTab = "general" | "strip" | "panel" | "gauges" | "lights" | "network";
+
+/** Settings' tabs, and the sections on each, in order. Sections with nothing on screen (Advanced) are on none. */
+export const SETTINGS_TABS: ReadonlyArray<{
+  id: SettingsTab;
+  label: string;
+  sections: readonly string[];
+}> = [
+  { id: "general", label: "General", sections: ["Display", "Refresh"] },
+  { id: "strip", label: "Status bar", sections: [STRIP] },
+  { id: "panel", label: "Panel", sections: [PANEL, "Agent columns"] },
+  { id: "gauges", label: "Gauges", sections: ["Speed", "Fuel", "Context"] },
+  { id: "lights", label: "Lights", sections: ["Warning lights", "Runaway, wait and status"] },
+  { id: "network", label: "Network", sections: ["Network"] },
 ];
 
 /** Tokens per minute for a runaway threshold; null follows the speed limit. */

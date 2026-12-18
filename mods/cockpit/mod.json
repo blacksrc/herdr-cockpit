@@ -14,6 +14,16 @@
       "title": "Cockpit: settings",
       "command": "cockpit.settings",
       "words": "cockpit configure connect"
+    },
+    {
+      "title": "Cockpit: network",
+      "command": "cockpit.network",
+      "words": "network internet ping ip address wifi online offline"
+    },
+    {
+      "title": "Cockpit: speed test",
+      "command": "cockpit.speedtest",
+      "words": "network internet speed test download upload bandwidth"
     }
   ]
 }

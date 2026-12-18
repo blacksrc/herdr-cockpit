@@ -12,12 +12,23 @@ import { paths } from "./host/env.ts";
 import { hub, type HubView, type Role } from "./host/hub.ts";
 import { addToStatusBar, inStatusBar, removeFromStatusBar, shownLayout } from "./host/setup.ts";
 import type { LightAction } from "./core/model.ts";
-import { renderPanel, type MenuKind, type PanelActions, type SetupState } from "./ui/panel.ts";
+import { net } from "./host/net.ts";
+import { demoNetwork } from "./core/demo.ts";
+import { verdict } from "./core/net.ts";
+import { PingSeries } from "./core/ping.ts";
+import { checkedWords, type NetworkActions, type NetworkInfo } from "./ui/network.ts";
+import {
+  renderPanel,
+  type MenuKind,
+  type PanelActions,
+  type PanelTab,
+  type SetupState,
+} from "./ui/panel.ts";
 import { renderSettings, type SettingsActions } from "./ui/settings.ts";
 import { renderStrip } from "./ui/strip.ts";
 import { palette } from "./ui/theme.ts";
 import { SIZE } from "./ui/tokens.ts";
-import { glideMs } from "./core/config.ts";
+import { glideMs, type CockpitConfig, type SettingsTab } from "./core/config.ts";
 import { expectedHeight, roomFor, rowSlots, topFor } from "./core/place.ts";
 
 type Page = "main" | "settings";
@@ -38,6 +49,37 @@ const REFIT_PX = 4;
 const NOTE_MS = 8000;
 /** How long the setup card and Settings say what adding or removing did. */
 const SETUP_NOTE_MS = 60_000;
+/** How long "Copied …" shows. */
+const FLASH_MS = 2500;
+/** The Network tab's height before it has been measured (measured). */
+const NET_GUESS = 560;
+const TAB_KEY = "cockpit.panelTab";
+
+/** The panel's tab and Settings' tab, shared by every copy; the panel's is kept across restarts. */
+let panelTab: PanelTab = "claude";
+let tabRead = false;
+let settingsTab: SettingsTab = "general";
+/** The Network tab's height as last measured, to open it in the right place. */
+let netFit: number | null = null;
+
+function readTab(): void {
+  if (tabRead) return;
+  tabRead = true;
+  try {
+    panelTab = localStorage.getItem(TAB_KEY) === "network" ? "network" : "claude";
+  } catch {
+    panelTab = "claude";
+  }
+}
+
+function useTab(tab: PanelTab): void {
+  panelTab = tab;
+  try {
+    localStorage.setItem(TAB_KEY, tab);
+  } catch {
+    // Kept for this run only.
+  }
+}
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -49,8 +91,11 @@ function modName(): string {
   return dir.slice(dir.lastIndexOf("/") + 1) || "cockpit";
 }
 
+let serials = 0;
+
 export default class Cockpit extends View implements HubView {
   role: Role = "panel";
+  readonly serial = ++serials;
   private page: Page = "main";
   private width = 0;
   private overlay: string | null = null;
@@ -65,6 +110,10 @@ export default class Cockpit extends View implements HubView {
   private menu: MenuKind | null = null;
   /** Herdr's window's drawable size at the last render, to place and size the panel. */
   private viewport: { width: number; height: number } | null = null;
+  /** The external IP was clicked to show, in this panel. */
+  private revealed = false;
+  /** A word under the header for a moment: "Copied 192.168.1.24". */
+  private flash: { text: string; error: boolean; at: number } | null = null;
 
   override init(_props: Props | undefined, cx: AsyncContext): void {
     const p: unknown = props();
@@ -76,6 +125,7 @@ export default class Cockpit extends View implements HubView {
     this.overlay = typeof given.overlay === "string" ? given.overlay : null;
     if (this.overlay) hub.panelOverlay = this.overlay;
     if (checking()) return;
+    readTab();
     if (this.role === "strip") hub.strips.add(this);
 
     cx.spawn(async (cx) => {
@@ -84,15 +134,33 @@ export default class Cockpit extends View implements HubView {
         cx.notify();
       }
     });
+    // The network's news redraws the strip only when its light changes, and
+    // the panel only while it shows the Network tab.
+    cx.spawn(async (cx) => {
+      for (;;) {
+        const light = JSON.stringify(net.light(hub.config.net.light));
+        await net.changed();
+        const wanted =
+          this.role === "strip"
+            ? JSON.stringify(net.light(hub.config.net.light)) !== light
+            : this.page === "main" && panelTab === "network";
+        if (wanted) cx.notify();
+      }
+    });
     cx.spawn(async (cx) => {
       for (;;) {
         this.command(await nextCommand(), cx);
         cx.notify();
       }
     });
-    hub.tick(this, cx);
-    // Every second: the hub only reads when the refresh interval has passed.
-    cx.timer.every(1000, (cx) => hub.tick(this, cx));
+    const tick = (cx: AsyncContext) => {
+      hub.tick(this, cx);
+      const n = hub.config.net;
+      net.tick(this, cx, { ping: n.ping, light: n.light });
+    };
+    tick(cx);
+    // Every second: the hubs only work when their intervals have passed.
+    cx.timer.every(1000, tick);
     // Reset countdowns and "updated … ago" are text that ages.
     cx.timer.every(this.role === "strip" ? 30_000 : 5000, (cx) => cx.notify());
   }
@@ -100,6 +168,7 @@ export default class Cockpit extends View implements HubView {
   override close(): void {
     hub.strips.delete(this);
     hub.detach(this);
+    net.detach(this);
     if (this.role === "panel") hub.clearMessage();
     if (this.overlay !== null && hub.panelOverlay === this.overlay) hub.panelOverlay = null;
   }
@@ -116,19 +185,30 @@ export default class Cockpit extends View implements HubView {
         this.page = "settings";
         return;
       }
+      if ((c === "network" || c === "speedtest" || c === "claude") && hub.strips.size > 0) return;
       // With a strip showing, it answers the rest; without one, the panel does
       // (except opening a panel, which it is).
       if (hub.strips.size > 0 || c === "panel") return;
     }
-    if (c === "panel") this.open("main");
+    if (c === "network") this.openNetwork();
+    else if (c === "claude") {
+      useTab("claude");
+      this.open("main", true);
+    } else if (c === "speedtest") {
+      net.startTest();
+      this.openNetwork();
+    } else if (c === "panel") this.open("main");
     else if (c === "settings") this.open("settings", true);
     else if (c === "demo") hub.toggleDemo();
     else if (c === "connect" || c === "disconnect") {
-      cx.spawn(async () => {
-        await hub.now(c);
-      });
+      hub.job(
+        this,
+        cx,
+        () => hub.now(c),
+        () => hub.connectEnded(),
+      );
     } else if (c === "debug") {
-      cx.spawn(async () => {
+      hub.job(this, cx, async () => {
         await hub.writeDiagnostics();
       });
     }
@@ -195,8 +275,15 @@ export default class Cockpit extends View implements HubView {
     return hub.shownConfig().panel.agents ? rowSlots(hub.model().agents.length) : 0;
   }
 
+  /** Opens the panel on its Network tab (the NET light, `cockpit.network`). */
+  private openNetwork(): void {
+    useTab("network");
+    this.open("main", true);
+  }
+
   /** How tall the panel's main page will be, from its last measured height. */
   private expectedHeight(): number {
+    if (panelTab === "network") return Math.min(this.room(), netFit ?? NET_GUESS);
     const rowPx = hub.shownConfig().agents.doing ? SIZE.row2 : SIZE.row;
     return Math.min(this.room(), expectedHeight(hub.panelFit, this.rowSlots(), rowPx, FIRST_GUESS));
   }
@@ -208,7 +295,8 @@ export default class Cockpit extends View implements HubView {
    */
   private measured(height: number, cx: Context): void {
     if (this.menu !== null) return; // An open dropdown stretches a short panel for a moment.
-    hub.panelFit = { height, rows: this.rowSlots() };
+    if (panelTab === "network") netFit = height;
+    else hub.panelFit = { height, rows: this.rowSlots() };
     // Once dragged, the window stays where it was put.
     if (!this.inWindow || this.placedFor === null || this.dragged) return;
     if (Math.abs(height - this.placedFor) <= REFIT_PX) return;
@@ -240,7 +328,18 @@ export default class Cockpit extends View implements HubView {
     return {
       settings: (cx) => {
         this.page = "settings";
+        if (panelTab === "network") settingsTab = "network";
         this.menu = null;
+        cx.notify();
+      },
+      tab: (tab, cx) => {
+        if (tab === panelTab) return;
+        useTab(tab);
+        this.menu = null;
+        cx.notify();
+      },
+      refresh: (cx) => {
+        net.refresh();
         cx.notify();
       },
       close: this.inWindow ? () => this.closeSelf() : null,
@@ -255,23 +354,22 @@ export default class Cockpit extends View implements HubView {
         this.menu = null;
         cx.notify();
         if (hub.demo) return;
-        cx.spawn(async () => {
-          await hub.typeInto(target.terminal, `/${kind} ${value}`, target.name);
-        });
+        hub.job(this, cx, () => hub.typeInto(target.terminal, `/${kind} ${value}`, target.name));
       },
       act: (action) => this.act(action),
       addToStatusBar: (cx) => this.setup("add", cx),
       connect: (cx) => {
         this.page = "settings";
         cx.notify();
-        cx.spawn(async () => {
-          await hub.prepare("connect");
-        });
+        hub.job(
+          this,
+          cx,
+          () => hub.prepare("connect"),
+          () => hub.connectEnded(),
+        );
       },
       hideSetup: (cx) => {
-        cx.spawn(async () => {
-          await hub.setConfig("panel.setup", false);
-        });
+        hub.job(this, cx, () => hub.setConfig("panel.setup", false));
       },
     };
   }
@@ -283,6 +381,8 @@ export default class Cockpit extends View implements HubView {
    */
   private setup(kind: "add" | "remove", cx: Context | AsyncContext): void {
     if (hub.demo || !hub.beginSetup()) return;
+    // Adding can switch layouts, which closes this copy and stops this task:
+    // the hub's busy mark lapses then.
     cx.spawn(async (cx) => {
       const mod = modName();
       try {
@@ -308,10 +408,68 @@ export default class Cockpit extends View implements HubView {
     };
   }
 
-  /** The note under the panel's header, for a few seconds after typing into an agent. */
+  /** The note under the panel's header: what was typed into an agent, or "Copied …". */
   private note(): { text: string; error: boolean } | null {
-    const n = hub.agentNote;
-    return n && Date.now() - n.at < NOTE_MS ? { text: n.text, error: n.error } : null;
+    const now = Date.now();
+    const n = hub.agentNote && now - hub.agentNote.at < NOTE_MS ? hub.agentNote : null;
+    const f = this.flash && now - this.flash.at < FLASH_MS ? this.flash : null;
+    const newest = n && f ? (n.at > f.at ? n : f) : (n ?? f);
+    return newest ? { text: newest.text, error: newest.error } : null;
+  }
+
+  /** The Network tab's facts (the sample's in demo mode) and what its controls do. */
+  private network(cfg: CockpitConfig): {
+    info: NetworkInfo;
+    actions: NetworkActions;
+    checked: string | null;
+  } {
+    const sample = hub.demo ? demoNetwork(Date.now()) : null;
+    if (!sample) net.looking();
+    let series = net.ping;
+    if (sample) {
+      series = new PingSeries();
+      for (const s of sample.samples) series.add(s);
+    }
+    const check = sample ? sample.check : net.check;
+    const info: NetworkInfo = {
+      supported: sample !== null || net.supported,
+      connection: sample ? sample.connection : net.connection,
+      check,
+      verdict: verdict(check),
+      run: sample ? sample.run : net.run,
+      testing: sample === null && net.busy,
+      noCurl: sample === null && net.noCurl,
+      ping: {
+        on: cfg.net.ping,
+        unavailable: sample === null && net.pingUnavailable,
+        samples: series.samples,
+        router: series.stats("router"),
+        internet: series.stats("internet"),
+      },
+      hideIp: cfg.net.hideIp,
+      revealed: this.revealed,
+      clock: cfg.display.clock,
+    };
+    const actions: NetworkActions = {
+      runTest: (cx) => {
+        if (!hub.demo) net.startTest();
+        cx.notify();
+      },
+      reveal: (cx) => {
+        this.revealed = !this.revealed;
+        cx.notify();
+      },
+      copy: (text, cx) => {
+        cx.write_to_clipboard(text);
+        this.flash = { text: `Copied ${text}`, error: false, at: Date.now() };
+        cx.notify();
+        cx.spawn(async (cx) => {
+          await cx.sleep(FLASH_MS + 100);
+          cx.notify();
+        });
+      },
+    };
+    return { info, actions, checked: checkedWords(check, cfg.display.clock) };
   }
 
   private settingsActions(): SettingsActions {
@@ -322,25 +480,31 @@ export default class Cockpit extends View implements HubView {
         this.page = "main";
         cx.notify();
       },
+      tab: (tab, cx) => {
+        settingsTab = tab;
+        cx.notify();
+      },
       set: (cx, path, value) => {
-        cx.spawn(async () => {
-          await hub.setConfig(path, value);
-        });
+        hub.job(this, cx, () => hub.setConfig(path, value));
       },
       reset: (cx) => {
-        cx.spawn(async () => {
-          await hub.resetConfig();
-        });
+        hub.job(this, cx, () => hub.resetConfig());
       },
       prepare: (cx, action) => {
-        cx.spawn(async () => {
-          await hub.prepare(action);
-        });
+        hub.job(
+          this,
+          cx,
+          () => hub.prepare(action),
+          () => hub.connectEnded(),
+        );
       },
       apply: (cx) => {
-        cx.spawn(async () => {
-          await hub.apply();
-        });
+        hub.job(
+          this,
+          cx,
+          () => hub.apply(),
+          () => hub.connectEnded(),
+        );
       },
       cancel: () => hub.cancel(),
       addToStatusBar: (cx) => this.setup("add", cx),
@@ -364,10 +528,18 @@ export default class Cockpit extends View implements HubView {
     };
 
     if (this.role === "strip") {
-      return renderStrip(hub.model(), cfg, p, this.width, {
-        open: (_cx, page) => this.open(page),
-        act: (action) => this.act(action),
-      }).on_size_change(onSize);
+      return renderStrip(
+        hub.model(),
+        cfg,
+        p,
+        this.width,
+        {
+          open: (_cx, page) => this.open(page),
+          act: (action) => this.act(action),
+          network: () => this.openNetwork(),
+        },
+        net.light(hub.config.net.light),
+      ).on_size_change(onSize);
     }
     if (this.page === "settings") {
       return renderSettings(
@@ -386,6 +558,7 @@ export default class Cockpit extends View implements HubView {
                 : null,
             busy: hub.setupBusy,
           },
+          tab: settingsTab,
         },
         p,
         this.settingsActions(),
@@ -404,6 +577,8 @@ export default class Cockpit extends View implements HubView {
         menu: this.menu,
         note: this.note(),
         setup: this.setupState(),
+        tab: panelTab,
+        network: panelTab === "network" ? this.network(cfg) : null,
       },
       this.panelActions(),
     )
@@ -411,9 +586,19 @@ export default class Cockpit extends View implements HubView {
         // Presses on the panel's controls stop before they get here.
         this.pressedAt = e.position;
       })
+      .on_mouse_up("left", () => {
+        this.pressedAt = null;
+      })
       .on_mouse_move((e) => {
+        // A press that has ended (its release may land outside, after a
+        // drag) must not count toward a later one: a shaky click on a
+        // button would read as a drag and stop the panel fitting itself.
+        if (e.pressed_button !== "left") {
+          this.pressedAt = null;
+          return;
+        }
         const from = this.pressedAt;
-        if (e.pressed_button !== "left" || from === null) return;
+        if (from === null) return;
         if (Math.abs(e.position.x - from.x) + Math.abs(e.position.y - from.y) > 4)
           this.dragged = true;
       })

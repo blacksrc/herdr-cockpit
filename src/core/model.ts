@@ -27,7 +27,7 @@ import {
 } from "./glide.ts";
 import type { Action } from "./doing.ts";
 import { usedAt, type UsualWindow } from "./ghost.ts";
-import { limitName, type LimitHit } from "./hold.ts";
+import { limitName, RESUME_DELAY_SEC, type LimitHit } from "./hold.ts";
 import type { AccountLimits } from "./limits.ts";
 import { averagePace, FIVE_HOURS, SEVEN_DAYS, speedLimit, type PaceInfo } from "./pace.ts";
 import { scaleTicks } from "./speed.ts";
@@ -254,7 +254,7 @@ export interface AgentHold {
   until: number;
   /** "5-hour", "weekly"… */
   limit: string;
-  /** For the agent's row: "resumes 16:40", or "held till 16:40" with Resume at reset off. */
+  /** For the agent's row: "resumes 16:40", or "held till 16:40" with Resume at reset off or while it asks you something. */
   label: string;
 }
 
@@ -774,9 +774,12 @@ function lights(
       const time = formatClock(t, clock);
       return `which resets ${day === time ? `at ${time}` : /^\d+d$/.test(day) ? `in ${day}` : `${day} ${time}`}`;
     };
-    const then = config.resume.auto
-      ? ` Cockpit types "continue" into ${held.length === 1 ? "it" : "them"} a minute after.`
-      : " Resume at reset is off.";
+    const typed = held.filter((r) => r.status !== "blocked").length;
+    const then = !config.resume.auto
+      ? " Resume at reset is off."
+      : typed === 0
+        ? ` Cockpit doesn't type into ${held.length === 1 ? "an agent" : "agents"} asking you something.`
+        : ` If ${held.length === 1 ? "it hasn't" : "one hasn't"} carried on by itself ${RESUME_DELAY_SEC / 60} minutes after, Cockpit types "continue" into it.`;
     out.push({
       id: "hold",
       label: "HOLD",
@@ -871,11 +874,15 @@ function doingOf(
   const what = act ? (config.display.privacy ? act.plain : act.text) : null;
   const since = act ? Math.max(0, now - act.t) : 0;
   switch (a.status) {
-    case "working":
+    case "working": {
+      // Not counting a wait for you since it began (an approval, say): that
+      // ends its stretch of work.
+      const ran = Math.min(since, a.activity?.workingSec ?? since);
       return {
-        text: what ? (since >= 60 ? `${what} · ${formatDuration(since)}` : what) : "working",
+        text: what ? (ran >= 60 ? `${what} · ${formatDuration(ran)}` : what) : "working",
         level: "idle",
       };
+    }
     case "blocked": {
       const wait = a.activity?.waitingSec ?? 0;
       return {
@@ -896,11 +903,13 @@ function doingOf(
 /** An agent's stop at a usage limit, worded for its row. */
 function holdOf(
   hit: LimitHit | null | undefined,
+  status: AgentStatus,
   config: CockpitConfig,
   now: number,
 ): AgentHold | null {
   if (!hit) return null;
-  const auto = config.resume.auto;
+  // Cockpit never types into an agent that asks you something.
+  const auto = config.resume.auto && status !== "blocked";
   const at = formatMoment(hit.resetsAt, now, config.display.clock);
   return {
     until: hit.resetsAt,
@@ -965,7 +974,7 @@ export function buildModel(input: ModelInput): Model {
       workingSec: a.activity?.workingSec ?? 0,
       waitingSec: a.activity?.waitingSec ?? 0,
       ratePerMin: a.activity?.ratePerMin ?? null,
-      hold: holdOf(a.hold, config, now),
+      hold: holdOf(a.hold, a.status, config, now),
       doing: null,
     };
   });

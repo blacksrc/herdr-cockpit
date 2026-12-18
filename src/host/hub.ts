@@ -5,7 +5,7 @@
 // changed() and redraws itself when the Hub publishes.
 
 import * as fs from "fs/promises";
-import type { AsyncContext } from "gpui-kit";
+import type { AsyncContext, Context } from "gpui-kit";
 import {
   agents,
   checking,
@@ -64,6 +64,7 @@ import {
 import {
   heldAt,
   limitName,
+  menuShowing,
   RESUME_TEXT,
   RESUME_WITHIN_SEC,
   resumeDue,
@@ -82,6 +83,7 @@ import { BoundedSet, SpeedMeter, tapeScale } from "../core/speed.ts";
 import type { PanelFit } from "../core/place.ts";
 import { parseStatusSummary, STATUS_SUMMARY } from "../core/status.ts";
 import { parseTapFile, type TapReading } from "../core/tap.ts";
+import { trackTurn, turnAction, type TurnTrack } from "../core/turn.ts";
 import {
   nextOffset,
   parseAssistantLine,
@@ -93,6 +95,7 @@ import {
   type TailChunk,
 } from "../core/transcript.ts";
 import { paths } from "./env.ts";
+import { Jobs } from "./jobs.ts";
 
 /** Bytes read from one transcript per pass; exec's output limit is 8 MiB. */
 const READ_CAP = 4 * 1024 * 1024;
@@ -134,6 +137,8 @@ export type Role = "strip" | "panel";
 
 export interface HubView {
   readonly role: Role;
+  /** Which copy this is, for diagnostics. */
+  readonly serial: number;
 }
 
 export interface ConnectState {
@@ -196,6 +201,8 @@ class Hub {
   private readonly working = new Map<string, { since: number; last: number }>();
   /** Per terminal: since when an agent has waited for you. */
   private readonly waiting = new Map<string, number>();
+  /** Per terminal: when its current turn began, so the last turn's steps don't show as now. */
+  private readonly turns = new Map<string, TurnTrack>();
   /** Per session: its latest turn on the main thread, to tell when a usage limit stopped it. */
   private readonly lastTurns = new Map<string, LastTurn>();
   /** Per session: what it last started doing on its main thread (a tool, a reply, thinking). */
@@ -241,6 +248,7 @@ class Hub {
   private sawTranscripts = false;
 
   private owner: HubView | null = null;
+  private readonly jobs = new Jobs();
   private watching = false;
   private polling = false;
   private lastPoll = 0;
@@ -262,10 +270,21 @@ class Hub {
   }
 
   detach(view: HubView): void {
+    this.jobs.release(view);
     if (this.owner === view) {
       this.owner = null;
       this.watching = false;
     }
+  }
+
+  /** Runs work for a copy, safely cut short if that copy closes (see Jobs). */
+  job(
+    view: HubView,
+    cx: Context,
+    body: (cx: AsyncContext) => Promise<void>,
+    end?: () => void,
+  ): void {
+    this.jobs.run(view, cx, body, end);
   }
 
   /** Called by every copy every few seconds; only the owner works. */
@@ -282,7 +301,7 @@ class Hub {
     }
     const now = Date.now();
     this.trackAgents(now);
-    this.resumeHeld(cx);
+    this.resumeHeld(view, cx);
     // Hidden, Cockpit reads only while an agent may be stopping at a limit
     // (to type "continue" into it when it resets).
     const hidden = herdrWindow()?.visible === false;
@@ -294,15 +313,15 @@ class Hub {
     if (this.polling || now - this.lastPoll < every) return;
     this.polling = true;
     this.lastPoll = now;
-    cx.spawn(async (cx) => {
-      try {
-        await this.poll(cx);
-      } catch (e) {
-        console.log(`cockpit: ${errorText(e)}`);
-      } finally {
+    this.job(
+      view,
+      cx,
+      (cx) => this.poll(cx),
+      () => {
         this.polling = false;
-      }
-    });
+        this.statusChecking = false;
+      },
+    );
   }
 
   private anyWorking(): boolean {
@@ -332,9 +351,11 @@ class Hub {
       } else {
         this.waiting.delete(a.address);
       }
+      this.turns.set(a.address, trackTurn(this.turns.get(a.address), a.status, now));
     }
     for (const k of this.working.keys()) if (!present.has(k)) this.working.delete(k);
     for (const k of this.waiting.keys()) if (!present.has(k)) this.waiting.delete(k);
+    for (const k of this.turns.keys()) if (!present.has(k)) this.turns.delete(k);
   }
 
   private activityFor(
@@ -942,10 +963,19 @@ class Hub {
     return session ? heldAt(this.lastTurns.get(session), status === "working", now) : null;
   }
 
-  /** What the agent in a terminal last started doing, from its session's transcript. */
-  private actionOf(address: string, latest: ReadonlyMap<string, TapReading>): Action | null {
+  /**
+   * What the agent in a terminal last started doing, from its session's
+   * transcript; nothing yet while it works on a new turn whose first step
+   * isn't written.
+   */
+  private actionOf(
+    address: string,
+    status: AgentStatus,
+    latest: ReadonlyMap<string, TapReading>,
+  ): Action | null {
     const session = latest.get(address)?.sessionId;
-    return session ? (this.lastActions.get(session) ?? null) : null;
+    const action = session ? (this.lastActions.get(session) ?? null) : null;
+    return turnAction(action, status, this.turns.get(address));
   }
 
   /** Whether an agent waits at a limit, or one is nearly used up (an agent may stop at it). */
@@ -975,11 +1005,11 @@ class Hub {
   }
 
   /**
-   * Resume at reset: a minute after a usage limit resets, types "continue"
-   * into each agent it stopped (one per tick), unless the agent asks you
-   * something or works already.
+   * Resume at reset: a few minutes after a usage limit resets, types
+   * "continue" into each agent it stopped that hasn't carried on by itself
+   * (one per tick), unless the agent asks you something or works already.
    */
-  private resumeHeld(cx: AsyncContext): void {
+  private resumeHeld(view: HubView, cx: AsyncContext): void {
     if (!this.config.resume.auto || this.resuming || this.demo) return;
     const now = Date.now() / 1000;
     const latest = this.latestByTerminal();
@@ -994,21 +1024,44 @@ class Hub {
       this.resumeTries.set(key, { count: (tries?.count ?? 0) + 1, at: now });
       this.resuming = true;
       const who = this.model().agents.find((r) => r.address === a.address)?.name ?? "an agent";
-      cx.spawn(async () => {
-        try {
-          await this.resume(a.address, who, hit);
-        } finally {
+      this.job(
+        view,
+        cx,
+        () => this.resume(a.address, who, hit),
+        () => {
           this.resuming = false;
-        }
-      });
+        },
+      );
       return;
     }
   }
 
-  /** Types "continue" into an agent whose limit has reset, checking first that it still waits. */
+  /**
+   * Types "continue" into an agent whose limit has reset, checking first that
+   * it still waits at its prompt: not working, not asking you something, and
+   * no menu on its screen, where Enter would pick an option.
+   */
   private async resume(terminal: string, who: string, hit: LimitHit): Promise<void> {
-    const agent = agents().find((a) => isClaude(a) && a.address === terminal);
-    if (!agent || agent.status === "working" || agent.status === "blocked") return;
+    const waits = () => {
+      const agent = agents().find((a) => isClaude(a) && a.address === terminal);
+      return agent !== undefined && agent.status !== "working" && agent.status !== "blocked";
+    };
+    if (!waits()) return;
+    const screen = await exec("hc", ["read", terminal], { timeout: 10_000 }).catch(() => null);
+    if (!screen || screen.code !== 0 || menuShowing(screen.stdout)) {
+      this.agentNote = {
+        text:
+          screen?.code === 0
+            ? `Didn't resume ${who}: it shows a menu. Pick an option there yourself.`
+            : `Didn't resume ${who}: couldn't read its screen.`,
+        error: true,
+        at: Date.now(),
+      };
+      this.publish();
+      return;
+    }
+    // It may have carried on while the screen was read.
+    if (!waits()) return;
     const r = await exec("hc", ["send", terminal, RESUME_TEXT], { timeout: 20_000 }).catch(
       (e: unknown) => ({ code: -1, stdout: "", stderr: errorText(e) }),
     );
@@ -1130,6 +1183,14 @@ class Hub {
     this.publish();
   }
 
+  /** After a Connect or Disconnect job, even one cut short: not busy any more, and look again. */
+  connectEnded(): void {
+    if (!this.connect.busy) return;
+    this.connect = { ...this.connect, busy: false };
+    this.lastConnectCheck = 0;
+    this.publish();
+  }
+
   /** Forgets the last Connect/Disconnect message, e.g. when Settings closes. */
   clearMessage(): void {
     if (this.connect.message === null || this.connect.busy) return;
@@ -1240,10 +1301,18 @@ class Hub {
           kind: t.limit?.kind,
         })),
       resumeTries: this.resumeTries.size,
+      lastPollAgoSec: Math.round((Date.now() - this.lastPoll) / 1000),
+      busy: {
+        polling: this.polling,
+        resuming: this.resuming,
+        statusChecking: this.statusChecking,
+        connect: this.connect.busy,
+      },
       status: this.config.lights.status
         ? { error: this.serviceError, level: this.service()?.status?.level ?? null }
         : "off",
-      owner: this.owner?.role ?? null,
+      owner: this.owner ? `${this.owner.role} #${this.owner.serial}` : null,
+      jobs: this.jobs.size,
       warnings: this.warnings,
     };
   }
@@ -1326,7 +1395,7 @@ class Hub {
         space: a.space_name,
         focused: a.focused,
         hold: this.holdOf(a.address, a.status, latest, now),
-        action: this.actionOf(a.address, latest),
+        action: this.actionOf(a.address, a.status, latest),
       }));
     return buildModel({
       now,

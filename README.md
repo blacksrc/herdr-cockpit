@@ -31,15 +31,24 @@ Or tell your Herdr agent: "Add herdr.dev/mods/blacksrc/herdr-cockpit".
   (Claude's status page; off until you turn it on).
 - **Spare fuel:** near a reset with much left that would go unused, a green "spare 58%":
   a good time to start something big.
-- **Resume at reset:** when a usage limit stops an agent, Cockpit types "continue" into
-  it a minute after the limit resets (HOLD shows when). Switch it off in Settings.
-- **The panel** (click the strip): everything at full size, a chart of the 5-hour
-  window with your usual one faintly behind it, and each agent's context, prompt cache and what it's doing right now
-  ("editing hub.ts", "waiting for you · 3m"). Click an agent to jump to it, or the model
-  or effort in the header to change them.
+- **Resume at reset:** when a usage limit stops an agent and it hasn't carried on by itself
+  5 minutes after the limit resets, Cockpit types "continue" into it (HOLD shows when).
+  Never into an agent asking you something or showing a menu. Switch it off in Settings.
+- **The panel** (click the strip) has two tabs:
+  - **Claude:** everything at full size, a chart of the 5-hour window with your usual one
+    faintly behind it, and each agent's context, prompt cache and what it's doing right
+    now ("editing hub.ts", "waiting for you · 3m"). Click an agent to jump to it, or the
+    model or effort in the header to change them.
+  - **Network:** a plain network tool, nothing about Claude. Whether you're online and
+    where it breaks (link, router, DNS, internet, or a sign-in page in the way), a speed
+    test, a live ping chart of your router and the internet, and the connection: Wi-Fi
+    or cable, internal and external IP, router, DNS and VPN. Click an address to copy it.
+- **NET light** (off until you turn it on): "net no internet" in the status bar when the
+  internet is down, and a note when it's back.
 
-Settings are behind the sliders icon in the panel; hover over any of them for what it
-does. They're saved in `~/.config/herdr-app/data/cockpit/config.json`.
+Settings are behind the sliders icon in the panel, in tabs: General, Status bar, Panel,
+Gauges, Lights and Network. Hover over any of them for what it does. They're saved in
+`~/.config/herdr-app/data/cockpit/config.json`.
 
 The 5-hour and 7-day limits need a Pro, Max or Ultra plan; with an API key you get
 everything else.
@@ -49,8 +58,21 @@ everything else.
 Cockpit reads token counts from your transcripts and your limits from Claude Code's
 status line, through `cockpit-tap`, a small pass-through that Connect puts in front of
 your own status-line command (which keeps printing what it did). It never reads
-credentials, keeps its files private, and makes no network requests unless you turn on
-STATUS.
+credentials and keeps its files private.
+
+It reaches the network only in these cases:
+
+- **STATUS light**, when you turn it on: status.claude.com every 5 minutes.
+- **Network tab**, while it's open:
+  - Cloudflare's 1.1.1.1 over HTTPS every 30 s, which also tells your external IP.
+  - A lookup of cloudflare.com through your own DNS.
+  - With the ping chart on, a ping a second to your router and to 1.1.1.1.
+- **Run test:** speed.cloudflare.com, about 60 MB.
+- **NET light**, when you turn it on: one request to 1.1.1.1 a minute.
+
+The connection's details come from your computer's own tools (`ip`, `nmcli`, `route`,
+`networksetup`). Cloudflare sees your IP address, as any website does. For screen sharing,
+Settings → Network → Hide external IP shows it as dots until you click it.
 
 ## Uninstall
 
@@ -70,6 +92,7 @@ pnpm verify                       # lint, format, typecheck, test, build
 ```
 
 `herdr-app do cockpit.demo` switches to sample data (that's `preview.png`).
+`cockpit.claude`, `cockpit.network` and `cockpit.speedtest` open the panel on a tab.
 [RECIPE.md](RECIPE.md) describes the whole thing for an agent to rebuild or install.
 
 ## License

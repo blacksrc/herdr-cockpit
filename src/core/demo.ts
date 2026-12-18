@@ -9,6 +9,9 @@ import type { UsualWindow } from "./ghost.ts";
 import type { AccountLimits } from "./limits.ts";
 import type { AgentLite, AgentStatus, ModelInput } from "./model.ts";
 import type { TapReading } from "./tap.ts";
+import type { Connection, OnlineCheck } from "./net.ts";
+import { PING_KEEP, type PingSample } from "./ping.ts";
+import { STEPS, type SpeedRun } from "./speedtest.ts";
 
 /** The settings the sample shows: the defaults, with reset times in the status bar. */
 export function demoConfig(): CockpitConfig {
@@ -184,5 +187,72 @@ export function demoInput(now: number): ModelInput {
     curve: { points: sampleCurve(resetsAt - FIVE_HOURS, now), fromStart: true },
     service: null,
     usual: sampleUsual(),
+  };
+}
+
+/**
+ * The Network tab's sample: a Wi-Fi connection with made-up addresses (a
+ * private range, and ranges set aside for documentation), a finished speed
+ * test and three minutes of pings.
+ */
+export function demoNetwork(nowMs: number): {
+  connection: Connection;
+  check: OnlineCheck;
+  run: SpeedRun;
+  samples: PingSample[];
+} {
+  const samples: PingSample[] = [];
+  for (let i = 0; i < PING_KEEP; i++) {
+    // A steady router, the internet a little wobbly, one spike and one loss.
+    const wobble = Math.round(3 * Math.sin(i / 7) + 2 * Math.sin(i / 3)) / 2;
+    samples.push({
+      t: nowMs - (PING_KEEP - i) * 1000,
+      router: i === 121 ? null : 3 + (i % 5) * 0.4,
+      internet: i === 121 ? null : i === 64 ? 96 : 18 + wobble,
+    });
+  }
+  return {
+    connection: {
+      device: "wlan0",
+      kind: "wifi",
+      ssid: "HomeNet",
+      signal: 72,
+      band: "5 GHz",
+      rateMbps: 866,
+      ipv4: "192.168.1.24",
+      ipv6: "2001:db8::24",
+      gateway: "192.168.1.1",
+      dns: ["192.168.1.1"],
+      vpn: null,
+      metered: false,
+    },
+    check: {
+      at: nowMs - 12_000,
+      link: true,
+      routerMs: 3.2,
+      routerOk: true,
+      dns: true,
+      internet: true,
+      internetMs: 18.4,
+      portal: false,
+      trace: { ip: "203.0.113.42", loc: "DE", warp: false },
+      trace6: null,
+    },
+    run: {
+      phase: "done",
+      step: STEPS,
+      steps: STEPS,
+      error: null,
+      result: {
+        at: nowMs - 4 * 60_000,
+        pingMs: 17.6,
+        jitterMs: 2.1,
+        busyMs: 46,
+        downMbps: 312.4,
+        upMbps: 48.2,
+        bytes: 57e6,
+      },
+    },
+    samples,
   };
 }

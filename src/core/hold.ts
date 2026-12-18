@@ -21,8 +21,13 @@ export interface LastTurn {
 
 /** What Cockpit types into an agent when its limit resets. */
 export const RESUME_TEXT = "continue";
-/** How long after the reset Cockpit types it: slack for clocks that differ a little. */
-export const RESUME_DELAY_SEC = 60;
+/**
+ * How long after the reset Cockpit waits before typing it. Newer Claude Code
+ * carries on by itself about a minute and a half after the reset (it looks
+ * every 30 s): Cockpit only steps in for an agent that hasn't, so it never
+ * gets "continue" twice.
+ */
+export const RESUME_DELAY_SEC = 5 * 60;
 /**
  * Past this long after the reset, a stop counts as missed (the computer
  * slept through it, say) and Cockpit leaves it to you.
@@ -31,6 +36,8 @@ export const RESUME_WITHIN_SEC = 30 * 60;
 /** Another try this long after one that didn't take (too early, or hc failed). */
 export const RETRY_SEC = 180;
 export const MAX_TRIES = 2;
+/** The bottom lines of an agent's screen looked at for a menu. */
+const MENU_LINES = 20;
 
 type Obj = Record<string, unknown>;
 
@@ -96,6 +103,20 @@ export function heldAt(last: LastTurn | undefined, working: boolean, now: number
   if (!last?.limit || working) return null;
   if (now > last.limit.resetsAt + RESUME_WITHIN_SEC) return null;
   return last.limit;
+}
+
+/**
+ * Whether the bottom of an agent's screen (`hc read`) shows a menu. Claude
+ * Code marks the chosen option "❯ 1.", and at a usage limit it may open one
+ * whose first option is "Switch to usage credits" or "Upgrade your plan":
+ * Enter would pick it, so Cockpit never types into a screen with a menu.
+ */
+export function menuShowing(screen: string): boolean {
+  return screen
+    .split("\n")
+    .filter((line) => line.trim() !== "")
+    .slice(-MENU_LINES)
+    .some((line) => /❯\s*\d+\./.test(line));
 }
 
 /** Whether to type "continue" into an agent held at `hit` now, given the tries so far. */

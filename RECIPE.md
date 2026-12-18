@@ -3,8 +3,10 @@
 An instrument strip at the right end of Herdr's status bar for Claude Code usage: a speed
 tape of tokens per minute against a red speed-limit line, fuel gauges for the 5-hour and
 7-day limits, the focused agent's context, and warning lights. Clicking it opens a small
-window with every instrument at full size, each agent's context and prompt cache, and
-Settings, where every item can be switched on or off.
+window with two tabs: Claude (every instrument at full size, each agent's context and
+prompt cache) and Network (a plain network tool: online or not and where it breaks, a
+speed test, a ping chart and the connection's details). Settings, in tabs, switches every
+item on or off.
 
 ![Cockpit](preview.png)
 
@@ -15,8 +17,13 @@ Settings, where every item can be switched on or off.
 2. Tell the person: Cockpit runs `sh`, `tail`, `awk`, `wc`, `find`, `mkdir` and `hc`
    (only when they pick a model or effort in its header); reads
    `~/.claude/projects/**/*.jsonl` and `~/.claude/settings.json`; edits
-   `~/.claude/settings.json` only when they connect it; and makes no network requests
-   unless they turn on its STATUS light.
+   `~/.claude/settings.json` only when they connect it. Its Network tab runs `ip`,
+   `nmcli`, `iw`, `resolvectl` (Linux) or `route`, `ifconfig`, `networksetup`, `ipconfig`,
+   `scutil` (macOS), plus `ping`, `getent`/`dscacheutil` and `curl`. It reaches the
+   network only while the Network tab is open (Cloudflare's 1.1.1.1 every 30 s, a DNS
+   lookup, pings to the router and 1.1.1.1 once a second), when they press Run test
+   (speed.cloudflare.com, about 60 MB), and when they turn on the STATUS light
+   (status.claude.com) or the NET light (1.1.1.1 once a minute).
 3. Open it and put it in the status bar: `herdr-app do mod.open '{"name":"cockpit"}'`
    (wait a second or two after copying), then `herdr-app do cockpit.setup`. On one of
    Herdr's own layouts this writes a copy with the strip (`main-cockpit`) and switches to
@@ -48,9 +55,11 @@ Settings, where every item can be switched on or off.
   - Smart strip (a setting): only the instrument that matters most right now. Quiet (a
     setting): only the icon and lit lights while no agent works.
 - **Panel** (a 460px-wide window just above the strip, as tall as what it shows), top to bottom:
-  - a 44px header bar with a divider below: gauge icon, "Cockpit", then the model and the
-    effort as dropdowns ("Opus 5.5 ▾", "effort max ▾") and "updated 12s ago", all on one
-    baseline, then settings (sliders) and close icon buttons. A dropdown lists Fable, Opus,
+  - a 44px header bar with a divider below: gauge icon, the tabs "Claude | Network" (a
+    segmented control; the last one used is kept in localStorage), then on the Claude tab
+    the model and the effort as dropdowns ("Opus 5.5 ▾", "effort max ▾"), or "updated 12s
+    ago" when there are none, then settings (sliders) and close icon buttons. On the Network
+    tab: "checked 12:04" and a ↻ button instead. A dropdown lists Fable, Opus,
     Sonnet and Haiku, or auto, low, medium, high, xhigh and max, the current one ticked;
     picking one types `/model <alias>` or `/effort <level>` into that agent with `hc send`.
     While the agent waits on a question the list is disabled and says why;
@@ -79,14 +88,47 @@ Settings, where every item can be switched on or off.
     "finished 4m ago", "idle for 25m" otherwise, and a stop at a limit ("resumes 16:40")
     first. Privacy mode leaves out names ("editing a file"). Off: 28px one-line rows;
   - a footer with a divider above: every enabled light as a pill, lit ones tinted.
+- **Network tab** (nothing in it is about Claude), top to bottom:
+  - the verdict with a colored dot: "Online · 18 ms to the internet", "No internet",
+    "Offline · no network", "A sign-in page is in the way", "Online, but DNS isn't
+    answering"; under it the steps Link ✓ Router ✓ DNS ✓ Internet ✓ (? when it can't
+    tell: many routers don't answer pings), and a sentence when something's wrong;
+  - Speed test with Run test (solid; "Run again" after): Download and Upload bars with
+    Mbps, "latency 2 ms · jitter <1 ms · when busy 2 ms", and when it ran and the data it
+    used. Against speed.cloudflare.com with curl: 10 latency probes (each a new
+    connection: the TCP handshake is the round trip, with no server time in it), downloads
+    of 1, 10, 10 and 25 MB (8 more probes during the first 10 MB: "when busy"), uploads of
+    1, 5 and 5 MB; the 90th percentile of the runs that took 0.1 s or more; a run taking
+    6 s or more ends that direction (a slow line). The owner copy runs it, so closing the
+    panel needn't stop it; the ping chart pauses meanwhile;
+  - Ping (Settings → Network → Ping chart): one ping a second to the router and to
+    1.1.1.1, the last 3 minutes, newest on the right; a gap and a red tick for a lost one;
+    averages and losses above it;
+  - Connection: Wi-Fi (name, signal, band, rate) or Ethernet (device, speed), Internal
+    (IPv4, and v6 when global), External (Cloudflare's trace: address and country, dots
+    with "show" until clicked when Hide external IP is on), Router (with its ping), DNS,
+    VPN (Tailscale, WireGuard, WARP…: "carries your internet" or "internet goes direct";
+    a VPN interface counts only with an address beyond link-local, since a stopped
+    Tailscale leaves tailscale0 up).
+    Click an address to copy it.
+  - Linux: `ip -j route get 1.1.1.1` (a lookup, it sends nothing) names the device, router
+    and source address; `nmcli` the kind, Wi-Fi and DNS (`iw`, `resolvectl` and
+    resolv.conf without it). macOS: `route -n get`, `ifconfig`, `networksetup`,
+    `ipconfig getsummary` (newer macOS may hide the Wi-Fi name) and `scutil --dns`.
+- **NET light** (Settings → Network, off by default): "net no internet" / "net offline" /
+  "net sign in" in the strip after two failed checks in a row; a Herdr toast "Back online"
+  when it goes out. With the tab closed its check is one HTTPS request a minute; the steps
+  run only when that fails. Clicking it opens the Network tab.
 - **Setup card** at the top of the panel until both are done: "Put Cockpit in your status
   bar" with Add, and "Connect Claude Code" with Connect…; each turns into a tick. An ×
   hides it (Settings → Panel → Setup card).
-- **Settings** (in the same window): Claude Code's connection with Connect…/Disconnect…
-  and a preview of the change; the status bar placement with Add or Remove; then switches and choices grouped as Status bar, Panel,
-  Agent columns, Warning lights, Runaway/wait/status, Speed, Fuel, Context, Display and
-  Refresh. Every row explains itself in a tooltip. Then the config file's path and
-  "Reset to defaults".
+- **Settings** (in the same window, as tall as the panel), with tabs under its header:
+  General (Claude Code's connection with Connect…/Disconnect… and a preview of the change;
+  the status bar placement with Add or Remove; Display; Refresh; the config file's path
+  and "Reset to defaults"), Status bar, Panel (with Agent columns), Gauges (Speed, Fuel,
+  Context), Lights (Warning lights; Runaway, wait and status) and Network (Ping chart, NET
+  light, Hide external IP, off by default). Every row explains itself in a tooltip. Opened from the
+  Network tab, it opens on Network.
 
 ## How it behaves
 
@@ -111,9 +153,12 @@ Settings, where every item can be switched on or off.
   Claude API degraded (amber) or down (red); it's read every 5 minutes.
 - Resume at reset (on by default): Claude Code writes a limit's refusal into the transcript
   (`apiError: "usage_limit_reached"` with `resetsAt` and `rateLimitType`). When an agent's
-  last main-thread turn is one, Cockpit types "continue" into it with `hc send` a minute
-  after the reset, only within 30 minutes of it, never while the agent is blocked or
-  working, at most twice (3 minutes apart). While a limit is 95% used or an agent waits,
+  last main-thread turn is one and it hasn't carried on by itself 5 minutes after the reset
+  (newer Claude Code continues on its own about 90 s after it), Cockpit types "continue"
+  into it with `hc send`: only within 30 minutes of the reset, never while the agent is
+  blocked or working, never when `hc read` shows a menu near the bottom of its screen
+  ("❯ 1." — Enter would pick an option such as "Switch to usage credits"), at most twice
+  (3 minutes apart). A blocked agent's row says "held till 16:40". While a limit is 95% used or an agent waits,
   Cockpit keeps reading every 30 s even with Herdr's window hidden.
 - Agent status dots: working amber, blocked red, done blue, idle a hollow ring.
 - Fills and the limit line glide (native width and left transitions), as fast as the Bar
@@ -145,14 +190,24 @@ Settings, where every item can be switched on or off.
     `context_window`, `prompt_cache`, `model`, `effort`, `fast_mode`, `cost` (USD, lines
     added and removed, API time), `session_id`, `transcript_path`.
   - STATUS only: `fetch("https://status.claude.com/api/v2/summary.json")` every 5 minutes.
+  - Network tab: see above; curl when it's there, else `fetch` (timed as a whole, and no
+    speed test).
 - **Herdr functions:** `agents`, `focused`, `theme`, `settings`, `exec` (and `hc send` through
   it), `readTextFile`, `writeTextFile`, `watchFolder`, `openOverlay`, `closeOverlay`,
-  `nextCommand`, `props`, `run("pane.focus")`, `checking`, `window`, `fetch`.
-- **Commands:** `cockpit.panel`, `cockpit.settings`, `cockpit.connect`, `cockpit.disconnect`.
+  `nextCommand`, `props`, `run("pane.focus")`, `checking`, `window`, `fetch`, `notify`,
+  `localStorage`, `cx.write_to_clipboard`.
+- **Commands:** `cockpit.panel`, `cockpit.settings`, `cockpit.connect`, `cockpit.disconnect`,
+  `cockpit.claude` and `cockpit.network` (the panel on that tab), `cockpit.speedtest`.
 - **Settings file:** `~/.config/herdr-app/data/cockpit/config.json`, every setting written out.
 
 ## Watch out
 
+- A layout switch closes every copy of the view, and a closing copy cancels its pending
+  calls, even a detached task's (`owner: null`): the promise never settles and `finally`
+  never runs. Any busy mark set around such work must also be cleared when the copy
+  closes (`src/host/jobs.ts`), or that work never runs again.
+- curl's `-w` reads its format from a file when the value starts with "@": start it with
+  "\n".
 - A popup opened from a key or the palette lands at the pointer, which may be outside
   the window: the panel is a `window` overlay with an explicit `at` instead.
 - A window or dialog with no `height` is as tall as its content and follows it, but a

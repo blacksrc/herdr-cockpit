@@ -3,6 +3,7 @@ import {
   heldAt,
   limitHit,
   limitName,
+  menuShowing,
   MAX_TRIES,
   RESUME_DELAY_SEC,
   RESUME_WITHIN_SEC,
@@ -104,7 +105,7 @@ describe("resumeDue", () => {
   const hit = { resetsAt: RESET, kind: "five_hour" };
   const due = RESET + RESUME_DELAY_SEC;
 
-  it("waits until a minute after the reset", () => {
+  it("waits a few minutes after the reset, for Claude Code to carry on by itself", () => {
     expect(resumeDue(hit, RESET, undefined)).toBe(false);
     expect(resumeDue(hit, due - 1, undefined)).toBe(false);
     expect(resumeDue(hit, due, undefined)).toBe(true);
@@ -119,5 +120,34 @@ describe("resumeDue", () => {
     expect(resumeDue(hit, due + 10, once)).toBe(false);
     expect(resumeDue(hit, due + RETRY_SEC, once)).toBe(true);
     expect(resumeDue(hit, due + RETRY_SEC, { count: MAX_TRIES, at: due })).toBe(false);
+  });
+});
+
+describe("menuShowing", () => {
+  const prompt = [
+    "  Usage limit reached · resets 7:20am",
+    "",
+    "────",
+    "❯ ",
+    "────",
+    "  ? for shortcuts",
+  ];
+  const menu = [
+    "  What do you want to do?",
+    "",
+    "  ❯ 1. Switch to usage credits",
+    "    2. Upgrade your plan",
+    "    3. Stop and wait for limit to reset",
+  ];
+
+  it("sees Claude Code's menus, whose Enter picks an option", () => {
+    expect(menuShowing([...prompt, ...menu].join("\n"))).toBe(true);
+    expect(menuShowing("❯ 2. Yes, and don't ask again\n")).toBe(true);
+  });
+
+  it("lets an empty prompt through, and a menu long scrolled away", () => {
+    expect(menuShowing(prompt.join("\n"))).toBe(false);
+    const away = [...menu, ...Array.from({ length: 30 }, (_, i) => `line ${i}`), ...prompt];
+    expect(menuShowing(away.join("\n"))).toBe(false);
   });
 });

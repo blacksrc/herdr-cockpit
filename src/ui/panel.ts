@@ -5,7 +5,7 @@
 
 import { div, type Color, type Context, type NativeElement } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import type { CockpitConfig } from "../core/config.ts";
+import type { Choice, CockpitConfig } from "../core/config.ts";
 import { formatDuration, formatTokens } from "../core/format.ts";
 import { MAX_ROWS } from "../core/place.ts";
 import type {
@@ -29,10 +29,12 @@ import {
   menu,
   mono,
   sectionTitle,
+  segmented,
   tape,
   tapeTicks,
   type MenuItem,
 } from "./parts.ts";
+import { renderNetwork, type NetworkActions, type NetworkInfo } from "./network.ts";
 import { alpha, levelColor, MONO, type Palette } from "./theme.ts";
 import { baselineLift, RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
 
@@ -42,12 +44,6 @@ import { baselineLift, RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
  */
 const MENU_ROOM = 300;
 
-/**
- * How far the header's small words sit above their box's bottom to share the
- * title's baseline. The header centres them on a fractional pixel, so the
- * rounded result lands a pixel low without this extra one (measured).
- */
-const HEADER_LIFT = baselineLift(TEXT.title, TEXT.meta) + 1;
 /** The readout's small words on the big number's baseline. */
 const HERO_LIFT = baselineLift(TEXT.hero, TEXT.meta);
 
@@ -56,9 +52,14 @@ const CHART_HEIGHT = 64;
 const NOTE_HEIGHT = 30;
 
 export type MenuKind = "model" | "effort";
+/** The panel's tabs: Claude's instruments, and the network tool. */
+export type PanelTab = "claude" | "network";
 
 export interface PanelActions {
   settings(cx: Context): void;
+  tab(tab: PanelTab, cx: Context): void;
+  /** The Network tab's ↻: check again now. */
+  refresh(cx: Context): void;
   /** Null when the panel isn't a window (a dialog closes with Esc). */
   close: (() => void) | null;
   focusAgent(pane: string): void;
@@ -91,6 +92,9 @@ export interface PanelState {
   note: { text: string; error: boolean } | null;
   /** The setup card, while there's something left to set up; null hides it. */
   setup: SetupState | null;
+  tab: PanelTab;
+  /** The Network tab's facts and controls, and when it last checked; null on the Claude tab. */
+  network: { info: NetworkInfo; actions: NetworkActions; checked: string | null } | null;
 }
 
 /** Claude Code's model aliases: each picks that family's latest model. */
@@ -126,7 +130,6 @@ function chip(
     h_flex()
       .id(id)
       .flex_none()
-      .mb(HEADER_LIFT - 2)
       .px(5)
       .py(2)
       .gap(3)
@@ -153,36 +156,54 @@ interface HeaderLayout {
   effortLeft: number;
 }
 
+const TABS: readonly Choice[] = [
+  { value: "claude", label: "Claude" },
+  { value: "network", label: "Network" },
+];
+
+/** About how wide the tabs are: their labels, padding and the gaps between. */
+function tabsWidth(): number {
+  const labels = TABS.reduce(
+    (w, t) => w + textWidth(t.label, TEXT.meta + 0.5) + 2 * (SPACE.md + 1),
+    0,
+  );
+  return labels + 2 * (TABS.length - 1) + 2 * 2 + 2;
+}
+
 function header(
   m: Model,
   p: Palette,
   state: PanelState,
   a: PanelActions,
 ): { el: NativeElement; layout: HeaderLayout } {
+  const claude = state.tab === "claude";
   const t = m.header.target;
   const modelText = m.header.model;
   const effortText = m.header.effort ? `effort ${m.header.effort}` : null;
   const who = t ? t.name : "";
-  const modelLeft =
-    SIZE.pad + SIZE.icon + SPACE.md + textWidth("Cockpit", TEXT.title, 0.6) + SPACE.md - 5;
+  const modelLeft = SIZE.pad + SIZE.icon + SPACE.md + tabsWidth() + SPACE.md;
   const effortLeft =
     modelLeft + (modelText ? textWidth(modelText, TEXT.meta) + 10 + 3 + 6 + SPACE.xs : 0);
 
-  const words = h_flex()
+  let group = h_flex()
     .flex_1()
     .min_w(0)
-    .items_end()
+    .items_center()
     .gap(SPACE.md)
-    .child(div().flex_none().text_size(TEXT.title).font_semibold().child("Cockpit"));
+    .child(
+      segmented("panel-tabs", TABS, state.tab, p, (v, cx) =>
+        a.tab(v === "network" ? "network" : "claude", cx),
+      ),
+    );
   const small = (text: string) =>
-    div().min_w(0).truncate().pb(HEADER_LIFT).text_size(TEXT.meta).text_color(p.muted).child(text);
+    div().min_w(0).truncate().text_size(TEXT.meta).text_color(p.muted).child(text);
 
-  let group = words;
-  if (t && (modelText || effortText)) {
+  const chips = claude && t !== null && (modelText !== null || effortText !== null);
+  if (chips) {
     group = group.child(
       h_flex()
         .flex_none()
-        .items_end()
+        .items_center()
         .gap(SPACE.xs)
         .when(modelText !== null, (el) =>
           el.child(
@@ -209,19 +230,20 @@ function header(
           ),
         ),
     );
-  } else {
+  } else if (claude) {
     const sub = [modelText, effortText].filter(Boolean).join(" · ");
     if (sub !== "") group = group.child(small(sub));
   }
   group = group.child(div().flex_1());
-  if (m.header.updated !== null) {
+  // Beside the tabs and the dropdowns there's no room for when it updated.
+  const aside = claude
+    ? m.header.updated === null || chips
+      ? null
+      : `updated ${m.header.updated}`
+    : (state.network?.checked ?? null);
+  if (aside !== null) {
     group = group.child(
-      div()
-        .flex_none()
-        .pb(HEADER_LIFT)
-        .text_size(TEXT.meta)
-        .text_color(p.dim)
-        .child(`updated ${m.header.updated}`),
+      div().min_w(0).truncate().text_size(TEXT.meta).text_color(p.dim).child(aside),
     );
   }
 
@@ -236,13 +258,14 @@ function header(
     .border_b(1)
     .border_color(p.border)
     .child(icon("gauge", SIZE.icon, p.foreground))
-    // Every word in the header on the title's baseline; the row centres the
-    // group against the icons.
     .child(group)
     .child(
       h_flex()
         .flex_none()
         .gap(2)
+        .when(!claude, (el) =>
+          el.child(iconButton("net-refresh", "refresh", "Check again", p, (cx) => a.refresh(cx))),
+        )
         .child(iconButton("open-settings", "sliders", "Settings", p, (cx) => a.settings(cx)))
         .when(a.close !== null, (el) =>
           el.child(iconButton("close-panel", "close", "Close", p, () => a.close?.())),
@@ -1002,7 +1025,8 @@ export function renderPanel(
 ): NativeElement {
   const width = state.width || SIZE.panelWidth;
   const inner = Math.max(240, width - SIZE.pad * 2);
-  const lights = cfg.panel.lights ? m.lights : [];
+  const net = state.tab === "network" ? state.network : null;
+  const lights = cfg.panel.lights && net === null ? m.lights : [];
   const top = header(m, p, state, a);
   const target = m.header.target;
   const glideSection = cfg.panel.glide ? glide(m, p, inner) : null;
@@ -1029,15 +1053,18 @@ export function renderPanel(
         .pt(SIZE.pad)
         .pb(SIZE.pad)
         .gap(20)
-        .when(state.setup !== null, (el) =>
+        .when(net !== null, (el) =>
+          el.child(net ? renderNetwork(net.info, inner, p, net.actions) : div()),
+        )
+        .when(net === null && state.setup !== null, (el) =>
           el.child(setupCard(m, state.setup ?? { placed: true, note: null, busy: false }, p, a)),
         )
-        .when(cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner)))
-        .when(rangeAlone !== null, (el) => el.child(rangeAlone ?? div()))
-        .when(cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a)))
-        .when(glideSection !== null, (el) => el.child(glideSection ?? div()))
-        .when(cfg.panel.agents, (el) => el.child(agents(m, cfg, p, a)))
-        .when(warnings.length > 0, (el) =>
+        .when(net === null && cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner)))
+        .when(net === null && rangeAlone !== null, (el) => el.child(rangeAlone ?? div()))
+        .when(net === null && cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a)))
+        .when(net === null && glideSection !== null, (el) => el.child(glideSection ?? div()))
+        .when(net === null && cfg.panel.agents, (el) => el.child(agents(m, cfg, p, a)))
+        .when(net === null && warnings.length > 0, (el) =>
           el.child(
             control(
               div()
@@ -1058,7 +1085,7 @@ export function renderPanel(
     .when(state.note !== null, (el) =>
       el.child(noteToast(state.note ?? { text: "", error: false }, p)),
     )
-    .when(state.menu !== null && target !== null, (el) =>
+    .when(net === null && state.menu !== null && target !== null, (el) =>
       el
         // A click anywhere else closes the dropdown.
         .child(

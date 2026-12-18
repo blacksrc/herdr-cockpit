@@ -4,7 +4,15 @@
 
 import { div, type Context, type NativeElement } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { getAt, sections, type Choice, type CockpitConfig, type Field } from "../core/config.ts";
+import {
+  getAt,
+  sections,
+  SETTINGS_TABS,
+  type Choice,
+  type CockpitConfig,
+  type Field,
+  type SettingsTab,
+} from "../core/config.ts";
 import { stackChoices } from "../core/fit.ts";
 import type { ConnectState } from "../host/hub.ts";
 import { button, iconButton, mono, sectionTitle, segmented, toggle } from "./parts.ts";
@@ -13,6 +21,7 @@ import { RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
 
 export interface SettingsActions {
   back(cx: Context): void;
+  tab(tab: SettingsTab, cx: Context): void;
   /** Null when the panel isn't a window (a dialog closes with Esc). */
   close: (() => void) | null;
   set(cx: Context, path: string, value: unknown): void;
@@ -40,6 +49,7 @@ export interface SettingsInfo {
   connected: boolean | null;
   configFile: string;
   placement: PlacementInfo;
+  tab: SettingsTab;
 }
 
 function label(f: Field, p: Palette): NativeElement {
@@ -267,7 +277,11 @@ export function renderSettings(
   a: SettingsActions,
   height: number,
 ): NativeElement {
+  const tab = SETTINGS_TABS.find((t) => t.id === info.tab) ?? SETTINGS_TABS[0];
+  const shown = new Set(tab?.sections ?? []);
+  const general = info.tab === "general";
   const groups = sections()
+    .filter((s) => shown.has(s.title))
     .map((s) => ({
       title: s.title,
       rows: s.fields
@@ -301,6 +315,27 @@ export function renderSettings(
         ),
     )
     .child(
+      h_flex()
+        .id("settings-tabs")
+        .flex_none()
+        .px(SIZE.pad)
+        .py(SPACE.md)
+        .border_b(1)
+        .border_color(p.border)
+        .child(
+          segmented(
+            "settings-tab",
+            SETTINGS_TABS.map((t) => ({ value: t.id, label: t.label })),
+            info.tab,
+            p,
+            (v, cx) => {
+              const next = SETTINGS_TABS.find((t) => t.id === v);
+              if (next) a.tab(next.id, cx);
+            },
+          ),
+        ),
+    )
+    .child(
       v_flex()
         .id("settings-body")
         .flex_1()
@@ -310,8 +345,9 @@ export function renderSettings(
         .pt(SIZE.pad)
         .pb(SIZE.pad)
         .gap(20)
-        .child(claudeCard(info, p, a))
-        .child(statusBarCard(info.placement, p, a))
+        .when(general, (el) =>
+          el.child(claudeCard(info, p, a)).child(statusBarCard(info.placement, p, a)),
+        )
         .children(
           groups.map((g) =>
             v_flex().id(`group-${g.title}`).gap(2).child(sectionTitle(g.title, p)).children(g.rows),
@@ -341,26 +377,30 @@ export function renderSettings(
               ),
           ),
         )
-        .child(
-          v_flex()
-            .id("file-note")
-            .gap(SPACE.md)
-            .pt(SPACE.md)
-            .border_t(1)
-            .border_color(p.border)
-            .child(
-              div()
-                .text_size(TEXT.meta)
-                .text_color(p.muted)
-                .whitespace_normal()
-                .child(
-                  "More settings, such as the tape scale, the color thresholds and the Claude Code folder, are in config.json. Edits there apply at once.",
+        .when(general, (el) =>
+          el.child(
+            v_flex()
+              .id("file-note")
+              .gap(SPACE.md)
+              .pt(SPACE.md)
+              .border_t(1)
+              .border_color(p.border)
+              .child(
+                div()
+                  .text_size(TEXT.meta)
+                  .text_color(p.muted)
+                  .whitespace_normal()
+                  .child(
+                    "More settings, such as the tape scale, the color thresholds and the Claude Code folder, are in config.json. Edits there apply at once.",
+                  ),
+              )
+              .child(mono(info.configFile, TEXT.meta, p.dim).truncate().tooltip(info.configFile))
+              .child(
+                h_flex().child(
+                  button("reset", "Reset to defaults", "quiet", p, (cx) => a.reset(cx)),
                 ),
-            )
-            .child(mono(info.configFile, TEXT.meta, p.dim).truncate().tooltip(info.configFile))
-            .child(
-              h_flex().child(button("reset", "Reset to defaults", "quiet", p, (cx) => a.reset(cx))),
-            ),
+              ),
+          ),
         ),
     );
 }

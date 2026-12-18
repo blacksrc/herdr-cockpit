@@ -473,7 +473,7 @@ describe("HOLD and Resume at reset", () => {
       level: "warn",
       value: "13:40",
       detail:
-        'api-refactor stopped at the 5-hour limit, which resets at 13:40. Cockpit types "continue" into it a minute after.',
+        'api-refactor stopped at the 5-hour limit, which resets at 13:40. If it hasn\'t carried on by itself 5 minutes after, Cockpit types "continue" into it.',
       action: { kind: "focus", pane: "p1" },
     });
     expect(m.agents[0]?.hold).toEqual({
@@ -481,6 +481,14 @@ describe("HOLD and Resume at reset", () => {
       limit: "5-hour",
       label: "resumes 13:40",
     });
+  });
+
+  it("says held, not resumes, for an agent asking you something: Cockpit won't type there", () => {
+    const m = buildModel(input({ agents: [held({ status: "blocked" })] }));
+    expect(m.agents[0]?.hold?.label).toBe("held till 13:40");
+    expect(m.lights.find((l) => l.id === "hold")?.detail).toContain(
+      "Cockpit doesn't type into an agent asking you something.",
+    );
   });
 
   it("says when Resume at reset is off", () => {
@@ -503,7 +511,9 @@ describe("HOLD and Resume at reset", () => {
     const light = m.lights.find((l) => l.id === "hold");
     expect(light).toMatchObject({ value: "13:40", action: { kind: "focus", pane: "p1" } });
     expect(light?.detail).toContain("docs stopped at the weekly limit, which resets Sun 12:00.");
-    expect(light?.detail).toContain("into them a minute after");
+    expect(light?.detail).toContain(
+      'If one hasn\'t carried on by itself 5 minutes after, Cockpit types "continue" into it.',
+    );
   });
 
   it("is off with no agent held, and says when the reset has passed", () => {
@@ -526,6 +536,14 @@ describe("now doing", () => {
     });
     expect(doing({ action: act("run the test suite", 130) })?.text).toBe("run the test suite · 2m");
     expect(doing({ action: null })?.text).toBe("working");
+  });
+
+  it("doesn't count a wait for you in how long a step has run", () => {
+    // Asked for approval 12 minutes ago, approved a minute ago.
+    const activity = { perMin: 0, ratePerMin: 0, workingSec: 70, waitingSec: 0 };
+    expect(doing({ action: act("running pnpm test", 12 * 60), activity })?.text).toBe(
+      "running pnpm test · 1m",
+    );
   });
 
   it("says an agent waits for you, finished, or idles", () => {

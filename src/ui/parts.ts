@@ -23,7 +23,7 @@ function glide<E extends NativeElement>(el: E, property: "width" | "left", p: Pa
   return p.glide > 0 ? el.transition(property, { duration: p.glide, easing: "ease-out" }) : el;
 }
 
-export type IconName = "gauge" | "sliders" | "back" | "plug" | "close";
+export type IconName = "gauge" | "sliders" | "back" | "plug" | "close" | "refresh";
 
 export function icon(name: IconName, size: number, color: Color): NativeElement {
   return svg(`mods/cockpit/icons/${name}.svg`).size(size).flex_none().text_color(color);
@@ -589,4 +589,109 @@ export function glideChart(c: ChartSpec): NativeElement {
       .border_2()
       .border_color(p.popover),
   );
+}
+
+export interface PingChartSpec {
+  id: string;
+  width: number;
+  height: number;
+  /** Oldest first; the newest sits at the right edge. */
+  samples: ReadonlyArray<{ router: number | null | undefined; internet: number | null }>;
+  /** Samples the width holds. */
+  slots: number;
+  /** The round trip at the top, ms. */
+  top: number;
+  router: Color;
+  internet: Color;
+  p: Palette;
+}
+
+/**
+ * The ping chart: round trips to your router and to the internet, newest on
+ * the right. A gap in a line is a ping lost, marked red at the bottom.
+ */
+export function pingChart(c: PingChartSpec): NativeElement {
+  const { width: w, height: h, p } = c;
+  const n = c.samples.length;
+  const step = (w - 2) / Math.max(1, c.slots - 1);
+  const x = (i: number) => Math.round(1 + (c.slots - n + i) * step);
+  const y = (ms: number) => Math.round((1 - Math.min(1, ms / c.top)) * (h - 4)) + 2;
+  const layer = (path: Path, paint: Color) =>
+    window.paint_path(path, paint).absolute().top(0).left(0).w(w).h(h);
+  /** A line's runs between lost pings. */
+  const runs = (pick: (s: PingChartSpec["samples"][number]) => number | null | undefined) => {
+    const out: Array<Array<readonly [number, number]>> = [];
+    let cur: Array<readonly [number, number]> = [];
+    c.samples.forEach((s, i) => {
+      const v = pick(s);
+      if (typeof v === "number") {
+        cur.push([x(i), y(v)]);
+      } else if (cur.length > 0) {
+        out.push(cur);
+        cur = [];
+      }
+    });
+    if (cur.length > 0) out.push(cur);
+    return out;
+  };
+
+  let el = div()
+    .id(c.id)
+    .relative()
+    .flex_none()
+    .w(w)
+    .h(h)
+    .rounded(RADIUS.md)
+    .border_1()
+    .border_color(p.border)
+    .child(
+      div()
+        .absolute()
+        .left(1)
+        .top(Math.round(h / 2))
+        .w(w - 2)
+        .h(1)
+        .bg(alpha(p.border, "80")),
+    )
+    .child(
+      div()
+        .absolute()
+        .top(2)
+        .left(SPACE.xs)
+        .text_size(TEXT.micro)
+        .text_color(p.dim)
+        .child(`${c.top} ms`),
+    );
+  for (const [pick, color] of [
+    [(s: PingChartSpec["samples"][number]) => s.router, c.router],
+    [(s: PingChartSpec["samples"][number]) => s.internet, c.internet],
+  ] as const) {
+    for (const run of runs(pick)) {
+      const [first] = run;
+      if (run.length > 1) el = el.child(layer(line(run, 1.5), color));
+      else if (first)
+        el = el.child(
+          div()
+            .absolute()
+            .left(first[0] - 1)
+            .top(first[1] - 1)
+            .size(3)
+            .rounded(1.5)
+            .bg(color),
+        );
+    }
+  }
+  c.samples.forEach((s, i) => {
+    if (s.internet === null || s.router === null)
+      el = el.child(
+        div()
+          .absolute()
+          .left(x(i) - 1)
+          .bottom(1)
+          .w(2)
+          .h(5)
+          .bg(p.crit),
+      );
+  });
+  return el;
 }

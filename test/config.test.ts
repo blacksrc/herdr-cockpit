@@ -8,6 +8,7 @@ import {
   parseConfigText,
   resolveConfig,
   sections,
+  SETTINGS_TABS,
   serializeConfig,
   withValue,
 } from "../src/core/config.ts";
@@ -197,9 +198,25 @@ describe("sections", () => {
       "Context",
       "Display",
       "Refresh",
+      "Network",
       "Advanced",
     ]);
     expect(sections()[0]?.fields.map((f) => f.path)).toContain("strip.speed");
+  });
+
+  it("puts every section with something on screen on exactly one Settings tab", () => {
+    const onScreen = sections()
+      .filter((s) => s.fields.some((f) => f.control.kind !== "file"))
+      .map((s) => s.title);
+    const tabbed = SETTINGS_TABS.flatMap((t) => t.sections);
+    expect(tabbed.toSorted()).toEqual(onScreen.toSorted());
+    expect(new Set(tabbed).size).toBe(tabbed.length);
+  });
+});
+
+describe("network settings", () => {
+  it("charts pings, shows the external IP and leaves the NET light off by default", () => {
+    expect(DEFAULT_CONFIG.net).toEqual({ ping: true, light: false, hideIp: false });
   });
 });
 

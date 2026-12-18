@@ -9,6 +9,7 @@ import type { CockpitConfig } from "../core/config.ts";
 import { fitWithRepeats } from "../core/fit.ts";
 import { formatPercent } from "../core/format.ts";
 import type { FuelModel, Level, LightAction, Model } from "../core/model.ts";
+import type { NetLight } from "../host/net.ts";
 import { bar, control, icon, mono, tape } from "./parts.ts";
 import { levelColor, type Palette } from "./theme.ts";
 import { TEXT } from "./tokens.ts";
@@ -25,6 +26,8 @@ interface Item {
 
 export interface StripActions {
   open(cx: Context, page: "main" | "settings"): void;
+  /** Opens the panel on its Network tab, for the NET light. */
+  network(cx: Context): void;
   /** What a lit light does when clicked: jump to an agent, or open a page. */
   act(action: LightAction): void;
 }
@@ -112,6 +115,7 @@ function items(
   p: Palette,
   withResets: boolean,
   a: StripActions,
+  net: NetLight | null,
 ): Item[] {
   const out: Item[] = [];
   const s = cfg.strip;
@@ -225,6 +229,29 @@ function items(
     });
   }
 
+  // The network's own light: apart from Claude's, with its own setting.
+  if (net) {
+    const color = levelColor(p, net.level);
+    const word = `net ${net.word}`;
+    out.push({
+      key: "light-net",
+      priority: PRIORITY.light,
+      width: 6 + 5 + textWidth(word),
+      el: control(
+        h_flex()
+          .id("strip-light-net")
+          .flex_none()
+          .gap(5)
+          .items_center()
+          .tooltip(`${net.detail} Click for the Network tab.`)
+          .hover((st) => st.opacity(0.8))
+          .child(div().size(6).rounded(3).bg(color))
+          .child(div().text_color(color).child(word)),
+        (cx) => a.network(cx),
+      ),
+    });
+  }
+
   if (s.lights) {
     for (const l of m.lights.filter((x) => x.on)) {
       const color = levelColor(p, l.level);
@@ -273,10 +300,11 @@ export function renderStrip(
   p: Palette,
   width: number,
   a: StripActions,
+  net: NetLight | null = null,
 ): NativeElement {
   const shown = fitWithRepeats(
-    pickItems(items(m, cfg, p, true, a), m, cfg),
-    pickItems(items(m, cfg, p, false, a), m, cfg),
+    pickItems(items(m, cfg, p, true, a, net), m, cfg),
+    pickItems(items(m, cfg, p, false, a, net), m, cfg),
     width,
     { gap: GAP, padding: PAD },
   );

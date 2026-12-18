@@ -1,7 +1,7 @@
 // Cockpit for Herdr, built from src/ by Rolldown. Edit the TypeScript in src/, not this file.
 
 import { Background, PathBuilder, View, div, svg } from "gpui-kit";
-import { agents as agents$1, appHome, checking, closeOverlay, exec, focused, home, layout, layouts, nextCommand, openOverlay, props, readTextFile, run, settings, shared, theme, watchFolder, window as window$1, writeTextFile } from "herdr";
+import { agents as agents$1, appHome, checking, closeOverlay, exec, focused, home, layout, layouts, nextCommand, notify, openOverlay, props, readTextFile, run, settings, shared, theme, watchFolder, window as window$1, writeTextFile } from "herdr";
 import * as fs from "fs/promises";
 import { h_flex, v_flex } from "gpui-base";
 
@@ -150,7 +150,7 @@ const FIELDS = [
 	bool("lights.stale", true, "Warning lights", "STALE", "A working agent hasn't reported to Cockpit for 10 minutes. A project's own statusLine setting can bypass Cockpit's tap."),
 	bool("lights.runaway", true, "Warning lights", "RUNAWAY", "One agent, by itself, has burned faster than the speed limit (or the rate set below) for a stretch of non-stop work, without once stopping to wait for you. Click it to jump to that agent."),
 	bool("lights.wait", true, "Warning lights", "WAIT", "An agent has been waiting for you (a question or a permission) for longer than the time set below. Click it to jump to that agent."),
-	bool("lights.hold", true, "Warning lights", "HOLD", "A usage limit stopped an agent, and it waits for the limit to reset. With Resume at reset on, Cockpit types \"continue\" into it then. Click it to jump to that agent."),
+	bool("lights.hold", true, "Warning lights", "HOLD", "A usage limit stopped an agent, and it waits for the limit to reset. With Resume at reset on, Cockpit types \"continue\" into it if it hasn't carried on by itself 5 minutes after. Click it to jump to that agent."),
 	bool("lights.status", false, "Warning lights", "STATUS", "Claude's status page reports a problem. Cockpit reads status.claude.com every 5 minutes for this; it's the only network request Cockpit makes, and it sends nothing about you. Off until you turn it on. Click the light to open the page.", "Reads status.claude.com every 5 minutes"),
 	choice("runaway.over", "limit", "Runaway, wait and status", "Runaway above", "How fast one agent must burn to count as a runaway: faster than the speed limit (20k tokens per minute until the limit is learned), or a fixed rate.", [
 		["limit", "Speed limit"],
@@ -168,7 +168,7 @@ const FIELDS = [
 		[2, "2 min"],
 		[5, "5 min"]
 	]),
-	bool("resume.auto", true, "Runaway, wait and status", "Resume at reset", "When a usage limit stops an agent, Cockpit types \"continue\" into it a minute after the limit resets, so its work goes on without you. Only agents the limit stopped, only within half an hour of the reset, and never one that's asking you something. Type into it yourself any time.", "Types \"continue\" when the limit resets"),
+	bool("resume.auto", true, "Runaway, wait and status", "Resume at reset", "When a usage limit stops an agent, its work goes on without you after the reset. Newer Claude Code carries on by itself; if an agent hasn't 5 minutes after the reset, Cockpit types \"continue\" into it. Only agents the limit stopped, only within half an hour of the reset, and never one that's asking you something or showing a menu. Type into it yourself any time.", "Types \"continue\" when the limit resets"),
 	choice("status.watch", "claude", "Runaway, wait and status", "Status watches", "Which parts of the status page light STATUS: only Claude Code and the Claude API it runs on, or anything on the page (claude.ai, the console, cloud platforms…).", [["claude", "Claude Code + API"], ["all", "Everything"]]),
 	choice("speed.unit", "tokens", "Speed", "Speed in", "Tokens per minute, or the share of the 5-hour limit you burn per hour (18%/h against a limit of 9%/h says more than raw tokens). The share needs the speed limit learned first; until then the speed shows in tokens.", [["tokens", "Tokens/min"], ["pctPerHour", "% per hour"]]),
 	choice("speed.count", "new", "Speed", "Count", "Which tokens make up the speed. New leaves out cache reads, which re-send the whole context on every turn and would swamp everything else; All counts them too; Output counts only what Claude writes.", [
@@ -240,6 +240,9 @@ const FIELDS = [
 		["quick", "Quick"],
 		["smooth", "Smooth"]
 	]),
+	bool("net.ping", true, "Network", "Ping chart", "While the Network tab is open, pings your router and Cloudflare (1.1.1.1) once a second and charts the last 3 minutes. Spikes on the router's line are your Wi-Fi or cable; on the internet's alone, something past your router."),
+	bool("net.light", false, "Network", "NET light", "A light in the status bar when the internet is down or a sign-in page is in the way, and a note when it's back. It checks once a minute with a tiny request to Cloudflare (1.1.1.1), only while this is on.", "Checks once a minute while on"),
+	bool("net.hideIp", false, "Network", "Hide external IP", "Shows the address the internet sees as dots until you click it, so it doesn't end up in a screen share or a screenshot."),
 	{
 		path: "pace.windowMin",
 		type: "int",
@@ -285,6 +288,43 @@ const FIELDS = [
 		hint: "Where settings.json and projects/ live (CLAUDE_CONFIG_DIR)",
 		help: "Claude Code's folder, if you moved it with CLAUDE_CONFIG_DIR. Cockpit reads transcripts from its projects/ and connects through its settings.json.",
 		control: FILE
+	}
+];
+/** Settings' tabs, and the sections on each, in order. Sections with nothing on screen (Advanced) are on none. */
+const SETTINGS_TABS = [
+	{
+		id: "general",
+		label: "General",
+		sections: ["Display", "Refresh"]
+	},
+	{
+		id: "strip",
+		label: "Status bar",
+		sections: [STRIP]
+	},
+	{
+		id: "panel",
+		label: "Panel",
+		sections: [PANEL, "Agent columns"]
+	},
+	{
+		id: "gauges",
+		label: "Gauges",
+		sections: [
+			"Speed",
+			"Fuel",
+			"Context"
+		]
+	},
+	{
+		id: "lights",
+		label: "Lights",
+		sections: ["Warning lights", "Runaway, wait and status"]
+	},
+	{
+		id: "network",
+		label: "Network",
+		sections: ["Network"]
 	}
 ];
 /** Tokens per minute for a runaway threshold; null follows the speed limit. */
@@ -603,7 +643,7 @@ function parseTapCommand(cmd) {
 		parsed: false
 	};
 }
-function isObj$7(v) {
+function isObj$8(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 function errorMessage(e) {
@@ -624,7 +664,7 @@ function readSettings(text) {
 			message: `settings.json isn't valid JSON (${errorMessage(e)}). Fix it first; Cockpit won't overwrite it.`
 		};
 	}
-	if (!isObj$7(root)) return {
+	if (!isObj$8(root)) return {
 		ok: false,
 		reason: "not-object",
 		message: "settings.json doesn't hold a JSON object."
@@ -656,7 +696,7 @@ function planConnect(text, pathExpr) {
 			after
 		};
 	}
-	if (!isObj$7(existing)) return {
+	if (!isObj$8(existing)) return {
 		ok: false,
 		reason: "unsupported",
 		message: "statusLine in settings.json isn't an object."
@@ -692,9 +732,9 @@ function planDisconnect(text) {
 	if (!read.ok) return read;
 	const root = read.root;
 	const line = root.statusLine;
-	const command = isObj$7(line) && typeof line.command === "string" ? line.command : null;
+	const command = isObj$8(line) && typeof line.command === "string" ? line.command : null;
 	const parsed = command === null ? { tap: false } : parseTapCommand(command);
-	if (!isObj$7(line) || command === null || !parsed.tap) return {
+	if (!isObj$8(line) || command === null || !parsed.tap) return {
 		ok: false,
 		reason: "not-connected",
 		message: "Claude Code isn't connected to Cockpit."
@@ -729,7 +769,7 @@ function isConnected(text) {
 	const read = readSettings(text);
 	if (!read.ok) return false;
 	const line = read.root.statusLine;
-	return isObj$7(line) && typeof line.command === "string" && parseTapCommand(line.command).tap;
+	return isObj$8(line) && typeof line.command === "string" && parseTapCommand(line.command).tap;
 }
 /** Expands a leading ~ to the home folder. */
 function expandHome(path, home) {
@@ -991,20 +1031,20 @@ function limitsAt(known, now) {
 		spend: windowAt(known.spend, now)
 	};
 }
-function isObj$6(v) {
+function isObj$7(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
-function num$1(v) {
+function num$2(v) {
 	return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 function numOrNull(v) {
-	return v === null ? null : num$1(v) ?? void 0;
+	return v === null ? null : num$2(v) ?? void 0;
 }
 function parseSeen(v) {
-	if (!isObj$6(v) || !isObj$6(v.window)) return null;
-	const usedPct = num$1(v.window.usedPct);
+	if (!isObj$7(v) || !isObj$7(v.window)) return null;
+	const usedPct = num$2(v.window.usedPct);
 	const resetsAt = numOrNull(v.window.resetsAt);
-	const firstSeen = num$1(v.firstSeen);
+	const firstSeen = num$2(v.firstSeen);
 	if (usedPct === null || resetsAt === void 0 || firstSeen === null) return null;
 	return {
 		window: {
@@ -1016,14 +1056,14 @@ function parseSeen(v) {
 }
 function parseSpend(v) {
 	const seen = parseSeen(v);
-	if (!seen || !isObj$6(v) || !isObj$6(v.window)) return null;
+	if (!seen || !isObj$7(v) || !isObj$7(v.window)) return null;
 	const w = v.window;
 	const period = typeof w.period === "string" ? w.period : null;
 	return {
 		window: {
 			...seen.window,
-			usedUsd: num$1(w.usedUsd),
-			limitUsd: num$1(w.limitUsd),
+			usedUsd: num$2(w.usedUsd),
+			limitUsd: num$2(w.limitUsd),
 			period
 		},
 		firstSeen: seen.firstSeen
@@ -1038,7 +1078,7 @@ function parseKnownLimits(text) {
 	} catch {
 		return NO_LIMITS;
 	}
-	if (!isObj$6(root) || root.v !== 1) return NO_LIMITS;
+	if (!isObj$7(root) || root.v !== 1) return NO_LIMITS;
 	return {
 		fiveHour: parseSeen(root.fiveHour),
 		sevenDay: parseSeen(root.sevenDay),
@@ -1129,7 +1169,7 @@ const KEEP_DAYS = 21;
 /** The usual line shows once this many windows were seen. */
 const MIN_WINDOWS = 3;
 const STEP_MIN = 5;
-function isObj$5(v) {
+function isObj$6(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 function finite(v) {
@@ -1186,7 +1226,7 @@ function usable(w, now) {
 	if (w.resetsAt > now || w.samples.length < 3 || !first) return false;
 	return first[0] <= 60 || first[1] <= 10;
 }
-function median(values) {
+function median$1(values) {
 	const s = values.toSorted((a, b) => a - b);
 	const mid = Math.floor(s.length / 2);
 	return s.length % 2 === 1 ? s[mid] ?? 0 : ((s[mid - 1] ?? 0) + (s[mid] ?? 0)) / 2;
@@ -1196,7 +1236,7 @@ function usualWindow(windows, now) {
 	const seen = windows.filter((w) => usable(w, now));
 	if (seen.length < 3) return null;
 	const points = [];
-	for (let m = 0; m <= 300; m += STEP_MIN) points.push([m, round1(median(seen.map((w) => usedAt(w.samples, m))))]);
+	for (let m = 0; m <= 300; m += STEP_MIN) points.push([m, round1(median$1(seen.map((w) => usedAt(w.samples, m))))]);
 	return {
 		points,
 		count: seen.length
@@ -1218,10 +1258,10 @@ function parseWindows(text) {
 	} catch {
 		return [];
 	}
-	if (!isObj$5(o) || !Array.isArray(o.windows)) return [];
+	if (!isObj$6(o) || !Array.isArray(o.windows)) return [];
 	const out = [];
 	for (const w of o.windows) {
-		if (!isObj$5(w) || !finite(w.resetsAt) || !Array.isArray(w.samples)) continue;
+		if (!isObj$6(w) || !finite(w.resetsAt) || !Array.isArray(w.samples)) continue;
 		const samples = w.samples.filter((s) => Array.isArray(s) && s.length === 2 && finite(s[0]) && finite(s[1]));
 		out.push({
 			resetsAt: w.resetsAt,
@@ -1234,8 +1274,13 @@ function parseWindows(text) {
 // src/core/hold.ts
 /** What Cockpit types into an agent when its limit resets. */
 const RESUME_TEXT = "continue";
-/** How long after the reset Cockpit types it: slack for clocks that differ a little. */
-const RESUME_DELAY_SEC = 60;
+/**
+* How long after the reset Cockpit waits before typing it. Newer Claude Code
+* carries on by itself about a minute and a half after the reset (it looks
+* every 30 s): Cockpit only steps in for an agent that hasn't, so it never
+* gets "continue" twice.
+*/
+const RESUME_DELAY_SEC = 300;
 /**
 * Past this long after the reset, a stop counts as missed (the computer
 * slept through it, say) and Cockpit leaves it to you.
@@ -1244,7 +1289,7 @@ const RESUME_WITHIN_SEC = 1800;
 /** Another try this long after one that didn't take (too early, or hc failed). */
 const RETRY_SEC = 180;
 const MAX_TRIES = 2;
-function isObj$4(v) {
+function isObj$5(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 /** Unix seconds from seconds or milliseconds. */
@@ -1259,9 +1304,9 @@ function text$1(v) {
 function limitHit(o) {
 	if (o.type !== "assistant") return null;
 	if (o.apiError === "usage_limit_reached") {
-		const params = isObj$4(o.apiErrorParams) ? o.apiErrorParams : {};
-		const info = isObj$4(params.rate_limit_info) ? params.rate_limit_info : {};
-		const quota = isObj$4(o.quotaLimits) ? o.quotaLimits : {};
+		const params = isObj$5(o.apiErrorParams) ? o.apiErrorParams : {};
+		const info = isObj$5(params.rate_limit_info) ? params.rate_limit_info : {};
+		const quota = isObj$5(o.quotaLimits) ? o.quotaLimits : {};
 		const resetsAt = seconds(info.resetsAt) ?? seconds(quota.resetsAt);
 		if (resetsAt === null) return null;
 		return {
@@ -1270,10 +1315,10 @@ function limitHit(o) {
 		};
 	}
 	if (o.isApiErrorMessage !== true) return null;
-	const message = isObj$4(o.message) ? o.message : {};
+	const message = isObj$5(o.message) ? o.message : {};
 	const parts = Array.isArray(message.content) ? message.content : [];
 	for (const part of parts) {
-		if (!isObj$4(part) || typeof part.text !== "string") continue;
+		if (!isObj$5(part) || typeof part.text !== "string") continue;
 		const old = /usage limit reached\|(\d{9,13})/i.exec(part.text);
 		const resetsAt = old ? seconds(Number(old[1])) : null;
 		if (resetsAt !== null) return {
@@ -1303,9 +1348,18 @@ function heldAt(last, working, now) {
 	if (now > last.limit.resetsAt + 1800) return null;
 	return last.limit;
 }
+/**
+* Whether the bottom of an agent's screen (`hc read`) shows a menu. Claude
+* Code marks the chosen option "❯ 1.", and at a usage limit it may open one
+* whose first option is "Switch to usage credits" or "Upgrade your plan":
+* Enter would pick it, so Cockpit never types into a screen with a menu.
+*/
+function menuShowing(screen) {
+	return screen.split("\n").filter((line) => line.trim() !== "").slice(-20).some((line) => /❯\s*\d+\./.test(line));
+}
 /** Whether to type "continue" into an agent held at `hit` now, given the tries so far. */
 function resumeDue(hit, now, tries) {
-	if (now < hit.resetsAt + 60 || now > hit.resetsAt + 1800) return false;
+	if (now < hit.resetsAt + 300 || now > hit.resetsAt + 1800) return false;
 	return !tries || tries.count < 2 && now - tries.at >= 180;
 }
 
@@ -1404,7 +1458,7 @@ function speedLimit(tokensPerPct, usedPct, resetsAt, now) {
 // src/core/doing.ts
 /** Longest a phrase's own words get, before an ellipsis. */
 const MAX_WORDS = 60;
-function isObj$3(v) {
+function isObj$4(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 /** One line of text, at most MAX_WORDS characters; null when empty. */
@@ -1508,13 +1562,13 @@ function toolAction(name, input) {
 /** The action a transcript entry's last content block starts, or null. */
 function actionOf(o, t) {
 	if (o.isApiErrorMessage === true) return null;
-	const message = isObj$3(o.message) ? o.message : null;
+	const message = isObj$4(o.message) ? o.message : null;
 	const blocks = message && Array.isArray(message.content) ? message.content : [];
 	for (const block of blocks.toReversed()) {
-		if (!isObj$3(block)) continue;
+		if (!isObj$4(block)) continue;
 		if (block.type === "tool_use" && typeof block.name === "string") return {
 			t,
-			...toolAction(block.name, isObj$3(block.input) ? block.input : {})
+			...toolAction(block.name, isObj$4(block.input) ? block.input : {})
 		};
 		if (block.type === "text") return {
 			t,
@@ -1588,7 +1642,7 @@ function nextOffset(chunk, cap) {
 function n(v) {
 	return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0;
 }
-function isObj$2(v) {
+function isObj$3(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 function parseAssistantLine(line) {
@@ -1598,7 +1652,7 @@ function parseAssistantLine(line) {
 	} catch {
 		return null;
 	}
-	if (!isObj$2(o) || o.type !== "assistant") return null;
+	if (!isObj$3(o) || o.type !== "assistant") return null;
 	const t = typeof o.timestamp === "string" ? Date.parse(o.timestamp) : NaN;
 	const main = Number.isFinite(t) && o.isSidechain !== true;
 	const turn = main ? {
@@ -1613,7 +1667,7 @@ function parseAssistantLine(line) {
 }
 function usageOf(o, t) {
 	const m = o.message;
-	if (!isObj$2(m) || !isObj$2(m.usage)) return null;
+	if (!isObj$3(m) || !isObj$3(m.usage)) return null;
 	const u = m.usage;
 	if (!Number.isFinite(t)) return null;
 	const id = typeof m.id === "string" ? m.id : typeof o.requestId === "string" ? o.requestId : typeof o.uuid === "string" ? o.uuid : null;
@@ -1817,11 +1871,11 @@ function scaleTicks(scaleMax) {
 // src/core/status.ts
 const STATUS_PAGE = "https://status.claude.com";
 const STATUS_SUMMARY = `${STATUS_PAGE}/api/v2/summary.json`;
-function isObj$1(v) {
+function isObj$2(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 function list(v) {
-	return Array.isArray(v) ? v.filter(isObj$1) : [];
+	return Array.isArray(v) ? v.filter(isObj$2) : [];
 }
 function text(v) {
 	return typeof v === "string" ? v : "";
@@ -1857,7 +1911,7 @@ function worse(a, b) {
 * page. Null when the answer isn't a status page summary.
 */
 function parseStatusSummary(json, watch) {
-	if (!isObj$1(json) || !isObj$1(json.status) || !Array.isArray(json.components)) return null;
+	if (!isObj$2(json) || !isObj$2(json.status) || !Array.isArray(json.components)) return null;
 	const watched = (name) => watch === "all" || isClaudeCodeComponent(name);
 	let level = "none";
 	const problems = [];
@@ -2294,7 +2348,8 @@ function lights(input, tapeModel, five, seven, context, rows) {
 			const time = formatClock(t, clock);
 			return `which resets ${day === time ? `at ${time}` : /^\d+d$/.test(day) ? `in ${day}` : `${day} ${time}`}`;
 		};
-		const then = config.resume.auto ? ` Cockpit types "continue" into ${held.length === 1 ? "it" : "them"} a minute after.` : " Resume at reset is off.";
+		const typed = held.filter((r) => r.status !== "blocked").length;
+		const then = !config.resume.auto ? " Resume at reset is off." : typed === 0 ? ` Cockpit doesn't type into ${held.length === 1 ? "an agent" : "agents"} asking you something.` : ` If ${held.length === 1 ? "it hasn't" : "one hasn't"} carried on by itself ${300 / 60} minutes after, Cockpit types "continue" into it.`;
 		out.push({
 			id: "hold",
 			label: "HOLD",
@@ -2381,10 +2436,13 @@ function doingOf(a, hold, config, now) {
 	const what = act ? config.display.privacy ? act.plain : act.text : null;
 	const since = act ? Math.max(0, now - act.t) : 0;
 	switch (a.status) {
-		case "working": return {
-			text: what ? since >= 60 ? `${what} · ${formatDuration(since)}` : what : "working",
-			level: "idle"
-		};
+		case "working": {
+			const ran = Math.min(since, a.activity?.workingSec ?? since);
+			return {
+				text: what ? ran >= 60 ? `${what} · ${formatDuration(ran)}` : what : "working",
+				level: "idle"
+			};
+		}
 		case "blocked": {
 			const wait = a.activity?.waitingSec ?? 0;
 			return {
@@ -2403,9 +2461,9 @@ function doingOf(a, hold, config, now) {
 	}
 }
 /** An agent's stop at a usage limit, worded for its row. */
-function holdOf(hit, config, now) {
+function holdOf(hit, status, config, now) {
 	if (!hit) return null;
-	const auto = config.resume.auto;
+	const auto = config.resume.auto && status !== "blocked";
 	const at = formatMoment(hit.resetsAt, now, config.display.clock);
 	return {
 		until: hit.resetsAt,
@@ -2454,7 +2512,7 @@ function buildModel(input) {
 			workingSec: a.activity?.workingSec ?? 0,
 			waitingSec: a.activity?.waitingSec ?? 0,
 			ratePerMin: a.activity?.ratePerMin ?? null,
-			hold: holdOf(a.hold, config, now),
+			hold: holdOf(a.hold, a.status, config, now),
 			doing: null
 		};
 	});
@@ -2515,6 +2573,184 @@ function buildModel(input) {
 		connected: input.connected,
 		hasReadings: readings.length > 0
 	};
+}
+
+// src/core/ping.ts
+/** Samples kept: three minutes at one a second. */
+const PING_KEEP = 180;
+var PingSeries = class {
+	keep;
+	items = [];
+	constructor(keep = 180) {
+		this.keep = keep;
+	}
+	add(s) {
+		this.items.push(s);
+		if (this.items.length > this.keep) this.items.splice(0, this.items.length - this.keep);
+	}
+	clear() {
+		this.items.length = 0;
+	}
+	get samples() {
+		return this.items;
+	}
+	stats(which) {
+		const sent = this.items.map((s) => s[which]).filter((v) => v !== void 0);
+		if (sent.length === 0) return {
+			avg: null,
+			loss: null
+		};
+		const got = sent.filter((v) => v !== null);
+		return {
+			avg: got.length === 0 ? null : got.reduce((a, b) => a + b, 0) / got.length,
+			loss: (sent.length - got.length) / sent.length
+		};
+	}
+};
+/** The chart's top, ms: a round number above most pings, so one spike doesn't flatten the rest. */
+function chartTop(samples) {
+	const all = samples.flatMap((s) => [s.router, s.internet]).filter((v) => typeof v === "number");
+	if (all.length === 0) return 50;
+	const sorted = all.toSorted((a, b) => a - b);
+	const high = sorted[Math.floor(.95 * (sorted.length - 1))] ?? 0;
+	for (const step of [
+		10,
+		20,
+		50,
+		100,
+		200,
+		500,
+		1e3,
+		2e3
+	]) if (high <= step * .9) return step;
+	return 5e3;
+}
+
+// src/core/speedtest.ts
+/**
+* curl's numbers for each transfer, on a line of their own: "@@ code down up
+* namelookup connect pretransfer starttransfer total". It starts with a
+* newline: a `-w` value starting with "@" names a file to read the format from.
+*/
+const CURL_FORMAT = "\\n@@ %{http_code} %{size_download} %{size_upload} %{time_namelookup} %{time_connect} %{time_pretransfer} %{time_starttransfer} %{time_total}\\n";
+/** Latency probes: each on a new connection, so each has a handshake to time. */
+const FRESH_CONNECTION = [
+	"--http1.1",
+	"-H",
+	"Connection: close"
+];
+const LATENCY_URL = "https://speed.cloudflare.com/__down?bytes=0";
+const UP_URL = "https://speed.cloudflare.com/__up";
+function downUrl(bytes) {
+	return `https://speed.cloudflare.com/__down?bytes=${bytes}`;
+}
+/** Downloads, then uploads, smallest first: about 60 MB in all. */
+const DOWN_SIZES = [
+	1e6,
+	1e7,
+	1e7,
+	25e6
+];
+const UP_SIZES = [
+	1e6,
+	5e6,
+	5e6
+];
+/** Transfers shorter than this say more about the start than the speed: left out when there are longer ones. */
+const SHORTEST_SEC = .1;
+/** Each transfer's numbers from curl's output (CURL_FORMAT lines). */
+function parseTransfers(text) {
+	const out = [];
+	for (const line of text.split("\n")) {
+		const m = /^@@ (\d+)((?: [\d.]+){7})\s*$/.exec(line.trim());
+		if (!m) continue;
+		const [down, up, namelookup, connect, pretransfer, starttransfer, total] = (m[2] ?? "").trim().split(" ").map(Number);
+		out.push({
+			code: Number(m[1]),
+			down: down ?? 0,
+			up: up ?? 0,
+			namelookup: namelookup ?? 0,
+			connect: connect ?? 0,
+			pretransfer: pretransfer ?? 0,
+			starttransfer: starttransfer ?? 0,
+			total: total ?? 0
+		});
+	}
+	return out;
+}
+function downloadOf(t) {
+	const seconds = t.total - t.starttransfer;
+	return t.code === 200 && t.down > 0 && seconds > 0 ? {
+		bytes: t.down,
+		seconds
+	} : null;
+}
+function uploadOf(t) {
+	const seconds = t.total - t.pretransfer;
+	return t.code === 200 && t.up > 0 && seconds > 0 ? {
+		bytes: t.up,
+		seconds
+	} : null;
+}
+/** Handshake times, ms, of the answered requests that made a new connection. */
+function latencies(ts) {
+	return ts.filter((t) => t.code === 200 && t.connect > t.namelookup).map((t) => (t.connect - t.namelookup) * 1e3);
+}
+function mbps(m) {
+	return m.bytes * 8 / m.seconds / 1e6;
+}
+/** The `p`th percentile (0–100) of `values`, interpolated; null when empty. */
+function percentile(values, p) {
+	if (values.length === 0) return null;
+	const sorted = values.toSorted((a, b) => a - b);
+	const at = p / 100 * (sorted.length - 1);
+	const lo = Math.floor(at);
+	const hi = Math.ceil(at);
+	const a = sorted[lo] ?? 0;
+	return a + ((sorted[hi] ?? a) - a) * (at - lo);
+}
+function median(values) {
+	return percentile(values, 50);
+}
+/** How much the latency wobbles: the mean difference between one request and the next, ms. */
+function jitter(samples) {
+	if (samples.length < 2) return null;
+	let sum = 0;
+	for (let i = 1; i < samples.length; i++) sum += Math.abs((samples[i] ?? 0) - (samples[i - 1] ?? 0));
+	return sum / (samples.length - 1);
+}
+/** The speed the measurements add up to, Mbit/s: the 90th percentile, of the long enough ones. */
+function estimate(ms) {
+	const long = ms.filter((m) => m.seconds >= SHORTEST_SEC);
+	return percentile((long.length > 0 ? long : ms).map(mbps), 90);
+}
+const STEPS = 1 + DOWN_SIZES.length + UP_SIZES.length;
+function emptyResult(at) {
+	return {
+		at,
+		pingMs: null,
+		jitterMs: null,
+		busyMs: null,
+		downMbps: null,
+		upMbps: null,
+		bytes: 0
+	};
+}
+/** What the run is doing, for the line under the button. */
+function phaseText(run) {
+	switch (run.phase) {
+		case "ping": return "Measuring latency…";
+		case "down": return `Measuring download… (${run.step} of ${run.steps})`;
+		case "up": return `Measuring upload… (${run.step} of ${run.steps})`;
+		case "failed": return run.error ?? "The test failed.";
+		case "stopped": return "Stopped before it finished.";
+		default: return "";
+	}
+}
+/** "52 MB". */
+function formatBytes(bytes) {
+	const mb = bytes / 1e6;
+	return mb >= 10 ? `${Math.round(mb)} MB` : `${mb.toFixed(1)} MB`;
 }
 
 // src/core/demo.ts
@@ -2740,6 +2976,70 @@ function demoInput(now) {
 		usual: sampleUsual()
 	};
 }
+/**
+* The Network tab's sample: a Wi-Fi connection with made-up addresses (a
+* private range, and ranges set aside for documentation), a finished speed
+* test and three minutes of pings.
+*/
+function demoNetwork(nowMs) {
+	const samples = [];
+	for (let i = 0; i < 180; i++) {
+		const wobble = Math.round(3 * Math.sin(i / 7) + 2 * Math.sin(i / 3)) / 2;
+		samples.push({
+			t: nowMs - (180 - i) * 1e3,
+			router: i === 121 ? null : 3 + i % 5 * .4,
+			internet: i === 121 ? null : i === 64 ? 96 : 18 + wobble
+		});
+	}
+	return {
+		connection: {
+			device: "wlan0",
+			kind: "wifi",
+			ssid: "HomeNet",
+			signal: 72,
+			band: "5 GHz",
+			rateMbps: 866,
+			ipv4: "192.168.1.24",
+			ipv6: "2001:db8::24",
+			gateway: "192.168.1.1",
+			dns: ["192.168.1.1"],
+			vpn: null,
+			metered: false
+		},
+		check: {
+			at: nowMs - 12e3,
+			link: true,
+			routerMs: 3.2,
+			routerOk: true,
+			dns: true,
+			internet: true,
+			internetMs: 18.4,
+			portal: false,
+			trace: {
+				ip: "203.0.113.42",
+				loc: "DE",
+				warp: false
+			},
+			trace6: null
+		},
+		run: {
+			phase: "done",
+			step: STEPS,
+			steps: STEPS,
+			error: null,
+			result: {
+				at: nowMs - 24e4,
+				pingMs: 17.6,
+				jitterMs: 2.1,
+				busyMs: 46,
+				downMbps: 312.4,
+				upMbps: 48.2,
+				bytes: 57e6
+			}
+		},
+		samples
+	};
+}
 
 // src/core/names.ts
 /** A title without the status glyphs agents put in front ("✳ Fix login" → "Fix login"). */
@@ -2754,25 +3054,25 @@ function agentName(a) {
 }
 
 // src/core/tap.ts
-function isObj(v) {
+function isObj$1(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 function obj(v) {
-	return isObj(v) ? v : null;
+	return isObj$1(v) ? v : null;
 }
-function num(v) {
+function num$1(v) {
 	return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
-function str(v) {
+function str$1(v) {
 	return typeof v === "string" && v !== "" ? v : null;
 }
 function limitWindow(v) {
 	const o = obj(v);
-	const used = num(o?.used_percentage);
+	const used = num$1(o?.used_percentage);
 	if (!o || used === null) return null;
 	return {
 		usedPct: used,
-		resetsAt: num(o.resets_at)
+		resetsAt: num$1(o.resets_at)
 	};
 }
 function spend(v) {
@@ -2781,9 +3081,9 @@ function spend(v) {
 	if (!w || !o) return null;
 	return {
 		...w,
-		usedUsd: num(o.used_usd),
-		limitUsd: num(o.limit_usd),
-		period: str(o.period)
+		usedUsd: num$1(o.used_usd),
+		limitUsd: num$1(o.limit_usd),
+		period: str$1(o.period)
 	};
 }
 function parseTapFile(text) {
@@ -2796,7 +3096,7 @@ function parseTapFile(text) {
 	const r = obj(root);
 	const data = obj(r?.data);
 	if (!r || r.v !== 1 || !data) return null;
-	const sessionId = str(data.session_id);
+	const sessionId = str$1(data.session_id);
 	if (!sessionId) return null;
 	const model = obj(data.model);
 	const cost = obj(data.cost);
@@ -2806,38 +3106,102 @@ function parseTapFile(text) {
 	const limits = obj(data.rate_limits);
 	const workspace = obj(data.workspace);
 	const effort = data.effort;
-	const usageTokens = usage ? (num(usage.input_tokens) ?? 0) + (num(usage.cache_creation_input_tokens) ?? 0) + (num(usage.cache_read_input_tokens) ?? 0) : null;
+	const usageTokens = usage ? (num$1(usage.input_tokens) ?? 0) + (num$1(usage.cache_creation_input_tokens) ?? 0) + (num$1(usage.cache_read_input_tokens) ?? 0) : null;
 	return {
 		sessionId,
-		terminal: str(r.terminal),
-		at: num(r.at) ?? 0,
-		transcriptPath: str(data.transcript_path),
-		cwd: str(workspace?.current_dir) ?? str(data.cwd),
-		sessionName: str(data.session_name),
-		modelId: str(model?.id),
-		modelName: str(model?.display_name),
-		effort: typeof effort === "string" ? effort : str(obj(effort)?.level),
+		terminal: str$1(r.terminal),
+		at: num$1(r.at) ?? 0,
+		transcriptPath: str$1(data.transcript_path),
+		cwd: str$1(workspace?.current_dir) ?? str$1(data.cwd),
+		sessionName: str$1(data.session_name),
+		modelId: str$1(model?.id),
+		modelName: str$1(model?.display_name),
+		effort: typeof effort === "string" ? effort : str$1(obj(effort)?.level),
 		fast: data.fast_mode === true,
-		costUsd: num(cost?.total_cost_usd),
-		linesAdded: num(cost?.total_lines_added),
-		linesRemoved: num(cost?.total_lines_removed),
-		apiMs: num(cost?.total_api_duration_ms),
+		costUsd: num$1(cost?.total_cost_usd),
+		linesAdded: num$1(cost?.total_lines_added),
+		linesRemoved: num$1(cost?.total_lines_removed),
+		apiMs: num$1(cost?.total_api_duration_ms),
 		context: {
-			usedPct: num(ctx?.used_percentage),
-			size: num(ctx?.context_window_size),
+			usedPct: num$1(ctx?.used_percentage),
+			size: num$1(ctx?.context_window_size),
 			tokens: usageTokens
 		},
 		cache: cache ? {
 			warm: typeof cache.warm === "boolean" ? cache.warm : null,
-			expiresAt: num(cache.expires_at),
-			ttl: str(cache.ttl),
-			hitRatio: num(cache.hit_ratio)
+			expiresAt: num$1(cache.expires_at),
+			ttl: str$1(cache.ttl),
+			hitRatio: num$1(cache.hit_ratio)
 		} : null,
 		fiveHour: limitWindow(limits?.five_hour),
 		sevenDay: limitWindow(limits?.seven_day),
 		spend: spend(limits?.spend_limit)
 	};
 }
+
+// src/core/turn.ts
+/** A quiet spell (done or idle) this long before an agent works again starts a new turn; a shorter one is a flicker. */
+const TURN_GAP_MS = 3e3;
+/** The next look at an agent: a quiet spell ending in work starts a new turn. */
+function trackTurn(prev, status, now) {
+	const quiet = status === "done" || status === "idle";
+	if (!prev) return {
+		status,
+		at: now,
+		quietFrom: quiet ? now : null,
+		finished: status === "done",
+		from: null
+	};
+	const resumed = status === "working" && prev.quietFrom !== null && (prev.finished || prev.at - prev.quietFrom >= 3e3);
+	return {
+		status,
+		at: now,
+		quietFrom: quiet ? prev.quietFrom ?? now : null,
+		finished: quiet && (prev.quietFrom !== null && prev.finished || status === "done"),
+		from: resumed ? prev.at : prev.from
+	};
+}
+/** The action to show: none from an earlier turn while the agent works on a new one. */
+function turnAction(action, status, track) {
+	if (action === null || status !== "working" || track?.from == null) return action;
+	return action.t * 1e3 >= track.from ? action : null;
+}
+
+// src/host/jobs.ts
+var Jobs = class {
+	running = /* @__PURE__ */ new Set();
+	get size() {
+		return this.running.size;
+	}
+	/** Runs `body` for `owner` (the copy whose `cx` this is); `end` follows it, however it stops. */
+	run(owner, cx, body, end = () => {}) {
+		const job = {
+			owner,
+			end,
+			ended: false
+		};
+		this.running.add(job);
+		cx.spawn(async (cx) => {
+			try {
+				await body(cx);
+			} catch (e) {
+				console.log(`cockpit: ${e instanceof Error ? e.message : String(e)}`);
+			} finally {
+				this.finish(job);
+			}
+		});
+	}
+	/** The copy `owner` closed: its jobs are over, finished or not. */
+	release(owner) {
+		for (const job of this.running) if (job.owner === owner) this.finish(job);
+	}
+	finish(job) {
+		this.running.delete(job);
+		if (job.ended) return;
+		job.ended = true;
+		job.end();
+	}
+};
 
 // src/host/hub.ts
 /** Bytes read from one transcript per pass; exec's output limit is 8 MiB. */
@@ -2917,6 +3281,8 @@ var Hub = class {
 	working = /* @__PURE__ */ new Map();
 	/** Per terminal: since when an agent has waited for you. */
 	waiting = /* @__PURE__ */ new Map();
+	/** Per terminal: when its current turn began, so the last turn's steps don't show as now. */
+	turns = /* @__PURE__ */ new Map();
 	/** Per session: its latest turn on the main thread, to tell when a usage limit stopped it. */
 	lastTurns = /* @__PURE__ */ new Map();
 	/** Per session: what it last started doing on its main thread (a tool, a reply, thinking). */
@@ -2958,6 +3324,7 @@ var Hub = class {
 	coverageFrom = null;
 	sawTranscripts = false;
 	owner = null;
+	jobs = new Jobs();
 	watching = false;
 	polling = false;
 	lastPoll = 0;
@@ -2976,10 +3343,15 @@ var Hub = class {
 		for (const wake of waiting) wake();
 	}
 	detach(view) {
+		this.jobs.release(view);
 		if (this.owner === view) {
 			this.owner = null;
 			this.watching = false;
 		}
+	}
+	/** Runs work for a copy, safely cut short if that copy closes (see Jobs). */
+	job(view, cx, body, end) {
+		this.jobs.run(view, cx, body, end);
 	}
 	/** Called by every copy every few seconds; only the owner works. */
 	tick(view, cx) {
@@ -2995,21 +3367,16 @@ var Hub = class {
 		}
 		const now = Date.now();
 		this.trackAgents(now);
-		this.resumeHeld(cx);
+		this.resumeHeld(view, cx);
 		const hidden = window$1()?.visible === false;
 		if (hidden && !this.mayHold(now / 1e3)) return;
 		const every = !hidden && (this.anyWorking() || now - this.lastActivity < ACTIVE_FOR_MS) ? this.config.pollSec * 1e3 : Math.max(IDLE_POLL_MS, this.config.pollSec * 1e3);
 		if (this.polling || now - this.lastPoll < every) return;
 		this.polling = true;
 		this.lastPoll = now;
-		cx.spawn(async (cx) => {
-			try {
-				await this.poll(cx);
-			} catch (e) {
-				console.log(`cockpit: ${errorText(e)}`);
-			} finally {
-				this.polling = false;
-			}
+		this.job(view, cx, (cx) => this.poll(cx), () => {
+			this.polling = false;
+			this.statusChecking = false;
 		});
 	}
 	anyWorking() {
@@ -3036,9 +3403,11 @@ var Hub = class {
 			if (a.status === "blocked") {
 				if (!this.waiting.has(a.address)) this.waiting.set(a.address, now);
 			} else this.waiting.delete(a.address);
+			this.turns.set(a.address, trackTurn(this.turns.get(a.address), a.status, now));
 		}
 		for (const k of this.working.keys()) if (!present.has(k)) this.working.delete(k);
 		for (const k of this.waiting.keys()) if (!present.has(k)) this.waiting.delete(k);
+		for (const k of this.turns.keys()) if (!present.has(k)) this.turns.delete(k);
 	}
 	activityFor(address, status, reading, now) {
 		const cfg = this.config;
@@ -3538,10 +3907,15 @@ var Hub = class {
 		const session = latest.get(address)?.sessionId;
 		return session ? heldAt(this.lastTurns.get(session), status === "working", now) : null;
 	}
-	/** What the agent in a terminal last started doing, from its session's transcript. */
-	actionOf(address, latest) {
+	/**
+	* What the agent in a terminal last started doing, from its session's
+	* transcript; nothing yet while it works on a new turn whose first step
+	* isn't written.
+	*/
+	actionOf(address, status, latest) {
 		const session = latest.get(address)?.sessionId;
-		return session ? this.lastActions.get(session) ?? null : null;
+		const action = session ? this.lastActions.get(session) ?? null : null;
+		return turnAction(action, status, this.turns.get(address));
 	}
 	/** Whether an agent waits at a limit, or one is nearly used up (an agent may stop at it). */
 	mayHold(now) {
@@ -3556,11 +3930,11 @@ var Hub = class {
 		for (const [key, tries] of this.resumeTries) if (now - tries.at > 2 * 1800) this.resumeTries.delete(key);
 	}
 	/**
-	* Resume at reset: a minute after a usage limit resets, types "continue"
-	* into each agent it stopped (one per tick), unless the agent asks you
-	* something or works already.
+	* Resume at reset: a few minutes after a usage limit resets, types
+	* "continue" into each agent it stopped that hasn't carried on by itself
+	* (one per tick), unless the agent asks you something or works already.
 	*/
-	resumeHeld(cx) {
+	resumeHeld(view, cx) {
 		if (!this.config.resume.auto || this.resuming || this.demo) return;
 		const now = Date.now() / 1e3;
 		const latest = this.latestByTerminal();
@@ -3578,20 +3952,34 @@ var Hub = class {
 			});
 			this.resuming = true;
 			const who = this.model().agents.find((r) => r.address === a.address)?.name ?? "an agent";
-			cx.spawn(async () => {
-				try {
-					await this.resume(a.address, who, hit);
-				} finally {
-					this.resuming = false;
-				}
+			this.job(view, cx, () => this.resume(a.address, who, hit), () => {
+				this.resuming = false;
 			});
 			return;
 		}
 	}
-	/** Types "continue" into an agent whose limit has reset, checking first that it still waits. */
+	/**
+	* Types "continue" into an agent whose limit has reset, checking first that
+	* it still waits at its prompt: not working, not asking you something, and
+	* no menu on its screen, where Enter would pick an option.
+	*/
 	async resume(terminal, who, hit) {
-		const agent = agents$1().find((a) => isClaude(a) && a.address === terminal);
-		if (!agent || agent.status === "working" || agent.status === "blocked") return;
+		const waits = () => {
+			const agent = agents$1().find((a) => isClaude(a) && a.address === terminal);
+			return agent !== void 0 && agent.status !== "working" && agent.status !== "blocked";
+		};
+		if (!waits()) return;
+		const screen = await exec("hc", ["read", terminal], { timeout: 1e4 }).catch(() => null);
+		if (!screen || screen.code !== 0 || menuShowing(screen.stdout)) {
+			this.agentNote = {
+				text: screen?.code === 0 ? `Didn't resume ${who}: it shows a menu. Pick an option there yourself.` : `Didn't resume ${who}: couldn't read its screen.`,
+				error: true,
+				at: Date.now()
+			};
+			this.publish();
+			return;
+		}
+		if (!waits()) return;
 		const r = await exec("hc", [
 			"send",
 			terminal,
@@ -3723,6 +4111,16 @@ var Hub = class {
 		};
 		this.publish();
 	}
+	/** After a Connect or Disconnect job, even one cut short: not busy any more, and look again. */
+	connectEnded() {
+		if (!this.connect.busy) return;
+		this.connect = {
+			...this.connect,
+			busy: false
+		};
+		this.lastConnectCheck = 0;
+		this.publish();
+	}
 	/** Forgets the last Connect/Disconnect message, e.g. when Settings closes. */
 	clearMessage() {
 		if (this.connect.message === null || this.connect.busy) return;
@@ -3833,11 +4231,19 @@ var Hub = class {
 				kind: t.limit?.kind
 			})),
 			resumeTries: this.resumeTries.size,
+			lastPollAgoSec: Math.round((Date.now() - this.lastPoll) / 1e3),
+			busy: {
+				polling: this.polling,
+				resuming: this.resuming,
+				statusChecking: this.statusChecking,
+				connect: this.connect.busy
+			},
 			status: this.config.lights.status ? {
 				error: this.serviceError,
 				level: this.service()?.status?.level ?? null
 			} : "off",
-			owner: this.owner?.role ?? null,
+			owner: this.owner ? `${this.owner.role} #${this.owner.serial}` : null,
+			jobs: this.jobs.size,
 			warnings: this.warnings
 		};
 	}
@@ -3908,7 +4314,7 @@ var Hub = class {
 			space: a.space_name,
 			focused: a.focused,
 			hold: this.holdOf(a.address, a.status, latest, now),
-			action: this.actionOf(a.address, latest)
+			action: this.actionOf(a.address, a.status, latest)
 		}));
 		return buildModel({
 			now,
@@ -4187,32 +4593,879 @@ async function removeFromStatusBar(mod, cx) {
 	};
 }
 
-// src/core/place.ts
-/** Agent rows the panel shows; with more, the list scrolls. */
-const MAX_ROWS = 6;
-/** Rows' worth of height the agent list takes: the "no agent" line is one row tall. */
-function rowSlots(agents) {
-	return agents <= 0 ? 1 : Math.min(agents, 6);
-}
+// src/core/net.ts
+const NO_CONNECTION = {
+	device: null,
+	kind: null,
+	ssid: null,
+	signal: null,
+	band: null,
+	rateMbps: null,
+	ipv4: null,
+	ipv6: null,
+	gateway: null,
+	dns: [],
+	vpn: null,
+	metered: null
+};
+/** Cloudflare's trace over IPv4 and IPv6: one tiny HTTPS request each, by address (no name lookup). */
+const TRACE_URL = "https://1.1.1.1/cdn-cgi/trace";
+const TRACE6_URL = "https://[2606:4700:4700::1111]/cdn-cgi/trace";
+/** Answers 204 over plain HTTP; a sign-in page answers anything else. */
+const PORTAL_URL = "http://cp.cloudflare.com/";
+/** The name looked up to check DNS. */
+const DNS_NAME = "cloudflare.com";
+/** Pinged for the internet line of the ping chart. */
+const PING_HOST = "1.1.1.1";
 /**
-* How tall the main page will be with `rows` row slots: its last measured
-* height, give or take the rows that came or went since, or `base` plus the
-* rows before it was ever measured.
+* Prints everything Linux knows about the connection, in sections ("@@name").
+* `ip route get` is a lookup in the routing table: it sends nothing.
 */
-function expectedHeight(fit, rows, rowPx, base) {
-	return fit ? fit.height + (rows - fit.rows) * rowPx : base + rows * rowPx;
+const LINUX_SCRIPT = `
+r4=$(ip -j route get 1.1.1.1 2>/dev/null)
+dev=$(printf %s "$r4" | sed -n 's/.*"dev":"\\([^"]*\\)".*/\\1/p')
+echo "@@route4"; printf '%s\\n' "$r4"
+echo "@@route6"; ip -j -6 route get 2606:4700:4700::1111 2>/dev/null
+echo "@@addr"; ip -j addr show 2>/dev/null
+echo "@@devices"; nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device 2>/dev/null
+if [ -n "$dev" ]; then
+  echo "@@show"; nmcli -t -f GENERAL.TYPE,GENERAL.METERED,IP4.DNS,IP6.DNS device show "$dev" 2>/dev/null
+  if [ -d "/sys/class/net/$dev/wireless" ]; then
+    echo "@@wireless"
+    echo "@@wifi"; nmcli -t -f ACTIVE,SSID,SIGNAL,FREQ,RATE device wifi list ifname "$dev" --rescan no 2>/dev/null
+    echo "@@iw"; iw dev "$dev" link 2>/dev/null
+  fi
+  echo "@@speed"; cat "/sys/class/net/$dev/speed" 2>/dev/null
+  echo "@@resolved"; resolvectl dns "$dev" 2>/dev/null
+fi
+echo "@@resolv"; cat /etc/resolv.conf 2>/dev/null
+`;
+/** The same for macOS. */
+const MAC_SCRIPT = `
+r4=$(route -n get 1.1.1.1 2>/dev/null)
+dev=$(printf '%s\\n' "$r4" | awk '/interface:/{print $2; exit}')
+echo "@@route4"; printf '%s\\n' "$r4"
+echo "@@route6"; route -n get -inet6 2606:4700:4700::1111 2>/dev/null
+echo "@@ifconfig"; ifconfig 2>/dev/null
+echo "@@ports"; networksetup -listallhardwareports 2>/dev/null
+if [ -n "$dev" ]; then
+  echo "@@airport"; networksetup -getairportnetwork "$dev" 2>/dev/null
+  echo "@@summary"; ipconfig getsummary "$dev" 2>/dev/null | grep -E '^ *SSID *:'
+fi
+echo "@@dns"; scutil --dns 2>/dev/null | sed -n '1,/^resolver #2/p'
+`;
+function isObj(v) {
+	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
-/**
-* Where a window `height` tall (logical px) puts its top edge, in window px,
-* to end `bottom` above the bottom of Herdr's window; never above `margin`.
-*/
-function topFor(viewportHeight, height, zoom, bottom, margin) {
-	return Math.max(margin, Math.round(viewportHeight - (height + bottom) * zoom));
+function str(v) {
+	return typeof v === "string" && v !== "" ? v : null;
 }
-/** The tallest the panel can be between `margin` at the top and `bottom`, logical px. */
-function roomFor(viewportHeight, zoom, bottom, margin) {
-	return Math.max(160, Math.floor(viewportHeight / zoom - bottom - margin));
+/** A script's output split at its "@@name" lines. */
+function splitSections(text) {
+	const out = /* @__PURE__ */ new Map();
+	let name = null;
+	let lines = [];
+	const flush = () => {
+		if (name !== null) out.set(name, lines.join("\n").trim());
+	};
+	for (const line of text.split("\n")) {
+		const m = /^@@([a-z0-9]+)\s*$/.exec(line);
+		if (m?.[1]) {
+			flush();
+			name = m[1];
+			lines = [];
+		} else lines.push(line);
+	}
+	flush();
+	return out;
 }
+function json(text) {
+	if (!text) return null;
+	try {
+		return JSON.parse(text);
+	} catch {
+		return null;
+	}
+}
+/** nmcli's terse fields: split at colons, `\:` being a colon inside a value. */
+function nmcliFields(line) {
+	const out = [];
+	let cur = "";
+	for (let i = 0; i < line.length; i++) {
+		const c = line[i];
+		if (c === "\\" && i + 1 < line.length) {
+			cur += line[i + 1];
+			i++;
+		} else if (c === ":") {
+			out.push(cur);
+			cur = "";
+		} else cur += c;
+	}
+	out.push(cur);
+	return out;
+}
+const VPN_NAMES = [
+	[/^tailscale/, "Tailscale"],
+	[/^nordlynx/, "NordVPN"],
+	[/^(mullvad|wg-mullvad)/, "Mullvad"],
+	[/^proton/, "Proton VPN"],
+	[/^zt/, "ZeroTier"],
+	[/^wg/, "WireGuard"],
+	[/^(tun|tap)/, "VPN"],
+	[/^(ppp|ipsec)/, "VPN"]
+];
+function isVpnName(dev) {
+	return VPN_NAMES.some(([re]) => re.test(dev));
+}
+/** "tailscale0" → "Tailscale", "wg0" → "WireGuard (wg0)", "tun0" → "VPN (tun0)". */
+function vpnName(dev) {
+	const known = VPN_NAMES.find(([re]) => re.test(dev))?.[1];
+	if (!known) return dev;
+	return known === "WireGuard" || known === "VPN" ? `${known} (${dev})` : known;
+}
+/** The kind of link from an interface's name, when nothing better says. */
+function kindFromName(dev) {
+	if (isVpnName(dev)) return "vpn";
+	if (/^(wl|wlan|wifi|ath|ra)/.test(dev)) return "wifi";
+	if (/^(ww|wwan|rmnet|usb)/.test(dev)) return "cellular";
+	if (/^(en|eth|em|eno|enp|ens)/.test(dev)) return "ethernet";
+	return "other";
+}
+/** Wi-Fi band from a frequency in MHz. */
+function band(mhz) {
+	if (mhz === null || !Number.isFinite(mhz) || mhz <= 0) return null;
+	if (mhz < 3e3) return "2.4 GHz";
+	if (mhz < 5925) return "5 GHz";
+	return "6 GHz";
+}
+function num(v) {
+	if (v == null) return null;
+	const n = Number.parseFloat(v);
+	return Number.isFinite(n) ? n : null;
+}
+/** An `ip -j route get` answer: the device, router and source address used. */
+function linuxRoute(text) {
+	const v = json(text);
+	const r = Array.isArray(v) && isObj(v[0]) ? v[0] : null;
+	return {
+		dev: r ? str(r.dev) : null,
+		gateway: r ? str(r.gateway) : null,
+		src: r ? str(r.prefsrc) : null
+	};
+}
+/** Connection facts from LINUX_SCRIPT's output. */
+function parseLinux(text) {
+	const s = splitSections(text);
+	const r4 = linuxRoute(s.get("route4"));
+	const r6 = linuxRoute(s.get("route6"));
+	const dev = r4.dev ?? r6.dev;
+	if (dev === null) return { ...NO_CONNECTION };
+	const addrs = json(s.get("addr"));
+	const upVpn = [];
+	const connected = /* @__PURE__ */ new Set();
+	let ipv6 = r6.src;
+	if (Array.isArray(addrs)) for (const i of addrs) {
+		if (!isObj(i)) continue;
+		const name = str(i.ifname);
+		const flags = Array.isArray(i.flags) ? i.flags : [];
+		const reachable = (Array.isArray(i.addr_info) ? i.addr_info : []).some((a) => isObj(a) && a.scope === "global");
+		if (name && flags.includes("UP") && reachable) connected.add(name);
+		if (name && connected.has(name) && (i.link_type === "none" || isVpnName(name))) upVpn.push(name);
+		if (name === dev && ipv6 === null && Array.isArray(i.addr_info)) {
+			const global = i.addr_info.find((a) => isObj(a) && a.family === "inet6" && a.scope === "global" && a.temporary !== true);
+			if (isObj(global)) ipv6 = str(global.local);
+		}
+	}
+	let kind = null;
+	const nmTypes = /* @__PURE__ */ new Map();
+	for (const line of (s.get("devices") ?? "").split("\n")) {
+		const [d, type, state] = nmcliFields(line);
+		if (d && type) nmTypes.set(d, type);
+		if (d && type && state?.startsWith("connected") && /^(tun|wireguard|vpn|ip-tunnel)$/.test(type) && connected.has(d) && !upVpn.includes(d)) upVpn.push(d);
+	}
+	const nm = nmTypes.get(dev);
+	if (nm === "wifi") kind = "wifi";
+	else if (nm === "ethernet") kind = "ethernet";
+	else if (nm === "gsm" || nm === "cdma" || nm === "modem") kind = "cellular";
+	else if (nm && /^(tun|wireguard|vpn|ip-tunnel)$/.test(nm)) kind = "vpn";
+	if (s.has("wireless")) kind = "wifi";
+	kind ??= kindFromName(dev);
+	let ssid = null;
+	let signal = null;
+	let mhz = null;
+	let rate = null;
+	const active = kind === "wifi" ? (s.get("wifi") ?? "").split("\n").map(nmcliFields).find((f) => f[0] === "yes") : void 0;
+	if (active) {
+		ssid = str(active[1]);
+		signal = num(active[2]);
+		mhz = num(active[3]);
+		rate = num(active[4]);
+	} else if (kind === "wifi" && s.get("iw")) {
+		const iw = s.get("iw") ?? "";
+		ssid = str(/^\s*SSID:\s*(.+)$/m.exec(iw)?.[1]?.trim());
+		mhz = num(/^\s*freq:\s*([\d.]+)/m.exec(iw)?.[1]);
+		const dbm = num(/^\s*signal:\s*(-?\d+)/m.exec(iw)?.[1]);
+		signal = dbm === null ? null : Math.max(0, Math.min(100, 2 * (dbm + 100)));
+		rate = num(/^\s*tx bitrate:\s*([\d.]+)/m.exec(iw)?.[1]);
+	}
+	if (kind !== "wifi") {
+		const speed = num(s.get("speed"));
+		rate = speed !== null && speed > 0 ? speed : null;
+	}
+	const show = s.get("show") ?? "";
+	let dns = [...show.matchAll(/^IP[46]\.DNS\[\d+\]:(.+)$/gm)].map((m) => (m[1] ?? "").trim());
+	if (dns.length === 0) dns = (/^Link \d+ \([^)]*\):\s*(.*)$/m.exec(s.get("resolved") ?? "")?.[1] ?? "").split(/\s+/).filter((x) => x !== "");
+	if (dns.length === 0) dns = [...(s.get("resolv") ?? "").matchAll(/^nameserver\s+(\S+)/gm)].map((m) => m[1] ?? "");
+	const meteredWord = /^GENERAL\.METERED:(\w+)/m.exec(show)?.[1];
+	const metered = meteredWord === "yes" ? true : meteredWord === "no" ? false : null;
+	const vpnDev = kind === "vpn" ? dev : upVpn[0] ?? null;
+	return {
+		device: dev,
+		kind,
+		ssid,
+		signal,
+		band: band(mhz),
+		rateMbps: rate,
+		ipv4: r4.src,
+		ipv6,
+		gateway: r4.gateway ?? r6.gateway,
+		dns: dns.filter((d) => d !== "").slice(0, 3),
+		vpn: vpnDev ? {
+			name: vpnName(vpnDev),
+			carries: vpnDev === dev
+		} : null,
+		metered
+	};
+}
+/** `route -n get` on macOS: "  interface: en0", "    gateway: 192.168.1.1". */
+function macRoute(text) {
+	const t = text ?? "";
+	return {
+		dev: str(/^\s*interface:\s*(\S+)/m.exec(t)?.[1]),
+		gateway: str(/^\s*gateway:\s*(\S+)/m.exec(t)?.[1])
+	};
+}
+/** One interface's block of `ifconfig`. */
+function ifconfigBlock(text, dev) {
+	const lines = text.split("\n");
+	const start = lines.findIndex((l) => l.startsWith(`${dev}:`));
+	if (start < 0) return "";
+	const end = lines.findIndex((l, i) => i > start && /^\S/.test(l));
+	return lines.slice(start, end < 0 ? void 0 : end).join("\n");
+}
+/** Connection facts from MAC_SCRIPT's output. */
+function parseMac(text) {
+	const s = splitSections(text);
+	const r4 = macRoute(s.get("route4"));
+	const r6 = macRoute(s.get("route6"));
+	const dev = r4.dev ?? r6.dev;
+	if (dev === null) return { ...NO_CONNECTION };
+	const block = ifconfigBlock(s.get("ifconfig") ?? "", dev);
+	const ipv4 = str(/^\s*inet (\d+\.\d+\.\d+\.\d+)/m.exec(block)?.[1]);
+	const ipv6 = block.split("\n").map((l) => /^\s*inet6 ([0-9a-f:]+)(?:%\S+)?\s.*$/i.exec(l)).filter((m) => m !== null).find((m) => !/^fe80:/i.test(m[1] ?? "") && !/\btemporary\b/.test(m[0]))?.[1] ?? null;
+	let port = null;
+	const ports = (s.get("ports") ?? "").split(/\n\s*\n/);
+	for (const p of ports) if (new RegExp(`^Device:\\s*${dev}\\s*$`, "m").test(p)) port = str(/^Hardware Port:\s*(.+)$/m.exec(p)?.[1]?.trim());
+	let kind;
+	if (isVpnName(dev) || dev.startsWith("utun")) kind = "vpn";
+	else if (port && /wi-?fi|airport/i.test(port)) kind = "wifi";
+	else if (port && /iphone|ipad|modem|cellular/i.test(port)) kind = "cellular";
+	else if (port && /ethernet|lan|thunderbolt/i.test(port)) kind = "ethernet";
+	else kind = kindFromName(dev);
+	let ssid = null;
+	if (kind === "wifi") {
+		ssid = str(/Current Wi-Fi Network:\s*(.+)$/m.exec(s.get("airport") ?? "")?.[1]?.trim());
+		const fromSummary = str(/^\s*SSID\s*:\s*(.+)$/m.exec(s.get("summary") ?? "")?.[1]?.trim());
+		if (ssid === null && fromSummary !== null && !/redacted/i.test(fromSummary)) ssid = fromSummary;
+	}
+	const media = /^\s*media:.*\((\d+)(G|M)base/m.exec(block);
+	const rate = media ? Number(media[1]) * (media[2] === "G" ? 1e3 : 1) : null;
+	const dns = [...(s.get("dns") ?? "").matchAll(/^\s*nameserver\[\d+\]\s*:\s*(\S+)/gm)].map((m) => m[1] ?? "");
+	return {
+		device: dev,
+		kind,
+		ssid,
+		signal: null,
+		band: null,
+		rateMbps: kind === "ethernet" ? rate : null,
+		ipv4,
+		ipv6,
+		gateway: r4.gateway ?? r6.gateway,
+		dns: dns.filter((d) => d !== "").slice(0, 3),
+		vpn: kind === "vpn" ? {
+			name: vpnName(dev),
+			carries: true
+		} : null,
+		metered: null
+	};
+}
+/** Cloudflare's trace: `ip=…`, `loc=…`, `warp=on|off` lines. Null without an address. */
+function parseTrace(text) {
+	const field = (k) => new RegExp(`^${k}=(.*)$`, "m").exec(text)?.[1]?.trim() ?? null;
+	const ip = field("ip");
+	if (!ip || !/^[0-9a-f.:]+$/i.test(ip)) return null;
+	const loc = field("loc");
+	return {
+		ip,
+		loc: loc && /^[A-Z]{2}$/.test(loc) ? loc : null,
+		warp: /^(on|plus)$/.test(field("warp") ?? "")
+	};
+}
+/** A ping's round trip in ms, or null when it got no answer. */
+function parsePing(text) {
+	const m = /time[=<]\s*([\d.]+)\s*ms/.exec(text);
+	return m?.[1] ? Number.parseFloat(m[1]) : null;
+}
+/** The curl `-w` line the probes end with: "@@ <code> <connect> <tls> <total>", seconds. */
+function parseProbe(text) {
+	const at = text.lastIndexOf("\n@@ ");
+	const tail = at < 0 ? text.startsWith("@@ ") ? text : null : text.slice(at + 1);
+	if (tail === null) return null;
+	const [, code, connect, , total] = tail.trim().split(/\s+/);
+	const c = Number(code);
+	if (!Number.isFinite(c)) return null;
+	return {
+		code: c,
+		connect: Number(connect) || 0,
+		total: Number(total) || 0,
+		body: at < 0 ? "" : text.slice(0, at)
+	};
+}
+function formatMs(ms) {
+	return ms < 1 ? "<1 ms" : `${Math.round(ms)} ms`;
+}
+/** What the steps add up to. */
+function verdict(c) {
+	if (c === null) return {
+		level: "idle",
+		text: "Checking…",
+		detail: "Looking at the connection."
+	};
+	if (!c.link) return {
+		level: "crit",
+		text: "Offline · no network",
+		detail: "This computer has no network connection with a way to the internet."
+	};
+	if (c.internet) {
+		if (c.dns === false) return {
+			level: "warn",
+			text: "Online, but DNS isn't answering",
+			detail: "The internet answers by address, but names don't resolve: most apps can't reach anything."
+		};
+		return {
+			level: "ok",
+			text: c.internetMs === null ? "Online" : `Online · ${formatMs(c.internetMs)} to the internet`,
+			detail: "The internet answers."
+		};
+	}
+	if (c.portal) return {
+		level: "warn",
+		text: "A sign-in page is in the way",
+		detail: "This network wants you to sign in first (hotel or café Wi-Fi, say): open any web page to do it."
+	};
+	return {
+		level: "crit",
+		text: "No internet",
+		detail: c.routerOk === true ? "Your router answers, but the internet doesn't: the problem is past it (your provider, say)." : "Neither your router nor the internet answers: check the cable or Wi-Fi."
+	};
+}
+/** Shown instead of an address you'd rather not show. */
+const MASK = "•••••••••";
+/** "312 Mbps", "4.7 Mbps", "1.24 Gbps". */
+function formatMbps(mbps) {
+	if (mbps >= 1e3) return `${(mbps / 1e3).toFixed(2)} Gbps`;
+	if (mbps >= 100) return `${Math.round(mbps)} Mbps`;
+	if (mbps >= 10) return `${mbps.toFixed(1).replace(/\.0$/, "")} Mbps`;
+	return `${mbps.toFixed(1)} Mbps`;
+}
+/** "Wi-Fi", "Ethernet"… */
+function kindName(kind) {
+	switch (kind) {
+		case "wifi": return "Wi-Fi";
+		case "ethernet": return "Ethernet";
+		case "vpn": return "VPN";
+		case "cellular": return "Mobile";
+		case "other": return "Network";
+		default: return "Unknown";
+	}
+}
+/** The NET light after a check: lit after two failures in a row; `back` when it goes out. */
+function nextLight(state, check) {
+	const v = verdict(check);
+	if (v.level !== "crit" && v.level !== "warn") return {
+		state: {
+			lit: null,
+			suspect: false
+		},
+		back: state.lit !== null
+	};
+	if (state.lit === null && !state.suspect) return {
+		state: {
+			lit: null,
+			suspect: true
+		},
+		back: false
+	};
+	const word = check?.portal ? "sign in" : check?.link === false ? "offline" : "no internet";
+	return {
+		state: {
+			lit: {
+				level: v.level,
+				word,
+				detail: `${v.text}. ${v.detail}`
+			},
+			suspect: false
+		},
+		back: false
+	};
+}
+
+// src/host/net.ts
+/** While the tab is open: the connection's details this often, the online check this often. */
+const GATHER_MS = 1e4;
+const CHECK_MS = 3e4;
+/** The NET light's own check, and how soon a failed one is checked again before it lights. */
+const LIGHT_MS = 6e4;
+const CONFIRM_MS = 1e4;
+/** The tab counts as open this long after it was last drawn. */
+const LOOK_MS = 3e3;
+/** Samples older than this when the chart starts again are from another look: dropped. */
+const STALE_PING_MS = 1e4;
+function platform() {
+	const p = window$1()?.platform;
+	return p === "linux" || p === "macos" ? p : p === void 0 ? "linux" : "other";
+}
+var NetHub = class {
+	connection = null;
+	check = null;
+	/** The speed test running now, or the last one. */
+	run = null;
+	ping = new PingSeries();
+	/** This system won't let Cockpit ping (no ping, or not allowed): the chart says so. */
+	pingUnavailable = false;
+	/** Whether curl is installed (null until looked); without it probes use fetch, and there's no speed test. */
+	hasCurl = null;
+	jobs = new Jobs();
+	owner = null;
+	lookingAt = 0;
+	lastGather = 0;
+	lastCheck = 0;
+	lastLightCheck = 0;
+	gathering = false;
+	checking = false;
+	/** The last check was the NET light's quick one: the open tab wants the full one. */
+	quick = false;
+	pinging = false;
+	testing = false;
+	testWanted = false;
+	/** The NET light: lit, and a failure waiting to be confirmed. */
+	lightState = {
+		lit: null,
+		suspect: false
+	};
+	waiters = [];
+	changed() {
+		return new Promise((resolve) => this.waiters.push(resolve));
+	}
+	publish() {
+		const waiting = this.waiters;
+		this.waiters = [];
+		for (const wake of waiting) wake();
+	}
+	detach(view) {
+		this.jobs.release(view);
+		if (this.owner === view) this.owner = null;
+	}
+	/** The Network tab was drawn: keep its facts fresh while it shows. */
+	looking() {
+		this.lookingAt = Date.now();
+	}
+	get supported() {
+		return platform() !== "other";
+	}
+	get busy() {
+		return this.testing || this.testWanted;
+	}
+	/** Asks for a speed test; the owner starts it at its next tick, so closing the panel needn't stop it. */
+	startTest() {
+		if (this.busy || !this.supported) return;
+		this.testWanted = true;
+		this.publish();
+	}
+	/** Checks again now, for the ↻ button. */
+	refresh() {
+		this.lastGather = 0;
+		this.lastCheck = 0;
+	}
+	/** The NET light, when it's on and lit. */
+	light(on) {
+		return on ? this.lightState.lit : null;
+	}
+	verdict() {
+		return verdict(this.check);
+	}
+	/** Called by every copy every second; only the owner works. */
+	tick(view, cx, opts) {
+		if (checking() || !this.supported) return;
+		if (this.owner !== null && this.owner !== view) return;
+		this.owner = view;
+		if (!opts.light && (this.lightState.lit || this.lightState.suspect)) {
+			this.lightState = {
+				lit: null,
+				suspect: false
+			};
+			this.publish();
+		}
+		if (window$1()?.visible === false) return;
+		const now = Date.now();
+		const open = now - this.lookingAt < LOOK_MS;
+		if (this.testWanted && !this.testing) {
+			this.testWanted = false;
+			this.testing = true;
+			this.jobs.run(view, cx, () => this.speedTest(), () => {
+				this.testing = false;
+				if (this.run && !["done", "failed"].includes(this.run.phase)) this.run.phase = "stopped";
+				this.publish();
+			});
+		}
+		if (open && !this.gathering && now - this.lastGather >= GATHER_MS) {
+			this.gathering = true;
+			this.lastGather = now;
+			this.jobs.run(view, cx, () => this.gather(), () => {
+				this.gathering = false;
+			});
+		}
+		const lightDue = opts.light && now - this.lastLightCheck >= (this.lightState.suspect ? CONFIRM_MS : LIGHT_MS);
+		const tabDue = open && (this.quick || now - this.lastCheck >= CHECK_MS);
+		if (!this.checking && !this.testing && (tabDue || lightDue)) {
+			this.checking = true;
+			this.lastCheck = now;
+			this.lastLightCheck = now;
+			const quick = !open;
+			this.jobs.run(view, cx, async (cx) => {
+				await this.checkOnline(cx, quick);
+				if (opts.light) this.judgeLight();
+			}, () => {
+				this.checking = false;
+			});
+		}
+		if (open && opts.ping && !this.pinging && !this.testing && !this.pingUnavailable) {
+			this.pinging = true;
+			const last = this.ping.samples.at(-1);
+			if (last && now - last.t > STALE_PING_MS) this.ping.clear();
+			this.jobs.run(view, cx, () => this.pingOnce(), () => {
+				this.pinging = false;
+			});
+		}
+	}
+	async gather() {
+		const mac = platform() === "macos";
+		const r = await exec("sh", ["-c", mac ? MAC_SCRIPT : LINUX_SCRIPT], { timeout: 1e4 }).catch(() => null);
+		if (!r) return;
+		this.connection = mac ? parseMac(r.stdout) : parseLinux(r.stdout);
+		this.publish();
+	}
+	/** Whether curl is installed, looked up once. */
+	async curlThere() {
+		if (this.hasCurl === null) {
+			const r = await exec("sh", ["-c", "command -v curl"], { timeout: 5e3 }).catch(() => null);
+			if (r !== null) this.hasCurl = r.code === 0;
+		}
+		return this.hasCurl === true;
+	}
+	get noCurl() {
+		return this.hasCurl === false;
+	}
+	/** One HTTPS (or HTTP) request, timed by curl: the time to connect is about one round trip. */
+	async probe(url, cx, ipv6 = false) {
+		if (await this.curlThere()) {
+			const args = [
+				"-sS",
+				"-g",
+				"-m",
+				"6",
+				"--connect-timeout",
+				"5",
+				...ipv6 ? ["-6"] : []
+			];
+			const r = await exec("curl", [
+				...args,
+				"-w",
+				"\\n@@ %{http_code} %{time_connect} %{time_appconnect} %{time_total}",
+				url
+			], { timeout: 1e4 }).catch(() => null);
+			const p = r ? parseProbe(r.stdout) : null;
+			return p ? {
+				code: p.code,
+				ms: p.connect > 0 ? p.connect * 1e3 : null,
+				body: p.body
+			} : null;
+		}
+		const t0 = Date.now();
+		try {
+			const answer = await Promise.race([fetch(url).then(async (res) => ({
+				code: res.status,
+				body: await res.text()
+			})), cx.sleep(6e3).then(() => null)]);
+			return answer ? {
+				...answer,
+				ms: Date.now() - t0
+			} : null;
+		} catch {
+			return null;
+		}
+	}
+	async pingHost(host) {
+		const mac = platform() === "macos";
+		const r = await exec("ping", mac ? [
+			"-n",
+			"-c",
+			"1",
+			"-t",
+			"1",
+			host
+		] : [
+			"-n",
+			"-c",
+			"1",
+			"-W",
+			"1",
+			host
+		], { timeout: 3e3 }).catch(() => "missing");
+		if (r === "missing") {
+			this.pingUnavailable = true;
+			return null;
+		}
+		if (r.code !== 0 && r.code !== (mac ? 2 : 1)) this.pingUnavailable = true;
+		return parsePing(r.stdout);
+	}
+	async resolves(name) {
+		const r = platform() === "macos" ? await exec("dscacheutil", [
+			"-q",
+			"host",
+			"-a",
+			"name",
+			name
+		], { timeout: 5e3 }).catch(() => null) : await exec("getent", ["ahosts", name], { timeout: 5e3 }).catch(() => null);
+		return r !== null && r.code === 0 && /\d+\.\d+|:[0-9a-f]/i.test(r.stdout);
+	}
+	/**
+	* Link → router → DNS → internet, plus what Cloudflare sees. `quick` (the
+	* NET light's check with the tab closed) asks Cloudflare once, and goes
+	* through the steps only when that fails.
+	*/
+	async checkOnline(cx, quick) {
+		await this.gather();
+		const c = this.connection;
+		const link = c !== null && c.device !== null;
+		this.quick = false;
+		if (link && quick) {
+			const v4 = await this.probe(TRACE_URL, cx);
+			const trace = v4 && v4.code === 200 ? parseTrace(v4.body) : null;
+			if (trace) {
+				this.check = {
+					at: Date.now(),
+					link: true,
+					routerMs: null,
+					routerOk: null,
+					dns: null,
+					internet: true,
+					internetMs: v4?.ms ?? null,
+					portal: false,
+					trace,
+					trace6: null
+				};
+				this.quick = true;
+				this.publish();
+				return;
+			}
+		}
+		if (!link) {
+			this.check = {
+				at: Date.now(),
+				link: false,
+				routerMs: null,
+				routerOk: null,
+				dns: null,
+				internet: false,
+				internetMs: null,
+				portal: false,
+				trace: null,
+				trace6: null
+			};
+			this.publish();
+			return;
+		}
+		const router = c.gateway && /^\d+\.\d+\.\d+\.\d+$/.test(c.gateway) ? c.gateway : null;
+		const [routerMs, dns, v4, v6] = await Promise.all([
+			router ? this.pingHost(router) : Promise.resolve(null),
+			this.resolves(DNS_NAME),
+			this.probe(TRACE_URL, cx),
+			c.ipv6 ? this.probe(TRACE6_URL, cx, true) : Promise.resolve(null)
+		]);
+		const trace = v4 && v4.code === 200 ? parseTrace(v4.body) : null;
+		const internet = trace !== null;
+		let portal = false;
+		if (!internet) {
+			const p = await this.probe(PORTAL_URL, cx);
+			portal = p !== null && p.code !== 0 && p.code !== 204;
+		}
+		this.check = {
+			at: Date.now(),
+			link: true,
+			routerMs,
+			routerOk: router === null ? null : routerMs !== null ? true : null,
+			dns,
+			internet,
+			internetMs: internet ? v4?.ms ?? null : null,
+			portal,
+			trace,
+			trace6: v6 && v6.code === 200 ? parseTrace(v6.body) : null
+		};
+		this.publish();
+	}
+	/** Lights NET after two failed checks in a row; a note when it's back. */
+	judgeLight() {
+		const before = this.lightState.lit;
+		const { state, back } = nextLight(this.lightState, this.check);
+		this.lightState = state;
+		if (back) notify({
+			title: "Back online",
+			body: "The internet answers again.",
+			level: "success",
+			timeout: 6e3
+		});
+		if (JSON.stringify(before) !== JSON.stringify(state.lit)) this.publish();
+	}
+	async pingOnce() {
+		const gw = this.connection?.gateway ?? null;
+		const router = gw && /^\d+\.\d+\.\d+\.\d+$/.test(gw) ? gw : null;
+		const t = Date.now();
+		const [r, i] = await Promise.all([router ? this.pingHost(router) : Promise.resolve(void 0), this.pingHost(PING_HOST)]);
+		this.ping.add({
+			t,
+			router: r,
+			internet: i
+		});
+		this.publish();
+	}
+	/** curl's transfers; none when it failed or timed out. */
+	async curl(args, timeoutMs) {
+		const r = await exec("curl", [
+			"-sS",
+			"--connect-timeout",
+			"5",
+			"-w",
+			CURL_FORMAT,
+			...args
+		], { timeout: timeoutMs }).catch(() => null);
+		return r ? parseTransfers(r.stdout) : [];
+	}
+	latencyArgs(n) {
+		return [...FRESH_CONNECTION, ...Array.from({ length: n }, () => [
+			"-o",
+			"/dev/null",
+			LATENCY_URL
+		]).flat()];
+	}
+	async upload(bytes) {
+		const r = await exec("sh", [
+			"-c",
+			"head -c \"$1\" /dev/zero | curl -sS --connect-timeout 5 -m 60 -o /dev/null -w \"$2\" --data-binary @- \"$3\"",
+			"sh",
+			String(bytes),
+			CURL_FORMAT,
+			UP_URL
+		], { timeout: 7e4 }).catch(() => null);
+		return r ? parseTransfers(r.stdout) : [];
+	}
+	async speedTest() {
+		const result = emptyResult(Date.now());
+		const run = {
+			phase: "ping",
+			step: 0,
+			steps: STEPS,
+			result,
+			error: null
+		};
+		this.run = run;
+		this.publish();
+		const fail = (error) => {
+			run.phase = "failed";
+			run.error = error;
+			this.publish();
+		};
+		if (!await this.curlThere()) {
+			fail("The speed test needs curl, which isn't installed.");
+			return;
+		}
+		const idle = await this.curl([
+			"-m",
+			"10",
+			...this.latencyArgs(10)
+		], 3e4);
+		const samples = latencies(idle);
+		if (samples.length === 0) {
+			fail("Couldn't reach Cloudflare's speed test (speed.cloudflare.com).");
+			return;
+		}
+		result.pingMs = median(samples);
+		result.jitterMs = jitter(samples);
+		run.step = 1;
+		run.phase = "down";
+		this.publish();
+		const downs = [];
+		for (const [i, size] of DOWN_SIZES.entries()) {
+			const busy = i === 1 ? this.curl([
+				"-m",
+				"20",
+				...this.latencyArgs(8)
+			], 3e4) : null;
+			const t = await this.curl([
+				"-m",
+				"60",
+				"-o",
+				"/dev/null",
+				downUrl(size)
+			], 7e4);
+			const m = t[0] ? downloadOf(t[0]) : null;
+			if (m) {
+				downs.push(m);
+				result.bytes += m.bytes;
+				result.downMbps = estimate(downs);
+			}
+			if (busy) result.busyMs = median(latencies(await busy));
+			run.step++;
+			this.publish();
+			if (m && m.seconds >= 6) break;
+		}
+		if (downs.length === 0) {
+			fail("The download didn't get through.");
+			return;
+		}
+		run.step = 1 + DOWN_SIZES.length;
+		run.phase = "up";
+		this.publish();
+		const ups = [];
+		for (const size of UP_SIZES) {
+			const t = await this.upload(size);
+			const m = t[0] ? uploadOf(t[0]) : null;
+			if (m) {
+				ups.push(m);
+				result.bytes += m.bytes;
+				result.upMbps = estimate(ups);
+			}
+			run.step++;
+			this.publish();
+			if (m && m.seconds >= 6) break;
+		}
+		run.step = STEPS;
+		run.phase = "done";
+		result.at = Date.now();
+		this.publish();
+	}
+};
+const net = new NetHub();
 
 // src/core/bars.ts
 function unit(fraction) {
@@ -4543,6 +5796,217 @@ function glideChart(c) {
 	if (c.projection) el = el.child(layer(dashed(now, [x(c.projection.t), y(c.projection.pct)], 1.5), c.ahead));
 	return el.child(div().absolute().left(now[0] - 4).top(now[1] - 4).size(8).rounded(4).bg(c.color).border_2().border_color(p.popover));
 }
+/**
+* The ping chart: round trips to your router and to the internet, newest on
+* the right. A gap in a line is a ping lost, marked red at the bottom.
+*/
+function pingChart(c) {
+	const { width: w, height: h, p } = c;
+	const n = c.samples.length;
+	const step = (w - 2) / Math.max(1, c.slots - 1);
+	const x = (i) => Math.round(1 + (c.slots - n + i) * step);
+	const y = (ms) => Math.round((1 - Math.min(1, ms / c.top)) * (h - 4)) + 2;
+	const layer = (path, paint) => window.paint_path(path, paint).absolute().top(0).left(0).w(w).h(h);
+	/** A line's runs between lost pings. */
+	const runs = (pick) => {
+		const out = [];
+		let cur = [];
+		c.samples.forEach((s, i) => {
+			const v = pick(s);
+			if (typeof v === "number") cur.push([x(i), y(v)]);
+			else if (cur.length > 0) {
+				out.push(cur);
+				cur = [];
+			}
+		});
+		if (cur.length > 0) out.push(cur);
+		return out;
+	};
+	let el = div().id(c.id).relative().flex_none().w(w).h(h).rounded(RADIUS.md).border_1().border_color(p.border).child(div().absolute().left(1).top(Math.round(h / 2)).w(w - 2).h(1).bg(alpha(p.border, "80"))).child(div().absolute().top(2).left(SPACE.xs).text_size(TEXT.micro).text_color(p.dim).child(`${c.top} ms`));
+	for (const [pick, color] of [[(s) => s.router, c.router], [(s) => s.internet, c.internet]]) for (const run of runs(pick)) {
+		const [first] = run;
+		if (run.length > 1) el = el.child(layer(line(run, 1.5), color));
+		else if (first) el = el.child(div().absolute().left(first[0] - 1).top(first[1] - 1).size(3).rounded(1.5).bg(color));
+	}
+	c.samples.forEach((s, i) => {
+		if (s.internet === null || s.router === null) el = el.child(div().absolute().left(x(i) - 1).bottom(1).w(2).h(5).bg(p.crit));
+	});
+	return el;
+}
+
+// src/ui/network.ts
+const LABEL_W = 78;
+const CHART_H = 56;
+const BAR_H = 8;
+/** "About 60 MB": what the speed test uses, said before it runs. */
+const TEST_SIZE = "about 60 MB";
+function dot(color, size = 8) {
+	return div().flex_none().size(size).rounded(size / 2).bg(color);
+}
+/** One step of the online check: ✓, ✗, or ? when it can't tell. */
+function step(label, ok, p, tip) {
+	const mark = ok === true ? "✓" : ok === false ? "✗" : "?";
+	const color = ok === true ? p.ok : ok === false ? p.crit : p.dim;
+	return h_flex().id(`net-step-${label}`).flex_none().gap(3).items_center().tooltip(tip).child(div().text_color(p.muted).child(label)).child(div().text_color(color).font_semibold().child(mark));
+}
+function status(info, p) {
+	const c = info.check;
+	const v = info.verdict;
+	const color = v.level === "idle" ? p.dim : levelColor(p, v.level);
+	const steps = c ? [
+		step("Link", c.link, p, "A network connection with a way to the internet."),
+		step("Router", c.routerOk, p, c.routerOk === true ? `Your router answered a ping in ${formatMs(c.routerMs ?? 0)}.` : "Your router didn't answer a ping. Many don't, so this alone isn't a problem."),
+		step("DNS", c.dns, p, c.dns === false ? "Names don't resolve." : "Names resolve to addresses."),
+		step("Internet", c.link ? c.internet : null, p, c.internet ? "Cloudflare (1.1.1.1) answered over HTTPS." : "Cloudflare (1.1.1.1) didn't answer.")
+	] : [];
+	return v_flex().id("net-status").gap(SPACE.sm).child(h_flex().gap(SPACE.md).items_center().tooltip(v.detail).child(dot(color)).child(div().text_size(TEXT.body).font_medium().text_color(p.foreground).child(v.text))).when(steps.length > 0, (el) => el.child(h_flex().pl(16).gap(SPACE.lg + 2).text_size(TEXT.meta).children(steps))).when(v.level === "crit" || v.level === "warn", (el) => el.child(div().pl(16).text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(v.detail)));
+}
+/** The scale's end for the speed bars: a round number above the faster of the two. */
+function barTop(mbps) {
+	for (const top of [
+		10,
+		25,
+		50,
+		100,
+		250,
+		500,
+		1e3,
+		2500,
+		5e3,
+		1e4
+	]) if (mbps <= top) return top;
+	return 25e3;
+}
+function speedRow(id, arrow, label, mbps, top, width, color, p) {
+	const barW = Math.max(80, width - 24 - 76 - 88);
+	return h_flex().id(id).h(22).gap(SPACE.md).items_center().child(div().w(16).text_color(p.muted).child(arrow)).child(div().w(72).text_size(TEXT.meta).text_color(p.muted).child(label)).child(bar(`${id}-bar`, barW, BAR_H, mbps === null ? 0 : Math.min(1, mbps / top), color, p)).child(div().flex_1().min_w(0).font_family(MONO).text_size(TEXT.body).text_color(mbps === null ? p.dim : p.foreground).child(mbps === null ? "—" : formatMbps(mbps)));
+}
+function speedTest(info, width, p, a) {
+	const run = info.run;
+	const r = run?.result ?? null;
+	const top = barTop(Math.max(r?.downMbps ?? 0, r?.upMbps ?? 0, 1));
+	const label = info.testing ? "Testing…" : run ? "Run again" : "Run test";
+	const latency = [
+		r?.pingMs != null ? `latency ${formatMs(r.pingMs)}` : null,
+		r?.jitterMs != null ? `jitter ${formatMs(r.jitterMs)}` : null,
+		r?.busyMs != null ? `when busy ${formatMs(r.busyMs)}` : null
+	].filter(Boolean).join(" · ");
+	const note = !run ? `Download, upload and latency against Cloudflare's servers: ${TEST_SIZE}${info.connection?.metered ? ", on a metered connection" : ""}.` : run.phase === "done" ? `${formatClock(r?.at ? r.at / 1e3 : 0, info.clock)} · used ${formatBytes(r?.bytes ?? 0)} · Cloudflare` : phaseText(run);
+	const runButton = info.testing ? div().id("net-test").flex_none().px(SPACE.lg).text_size(12).text_color(p.dim).child(label) : button("net-test", label, run ? "quiet" : "solid", p, (cx) => a.runTest(cx));
+	return v_flex().id("net-speed").gap(SPACE.xs).child(h_flex().items_center().child(sectionTitle("Speed test", p)).child(div().flex_1()).child(info.noCurl ? div() : runButton)).when(run !== null, (el) => el.child(speedRow("net-down", "↓", "Download", r?.downMbps ?? null, top, width, p.accent, p)).child(speedRow("net-up", "↑", "Upload", r?.upMbps ?? null, top, width, p.done, p))).when(latency !== "", (el) => el.child(div().pl(24).text_size(TEXT.meta).text_color(p.muted).child(latency))).child(div().pl(run ? 24 : 0).text_size(TEXT.meta).text_color(run?.phase === "failed" ? p.crit : p.dim).whitespace_normal().child(info.noCurl ? "The speed test needs curl, which isn't installed." : note));
+}
+function stats(name, s, color, p) {
+	const words = s.avg === null && s.loss === null ? "—" : `${s.avg === null ? "no answer" : formatMs(s.avg)}${s.loss ? ` · ${Math.round(s.loss * 100)}% lost` : ""}`;
+	return h_flex().flex_none().gap(SPACE.xs + 1).items_center().child(div().w(10).h(2).bg(color)).child(div().text_color(p.muted).child(name)).child(div().text_color(s.loss ? p.warn : p.foreground).child(words));
+}
+function pings(info, width, p) {
+	const samples = info.ping.samples;
+	return v_flex().id("net-ping").gap(SPACE.sm).child(h_flex().items_center().gap(SPACE.lg).child(sectionTitle("Ping", p)).child(div().flex_1()).text_size(TEXT.meta).child(stats("router", info.ping.router, p.muted, p)).child(stats("internet", info.ping.internet, p.accent, p))).child(samples.length === 0 || info.ping.unavailable ? div().h(CHART_H).text_size(TEXT.meta).text_color(p.dim).whitespace_normal().child(info.ping.unavailable ? "This system doesn't let Cockpit ping: the ping command is missing or not allowed." : info.testing ? "Paused while the speed test runs." : "Starting…") : pingChart({
+		id: "net-ping-chart",
+		width,
+		height: CHART_H,
+		samples,
+		slots: 180,
+		top: chartTop(samples),
+		router: alpha(p.muted, "cc"),
+		internet: p.accent,
+		p
+	}));
+}
+/** A row of the connection's details; a value that's an address copies on click. */
+function row(id, label, value, p, opts = {}) {
+	const text = div().id(`${id}-value`).min_w(0).truncate().text_color(opts.dim ? p.dim : p.foreground).child(value);
+	const copy = opts.copy;
+	const a = opts.a;
+	return h_flex().id(id).h(22).gap(SPACE.md).items_center().text_size(TEXT.body).child(div().flex_none().w(LABEL_W).text_size(TEXT.meta).text_color(p.muted).child(label)).child(copy && a ? control(text.hover((s) => s.text_color(p.accent)).tooltip("Click to copy"), (cx) => a.copy(copy, cx)) : text).when(opts.extra !== void 0, (el) => el.child(opts.extra ?? div()));
+}
+function linkWords(c) {
+	const rate = c.rateMbps === null ? null : c.rateMbps >= 1e3 ? `${c.rateMbps / 1e3} Gbit/s` : `${Math.round(c.rateMbps)} Mbit/s`;
+	if (c.kind === "wifi") return [
+		c.ssid ?? "network name hidden",
+		c.signal === null ? null : `signal ${Math.round(c.signal)}%`,
+		c.band,
+		rate
+	].filter(Boolean).join(" · ");
+	return [c.device, rate].filter(Boolean).join(" · ");
+}
+function external(label, t, info, p, a, id) {
+	const hidden = info.hideIp && !info.revealed;
+	const toggle = control(div().id(`${id}-reveal`).flex_none().text_size(TEXT.meta).text_color(p.dim).hover((s) => s.text_color(p.foreground)).child(hidden ? "show" : "hide"), (cx) => a.reveal(cx));
+	return row(id, label, hidden ? MASK : `${t.ip}${t.loc ? ` · ${t.loc}` : ""}`, p, {
+		...hidden ? {} : { copy: t.ip },
+		a,
+		...info.hideIp ? { extra: toggle } : {}
+	});
+}
+function connection(info, p, a) {
+	const c = info.connection;
+	const check = info.check;
+	const rows = [];
+	if (!c || c.device === null) rows.push(row("net-none", "Network", c ? "no connection" : "reading…", p, { dim: true }));
+	else {
+		rows.push(row("net-link", kindName(c.kind), linkWords(c), p));
+		if (c.ipv4) rows.push(row("net-ip4", "Internal", c.ipv4, p, {
+			copy: c.ipv4,
+			a
+		}));
+		if (c.ipv6) rows.push(row("net-ip6", "Internal v6", c.ipv6, p, {
+			copy: c.ipv6,
+			a
+		}));
+		if (check?.trace) rows.push(external("External", check.trace, info, p, a, "net-ext4"));
+		if (check?.trace6) rows.push(external("External v6", check.trace6, info, p, a, "net-ext6"));
+		if (c.gateway) {
+			const ms = check?.routerMs ?? null;
+			rows.push(row("net-router", "Router", `${c.gateway}${ms === null ? "" : ` · ${formatMs(ms)}`}`, p, {
+				copy: c.gateway,
+				a
+			}));
+		}
+		if (c.dns.length > 0) rows.push(row("net-dns", "DNS", c.dns.join(", "), p));
+		const warp = check?.trace?.warp === true;
+		const vpn = warp ? "Cloudflare WARP · carries your internet" : c.vpn ? `${c.vpn.name} · ${c.vpn.carries ? "carries your internet" : "internet goes direct"}` : "off";
+		rows.push(row("net-vpn", "VPN", vpn, p, { dim: !warp && !c.vpn }));
+		if (c.metered) rows.push(row("net-metered", "Metered", "yes: data may cost", p));
+	}
+	return v_flex().id("net-connection").gap(2).child(div().pb(SPACE.xs).child(sectionTitle("Connection", p))).children(rows);
+}
+/** The Network tab's body. */
+function renderNetwork(info, width, p, a) {
+	if (!info.supported) return div().id("net-unsupported").text_size(TEXT.body).text_color(p.muted).whitespace_normal().child("The Network tab works on Linux and macOS for now.");
+	return v_flex().id("net-body").gap(20).child(status(info, p)).child(speedTest(info, width, p, a)).when(info.ping.on, (el) => el.child(pings(info, width, p))).child(connection(info, p, a));
+}
+/** The header's right side on the Network tab: when it last looked. */
+function checkedWords(check, clock) {
+	return check ? `checked ${formatClock(check.at / 1e3, clock)}` : null;
+}
+
+// src/core/place.ts
+/** Agent rows the panel shows; with more, the list scrolls. */
+const MAX_ROWS = 6;
+/** Rows' worth of height the agent list takes: the "no agent" line is one row tall. */
+function rowSlots(agents) {
+	return agents <= 0 ? 1 : Math.min(agents, 6);
+}
+/**
+* How tall the main page will be with `rows` row slots: its last measured
+* height, give or take the rows that came or went since, or `base` plus the
+* rows before it was ever measured.
+*/
+function expectedHeight(fit, rows, rowPx, base) {
+	return fit ? fit.height + (rows - fit.rows) * rowPx : base + rows * rowPx;
+}
+/**
+* Where a window `height` tall (logical px) puts its top edge, in window px,
+* to end `bottom` above the bottom of Herdr's window; never above `margin`.
+*/
+function topFor(viewportHeight, height, zoom, bottom, margin) {
+	return Math.max(margin, Math.round(viewportHeight - (height + bottom) * zoom));
+}
+/** The tallest the panel can be between `margin` at the top and `bottom`, logical px. */
+function roomFor(viewportHeight, zoom, bottom, margin) {
+	return Math.max(160, Math.floor(viewportHeight / zoom - bottom - margin));
+}
 
 // src/ui/panel.ts
 /**
@@ -4550,12 +6014,6 @@ function glideChart(c) {
 * grows for it rather than cutting it off (six choices, a title and a note).
 */
 const MENU_ROOM = 300;
-/**
-* How far the header's small words sit above their box's bottom to share the
-* title's baseline. The header centres them on a fractional pixel, so the
-* rounded result lands a pixel low without this extra one (measured).
-*/
-const HEADER_LIFT = baselineLift(TEXT.title, TEXT.meta) + 1;
 /** The readout's small words on the big number's baseline. */
 const HERO_LIFT = baselineLift(TEXT.hero, TEXT.meta);
 const CHART_HEIGHT = 64;
@@ -4585,27 +6043,40 @@ function levelText(p, level) {
 }
 /** A word in the header that opens a dropdown, on the title's baseline. */
 function chip(id, text, open, tip, p, onClick) {
-	return control(h_flex().id(id).flex_none().mb(HEADER_LIFT - 2).px(5).py(2).gap(3).items_center().rounded(RADIUS.sm).text_size(TEXT.meta).text_color(open ? p.foreground : p.muted).when(open, (el) => el.bg(p.selected)).hover((s) => s.bg(p.hover).text_color(p.foreground)).tooltip(tip).child(text).child(div().text_size(TEXT.micro - 2).text_color(p.dim).child("▼")), onClick);
+	return control(h_flex().id(id).flex_none().px(5).py(2).gap(3).items_center().rounded(RADIUS.sm).text_size(TEXT.meta).text_color(open ? p.foreground : p.muted).when(open, (el) => el.bg(p.selected)).hover((s) => s.bg(p.hover).text_color(p.foreground)).tooltip(tip).child(text).child(div().text_size(TEXT.micro - 2).text_color(p.dim).child("▼")), onClick);
+}
+const TABS = [{
+	value: "claude",
+	label: "Claude"
+}, {
+	value: "network",
+	label: "Network"
+}];
+/** About how wide the tabs are: their labels, padding and the gaps between. */
+function tabsWidth() {
+	return TABS.reduce((w, t) => w + textWidth$1(t.label, TEXT.meta + .5) + 2 * (SPACE.md + 1), 0) + 2 * (TABS.length - 1) + 4 + 2;
 }
 function header(m, p, state, a) {
+	const claude = state.tab === "claude";
 	const t = m.header.target;
 	const modelText = m.header.model;
 	const effortText = m.header.effort ? `effort ${m.header.effort}` : null;
 	const who = t ? t.name : "";
-	const modelLeft = SIZE.pad + SIZE.icon + SPACE.md + textWidth$1("Cockpit", TEXT.title, .6) + SPACE.md - 5;
+	const modelLeft = SIZE.pad + SIZE.icon + SPACE.md + tabsWidth() + SPACE.md;
 	const effortLeft = modelLeft + (modelText ? textWidth$1(modelText, TEXT.meta) + 10 + 3 + 6 + SPACE.xs : 0);
-	const words = h_flex().flex_1().min_w(0).items_end().gap(SPACE.md).child(div().flex_none().text_size(TEXT.title).font_semibold().child("Cockpit"));
-	const small = (text) => div().min_w(0).truncate().pb(HEADER_LIFT).text_size(TEXT.meta).text_color(p.muted).child(text);
-	let group = words;
-	if (t && (modelText || effortText)) group = group.child(h_flex().flex_none().items_end().gap(SPACE.xs).when(modelText !== null, (el) => el.child(chip("header-model", modelText ?? "", state.menu === "model", `${who}'s model: click to change it`, p, (cx) => a.toggleMenu(state.menu === "model" ? null : "model", cx)))).when(effortText !== null, (el) => el.child(chip("header-effort", effortText ?? "", state.menu === "effort", `${who}'s effort: click to change it`, p, (cx) => a.toggleMenu(state.menu === "effort" ? null : "effort", cx)))));
-	else {
+	let group = h_flex().flex_1().min_w(0).items_center().gap(SPACE.md).child(segmented("panel-tabs", TABS, state.tab, p, (v, cx) => a.tab(v === "network" ? "network" : "claude", cx)));
+	const small = (text) => div().min_w(0).truncate().text_size(TEXT.meta).text_color(p.muted).child(text);
+	const chips = claude && t !== null && (modelText !== null || effortText !== null);
+	if (chips) group = group.child(h_flex().flex_none().items_center().gap(SPACE.xs).when(modelText !== null, (el) => el.child(chip("header-model", modelText ?? "", state.menu === "model", `${who}'s model: click to change it`, p, (cx) => a.toggleMenu(state.menu === "model" ? null : "model", cx)))).when(effortText !== null, (el) => el.child(chip("header-effort", effortText ?? "", state.menu === "effort", `${who}'s effort: click to change it`, p, (cx) => a.toggleMenu(state.menu === "effort" ? null : "effort", cx)))));
+	else if (claude) {
 		const sub = [modelText, effortText].filter(Boolean).join(" · ");
 		if (sub !== "") group = group.child(small(sub));
 	}
 	group = group.child(div().flex_1());
-	if (m.header.updated !== null) group = group.child(div().flex_none().pb(HEADER_LIFT).text_size(TEXT.meta).text_color(p.dim).child(`updated ${m.header.updated}`));
+	const aside = claude ? m.header.updated === null || chips ? null : `updated ${m.header.updated}` : state.network?.checked ?? null;
+	if (aside !== null) group = group.child(div().min_w(0).truncate().text_size(TEXT.meta).text_color(p.dim).child(aside));
 	return {
-		el: h_flex().id("panel-header").flex_none().h(SIZE.header).pl(SIZE.pad).pr(SPACE.md + 2).gap(SPACE.md).items_center().border_b(1).border_color(p.border).child(icon("gauge", SIZE.icon, p.foreground)).child(group).child(h_flex().flex_none().gap(2).child(iconButton("open-settings", "sliders", "Settings", p, (cx) => a.settings(cx))).when(a.close !== null, (el) => el.child(iconButton("close-panel", "close", "Close", p, () => a.close?.())))),
+		el: h_flex().id("panel-header").flex_none().h(SIZE.header).pl(SIZE.pad).pr(SPACE.md + 2).gap(SPACE.md).items_center().border_b(1).border_color(p.border).child(icon("gauge", SIZE.icon, p.foreground)).child(group).child(h_flex().flex_none().gap(2).when(!claude, (el) => el.child(iconButton("net-refresh", "refresh", "Check again", p, (cx) => a.refresh(cx)))).child(iconButton("open-settings", "sliders", "Settings", p, (cx) => a.settings(cx))).when(a.close !== null, (el) => el.child(iconButton("close-panel", "close", "Close", p, () => a.close?.())))),
 		layout: {
 			modelLeft,
 			effortLeft
@@ -4800,19 +6271,20 @@ function lightsFooter(lights, p, a) {
 function renderPanel(m, cfg, warnings, p, state, a) {
 	const width = state.width || SIZE.panelWidth;
 	const inner = Math.max(240, width - SIZE.pad * 2);
-	const lights = cfg.panel.lights ? m.lights : [];
+	const net = state.tab === "network" ? state.network : null;
+	const lights = cfg.panel.lights && net === null ? m.lights : [];
 	const top = header(m, p, state, a);
 	const target = m.header.target;
 	const glideSection = cfg.panel.glide ? glide(m, p, inner) : null;
 	const rangeAlone = !cfg.panel.speed && cfg.panel.range ? rangeRow(m, p) : null;
-	return v_flex().id("cockpit-panel").relative().w_full().max_h(state.maxHeight).when(state.menu !== null, (el) => el.min_h(Math.min(MENU_ROOM, state.maxHeight))).bg(p.popover).text_color(p.foreground).child(top.el).child(v_flex().id("panel-body").flex_initial().min_h(0).overflow_hidden().px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).when(state.setup !== null, (el) => el.child(setupCard(m, state.setup ?? {
+	return v_flex().id("cockpit-panel").relative().w_full().max_h(state.maxHeight).when(state.menu !== null, (el) => el.min_h(Math.min(MENU_ROOM, state.maxHeight))).bg(p.popover).text_color(p.foreground).child(top.el).child(v_flex().id("panel-body").flex_initial().min_h(0).overflow_hidden().px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).when(net !== null, (el) => el.child(net ? renderNetwork(net.info, inner, p, net.actions) : div())).when(net === null && state.setup !== null, (el) => el.child(setupCard(m, state.setup ?? {
 		placed: true,
 		note: null,
 		busy: false
-	}, p, a))).when(cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner))).when(rangeAlone !== null, (el) => el.child(rangeAlone ?? div())).when(cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a))).when(glideSection !== null, (el) => el.child(glideSection ?? div())).when(cfg.panel.agents, (el) => el.child(agents(m, cfg, p, a))).when(warnings.length > 0, (el) => el.child(control(div().id("panel-warnings").self_start().text_size(TEXT.meta).text_color(p.warn).hover((s) => s.opacity(.8)).child(`config.json has ${warnings.length === 1 ? "a problem" : `${warnings.length} problems`}: see Settings`), (cx) => a.settings(cx))))).when(lights.length > 0, (el) => el.child(lightsFooter(lights, p, a))).when(state.note !== null, (el) => el.child(noteToast(state.note ?? {
+	}, p, a))).when(net === null && cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner))).when(net === null && rangeAlone !== null, (el) => el.child(rangeAlone ?? div())).when(net === null && cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a))).when(net === null && glideSection !== null, (el) => el.child(glideSection ?? div())).when(net === null && cfg.panel.agents, (el) => el.child(agents(m, cfg, p, a))).when(net === null && warnings.length > 0, (el) => el.child(control(div().id("panel-warnings").self_start().text_size(TEXT.meta).text_color(p.warn).hover((s) => s.opacity(.8)).child(`config.json has ${warnings.length === 1 ? "a problem" : `${warnings.length} problems`}: see Settings`), (cx) => a.settings(cx))))).when(lights.length > 0, (el) => el.child(lightsFooter(lights, p, a))).when(state.note !== null, (el) => el.child(noteToast(state.note ?? {
 		text: "",
 		error: false
-	}, p))).when(state.menu !== null && target !== null, (el) => el.child(control(div().id("menu-backdrop").absolute().top(0).left(0).size_full(), (cx) => a.toggleMenu(null, cx))).child(headerMenu(state.menu ?? "model", target ?? NO_TARGET, top.layout, width, p, a)));
+	}, p))).when(net === null && state.menu !== null && target !== null, (el) => el.child(control(div().id("menu-backdrop").absolute().top(0).left(0).size_full(), (cx) => a.toggleMenu(null, cx))).child(headerMenu(state.menu ?? "model", target ?? NO_TARGET, top.layout, width, p, a)));
 }
 const NO_TARGET = {
 	terminal: "",
@@ -4901,11 +6373,20 @@ function statusBarCard(s, p, a) {
 }
 /** Settings, `height` tall (the panel's own height, so the window keeps its size); the list scrolls. */
 function renderSettings(info, p, a, height) {
-	const groups = sections().map((s) => ({
+	const tab = SETTINGS_TABS.find((t) => t.id === info.tab) ?? SETTINGS_TABS[0];
+	const shown = new Set(tab?.sections ?? []);
+	const general = info.tab === "general";
+	const groups = sections().filter((s) => shown.has(s.title)).map((s) => ({
 		title: s.title,
 		rows: s.fields.map((f) => fieldRow(f, info.config, p, a)).filter((r) => r !== null)
 	})).filter((g) => g.rows.length > 0);
-	return v_flex().id("cockpit-settings").w_full().h(height).bg(p.popover).text_color(p.foreground).child(h_flex().id("settings-header").flex_none().h(SIZE.header).pl(SPACE.md + 2).pr(SPACE.md + 2).gap(SPACE.xs).items_center().border_b(1).border_color(p.border).child(iconButton("back", "back", "Back to the instruments", p, (cx) => a.back(cx))).child(div().text_size(TEXT.title).font_semibold().child("Settings")).child(div().flex_1()).when(a.close !== null, (el) => el.child(iconButton("close-settings", "close", "Close", p, () => a.close?.())))).child(v_flex().id("settings-body").flex_1().min_h(0).overflow_y_scrollbar().px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).child(claudeCard(info, p, a)).child(statusBarCard(info.placement, p, a)).children(groups.map((g) => v_flex().id(`group-${g.title}`).gap(2).child(sectionTitle(g.title, p)).children(g.rows))).when(info.warnings.length > 0, (el) => el.child(v_flex().id("warnings").gap(SPACE.xs).child(div().text_size(TEXT.section).font_medium().text_color(p.warn).child("Problems in config.json")).children(info.warnings.map((w, i) => div().id(`warning-${i}`).text_size(TEXT.meta).text_color(p.warn).whitespace_normal().child(w))))).child(v_flex().id("file-note").gap(SPACE.md).pt(SPACE.md).border_t(1).border_color(p.border).child(div().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child("More settings, such as the tape scale, the color thresholds and the Claude Code folder, are in config.json. Edits there apply at once.")).child(mono(info.configFile, TEXT.meta, p.dim).truncate().tooltip(info.configFile)).child(h_flex().child(button("reset", "Reset to defaults", "quiet", p, (cx) => a.reset(cx))))));
+	return v_flex().id("cockpit-settings").w_full().h(height).bg(p.popover).text_color(p.foreground).child(h_flex().id("settings-header").flex_none().h(SIZE.header).pl(SPACE.md + 2).pr(SPACE.md + 2).gap(SPACE.xs).items_center().border_b(1).border_color(p.border).child(iconButton("back", "back", "Back to the instruments", p, (cx) => a.back(cx))).child(div().text_size(TEXT.title).font_semibold().child("Settings")).child(div().flex_1()).when(a.close !== null, (el) => el.child(iconButton("close-settings", "close", "Close", p, () => a.close?.())))).child(h_flex().id("settings-tabs").flex_none().px(SIZE.pad).py(SPACE.md).border_b(1).border_color(p.border).child(segmented("settings-tab", SETTINGS_TABS.map((t) => ({
+		value: t.id,
+		label: t.label
+	})), info.tab, p, (v, cx) => {
+		const next = SETTINGS_TABS.find((t) => t.id === v);
+		if (next) a.tab(next.id, cx);
+	}))).child(v_flex().id("settings-body").flex_1().min_h(0).overflow_y_scrollbar().px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).when(general, (el) => el.child(claudeCard(info, p, a)).child(statusBarCard(info.placement, p, a))).children(groups.map((g) => v_flex().id(`group-${g.title}`).gap(2).child(sectionTitle(g.title, p)).children(g.rows))).when(info.warnings.length > 0, (el) => el.child(v_flex().id("warnings").gap(SPACE.xs).child(div().text_size(TEXT.section).font_medium().text_color(p.warn).child("Problems in config.json")).children(info.warnings.map((w, i) => div().id(`warning-${i}`).text_size(TEXT.meta).text_color(p.warn).whitespace_normal().child(w))))).when(general, (el) => el.child(v_flex().id("file-note").gap(SPACE.md).pt(SPACE.md).border_t(1).border_color(p.border).child(div().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child("More settings, such as the tape scale, the color thresholds and the Claude Code folder, are in config.json. Edits there apply at once.")).child(mono(info.configFile, TEXT.meta, p.dim).truncate().tooltip(info.configFile)).child(h_flex().child(button("reset", "Reset to defaults", "quiet", p, (cx) => a.reset(cx)))))));
 }
 
 // src/ui/strip.ts
@@ -4948,7 +6429,7 @@ function fuelItem(f, p, cfg, withReset) {
 		el: h_flex().id(`strip-${f.id}`).flex_none().gap(INNER).items_center().tooltip(tip).child(div().child(f.short)).child(bar(`strip-${f.id}-bar`, 34, 4, f.fraction, color, p)).child(h_flex().gap(4).items_center().child(mono(pct, TEXT.strip, f.level === "ok" ? p.foreground : color)).when(glide !== null, (el) => el.child(div().text_size(TEXT.strip - 2).text_color(glide?.mark === "on" ? p.ok : quietColor(p, glide?.level ?? "idle")).child(glide?.symbol ?? "")))).when(range !== null, (el) => el.child(mono(range?.label ?? "", TEXT.strip, quietColor(p, range?.level ?? "ok")))).when(reset !== null, (el) => el.child(div().text_color(p.dim).child(reset ?? "")))
 	};
 }
-function items(m, cfg, p, withResets, a) {
+function items(m, cfg, p, withResets, a, net) {
 	const out = [];
 	const s = cfg.strip;
 	if (s.speed) {
@@ -4998,6 +6479,16 @@ function items(m, cfg, p, withResets, a) {
 			el: h_flex().id("strip-spare").flex_none().gap(5).items_center().tooltip(m.spare.detail).child(div().size(6).rounded(3).bg(p.ok)).child(div().text_color(p.ok).child(word))
 		});
 	}
+	if (net) {
+		const color = levelColor(p, net.level);
+		const word = `net ${net.word}`;
+		out.push({
+			key: "light-net",
+			priority: PRIORITY.light,
+			width: 11 + textWidth(word),
+			el: control(h_flex().id("strip-light-net").flex_none().gap(5).items_center().tooltip(`${net.detail} Click for the Network tab.`).hover((st) => st.opacity(.8)).child(div().size(6).rounded(3).bg(color)).child(div().text_color(color).child(word)), (cx) => a.network(cx))
+		});
+	}
 	if (s.lights) for (const l of m.lights.filter((x) => x.on)) {
 		const color = levelColor(p, l.level);
 		const word = l.value ? `${l.label.toLowerCase()} ${l.value}` : l.label.toLowerCase();
@@ -5020,8 +6511,8 @@ function pickItems(all, m, cfg) {
 	if (cfg.strip.smart) return all.filter((i) => isLight(i) || i.key === m.smart);
 	return all;
 }
-function renderStrip(m, cfg, p, width, a) {
-	const shown = fitWithRepeats(pickItems(items(m, cfg, p, true, a), m, cfg), pickItems(items(m, cfg, p, false, a), m, cfg), width, {
+function renderStrip(m, cfg, p, width, a, net = null) {
+	const shown = fitWithRepeats(pickItems(items(m, cfg, p, true, a, net), m, cfg), pickItems(items(m, cfg, p, false, a, net), m, cfg), width, {
 		gap: GAP,
 		padding: PAD
 	});
@@ -5054,6 +6545,32 @@ const REFIT_PX = 4;
 const NOTE_MS = 8e3;
 /** How long the setup card and Settings say what adding or removing did. */
 const SETUP_NOTE_MS = 6e4;
+/** How long "Copied …" shows. */
+const FLASH_MS = 2500;
+/** The Network tab's height before it has been measured (measured). */
+const NET_GUESS = 560;
+const TAB_KEY = "cockpit.panelTab";
+/** The panel's tab and Settings' tab, shared by every copy; the panel's is kept across restarts. */
+let panelTab = "claude";
+let tabRead = false;
+let settingsTab = "general";
+/** The Network tab's height as last measured, to open it in the right place. */
+let netFit = null;
+function readTab() {
+	if (tabRead) return;
+	tabRead = true;
+	try {
+		panelTab = localStorage.getItem(TAB_KEY) === "network" ? "network" : "claude";
+	} catch {
+		panelTab = "claude";
+	}
+}
+function useTab(tab) {
+	panelTab = tab;
+	try {
+		localStorage.setItem(TAB_KEY, tab);
+	} catch {}
+}
 function isRecord(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
@@ -5062,8 +6579,10 @@ function modName() {
 	const dir = paths().modDir;
 	return dir.slice(dir.lastIndexOf("/") + 1) || "cockpit";
 }
+let serials = 0;
 var Cockpit = class extends View {
 	role = "panel";
+	serial = ++serials;
 	page = "main";
 	width = 0;
 	overlay = null;
@@ -5078,6 +6597,10 @@ var Cockpit = class extends View {
 	menu = null;
 	/** Herdr's window's drawable size at the last render, to place and size the panel. */
 	viewport = null;
+	/** The external IP was clicked to show, in this panel. */
+	revealed = false;
+	/** A word under the header for a moment: "Copied 192.168.1.24". */
+	flash = null;
 	init(_props, cx) {
 		const p = props();
 		const given = isRecord(p) ? p : {};
@@ -5088,6 +6611,7 @@ var Cockpit = class extends View {
 		this.overlay = typeof given.overlay === "string" ? given.overlay : null;
 		if (this.overlay) hub.panelOverlay = this.overlay;
 		if (checking()) return;
+		readTab();
 		if (this.role === "strip") hub.strips.add(this);
 		cx.spawn(async (cx) => {
 			for (;;) {
@@ -5097,17 +6621,33 @@ var Cockpit = class extends View {
 		});
 		cx.spawn(async (cx) => {
 			for (;;) {
+				const light = JSON.stringify(net.light(hub.config.net.light));
+				await net.changed();
+				if (this.role === "strip" ? JSON.stringify(net.light(hub.config.net.light)) !== light : this.page === "main" && panelTab === "network") cx.notify();
+			}
+		});
+		cx.spawn(async (cx) => {
+			for (;;) {
 				this.command(await nextCommand(), cx);
 				cx.notify();
 			}
 		});
-		hub.tick(this, cx);
-		cx.timer.every(1e3, (cx) => hub.tick(this, cx));
+		const tick = (cx) => {
+			hub.tick(this, cx);
+			const n = hub.config.net;
+			net.tick(this, cx, {
+				ping: n.ping,
+				light: n.light
+			});
+		};
+		tick(cx);
+		cx.timer.every(1e3, tick);
 		cx.timer.every(this.role === "strip" ? 3e4 : 5e3, (cx) => cx.notify());
 	}
 	close() {
 		hub.strips.delete(this);
 		hub.detach(this);
+		net.detach(this);
 		if (this.role === "panel") hub.clearMessage();
 		if (this.overlay !== null && hub.panelOverlay === this.overlay) hub.panelOverlay = null;
 	}
@@ -5122,15 +6662,21 @@ var Cockpit = class extends View {
 				this.page = "settings";
 				return;
 			}
+			if ((c === "network" || c === "speedtest" || c === "claude") && hub.strips.size > 0) return;
 			if (hub.strips.size > 0 || c === "panel") return;
 		}
-		if (c === "panel") this.open("main");
+		if (c === "network") this.openNetwork();
+		else if (c === "claude") {
+			useTab("claude");
+			this.open("main", true);
+		} else if (c === "speedtest") {
+			net.startTest();
+			this.openNetwork();
+		} else if (c === "panel") this.open("main");
 		else if (c === "settings") this.open("settings", true);
 		else if (c === "demo") hub.toggleDemo();
-		else if (c === "connect" || c === "disconnect") cx.spawn(async () => {
-			await hub.now(c);
-		});
-		else if (c === "debug") cx.spawn(async () => {
+		else if (c === "connect" || c === "disconnect") hub.job(this, cx, () => hub.now(c), () => hub.connectEnded());
+		else if (c === "debug") hub.job(this, cx, async () => {
 			await hub.writeDiagnostics();
 		});
 	}
@@ -5188,8 +6734,14 @@ var Cockpit = class extends View {
 	rowSlots() {
 		return hub.shownConfig().panel.agents ? rowSlots(hub.model().agents.length) : 0;
 	}
+	/** Opens the panel on its Network tab (the NET light, `cockpit.network`). */
+	openNetwork() {
+		useTab("network");
+		this.open("main", true);
+	}
 	/** How tall the panel's main page will be, from its last measured height. */
 	expectedHeight() {
+		if (panelTab === "network") return Math.min(this.room(), netFit ?? NET_GUESS);
 		const rowPx = hub.shownConfig().agents.doing ? SIZE.row2 : SIZE.row;
 		return Math.min(this.room(), expectedHeight(hub.panelFit, this.rowSlots(), rowPx, FIRST_GUESS));
 	}
@@ -5200,7 +6752,8 @@ var Cockpit = class extends View {
 	*/
 	measured(height, cx) {
 		if (this.menu !== null) return;
-		hub.panelFit = {
+		if (panelTab === "network") netFit = height;
+		else hub.panelFit = {
 			height,
 			rows: this.rowSlots()
 		};
@@ -5231,7 +6784,18 @@ var Cockpit = class extends View {
 		return {
 			settings: (cx) => {
 				this.page = "settings";
+				if (panelTab === "network") settingsTab = "network";
 				this.menu = null;
+				cx.notify();
+			},
+			tab: (tab, cx) => {
+				if (tab === panelTab) return;
+				useTab(tab);
+				this.menu = null;
+				cx.notify();
+			},
+			refresh: (cx) => {
+				net.refresh();
 				cx.notify();
 			},
 			close: this.inWindow ? () => this.closeSelf() : null,
@@ -5246,23 +6810,17 @@ var Cockpit = class extends View {
 				this.menu = null;
 				cx.notify();
 				if (hub.demo) return;
-				cx.spawn(async () => {
-					await hub.typeInto(target.terminal, `/${kind} ${value}`, target.name);
-				});
+				hub.job(this, cx, () => hub.typeInto(target.terminal, `/${kind} ${value}`, target.name));
 			},
 			act: (action) => this.act(action),
 			addToStatusBar: (cx) => this.setup("add", cx),
 			connect: (cx) => {
 				this.page = "settings";
 				cx.notify();
-				cx.spawn(async () => {
-					await hub.prepare("connect");
-				});
+				hub.job(this, cx, () => hub.prepare("connect"), () => hub.connectEnded());
 			},
 			hideSetup: (cx) => {
-				cx.spawn(async () => {
-					await hub.setConfig("panel.setup", false);
-				});
+				hub.job(this, cx, () => hub.setConfig("panel.setup", false));
 			}
 		};
 	}
@@ -5300,13 +6858,72 @@ var Cockpit = class extends View {
 			busy: hub.setupBusy
 		};
 	}
-	/** The note under the panel's header, for a few seconds after typing into an agent. */
+	/** The note under the panel's header: what was typed into an agent, or "Copied …". */
 	note() {
-		const n = hub.agentNote;
-		return n && Date.now() - n.at < NOTE_MS ? {
-			text: n.text,
-			error: n.error
+		const now = Date.now();
+		const n = hub.agentNote && now - hub.agentNote.at < NOTE_MS ? hub.agentNote : null;
+		const f = this.flash && now - this.flash.at < FLASH_MS ? this.flash : null;
+		const newest = n && f ? n.at > f.at ? n : f : n ?? f;
+		return newest ? {
+			text: newest.text,
+			error: newest.error
 		} : null;
+	}
+	/** The Network tab's facts (the sample's in demo mode) and what its controls do. */
+	network(cfg) {
+		const sample = hub.demo ? demoNetwork(Date.now()) : null;
+		if (!sample) net.looking();
+		let series = net.ping;
+		if (sample) {
+			series = new PingSeries();
+			for (const s of sample.samples) series.add(s);
+		}
+		const check = sample ? sample.check : net.check;
+		return {
+			info: {
+				supported: sample !== null || net.supported,
+				connection: sample ? sample.connection : net.connection,
+				check,
+				verdict: verdict(check),
+				run: sample ? sample.run : net.run,
+				testing: sample === null && net.busy,
+				noCurl: sample === null && net.noCurl,
+				ping: {
+					on: cfg.net.ping,
+					unavailable: sample === null && net.pingUnavailable,
+					samples: series.samples,
+					router: series.stats("router"),
+					internet: series.stats("internet")
+				},
+				hideIp: cfg.net.hideIp,
+				revealed: this.revealed,
+				clock: cfg.display.clock
+			},
+			actions: {
+				runTest: (cx) => {
+					if (!hub.demo) net.startTest();
+					cx.notify();
+				},
+				reveal: (cx) => {
+					this.revealed = !this.revealed;
+					cx.notify();
+				},
+				copy: (text, cx) => {
+					cx.write_to_clipboard(text);
+					this.flash = {
+						text: `Copied ${text}`,
+						error: false,
+						at: Date.now()
+					};
+					cx.notify();
+					cx.spawn(async (cx) => {
+						await cx.sleep(2600);
+						cx.notify();
+					});
+				}
+			},
+			checked: checkedWords(check, cfg.display.clock)
+		};
 	}
 	settingsActions() {
 		return {
@@ -5316,25 +6933,21 @@ var Cockpit = class extends View {
 				this.page = "main";
 				cx.notify();
 			},
+			tab: (tab, cx) => {
+				settingsTab = tab;
+				cx.notify();
+			},
 			set: (cx, path, value) => {
-				cx.spawn(async () => {
-					await hub.setConfig(path, value);
-				});
+				hub.job(this, cx, () => hub.setConfig(path, value));
 			},
 			reset: (cx) => {
-				cx.spawn(async () => {
-					await hub.resetConfig();
-				});
+				hub.job(this, cx, () => hub.resetConfig());
 			},
 			prepare: (cx, action) => {
-				cx.spawn(async () => {
-					await hub.prepare(action);
-				});
+				hub.job(this, cx, () => hub.prepare(action), () => hub.connectEnded());
 			},
 			apply: (cx) => {
-				cx.spawn(async () => {
-					await hub.apply();
-				});
+				hub.job(this, cx, () => hub.apply(), () => hub.connectEnded());
 			},
 			cancel: () => hub.cancel(),
 			addToStatusBar: (cx) => this.setup("add", cx),
@@ -5357,8 +6970,9 @@ var Cockpit = class extends View {
 		};
 		if (this.role === "strip") return renderStrip(hub.model(), cfg, p, this.width, {
 			open: (_cx, page) => this.open(page),
-			act: (action) => this.act(action)
-		}).on_size_change(onSize);
+			act: (action) => this.act(action),
+			network: () => this.openNetwork()
+		}, net.light(hub.config.net.light)).on_size_change(onSize);
 		if (this.page === "settings") return renderSettings({
 			config: hub.config,
 			warnings: hub.warnings,
@@ -5373,19 +6987,28 @@ var Cockpit = class extends View {
 					ok: hub.setupNote.ok
 				} : null,
 				busy: hub.setupBusy
-			}
+			},
+			tab: settingsTab
 		}, p, this.settingsActions(), Math.min(this.room(), this.placedFor ?? hub.panelFit?.height ?? this.expectedHeight())).on_size_change(onSize);
 		return renderPanel(hub.model(), cfg, hub.warnings, p, {
 			width: this.width,
 			maxHeight: this.room(),
 			menu: this.menu,
 			note: this.note(),
-			setup: this.setupState()
+			setup: this.setupState(),
+			tab: panelTab,
+			network: panelTab === "network" ? this.network(cfg) : null
 		}, this.panelActions()).on_mouse_down("left", (e) => {
 			this.pressedAt = e.position;
+		}).on_mouse_up("left", () => {
+			this.pressedAt = null;
 		}).on_mouse_move((e) => {
+			if (e.pressed_button !== "left") {
+				this.pressedAt = null;
+				return;
+			}
 			const from = this.pressedAt;
-			if (e.pressed_button !== "left" || from === null) return;
+			if (from === null) return;
 			if (Math.abs(e.position.x - from.x) + Math.abs(e.position.y - from.y) > 4) this.dragged = true;
 		}).on_size_change((size, cx) => {
 			onSize(size, cx);
