@@ -13,6 +13,7 @@ import { hub, type HubView, type Role } from "./host/hub.ts";
 import { addToStatusBar, inStatusBar, removeFromStatusBar, shownLayout } from "./host/setup.ts";
 import type { LightAction } from "./core/model.ts";
 import { net } from "./host/net.ts";
+import { loadPanelTab, removeOldTabStores, savePanelTab } from "./host/ui-state.ts";
 import { demoNetwork } from "./core/demo.ts";
 import { verdict } from "./core/net.ts";
 import { PingSeries } from "./core/ping.ts";
@@ -53,32 +54,28 @@ const SETUP_NOTE_MS = 60_000;
 const FLASH_MS = 2500;
 /** The Network tab's height before it has been measured (measured). */
 const NET_GUESS = 560;
-const TAB_KEY = "cockpit.panelTab";
-
-/** The panel's tab and Settings' tab, shared by every copy; the panel's is kept across restarts. */
+/** The panel's tab and Settings' tab, shared by every copy; the panel's is kept across restarts (ui.json). */
 let panelTab: PanelTab = "claude";
 let tabRead = false;
 let settingsTab: SettingsTab = "general";
 /** The Network tab's height as last measured, to open it in the right place. */
 let netFit: number | null = null;
 
-function readTab(): void {
+/** Reads the tab the panel showed last, once per start; meanwhile tidies what the old way left. */
+function readTab(cx: AsyncContext): void {
   if (tabRead) return;
   tabRead = true;
-  try {
-    panelTab = localStorage.getItem(TAB_KEY) === "network" ? "network" : "claude";
-  } catch {
-    panelTab = "claude";
-  }
+  cx.spawn(async (cx) => {
+    panelTab = await loadPanelTab();
+    cx.notify();
+    await removeOldTabStores();
+  });
 }
 
 function useTab(tab: PanelTab): void {
+  if (tab === panelTab) return;
   panelTab = tab;
-  try {
-    localStorage.setItem(TAB_KEY, tab);
-  } catch {
-    // Kept for this run only.
-  }
+  savePanelTab(tab);
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -125,7 +122,7 @@ export default class Cockpit extends View implements HubView {
     this.overlay = typeof given.overlay === "string" ? given.overlay : null;
     if (this.overlay) hub.panelOverlay = this.overlay;
     if (checking()) return;
-    readTab();
+    readTab(cx);
     if (this.role === "strip") hub.strips.add(this);
 
     cx.spawn(async (cx) => {

@@ -5467,6 +5467,53 @@ var NetHub = class {
 };
 const net = new NetHub();
 
+// src/host/ui-state.ts
+const file = () => `${paths().configDir}/ui.json`;
+/** The tab the panel showed last; Claude's when nothing says otherwise. */
+async function loadPanelTab() {
+	const text = await readTextFile(file()).catch(() => null);
+	try {
+		const v = JSON.parse(text ?? "null");
+		return (typeof v === "object" && v !== null ? Object.getOwnPropertyDescriptor(v, "panelTab")?.value : null) === "network" ? "network" : "claude";
+	} catch {
+		return "claude";
+	}
+}
+let saving = Promise.resolve();
+/** Remembers the panel's tab; saves run one after another, the last one wins. */
+function savePanelTab(tab) {
+	saving = saving.then(async () => {
+		try {
+			await fs.mkdir(paths().configDir, { recursive: true });
+			const current = await readTextFile(file()).catch(() => null);
+			await writeTextFile(file(), `${JSON.stringify({ panelTab: tab }, null, 2)}\n`, current);
+		} catch {}
+	});
+}
+/** The key the panel's tab was kept under in localStorage, before ui.json. */
+const OLD_KEY = "cockpit.panelTab";
+/**
+* Deletes the stores the panel's tab left in Cockpit's data folder, one per
+* panel height: Herdr's localStorage files (store-<16 hex>.json) that hold
+* that one key and nothing else.
+*/
+async function removeOldTabStores() {
+	const dir = paths().configDir;
+	const names = await fs.readdir(dir).catch(() => []);
+	for (const name of names) {
+		if (!/^store-[0-9a-f]{16}\.json$/.test(name)) continue;
+		const text = await readTextFile(`${dir}/${name}`).catch(() => null);
+		let keys = [];
+		try {
+			const v = JSON.parse(text ?? "null");
+			keys = typeof v === "object" && v !== null && !Array.isArray(v) ? Object.keys(v) : [];
+		} catch {
+			continue;
+		}
+		if (keys.length === 1 && keys[0] === OLD_KEY) await fs.unlink(`${dir}/${name}`).catch(() => null);
+	}
+}
+
 // src/core/bars.ts
 function unit(fraction) {
 	return Number.isFinite(fraction) ? Math.min(1, Math.max(0, fraction)) : 0;
@@ -6549,27 +6596,26 @@ const SETUP_NOTE_MS = 6e4;
 const FLASH_MS = 2500;
 /** The Network tab's height before it has been measured (measured). */
 const NET_GUESS = 560;
-const TAB_KEY = "cockpit.panelTab";
-/** The panel's tab and Settings' tab, shared by every copy; the panel's is kept across restarts. */
+/** The panel's tab and Settings' tab, shared by every copy; the panel's is kept across restarts (ui.json). */
 let panelTab = "claude";
 let tabRead = false;
 let settingsTab = "general";
 /** The Network tab's height as last measured, to open it in the right place. */
 let netFit = null;
-function readTab() {
+/** Reads the tab the panel showed last, once per start; meanwhile tidies what the old way left. */
+function readTab(cx) {
 	if (tabRead) return;
 	tabRead = true;
-	try {
-		panelTab = localStorage.getItem(TAB_KEY) === "network" ? "network" : "claude";
-	} catch {
-		panelTab = "claude";
-	}
+	cx.spawn(async (cx) => {
+		panelTab = await loadPanelTab();
+		cx.notify();
+		await removeOldTabStores();
+	});
 }
 function useTab(tab) {
+	if (tab === panelTab) return;
 	panelTab = tab;
-	try {
-		localStorage.setItem(TAB_KEY, tab);
-	} catch {}
+	savePanelTab(tab);
 }
 function isRecord(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -6611,7 +6657,7 @@ var Cockpit = class extends View {
 		this.overlay = typeof given.overlay === "string" ? given.overlay : null;
 		if (this.overlay) hub.panelOverlay = this.overlay;
 		if (checking()) return;
-		readTab();
+		readTab(cx);
 		if (this.role === "strip") hub.strips.add(this);
 		cx.spawn(async (cx) => {
 			for (;;) {

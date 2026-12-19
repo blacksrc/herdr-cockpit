@@ -56,7 +56,7 @@ item on or off.
     setting): only the icon and lit lights while no agent works.
 - **Panel** (a 460px-wide window just above the strip, as tall as what it shows), top to bottom:
   - a 44px header bar with a divider below: gauge icon, the tabs "Claude | Network" (a
-    segmented control; the last one used is kept in localStorage), then on the Claude tab
+    segmented control; the last one used is kept in `data/cockpit/ui.json`), then on the Claude tab
     the model and the effort as dropdowns ("Opus 5.5 ▾", "effort max ▾"), or "updated 12s
     ago" when there are none, then settings (sliders) and close icon buttons. On the Network
     tab: "checked 12:04" and a ↻ button instead. A dropdown lists Fable, Opus,
@@ -195,7 +195,7 @@ item on or off.
 - **Herdr functions:** `agents`, `focused`, `theme`, `settings`, `exec` (and `hc send` through
   it), `readTextFile`, `writeTextFile`, `watchFolder`, `openOverlay`, `closeOverlay`,
   `nextCommand`, `props`, `run("pane.focus")`, `checking`, `window`, `fetch`, `notify`,
-  `localStorage`, `cx.write_to_clipboard`.
+  `cx.write_to_clipboard`, `fs/promises` (`readdir`, `unlink`).
 - **Commands:** `cockpit.panel`, `cockpit.settings`, `cockpit.connect`, `cockpit.disconnect`,
   `cockpit.claude` and `cockpit.network` (the panel on that tab), `cockpit.speedtest`.
 - **Settings file:** `~/.config/herdr-app/data/cockpit/config.json`, every setting written out.
