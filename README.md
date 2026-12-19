@@ -3,7 +3,7 @@
 A speed tape, fuel gauges and warning lights for your Claude Code agents, in
 [Herdr](https://herdr.dev)'s status bar.
 
-![Cockpit's panel above its strip in Herdr's status bar (sample data)](preview.png)
+![Cockpit's panel, its Network and Claude tabs side by side, above its strip in Herdr's status bar (sample data)](preview.png)
 
 ## Install
 
@@ -11,7 +11,7 @@ You need the Herdr desktop app (0.1.18 or later) and Claude Code, on Linux or ma
 With Herdr open, run:
 
 ```sh
-curl -fsSL https://github.com/blacksrc/herdr-cockpit/archive/main.tar.gz | tar -xz -C ~/.config/herdr-app/mods --strip-components=2 herdr-cockpit-main/mods/cockpit && sleep 2 && herdr-app do mod.open '{"name":"cockpit"}'
+curl -fsSL https://github.com/blacksrc/herdr-cockpit/releases/latest/download/cockpit.tar.gz | tar -xz -C ~/.config/herdr-app/mods && sleep 2 && herdr-app do mod.open '{"name":"cockpit"}'
 ```
 
 Cockpit opens with two buttons: **Add** puts it in your status bar, and **Connect…**
