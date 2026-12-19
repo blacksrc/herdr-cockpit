@@ -13,6 +13,7 @@ import { hub, type HubView, type Role } from "./host/hub.ts";
 import { addToStatusBar, inStatusBar, removeFromStatusBar, shownLayout } from "./host/setup.ts";
 import type { LightAction } from "./core/model.ts";
 import { net } from "./host/net.ts";
+import { updater } from "./host/update.ts";
 import { loadPanelTab, removeOldTabStores, savePanelTab } from "./host/ui-state.ts";
 import { demoNetwork } from "./core/demo.ts";
 import { verdict } from "./core/net.ts";
@@ -131,6 +132,15 @@ export default class Cockpit extends View implements HubView {
         cx.notify();
       }
     });
+    // The updater's news is for the panel: Settings' card and its icon's dot.
+    if (this.role === "panel") {
+      cx.spawn(async (cx) => {
+        for (;;) {
+          await updater.changed();
+          cx.notify();
+        }
+      });
+    }
     // The network's news redraws the strip only when its light changes, and
     // the panel only while it shows the Network tab.
     cx.spawn(async (cx) => {
@@ -154,6 +164,8 @@ export default class Cockpit extends View implements HubView {
       hub.tick(this, cx);
       const n = hub.config.net;
       net.tick(this, cx, { ping: n.ping, light: n.light });
+      const u = hub.config.updates;
+      updater.tick(this, cx, { check: u.check, auto: u.auto }, modName());
     };
     tick(cx);
     // Every second: the hubs only work when their intervals have passed.
@@ -166,6 +178,7 @@ export default class Cockpit extends View implements HubView {
     hub.strips.delete(this);
     hub.detach(this);
     net.detach(this);
+    updater.detach(this);
     if (this.role === "panel") hub.clearMessage();
     if (this.overlay !== null && hub.panelOverlay === this.overlay) hub.panelOverlay = null;
   }
@@ -197,6 +210,8 @@ export default class Cockpit extends View implements HubView {
     } else if (c === "panel") this.open("main");
     else if (c === "settings") this.open("settings", true);
     else if (c === "demo") hub.toggleDemo();
+    else if (c === "update") updater.checkNow(true);
+    else if (c === "whatsnew") this.whatsNew();
     else if (c === "connect" || c === "disconnect") {
       hub.job(
         this,
@@ -314,6 +329,12 @@ export default class Cockpit extends View implements HubView {
     if (this.overlay !== null) closeOverlay(this.overlay);
   }
 
+  /** Opens the notes of the version just installed, or of the newest one out. */
+  private whatsNew(): void {
+    const url = updater.notesUrl();
+    if (url !== null) void hub.openUrl(url);
+  }
+
   /** What a lit warning light does: jump to the agent it's about, or open its page. */
   private act(action: LightAction): void {
     if (hub.demo) return;
@@ -325,7 +346,9 @@ export default class Cockpit extends View implements HubView {
     return {
       settings: (cx) => {
         this.page = "settings";
-        if (panelTab === "network") settingsTab = "network";
+        // The dot on the icon is about an update: its card is on General.
+        if (updater.waiting) settingsTab = "general";
+        else if (panelTab === "network") settingsTab = "network";
         this.menu = null;
         cx.notify();
       },
@@ -506,6 +529,11 @@ export default class Cockpit extends View implements HubView {
       cancel: () => hub.cancel(),
       addToStatusBar: (cx) => this.setup("add", cx),
       removeFromStatusBar: (cx) => this.setup("remove", cx),
+      checkUpdates: (cx, install) => {
+        updater.checkNow(install);
+        cx.notify();
+      },
+      whatsNew: () => this.whatsNew(),
     };
   }
 
@@ -556,6 +584,7 @@ export default class Cockpit extends View implements HubView {
             busy: hub.setupBusy,
           },
           tab: settingsTab,
+          update: updater.state,
         },
         p,
         this.settingsActions(),
@@ -576,6 +605,7 @@ export default class Cockpit extends View implements HubView {
         setup: this.setupState(),
         tab: panelTab,
         network: panelTab === "network" ? this.network(cfg) : null,
+        updateWaiting: updater.waiting,
       },
       this.panelActions(),
     )

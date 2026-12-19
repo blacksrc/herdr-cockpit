@@ -19,7 +19,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macOS too: the tap and the transcript reader run on BSD sh, awk, head and wc there.
+        # macOS too: the tap, the transcript reader and the updater's scripts
+        # run on BSD sh, awk, tar and find there.
         os: [ubuntu-latest, macos-latest]
     steps:
       # Pinned to exact commits; the comments say which release each is.
@@ -44,5 +45,5 @@ jobs:
       - name: Shell scripts
         if: runner.os == 'Linux'
         run: shellcheck -s sh mods/cockpit/bin/cockpit-tap scripts/link.sh
-      - name: JSON files parse
-        run: node -e "for (const f of ['mods/cockpit/mod.json', 'keys.json']) JSON.parse(require('fs').readFileSync(f, 'utf8'))"
+      - name: JSON files parse, and the versions agree
+        run: node scripts/check-versions.ts

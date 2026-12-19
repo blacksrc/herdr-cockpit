@@ -93,6 +93,8 @@ export interface PanelState {
   /** The setup card, while there's something left to set up; null hides it. */
   setup: SetupState | null;
   tab: PanelTab;
+  /** A Cockpit update waits for a click, or failed: a dot on the Settings icon. */
+  updateWaiting: boolean;
   /** The Network tab's facts and controls, and when it last checked; null on the Claude tab. */
   network: { info: NetworkInfo; actions: NetworkActions; checked: string | null } | null;
 }
@@ -266,7 +268,16 @@ function header(
         .when(!claude, (el) =>
           el.child(iconButton("net-refresh", "refresh", "Check again", p, (cx) => a.refresh(cx))),
         )
-        .child(iconButton("open-settings", "sliders", "Settings", p, (cx) => a.settings(cx)))
+        .child(
+          iconButton(
+            "open-settings",
+            "sliders",
+            state.updateWaiting ? "Settings: a Cockpit update is waiting" : "Settings",
+            p,
+            (cx) => a.settings(cx),
+            state.updateWaiting ? p.warn : null,
+          ),
+        )
         .when(a.close !== null, (el) =>
           el.child(iconButton("close-panel", "close", "Close", p, () => a.close?.())),
         ),

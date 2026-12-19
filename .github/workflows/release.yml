@@ -1,0 +1,73 @@
+# Releases. On every push to main, release-please keeps a release pull
+# request up to date: the next version (from the feat: and fix: commits since
+# the last release), package.json, mods/cockpit/mod.json and CHANGELOG.md.
+# Merging it tags the release and publishes it; the second job then checks
+# the tagged code and attaches cockpit.tar.gz (the mods/cockpit folder) and
+# SHA256SUMS, which installed copies of Cockpit download to update themselves.
+
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    if: github.repository == 'blacksrc/herdr-cockpit'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  publish:
+    name: publish ${{ needs.release-please.outputs.tag }}
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.release-please.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # No dependency cache here: what's built is what people install.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: pnpm install --frozen-lockfile
+        env:
+          LEFTHOOK: "0"
+      - run: pnpm verify
+      - name: The committed bundle matches the source
+        run: git diff --exit-code -- mods/cockpit/main.js
+      - name: The versions match the tag
+        run: node scripts/check-versions.ts "$TAG"
+      - name: Package mods/cockpit
+        run: |
+          git archive --format=tar.gz --prefix=cockpit/ -o cockpit.tar.gz HEAD:mods/cockpit
+          sha256sum cockpit.tar.gz > SHA256SUMS
+          tar -tzvf cockpit.tar.gz
+          cat SHA256SUMS
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" cockpit.tar.gz SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"

@@ -243,6 +243,8 @@ const FIELDS = [
 	bool("net.ping", true, "Network", "Ping chart", "While the Network tab is open, pings your router and Cloudflare (1.1.1.1) once a second and charts the last 3 minutes. Spikes on the router's line are your Wi-Fi or cable; on the internet's alone, something past your router."),
 	bool("net.light", false, "Network", "NET light", "A light in the status bar when the internet is down or a sign-in page is in the way, and a note when it's back. It checks once a minute with a tiny request to Cloudflare (1.1.1.1), only while this is on.", "Checks once a minute while on"),
 	bool("net.hideIp", false, "Network", "Hide external IP", "Shows the address the internet sees as dots until you click it, so it doesn't end up in a screen share or a screenshot."),
+	bool("updates.check", true, "Updates", "Check for updates", "Once a day Cockpit asks GitHub (api.github.com) for its newest release: one small request. Off, it only looks when you click Check now."),
+	bool("updates.auto", true, "Updates", "Install updates by themselves", "A newer release is downloaded, checked against its SHA-256 sum and installed as soon as it's found, and a note says so. Off, Settings shows an Update button instead. A developer's copy (a link or a git checkout) never updates itself."),
 	{
 		path: "pace.windowMin",
 		type: "int",
@@ -290,12 +292,16 @@ const FIELDS = [
 		control: FILE
 	}
 ];
-/** Settings' tabs, and the sections on each, in order. Sections with nothing on screen (Advanced) are on none. */
+/** Settings' tabs, and the sections on each in the order shown. Sections with nothing on screen (Advanced) are on none. */
 const SETTINGS_TABS = [
 	{
 		id: "general",
 		label: "General",
-		sections: ["Display", "Refresh"]
+		sections: [
+			"Updates",
+			"Display",
+			"Refresh"
+		]
 	},
 	{
 		id: "strip",
@@ -643,7 +649,7 @@ function parseTapCommand(cmd) {
 		parsed: false
 	};
 }
-function isObj$8(v) {
+function isObj$10(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 function errorMessage(e) {
@@ -664,7 +670,7 @@ function readSettings(text) {
 			message: `settings.json isn't valid JSON (${errorMessage(e)}). Fix it first; Cockpit won't overwrite it.`
 		};
 	}
-	if (!isObj$8(root)) return {
+	if (!isObj$10(root)) return {
 		ok: false,
 		reason: "not-object",
 		message: "settings.json doesn't hold a JSON object."
@@ -696,7 +702,7 @@ function planConnect(text, pathExpr) {
 			after
 		};
 	}
-	if (!isObj$8(existing)) return {
+	if (!isObj$10(existing)) return {
 		ok: false,
 		reason: "unsupported",
 		message: "statusLine in settings.json isn't an object."
@@ -732,9 +738,9 @@ function planDisconnect(text) {
 	if (!read.ok) return read;
 	const root = read.root;
 	const line = root.statusLine;
-	const command = isObj$8(line) && typeof line.command === "string" ? line.command : null;
+	const command = isObj$10(line) && typeof line.command === "string" ? line.command : null;
 	const parsed = command === null ? { tap: false } : parseTapCommand(command);
-	if (!isObj$8(line) || command === null || !parsed.tap) return {
+	if (!isObj$10(line) || command === null || !parsed.tap) return {
 		ok: false,
 		reason: "not-connected",
 		message: "Claude Code isn't connected to Cockpit."
@@ -769,7 +775,7 @@ function isConnected(text) {
 	const read = readSettings(text);
 	if (!read.ok) return false;
 	const line = read.root.statusLine;
-	return isObj$8(line) && typeof line.command === "string" && parseTapCommand(line.command).tap;
+	return isObj$10(line) && typeof line.command === "string" && parseTapCommand(line.command).tap;
 }
 /** Expands a leading ~ to the home folder. */
 function expandHome(path, home) {
@@ -1031,20 +1037,20 @@ function limitsAt(known, now) {
 		spend: windowAt(known.spend, now)
 	};
 }
-function isObj$7(v) {
+function isObj$9(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
-function num$2(v) {
+function num$3(v) {
 	return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 function numOrNull(v) {
-	return v === null ? null : num$2(v) ?? void 0;
+	return v === null ? null : num$3(v) ?? void 0;
 }
 function parseSeen(v) {
-	if (!isObj$7(v) || !isObj$7(v.window)) return null;
-	const usedPct = num$2(v.window.usedPct);
+	if (!isObj$9(v) || !isObj$9(v.window)) return null;
+	const usedPct = num$3(v.window.usedPct);
 	const resetsAt = numOrNull(v.window.resetsAt);
-	const firstSeen = num$2(v.firstSeen);
+	const firstSeen = num$3(v.firstSeen);
 	if (usedPct === null || resetsAt === void 0 || firstSeen === null) return null;
 	return {
 		window: {
@@ -1056,14 +1062,14 @@ function parseSeen(v) {
 }
 function parseSpend(v) {
 	const seen = parseSeen(v);
-	if (!seen || !isObj$7(v) || !isObj$7(v.window)) return null;
+	if (!seen || !isObj$9(v) || !isObj$9(v.window)) return null;
 	const w = v.window;
 	const period = typeof w.period === "string" ? w.period : null;
 	return {
 		window: {
 			...seen.window,
-			usedUsd: num$2(w.usedUsd),
-			limitUsd: num$2(w.limitUsd),
+			usedUsd: num$3(w.usedUsd),
+			limitUsd: num$3(w.limitUsd),
 			period
 		},
 		firstSeen: seen.firstSeen
@@ -1078,7 +1084,7 @@ function parseKnownLimits(text) {
 	} catch {
 		return NO_LIMITS;
 	}
-	if (!isObj$7(root) || root.v !== 1) return NO_LIMITS;
+	if (!isObj$9(root) || root.v !== 1) return NO_LIMITS;
 	return {
 		fiveHour: parseSeen(root.fiveHour),
 		sevenDay: parseSeen(root.sevenDay),
@@ -1169,7 +1175,7 @@ const KEEP_DAYS = 21;
 /** The usual line shows once this many windows were seen. */
 const MIN_WINDOWS = 3;
 const STEP_MIN = 5;
-function isObj$6(v) {
+function isObj$8(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 function finite(v) {
@@ -1258,10 +1264,10 @@ function parseWindows(text) {
 	} catch {
 		return [];
 	}
-	if (!isObj$6(o) || !Array.isArray(o.windows)) return [];
+	if (!isObj$8(o) || !Array.isArray(o.windows)) return [];
 	const out = [];
 	for (const w of o.windows) {
-		if (!isObj$6(w) || !finite(w.resetsAt) || !Array.isArray(w.samples)) continue;
+		if (!isObj$8(w) || !finite(w.resetsAt) || !Array.isArray(w.samples)) continue;
 		const samples = w.samples.filter((s) => Array.isArray(s) && s.length === 2 && finite(s[0]) && finite(s[1]));
 		out.push({
 			resetsAt: w.resetsAt,
@@ -1289,7 +1295,7 @@ const RESUME_WITHIN_SEC = 1800;
 /** Another try this long after one that didn't take (too early, or hc failed). */
 const RETRY_SEC = 180;
 const MAX_TRIES = 2;
-function isObj$5(v) {
+function isObj$7(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 /** Unix seconds from seconds or milliseconds. */
@@ -1304,9 +1310,9 @@ function text$1(v) {
 function limitHit(o) {
 	if (o.type !== "assistant") return null;
 	if (o.apiError === "usage_limit_reached") {
-		const params = isObj$5(o.apiErrorParams) ? o.apiErrorParams : {};
-		const info = isObj$5(params.rate_limit_info) ? params.rate_limit_info : {};
-		const quota = isObj$5(o.quotaLimits) ? o.quotaLimits : {};
+		const params = isObj$7(o.apiErrorParams) ? o.apiErrorParams : {};
+		const info = isObj$7(params.rate_limit_info) ? params.rate_limit_info : {};
+		const quota = isObj$7(o.quotaLimits) ? o.quotaLimits : {};
 		const resetsAt = seconds(info.resetsAt) ?? seconds(quota.resetsAt);
 		if (resetsAt === null) return null;
 		return {
@@ -1315,10 +1321,10 @@ function limitHit(o) {
 		};
 	}
 	if (o.isApiErrorMessage !== true) return null;
-	const message = isObj$5(o.message) ? o.message : {};
+	const message = isObj$7(o.message) ? o.message : {};
 	const parts = Array.isArray(message.content) ? message.content : [];
 	for (const part of parts) {
-		if (!isObj$5(part) || typeof part.text !== "string") continue;
+		if (!isObj$7(part) || typeof part.text !== "string") continue;
 		const old = /usage limit reached\|(\d{9,13})/i.exec(part.text);
 		const resetsAt = old ? seconds(Number(old[1])) : null;
 		if (resetsAt !== null) return {
@@ -1458,7 +1464,7 @@ function speedLimit(tokensPerPct, usedPct, resetsAt, now) {
 // src/core/doing.ts
 /** Longest a phrase's own words get, before an ellipsis. */
 const MAX_WORDS = 60;
-function isObj$4(v) {
+function isObj$6(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 /** One line of text, at most MAX_WORDS characters; null when empty. */
@@ -1562,13 +1568,13 @@ function toolAction(name, input) {
 /** The action a transcript entry's last content block starts, or null. */
 function actionOf(o, t) {
 	if (o.isApiErrorMessage === true) return null;
-	const message = isObj$4(o.message) ? o.message : null;
+	const message = isObj$6(o.message) ? o.message : null;
 	const blocks = message && Array.isArray(message.content) ? message.content : [];
 	for (const block of blocks.toReversed()) {
-		if (!isObj$4(block)) continue;
+		if (!isObj$6(block)) continue;
 		if (block.type === "tool_use" && typeof block.name === "string") return {
 			t,
-			...toolAction(block.name, isObj$4(block.input) ? block.input : {})
+			...toolAction(block.name, isObj$6(block.input) ? block.input : {})
 		};
 		if (block.type === "text") return {
 			t,
@@ -1642,7 +1648,7 @@ function nextOffset(chunk, cap) {
 function n(v) {
 	return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0;
 }
-function isObj$3(v) {
+function isObj$5(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 function parseAssistantLine(line) {
@@ -1652,7 +1658,7 @@ function parseAssistantLine(line) {
 	} catch {
 		return null;
 	}
-	if (!isObj$3(o) || o.type !== "assistant") return null;
+	if (!isObj$5(o) || o.type !== "assistant") return null;
 	const t = typeof o.timestamp === "string" ? Date.parse(o.timestamp) : NaN;
 	const main = Number.isFinite(t) && o.isSidechain !== true;
 	const turn = main ? {
@@ -1667,7 +1673,7 @@ function parseAssistantLine(line) {
 }
 function usageOf(o, t) {
 	const m = o.message;
-	if (!isObj$3(m) || !isObj$3(m.usage)) return null;
+	if (!isObj$5(m) || !isObj$5(m.usage)) return null;
 	const u = m.usage;
 	if (!Number.isFinite(t)) return null;
 	const id = typeof m.id === "string" ? m.id : typeof o.requestId === "string" ? o.requestId : typeof o.uuid === "string" ? o.uuid : null;
@@ -1871,11 +1877,11 @@ function scaleTicks(scaleMax) {
 // src/core/status.ts
 const STATUS_PAGE = "https://status.claude.com";
 const STATUS_SUMMARY = `${STATUS_PAGE}/api/v2/summary.json`;
-function isObj$2(v) {
+function isObj$4(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 function list(v) {
-	return Array.isArray(v) ? v.filter(isObj$2) : [];
+	return Array.isArray(v) ? v.filter(isObj$4) : [];
 }
 function text(v) {
 	return typeof v === "string" ? v : "";
@@ -1911,7 +1917,7 @@ function worse(a, b) {
 * page. Null when the answer isn't a status page summary.
 */
 function parseStatusSummary(json, watch) {
-	if (!isObj$2(json) || !isObj$2(json.status) || !Array.isArray(json.components)) return null;
+	if (!isObj$4(json) || !isObj$4(json.status) || !Array.isArray(json.components)) return null;
 	const watched = (name) => watch === "all" || isClaudeCodeComponent(name);
 	let level = "none";
 	const problems = [];
@@ -3054,25 +3060,25 @@ function agentName(a) {
 }
 
 // src/core/tap.ts
-function isObj$1(v) {
+function isObj$3(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 function obj(v) {
-	return isObj$1(v) ? v : null;
+	return isObj$3(v) ? v : null;
 }
-function num$1(v) {
+function num$2(v) {
 	return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
-function str$1(v) {
+function str$2(v) {
 	return typeof v === "string" && v !== "" ? v : null;
 }
 function limitWindow(v) {
 	const o = obj(v);
-	const used = num$1(o?.used_percentage);
+	const used = num$2(o?.used_percentage);
 	if (!o || used === null) return null;
 	return {
 		usedPct: used,
-		resetsAt: num$1(o.resets_at)
+		resetsAt: num$2(o.resets_at)
 	};
 }
 function spend(v) {
@@ -3081,9 +3087,9 @@ function spend(v) {
 	if (!w || !o) return null;
 	return {
 		...w,
-		usedUsd: num$1(o.used_usd),
-		limitUsd: num$1(o.limit_usd),
-		period: str$1(o.period)
+		usedUsd: num$2(o.used_usd),
+		limitUsd: num$2(o.limit_usd),
+		period: str$2(o.period)
 	};
 }
 function parseTapFile(text) {
@@ -3096,7 +3102,7 @@ function parseTapFile(text) {
 	const r = obj(root);
 	const data = obj(r?.data);
 	if (!r || r.v !== 1 || !data) return null;
-	const sessionId = str$1(data.session_id);
+	const sessionId = str$2(data.session_id);
 	if (!sessionId) return null;
 	const model = obj(data.model);
 	const cost = obj(data.cost);
@@ -3106,32 +3112,32 @@ function parseTapFile(text) {
 	const limits = obj(data.rate_limits);
 	const workspace = obj(data.workspace);
 	const effort = data.effort;
-	const usageTokens = usage ? (num$1(usage.input_tokens) ?? 0) + (num$1(usage.cache_creation_input_tokens) ?? 0) + (num$1(usage.cache_read_input_tokens) ?? 0) : null;
+	const usageTokens = usage ? (num$2(usage.input_tokens) ?? 0) + (num$2(usage.cache_creation_input_tokens) ?? 0) + (num$2(usage.cache_read_input_tokens) ?? 0) : null;
 	return {
 		sessionId,
-		terminal: str$1(r.terminal),
-		at: num$1(r.at) ?? 0,
-		transcriptPath: str$1(data.transcript_path),
-		cwd: str$1(workspace?.current_dir) ?? str$1(data.cwd),
-		sessionName: str$1(data.session_name),
-		modelId: str$1(model?.id),
-		modelName: str$1(model?.display_name),
-		effort: typeof effort === "string" ? effort : str$1(obj(effort)?.level),
+		terminal: str$2(r.terminal),
+		at: num$2(r.at) ?? 0,
+		transcriptPath: str$2(data.transcript_path),
+		cwd: str$2(workspace?.current_dir) ?? str$2(data.cwd),
+		sessionName: str$2(data.session_name),
+		modelId: str$2(model?.id),
+		modelName: str$2(model?.display_name),
+		effort: typeof effort === "string" ? effort : str$2(obj(effort)?.level),
 		fast: data.fast_mode === true,
-		costUsd: num$1(cost?.total_cost_usd),
-		linesAdded: num$1(cost?.total_lines_added),
-		linesRemoved: num$1(cost?.total_lines_removed),
-		apiMs: num$1(cost?.total_api_duration_ms),
+		costUsd: num$2(cost?.total_cost_usd),
+		linesAdded: num$2(cost?.total_lines_added),
+		linesRemoved: num$2(cost?.total_lines_removed),
+		apiMs: num$2(cost?.total_api_duration_ms),
 		context: {
-			usedPct: num$1(ctx?.used_percentage),
-			size: num$1(ctx?.context_window_size),
+			usedPct: num$2(ctx?.used_percentage),
+			size: num$2(ctx?.context_window_size),
 			tokens: usageTokens
 		},
 		cache: cache ? {
 			warm: typeof cache.warm === "boolean" ? cache.warm : null,
-			expiresAt: num$1(cache.expires_at),
-			ttl: str$1(cache.ttl),
-			hitRatio: num$1(cache.hit_ratio)
+			expiresAt: num$2(cache.expires_at),
+			ttl: str$2(cache.ttl),
+			hitRatio: num$2(cache.hit_ratio)
 		} : null,
 		fiveHour: limitWindow(limits?.five_hour),
 		sevenDay: limitWindow(limits?.seven_day),
@@ -4654,10 +4660,10 @@ if [ -n "$dev" ]; then
 fi
 echo "@@dns"; scutil --dns 2>/dev/null | sed -n '1,/^resolver #2/p'
 `;
-function isObj(v) {
+function isObj$2(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
-function str(v) {
+function str$1(v) {
 	return typeof v === "string" && v !== "" ? v : null;
 }
 /** A script's output split at its "@@name" lines. */
@@ -4738,7 +4744,7 @@ function band(mhz) {
 	if (mhz < 5925) return "5 GHz";
 	return "6 GHz";
 }
-function num(v) {
+function num$1(v) {
 	if (v == null) return null;
 	const n = Number.parseFloat(v);
 	return Number.isFinite(n) ? n : null;
@@ -4746,11 +4752,11 @@ function num(v) {
 /** An `ip -j route get` answer: the device, router and source address used. */
 function linuxRoute(text) {
 	const v = json(text);
-	const r = Array.isArray(v) && isObj(v[0]) ? v[0] : null;
+	const r = Array.isArray(v) && isObj$2(v[0]) ? v[0] : null;
 	return {
-		dev: r ? str(r.dev) : null,
-		gateway: r ? str(r.gateway) : null,
-		src: r ? str(r.prefsrc) : null
+		dev: r ? str$1(r.dev) : null,
+		gateway: r ? str$1(r.gateway) : null,
+		src: r ? str$1(r.prefsrc) : null
 	};
 }
 /** Connection facts from LINUX_SCRIPT's output. */
@@ -4765,15 +4771,15 @@ function parseLinux(text) {
 	const connected = /* @__PURE__ */ new Set();
 	let ipv6 = r6.src;
 	if (Array.isArray(addrs)) for (const i of addrs) {
-		if (!isObj(i)) continue;
-		const name = str(i.ifname);
+		if (!isObj$2(i)) continue;
+		const name = str$1(i.ifname);
 		const flags = Array.isArray(i.flags) ? i.flags : [];
-		const reachable = (Array.isArray(i.addr_info) ? i.addr_info : []).some((a) => isObj(a) && a.scope === "global");
+		const reachable = (Array.isArray(i.addr_info) ? i.addr_info : []).some((a) => isObj$2(a) && a.scope === "global");
 		if (name && flags.includes("UP") && reachable) connected.add(name);
 		if (name && connected.has(name) && (i.link_type === "none" || isVpnName(name))) upVpn.push(name);
 		if (name === dev && ipv6 === null && Array.isArray(i.addr_info)) {
-			const global = i.addr_info.find((a) => isObj(a) && a.family === "inet6" && a.scope === "global" && a.temporary !== true);
-			if (isObj(global)) ipv6 = str(global.local);
+			const global = i.addr_info.find((a) => isObj$2(a) && a.family === "inet6" && a.scope === "global" && a.temporary !== true);
+			if (isObj$2(global)) ipv6 = str$1(global.local);
 		}
 	}
 	let kind = null;
@@ -4796,20 +4802,20 @@ function parseLinux(text) {
 	let rate = null;
 	const active = kind === "wifi" ? (s.get("wifi") ?? "").split("\n").map(nmcliFields).find((f) => f[0] === "yes") : void 0;
 	if (active) {
-		ssid = str(active[1]);
-		signal = num(active[2]);
-		mhz = num(active[3]);
-		rate = num(active[4]);
+		ssid = str$1(active[1]);
+		signal = num$1(active[2]);
+		mhz = num$1(active[3]);
+		rate = num$1(active[4]);
 	} else if (kind === "wifi" && s.get("iw")) {
 		const iw = s.get("iw") ?? "";
-		ssid = str(/^\s*SSID:\s*(.+)$/m.exec(iw)?.[1]?.trim());
-		mhz = num(/^\s*freq:\s*([\d.]+)/m.exec(iw)?.[1]);
-		const dbm = num(/^\s*signal:\s*(-?\d+)/m.exec(iw)?.[1]);
+		ssid = str$1(/^\s*SSID:\s*(.+)$/m.exec(iw)?.[1]?.trim());
+		mhz = num$1(/^\s*freq:\s*([\d.]+)/m.exec(iw)?.[1]);
+		const dbm = num$1(/^\s*signal:\s*(-?\d+)/m.exec(iw)?.[1]);
 		signal = dbm === null ? null : Math.max(0, Math.min(100, 2 * (dbm + 100)));
-		rate = num(/^\s*tx bitrate:\s*([\d.]+)/m.exec(iw)?.[1]);
+		rate = num$1(/^\s*tx bitrate:\s*([\d.]+)/m.exec(iw)?.[1]);
 	}
 	if (kind !== "wifi") {
-		const speed = num(s.get("speed"));
+		const speed = num$1(s.get("speed"));
 		rate = speed !== null && speed > 0 ? speed : null;
 	}
 	const show = s.get("show") ?? "";
@@ -4841,8 +4847,8 @@ function parseLinux(text) {
 function macRoute(text) {
 	const t = text ?? "";
 	return {
-		dev: str(/^\s*interface:\s*(\S+)/m.exec(t)?.[1]),
-		gateway: str(/^\s*gateway:\s*(\S+)/m.exec(t)?.[1])
+		dev: str$1(/^\s*interface:\s*(\S+)/m.exec(t)?.[1]),
+		gateway: str$1(/^\s*gateway:\s*(\S+)/m.exec(t)?.[1])
 	};
 }
 /** One interface's block of `ifconfig`. */
@@ -4861,11 +4867,11 @@ function parseMac(text) {
 	const dev = r4.dev ?? r6.dev;
 	if (dev === null) return { ...NO_CONNECTION };
 	const block = ifconfigBlock(s.get("ifconfig") ?? "", dev);
-	const ipv4 = str(/^\s*inet (\d+\.\d+\.\d+\.\d+)/m.exec(block)?.[1]);
+	const ipv4 = str$1(/^\s*inet (\d+\.\d+\.\d+\.\d+)/m.exec(block)?.[1]);
 	const ipv6 = block.split("\n").map((l) => /^\s*inet6 ([0-9a-f:]+)(?:%\S+)?\s.*$/i.exec(l)).filter((m) => m !== null).find((m) => !/^fe80:/i.test(m[1] ?? "") && !/\btemporary\b/.test(m[0]))?.[1] ?? null;
 	let port = null;
 	const ports = (s.get("ports") ?? "").split(/\n\s*\n/);
-	for (const p of ports) if (new RegExp(`^Device:\\s*${dev}\\s*$`, "m").test(p)) port = str(/^Hardware Port:\s*(.+)$/m.exec(p)?.[1]?.trim());
+	for (const p of ports) if (new RegExp(`^Device:\\s*${dev}\\s*$`, "m").test(p)) port = str$1(/^Hardware Port:\s*(.+)$/m.exec(p)?.[1]?.trim());
 	let kind;
 	if (isVpnName(dev) || dev.startsWith("utun")) kind = "vpn";
 	else if (port && /wi-?fi|airport/i.test(port)) kind = "wifi";
@@ -4874,8 +4880,8 @@ function parseMac(text) {
 	else kind = kindFromName(dev);
 	let ssid = null;
 	if (kind === "wifi") {
-		ssid = str(/Current Wi-Fi Network:\s*(.+)$/m.exec(s.get("airport") ?? "")?.[1]?.trim());
-		const fromSummary = str(/^\s*SSID\s*:\s*(.+)$/m.exec(s.get("summary") ?? "")?.[1]?.trim());
+		ssid = str$1(/Current Wi-Fi Network:\s*(.+)$/m.exec(s.get("airport") ?? "")?.[1]?.trim());
+		const fromSummary = str$1(/^\s*SSID\s*:\s*(.+)$/m.exec(s.get("summary") ?? "")?.[1]?.trim());
 		if (ssid === null && fromSummary !== null && !/redacted/i.test(fromSummary)) ssid = fromSummary;
 	}
 	const media = /^\s*media:.*\((\d+)(G|M)base/m.exec(block);
@@ -5467,6 +5473,679 @@ var NetHub = class {
 };
 const net = new NetHub();
 
+// src/core/update.ts
+const REPO = "blacksrc/herdr-cockpit";
+const LATEST_URL = `https://api.github.com/repos/${REPO}/releases/latest`;
+const RELEASES_PAGE = `https://github.com/${REPO}/releases`;
+const ASSET = "cockpit.tar.gz";
+const SUMS = "SHA256SUMS";
+/** A day between checks; the first a minute after Herdr starts. */
+const CHECK_EVERY_MS = 864e5;
+const FIRST_CHECK_MS = 6e4;
+/** GitHub couldn't be reached: the next try is this much later. */
+const RETRY_CHECK_MS = 36e5;
+/** A version that failed to install isn't tried again by itself for this long. */
+const RETRY_INSTALL_MS = 216e5;
+/** A swap another copy is busy with is looked at again this often. */
+const SWAP_WAIT_MS = 3e4;
+/** A check cut short (its copy closed) is made again this much later. */
+const CHECK_AGAIN_MS = 6e4;
+function isObj$1(v) {
+	return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+/** "v1.2.3" or "1.2.3" → [1, 2, 3]; null for anything else, pre-releases included. */
+function parseVersion(v) {
+	const m = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(v.trim());
+	return m ? [
+		Number(m[1]),
+		Number(m[2]),
+		Number(m[3])
+	] : null;
+}
+/** Whether `latest` is a later version than `current`. */
+function isNewer(latest, current) {
+	const a = parseVersion(latest);
+	const b = parseVersion(current);
+	if (!a || !b) return false;
+	for (let i = 0; i < 3; i++) {
+		const x = a[i] ?? 0;
+		const y = b[i] ?? 0;
+		if (x !== y) return x > y;
+	}
+	return false;
+}
+/** The first line of release notes worth showing: past headings, links and list marks. */
+function summaryOf(notes) {
+	for (const raw of notes.split("\n")) {
+		const line = raw.replace(/^#+\s*/, "").replace(/^[-*]\s+/, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\s*\(\s*[0-9a-f]{7,40}\s*\)\s*$/, "").replace(/\*\*/g, "").trim();
+		if (line === "" || /^v?\d+\.\d+\.\d+/.test(line)) continue;
+		if (/^(features|bug fixes|performance improvements|reverts|miscellaneous)$/i.test(line)) continue;
+		return line.length > 90 ? `${line.slice(0, 89)}…` : line;
+	}
+	return "";
+}
+/**
+* The release GitHub calls latest, if Cockpit can install it: not a draft or
+* a pre-release, a plain version, and both files on this repository's own
+* download path.
+*/
+function parseRelease(v) {
+	if (!isObj$1(v) || v.draft === true || v.prerelease === true) return null;
+	const parsed = parseVersion(typeof v.tag_name === "string" ? v.tag_name : "");
+	if (!parsed) return null;
+	const assets = Array.isArray(v.assets) ? v.assets.filter(isObj$1) : [];
+	const link = (name) => {
+		const a = assets.find((x) => x.name === name);
+		const url = a && typeof a.browser_download_url === "string" ? a.browser_download_url : "";
+		return url.startsWith(`https://github.com/${"blacksrc/herdr-cockpit"}/releases/download/`) ? url : null;
+	};
+	const asset = link(ASSET);
+	const sums = link(SUMS);
+	if (!asset || !sums) return null;
+	const page = typeof v.html_url === "string" ? v.html_url : "";
+	return {
+		version: parsed.join("."),
+		url: page.startsWith(`https://github.com/${"blacksrc/herdr-cockpit"}/releases/`) ? page : RELEASES_PAGE,
+		summary: summaryOf(typeof v.body === "string" ? v.body : ""),
+		asset,
+		sums
+	};
+}
+/** The SHA-256 sum SHA256SUMS lists for `name` ("<hex>  name" or "<hex> *name"). */
+function sumFor(text, name) {
+	for (const line of text.split("\n")) {
+		const m = /^([0-9a-f]{64}) [ *]?(\S+)$/i.exec(line.trim());
+		if (m?.[1] && m[2] === name) return m[1].toLowerCase();
+	}
+	return null;
+}
+/** mod.json's version, or null. */
+function versionOf(modJson) {
+	if (modJson === null) return null;
+	try {
+		const v = JSON.parse(modJson);
+		if (!isObj$1(v) || typeof v.version !== "string") return null;
+		return parseVersion(v.version)?.join(".") ?? null;
+	} catch {
+		return null;
+	}
+}
+/** Whether an unpacked mod.json is Cockpit's, at `version`. */
+function isRelease(modJson, version) {
+	if (modJson === null || versionOf(modJson) !== version) return false;
+	try {
+		const v = JSON.parse(modJson);
+		return isObj$1(v) && v.title === "Cockpit";
+	} catch {
+		return false;
+	}
+}
+/** Why the scripts below stopped, by exit code. 17 (another swap runs) isn't a failure. */
+const INSTALL_ERRORS = {
+	10: "this copy is linked for development",
+	11: "the download didn't match its SHA-256 sum",
+	12: "the download couldn't be unpacked",
+	13: "the download isn't a Cockpit release",
+	14: "Herdr's check of the new version failed",
+	15: "its files couldn't be replaced, so the old ones were put back"
+};
+const SWAP_BUSY = 17;
+/**
+* Exits 0 when the mod's folder ($1) is a developer's copy: a link, a git
+* checkout of its own, or the mods/cockpit folder of Cockpit's repository.
+*/
+const DEV_COPY_TEST = "[ -L \"$1\" ] || [ -e \"$1/.git\" ] || grep -qs '\"name\": \"herdr-cockpit\"' \"$1/../../package.json\"";
+/** Stops when $1, $2 are missing or $1 isn't a folder, or it's a developer's copy (10). */
+const GUARD = `
+[ -n "$1" ] && [ -n "$2" ] && [ -d "$1" ] || exit 15
+if ${DEV_COPY_TEST}; then exit 10; fi
+`;
+/**
+* Checks and unpacks a downloaded release. $1 the mod's folder, $2 a work
+* folder on the same disk, $3 the download, $4 its expected SHA-256 sum. The
+* release ends up in $2/new/cockpit, its files timed now (tar -m), so Herdr
+* sees each one change when it's moved in.
+*/
+const UNPACK_SCRIPT = `${GUARD}
+work=$2 tarball=$3 want=$4
+if [ -d "$work/swap.lock" ] && [ -z "$(find "$work/swap.lock" -maxdepth 0 -mmin +2)" ]; then exit ${17}; fi
+if command -v sha256sum >/dev/null 2>&1; then got=$(sha256sum "$tarball" | cut -d' ' -f1)
+else got=$(shasum -a 256 "$tarball" | cut -d' ' -f1); fi
+[ -n "$want" ] && [ "$got" = "$want" ] || exit 11
+rm -rf "$work/new" && mkdir -p "$work/new" || exit 12
+tar -xzmf "$tarball" -C "$work/new" || exit 12
+for f in mod.json main.js bin/cockpit-tap; do [ -f "$work/new/cockpit/$f" ] || exit 13; done
+`;
+/**
+* Moves an unpacked release ($2/new/cockpit) into the mod's folder ($1).
+* Idempotent: run again after it was cut short, it finishes the job, and with
+* nothing left to move it does nothing. The first run checks the release with
+* `herdr-app check` (when there is one) and keeps a copy of the old folder in
+* $2/previous; a move that fails puts the old files back. Files the release
+* doesn't have (Herdr's own, say) are left alone. One swap at a time: another
+* one running exits ${SWAP_BUSY}; a lock older than 2 minutes was left by one that died.
+*/
+const SWAP_SCRIPT = `${GUARD}
+mod=$1 work=$2 new="$2/new/cockpit"
+[ -d "$new" ] || exit 0
+if ! mkdir "$work/swap.lock" 2>/dev/null; then
+  [ -n "$(find "$work/swap.lock" -maxdepth 0 -mmin +2)" ] || exit ${17}
+  rm -rf "$work/swap.lock" && mkdir "$work/swap.lock" || exit ${17}
+fi
+trap 'rmdir "$work/swap.lock" 2>/dev/null' EXIT
+if [ ! -f "$work/new/.checked" ]; then
+  if command -v herdr-app >/dev/null 2>&1; then
+    herdr-app check "$new" >"$work/check.log" 2>&1 || exit 14
+  fi
+  rm -rf "$work/previous" && cp -Rp "$mod" "$work/previous" || exit 15
+  : >"$work/new/.checked"
+fi
+restore() { cp -Rp "$work/previous/." "$mod/"; touch "$mod/main.js"; exit 15; }
+cd "$new" || exit 15
+find . -type f ! -path ./main.js >"$work/files" || exit 15
+while IFS= read -r f; do
+  mkdir -p "$mod/\${f%/*}" && mv -f "$f" "$mod/$f" || restore
+done <"$work/files"
+chmod 755 "$mod/bin/cockpit-tap" 2>/dev/null
+if [ -f main.js ]; then mv -f main.js "$mod/main.js" || restore; fi
+touch "$mod/main.js"
+cd "$work" && rm -rf "$work/new" "$work/files"
+`;
+
+// src/host/update.ts
+/** Sent with every request to GitHub, which asks for one: a name, nothing about the person. */
+const USER_AGENT = "herdr-cockpit";
+function isObj(v) {
+	return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+const num = (v) => typeof v === "number" && Number.isFinite(v) ? v : void 0;
+const str = (v) => typeof v === "string" ? v : void 0;
+/** update.json, keeping only the parts that have the right shape: a damaged file is no worse than none. */
+function parseSaved(text) {
+	let v;
+	try {
+		v = text === null ? null : JSON.parse(text);
+	} catch {
+		return {};
+	}
+	if (!isObj(v)) return {};
+	const out = {};
+	const checkedAt = num(v.checkedAt);
+	if (checkedAt !== void 0) out.checkedAt = checkedAt;
+	const f = isObj(v.failed) ? v.failed : null;
+	const fVersion = str(f?.version);
+	const fAt = num(f?.at);
+	if (fVersion !== void 0 && fAt !== void 0) out.failed = {
+		version: fVersion,
+		at: fAt,
+		why: str(f?.why) ?? "it failed"
+	};
+	const w = isObj(v.swapping) ? v.swapping : null;
+	const wTo = str(w?.to);
+	if (wTo !== void 0) out.swapping = {
+		to: wTo,
+		at: num(w?.at) ?? 0,
+		tries: num(w?.tries) ?? 0
+	};
+	const u = isObj(v.updated) ? v.updated : null;
+	const uFrom = str(u?.from);
+	const uTo = str(u?.to);
+	if (uFrom !== void 0 && uTo !== void 0) out.updated = {
+		from: uFrom,
+		to: uTo,
+		at: num(u?.at) ?? 0,
+		url: str(u?.url) ?? "",
+		summary: str(u?.summary) ?? "",
+		told: u?.told === true
+	};
+	return out;
+}
+/** Downloads `url` to `to`; whether it worked. */
+async function download(url, to) {
+	const r = await exec("curl", [
+		"-fsSL",
+		"-m",
+		"120",
+		"-A",
+		USER_AGENT,
+		"-o",
+		to,
+		url
+	], { timeout: 15e4 }).catch(() => null);
+	return r !== null && r.code === 0;
+}
+var Updater = class {
+	jobs = new Jobs();
+	owner = null;
+	startedAt = 0;
+	started = false;
+	/** A start whose reads failed (right after a reload, say) is tried again from this time. */
+	startAgainAt = 0;
+	startTries = 0;
+	busy = false;
+	/** Checks now, from Settings or `cockpit.update`; `install` installs whatever it finds. */
+	wanted = null;
+	/** GitHub couldn't be reached: not asked again before this (ms). */
+	retryAt = 0;
+	/** A swap another copy was busy with: looked at again from this time (ms). */
+	swapAt = 0;
+	/** A check cut short (its copy closed): asked again from this time (ms), waiting longer each time. */
+	againAt = 0;
+	againDelay = CHECK_AGAIN_MS;
+	saved = {};
+	info = {
+		version: null,
+		status: "starting",
+		latest: null,
+		checkedAt: null,
+		error: null,
+		failedVersion: null,
+		dev: false,
+		updatedFrom: null,
+		notesUrl: null
+	};
+	waiters = [];
+	changed() {
+		return new Promise((resolve) => this.waiters.push(resolve));
+	}
+	publish() {
+		const waiting = this.waiters;
+		this.waiters = [];
+		for (const wake of waiting) wake();
+	}
+	get state() {
+		return this.info;
+	}
+	/** A newer version waits for a click (or failed): the panel's Settings icon shows a dot. */
+	get waiting() {
+		return !this.info.dev && (this.info.status === "available" || this.info.status === "failed");
+	}
+	detach(view) {
+		this.jobs.release(view);
+		if (this.owner === view) this.owner = null;
+	}
+	/** Checks GitHub at the next tick; `install` installs a newer version even with that switched off. */
+	checkNow(install) {
+		this.wanted = { install };
+		this.retryAt = 0;
+		this.publish();
+	}
+	/** The notes of the version just installed, or of the newest one out. */
+	notesUrl() {
+		return this.info.notesUrl ?? this.info.latest?.url ?? null;
+	}
+	set(patch) {
+		this.info = {
+			...this.info,
+			...patch
+		};
+		this.publish();
+	}
+	file() {
+		return `${paths().configDir}/update.json`;
+	}
+	work() {
+		return `${paths().configDir}/update`;
+	}
+	/**
+	* Changes update.json: reads it, applies `edit` and writes it back only if
+	* it hasn't changed since (another try if it has), so what this copy has in
+	* memory never overwrites more than the change itself.
+	*/
+	async change(edit) {
+		for (let attempt = 0; attempt < 3; attempt++) {
+			const current = await readTextFile(this.file()).catch(() => null);
+			const next = parseSaved(current);
+			edit(next);
+			try {
+				await fs.mkdir(paths().configDir, { recursive: true });
+				await writeTextFile(this.file(), `${JSON.stringify(next, null, 2)}\n`, current);
+				this.saved = next;
+				return;
+			} catch {}
+		}
+		edit(this.saved);
+	}
+	/** Called by every copy every second; only the owner works. */
+	tick(view, cx, opts, modName) {
+		if (checking()) return;
+		if (this.owner !== null && this.owner !== view) return;
+		this.owner = view;
+		if (this.busy) return;
+		const run = (body, end = () => {}) => {
+			this.busy = true;
+			this.jobs.run(view, cx, body, () => {
+				this.busy = false;
+				end();
+			});
+		};
+		const now = Date.now();
+		if (!this.started) {
+			if (this.startedAt === 0) this.startedAt = now;
+			if (now < this.startAgainAt) return;
+			run(() => this.start(modName));
+			return;
+		}
+		if (this.swapAt > 0 && now >= this.swapAt) {
+			this.swapAt = 0;
+			run(() => this.finishSwap(modName));
+			return;
+		}
+		if (this.saved.swapping) return;
+		if (window$1()?.visible === false && this.wanted === null) return;
+		const again = this.againAt > 0 && now >= this.againAt;
+		const due = opts.check && now - this.startedAt >= 6e4 && now >= this.retryAt && now - (this.saved.checkedAt ?? 0) >= 864e5;
+		if (this.wanted === null && !due && !again) return;
+		const manual = this.wanted?.install === true;
+		this.wanted = null;
+		this.againAt = 0;
+		let finished = false;
+		run(async () => {
+			await this.checkAndInstall(opts.auto || manual, manual);
+			finished = true;
+		}, () => {
+			if (finished) return;
+			if (!this.saved.swapping) {
+				this.againAt = Date.now() + this.againDelay;
+				this.againDelay = Math.min(this.againDelay * 4, RETRY_CHECK_MS);
+			}
+			if (this.info.status === "checking" || this.info.status === "installing") this.set({ status: this.info.version ? "current" : "starting" });
+		});
+	}
+	/** This copy's version, whether it's a developer's, and a word about an update just installed. */
+	async start(modName) {
+		const dir = paths().modDir;
+		if (await this.ownVersion() === null && this.startTries < 5) {
+			this.startTries++;
+			this.startAgainAt = Date.now() + 3e3;
+			return;
+		}
+		const text = await readTextFile(this.file()).catch(() => null);
+		if (text === null && this.startTries < 5 && await fs.exists(this.file()).catch(() => false)) {
+			this.startTries++;
+			this.startAgainAt = Date.now() + 3e3;
+			return;
+		}
+		this.started = true;
+		const dev = await exec("sh", [
+			"-c",
+			`if ${DEV_COPY_TEST}; then echo dev; fi`,
+			"sh",
+			dir
+		], { timeout: 5e3 }).then((r) => r.stdout.trim() === "dev").catch(() => false);
+		this.saved = parseSaved(text);
+		this.info = {
+			...this.info,
+			dev,
+			checkedAt: this.saved.checkedAt ?? null,
+			status: "current"
+		};
+		if (this.saved.swapping) {
+			await this.finishSwap(modName);
+			return;
+		}
+		await this.settle(modName);
+	}
+	/** This copy's version, from its mod.json; null when it can't be read. */
+	async ownVersion() {
+		return versionOf(await readTextFile(`${paths().modDir}/mod.json`).catch(() => null));
+	}
+	/** Reads this copy's version and says so once if it's the one just installed. */
+	async settle(modName) {
+		const version = await this.ownVersion();
+		const u = this.saved.updated;
+		const fresh = u !== void 0 && u.to === version;
+		const failed = this.saved.failed && version !== null && isNewer(this.saved.failed.version, version) ? this.saved.failed : null;
+		this.set({
+			version,
+			status: fresh ? "updated" : failed ? "failed" : "current",
+			updatedFrom: fresh ? u.from : null,
+			notesUrl: fresh ? u.url : null,
+			error: !fresh && failed ? failed.why : null,
+			failedVersion: !fresh && failed ? failed.version : null
+		});
+		if (u && fresh && !u.told) {
+			notify({
+				title: `Cockpit updated to ${u.to}`,
+				body: u.summary || "Click for what's new.",
+				level: "success",
+				timeout: 1e4,
+				action: { name: `${modName}.whatsnew` }
+			});
+			await this.change((s) => {
+				if (s.updated?.to === u.to) s.updated.told = true;
+			});
+		}
+	}
+	/**
+	* Finishes a swap that was cut short or that another copy is busy with. A
+	* failed swap puts the old files back, which reloads the mod, possibly before
+	* the failure is noted: tries are counted first, so that can't go on forever.
+	*/
+	async finishSwap(modName) {
+		const swapping = this.saved.swapping;
+		if (!swapping) return;
+		if (swapping.tries >= 3) {
+			await this.fail(swapping.to, "its files couldn't be moved in");
+			return;
+		}
+		await this.change((s) => {
+			if (s.swapping) s.swapping.tries++;
+		});
+		this.set({
+			status: "installing",
+			latest: null
+		});
+		const r = await exec("sh", [
+			"-c",
+			SWAP_SCRIPT,
+			"sh",
+			paths().modDir,
+			this.work()
+		], { timeout: 12e4 }).catch(() => null);
+		if (r?.code === 17) {
+			this.swapAt = Date.now() + SWAP_WAIT_MS;
+			return;
+		}
+		if (!r || r.code !== 0) {
+			await this.fail(swapping.to, INSTALL_ERRORS[r?.code ?? -1] ?? "its files couldn't be moved in");
+			return;
+		}
+		await this.change((s) => {
+			delete s.swapping;
+		});
+		await this.settle(modName);
+	}
+	/**
+	* Asks GitHub for the newest release; installs it when it's newer and
+	* `install` allows. A version that failed to install waits a few hours
+	* before the next try by itself; asked by hand (`manual`) it tries at once.
+	*/
+	async checkAndInstall(install, manual) {
+		this.set({
+			status: "checking",
+			error: null
+		});
+		const answer = await this.getJson(LATEST_URL);
+		if (answer === null) {
+			this.retryAt = Date.now() + RETRY_CHECK_MS;
+			this.set({
+				status: "unreachable",
+				error: "couldn't reach GitHub"
+			});
+			return;
+		}
+		this.againDelay = CHECK_AGAIN_MS;
+		const checkedAt = Date.now();
+		await this.change((s) => {
+			s.checkedAt = checkedAt;
+		});
+		const current = this.info.version;
+		const release = answer === "missing" ? null : parseRelease(answer);
+		if (!release || current === null || !isNewer(release.version, current)) {
+			this.set({
+				status: answer === "missing" ? "none" : this.info.updatedFrom ? "updated" : "current",
+				checkedAt: this.saved.checkedAt,
+				latest: null,
+				error: null,
+				failedVersion: null
+			});
+			return;
+		}
+		this.set({
+			status: "available",
+			latest: release,
+			checkedAt: this.saved.checkedAt
+		});
+		if (!install || this.info.dev) return;
+		const failed = this.saved.failed;
+		if (!manual && failed?.version === release.version && Date.now() - failed.at < 216e5) {
+			this.set({
+				status: "failed",
+				error: failed.why,
+				failedVersion: failed.version
+			});
+			return;
+		}
+		await this.install(release, current);
+	}
+	/** GitHub's answer as JSON; "missing" for a 404; null when it couldn't be read. */
+	async getJson(url) {
+		const r = await exec("curl", [
+			"-sS",
+			"-m",
+			"20",
+			"-A",
+			USER_AGENT,
+			"-H",
+			"Accept: application/vnd.github+json",
+			"-w",
+			"\\n@@%{http_code}",
+			url
+		], { timeout: 3e4 }).catch(() => null);
+		if (r === null) try {
+			const res = await fetch(url, { headers: {
+				Accept: "application/vnd.github+json",
+				"User-Agent": USER_AGENT
+			} });
+			if (res.status === 404) return "missing";
+			return res.ok ? await res.json() : null;
+		} catch {
+			return null;
+		}
+		const at = r.stdout.lastIndexOf("\n@@");
+		if (at < 0) return null;
+		const code = Number(r.stdout.slice(at + 3).trim());
+		if (code === 404) return "missing";
+		if (code !== 200) return null;
+		try {
+			return JSON.parse(r.stdout.slice(0, at));
+		} catch {
+			return null;
+		}
+	}
+	async fail(version, why) {
+		await this.change((s) => {
+			s.failed = {
+				version,
+				at: Date.now(),
+				why
+			};
+			delete s.updated;
+			delete s.swapping;
+		});
+		this.set({
+			status: "failed",
+			error: why,
+			failedVersion: version
+		});
+	}
+	async install(release, from) {
+		const dir = paths().modDir;
+		const work = this.work();
+		this.set({
+			status: "installing",
+			error: null
+		});
+		await fs.mkdir(work, { recursive: true }).catch(() => null);
+		const tarball = `${work}/${ASSET}`;
+		const sumsFile = `${work}/${SUMS}`;
+		if (!await download(release.asset, tarball) || !await download(release.sums, sumsFile)) {
+			await this.fail(release.version, "the download didn't finish");
+			return;
+		}
+		const sum = sumFor(await readTextFile(sumsFile).catch(() => null) ?? "", ASSET);
+		if (sum === null) {
+			await this.fail(release.version, "the release has no SHA-256 sum for its download");
+			return;
+		}
+		const unpacked = await exec("sh", [
+			"-c",
+			UNPACK_SCRIPT,
+			"sh",
+			dir,
+			work,
+			tarball,
+			sum
+		], { timeout: 6e4 }).catch(() => null);
+		if (unpacked?.code === 17) {
+			this.set({ status: "available" });
+			return;
+		}
+		if (!unpacked || unpacked.code !== 0) {
+			await this.fail(release.version, INSTALL_ERRORS[unpacked?.code ?? -1] ?? "it couldn't be unpacked");
+			return;
+		}
+		const modJson = await readTextFile(`${work}/new/cockpit/mod.json`).catch(() => null);
+		if (!isRelease(modJson, release.version)) {
+			await this.fail(release.version, INSTALL_ERRORS[13] ?? "it isn't a Cockpit release");
+			return;
+		}
+		await this.change((s) => {
+			s.updated = {
+				from,
+				to: release.version,
+				at: Date.now(),
+				url: release.url,
+				summary: release.summary,
+				told: false
+			};
+			s.swapping = {
+				to: release.version,
+				at: Date.now(),
+				tries: 0
+			};
+			delete s.failed;
+		});
+		const swapped = await exec("sh", [
+			"-c",
+			SWAP_SCRIPT,
+			"sh",
+			dir,
+			work
+		], { timeout: 12e4 }).catch(() => null);
+		if (swapped?.code === 17) {
+			this.swapAt = Date.now() + SWAP_WAIT_MS;
+			return;
+		}
+		if (!swapped || swapped.code !== 0) {
+			await this.fail(release.version, INSTALL_ERRORS[swapped?.code ?? -1] ?? "its files couldn't be moved in");
+			return;
+		}
+		await this.change((s) => {
+			delete s.swapping;
+		});
+		this.set({
+			status: "updated",
+			version: release.version,
+			updatedFrom: from,
+			notesUrl: release.url,
+			latest: null
+		});
+	}
+};
+const updater = new Updater();
+
 // src/host/ui-state.ts
 const file = () => `${paths().configDir}/ui.json`;
 /** The tab the panel showed last; Claude's when nothing says otherwise. */
@@ -5709,9 +6388,9 @@ function control(el, onClick) {
 		onClick(cx);
 	});
 }
-/** A square icon button, dim until hovered, as in Herdr's own lists. */
-function iconButton(id, name, tip, p, onClick) {
-	return control(h_flex().id(id).flex_none().size(SIZE.iconButton).items_center().justify_center().rounded(RADIUS.md).text_color(p.muted).hover((s) => s.bg(p.hover).text_color(p.foreground)).tooltip(tip).child(svg(`mods/cockpit/icons/${name}.svg`).size(SIZE.icon).flex_none()), onClick);
+/** A square icon button, dim until hovered, as in Herdr's own lists; `dot` marks it for attention. */
+function iconButton(id, name, tip, p, onClick, dot = null) {
+	return control(h_flex().id(id).relative().flex_none().size(SIZE.iconButton).items_center().justify_center().rounded(RADIUS.md).text_color(p.muted).hover((s) => s.bg(p.hover).text_color(p.foreground)).tooltip(tip).child(svg(`mods/cockpit/icons/${name}.svg`).size(SIZE.icon).flex_none()).when(dot !== null, (el) => el.child(div().absolute().top(3).right(3).size(7).rounded(3.5).border_1().border_color(p.popover).bg(dot ?? p.warn))), onClick);
 }
 function sectionTitle(text, p) {
 	return div().text_size(TEXT.section).font_medium().text_color(p.dim).child(text);
@@ -6123,7 +6802,7 @@ function header(m, p, state, a) {
 	const aside = claude ? m.header.updated === null || chips ? null : `updated ${m.header.updated}` : state.network?.checked ?? null;
 	if (aside !== null) group = group.child(div().min_w(0).truncate().text_size(TEXT.meta).text_color(p.dim).child(aside));
 	return {
-		el: h_flex().id("panel-header").flex_none().h(SIZE.header).pl(SIZE.pad).pr(SPACE.md + 2).gap(SPACE.md).items_center().border_b(1).border_color(p.border).child(icon("gauge", SIZE.icon, p.foreground)).child(group).child(h_flex().flex_none().gap(2).when(!claude, (el) => el.child(iconButton("net-refresh", "refresh", "Check again", p, (cx) => a.refresh(cx)))).child(iconButton("open-settings", "sliders", "Settings", p, (cx) => a.settings(cx))).when(a.close !== null, (el) => el.child(iconButton("close-panel", "close", "Close", p, () => a.close?.())))),
+		el: h_flex().id("panel-header").flex_none().h(SIZE.header).pl(SIZE.pad).pr(SPACE.md + 2).gap(SPACE.md).items_center().border_b(1).border_color(p.border).child(icon("gauge", SIZE.icon, p.foreground)).child(group).child(h_flex().flex_none().gap(2).when(!claude, (el) => el.child(iconButton("net-refresh", "refresh", "Check again", p, (cx) => a.refresh(cx)))).child(iconButton("open-settings", "sliders", state.updateWaiting ? "Settings: a Cockpit update is waiting" : "Settings", p, (cx) => a.settings(cx), state.updateWaiting ? p.warn : null)).when(a.close !== null, (el) => el.child(iconButton("close-panel", "close", "Close", p, () => a.close?.())))),
 		layout: {
 			modelLeft,
 			effortLeft
@@ -6418,12 +7097,80 @@ function statusBarCard(s, p, a) {
 		if (!s.busy) a.addToStatusBar(cx);
 	}))).child(div().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(s.placed ? `In the layout "${s.layout}". Remove puts its status bar back as it was; the panel still opens from the palette.` : "At its right end, next to Herdr's own status. On one of Herdr's own layouts, Cockpit goes into a copy of it.")).when(s.note !== null, (el) => el.child(div().text_size(TEXT.meta).text_color(s.note?.ok ? p.ok : p.crit).whitespace_normal().child(s.note?.text ?? "")));
 }
+/** What the update card says, and its dot, for the updater's state. */
+function updateWords(u, cfg) {
+	const title = u.version ? `Cockpit ${u.version}` : "Cockpit";
+	const now = Date.now() / 1e3;
+	const checked = u.checkedAt ? ` · checked ${formatMoment(u.checkedAt / 1e3, now, cfg.display.clock)}` : "";
+	const latest = u.latest;
+	if (u.dev) return {
+		title,
+		line: latest ? `${latest.version} is out. This copy is linked for development, so it doesn't update itself.` : `This copy is linked for development, so it doesn't update itself${checked}.`,
+		level: latest ? "warn" : "idle"
+	};
+	switch (u.status) {
+		case "starting": return {
+			title,
+			line: "Looking at this copy…",
+			level: "idle"
+		};
+		case "checking": return {
+			title,
+			line: "Asking GitHub for a newer version…",
+			level: "idle"
+		};
+		case "none": return {
+			title,
+			line: `No releases yet${checked}.`,
+			level: "idle"
+		};
+		case "available": return {
+			title,
+			line: `${latest?.version ?? "A newer version"} is out${latest?.summary ? `: ${latest.summary}` : "."}`,
+			level: "warn"
+		};
+		case "installing": return {
+			title,
+			line: `Installing ${latest?.version ?? "the new version"}…`,
+			level: "idle"
+		};
+		case "updated": return {
+			title,
+			line: u.updatedFrom ? `Updated from ${u.updatedFrom}${checked}.` : `Up to date${checked}.`,
+			level: "ok"
+		};
+		case "failed": return {
+			title,
+			line: `Couldn't update to ${u.failedVersion ?? "the new version"}: ${u.error ?? "it failed"}.`,
+			level: "crit"
+		};
+		case "unreachable": return {
+			title,
+			line: "Couldn't reach GitHub; it tries again in an hour.",
+			level: "idle"
+		};
+		default: return {
+			title,
+			line: `Up to date${checked}.`,
+			level: "ok"
+		};
+	}
+}
+function updateCard(u, cfg, p, a) {
+	const words = updateWords(u, cfg);
+	const busy = u.status === "checking" || u.status === "installing" || u.status === "starting";
+	const install = !u.dev && (u.status === "available" || u.status === "failed");
+	const notes = u.notesUrl !== null || u.latest !== null;
+	const dot = words.level === "ok" ? p.ok : words.level === "warn" ? p.warn : words.level === "crit" ? p.crit : p.dim;
+	return v_flex().id("update-card").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().gap(SPACE.md).items_center().child(div().size(8).flex_none().rounded(4).bg(dot)).child(div().flex_1().min_w(0).text_size(TEXT.body).font_medium().child(words.title)).when(notes && !busy, (el) => el.child(button("whats-new", "What's new", "quiet", p, (cx) => a.whatsNew(cx)))).when(!busy, (el) => el.child(install ? button("update-now", u.status === "failed" ? "Try again" : "Update now", "solid", p, (cx) => a.checkUpdates(cx, true)) : button("check-updates", "Check now", "quiet", p, (cx) => a.checkUpdates(cx, false))))).child(div().text_size(TEXT.meta).text_color(words.level === "crit" ? p.crit : p.muted).whitespace_normal().child(words.line));
+}
 /** Settings, `height` tall (the panel's own height, so the window keeps its size); the list scrolls. */
 function renderSettings(info, p, a, height) {
 	const tab = SETTINGS_TABS.find((t) => t.id === info.tab) ?? SETTINGS_TABS[0];
 	const shown = new Set(tab?.sections ?? []);
 	const general = info.tab === "general";
-	const groups = sections().filter((s) => shown.has(s.title)).map((s) => ({
+	const order = tab?.sections ?? [];
+	const groups = sections().filter((s) => shown.has(s.title)).toSorted((x, y) => order.indexOf(x.title) - order.indexOf(y.title)).map((s) => ({
 		title: s.title,
 		rows: s.fields.map((f) => fieldRow(f, info.config, p, a)).filter((r) => r !== null)
 	})).filter((g) => g.rows.length > 0);
@@ -6433,7 +7180,7 @@ function renderSettings(info, p, a, height) {
 	})), info.tab, p, (v, cx) => {
 		const next = SETTINGS_TABS.find((t) => t.id === v);
 		if (next) a.tab(next.id, cx);
-	}))).child(v_flex().id("settings-body").flex_1().min_h(0).overflow_y_scrollbar().px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).when(general, (el) => el.child(claudeCard(info, p, a)).child(statusBarCard(info.placement, p, a))).children(groups.map((g) => v_flex().id(`group-${g.title}`).gap(2).child(sectionTitle(g.title, p)).children(g.rows))).when(info.warnings.length > 0, (el) => el.child(v_flex().id("warnings").gap(SPACE.xs).child(div().text_size(TEXT.section).font_medium().text_color(p.warn).child("Problems in config.json")).children(info.warnings.map((w, i) => div().id(`warning-${i}`).text_size(TEXT.meta).text_color(p.warn).whitespace_normal().child(w))))).when(general, (el) => el.child(v_flex().id("file-note").gap(SPACE.md).pt(SPACE.md).border_t(1).border_color(p.border).child(div().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child("More settings, such as the tape scale, the color thresholds and the Claude Code folder, are in config.json. Edits there apply at once.")).child(mono(info.configFile, TEXT.meta, p.dim).truncate().tooltip(info.configFile)).child(h_flex().child(button("reset", "Reset to defaults", "quiet", p, (cx) => a.reset(cx)))))));
+	}))).child(v_flex().id("settings-body").flex_1().min_h(0).overflow_y_scrollbar().px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).when(general, (el) => el.child(claudeCard(info, p, a)).child(statusBarCard(info.placement, p, a))).children(groups.map((g) => v_flex().id(`group-${g.title}`).gap(2).child(sectionTitle(g.title, p)).when(g.title === "Updates", (el) => el.child(div().pt(SPACE.xs).pb(SPACE.sm).child(updateCard(info.update, info.config, p, a)))).children(g.rows))).when(info.warnings.length > 0, (el) => el.child(v_flex().id("warnings").gap(SPACE.xs).child(div().text_size(TEXT.section).font_medium().text_color(p.warn).child("Problems in config.json")).children(info.warnings.map((w, i) => div().id(`warning-${i}`).text_size(TEXT.meta).text_color(p.warn).whitespace_normal().child(w))))).when(general, (el) => el.child(v_flex().id("file-note").gap(SPACE.md).pt(SPACE.md).border_t(1).border_color(p.border).child(div().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child("More settings, such as the tape scale, the color thresholds and the Claude Code folder, are in config.json. Edits there apply at once.")).child(mono(info.configFile, TEXT.meta, p.dim).truncate().tooltip(info.configFile)).child(h_flex().child(button("reset", "Reset to defaults", "quiet", p, (cx) => a.reset(cx)))))));
 }
 
 // src/ui/strip.ts
@@ -6665,6 +7412,12 @@ var Cockpit = class extends View {
 				cx.notify();
 			}
 		});
+		if (this.role === "panel") cx.spawn(async (cx) => {
+			for (;;) {
+				await updater.changed();
+				cx.notify();
+			}
+		});
 		cx.spawn(async (cx) => {
 			for (;;) {
 				const light = JSON.stringify(net.light(hub.config.net.light));
@@ -6685,6 +7438,11 @@ var Cockpit = class extends View {
 				ping: n.ping,
 				light: n.light
 			});
+			const u = hub.config.updates;
+			updater.tick(this, cx, {
+				check: u.check,
+				auto: u.auto
+			}, modName());
 		};
 		tick(cx);
 		cx.timer.every(1e3, tick);
@@ -6694,6 +7452,7 @@ var Cockpit = class extends View {
 		hub.strips.delete(this);
 		hub.detach(this);
 		net.detach(this);
+		updater.detach(this);
 		if (this.role === "panel") hub.clearMessage();
 		if (this.overlay !== null && hub.panelOverlay === this.overlay) hub.panelOverlay = null;
 	}
@@ -6721,6 +7480,8 @@ var Cockpit = class extends View {
 		} else if (c === "panel") this.open("main");
 		else if (c === "settings") this.open("settings", true);
 		else if (c === "demo") hub.toggleDemo();
+		else if (c === "update") updater.checkNow(true);
+		else if (c === "whatsnew") this.whatsNew();
 		else if (c === "connect" || c === "disconnect") hub.job(this, cx, () => hub.now(c), () => hub.connectEnded());
 		else if (c === "debug") hub.job(this, cx, async () => {
 			await hub.writeDiagnostics();
@@ -6820,6 +7581,11 @@ var Cockpit = class extends View {
 	closeSelf() {
 		if (this.overlay !== null) closeOverlay(this.overlay);
 	}
+	/** Opens the notes of the version just installed, or of the newest one out. */
+	whatsNew() {
+		const url = updater.notesUrl();
+		if (url !== null) hub.openUrl(url);
+	}
 	/** What a lit warning light does: jump to the agent it's about, or open its page. */
 	act(action) {
 		if (hub.demo) return;
@@ -6830,7 +7596,8 @@ var Cockpit = class extends View {
 		return {
 			settings: (cx) => {
 				this.page = "settings";
-				if (panelTab === "network") settingsTab = "network";
+				if (updater.waiting) settingsTab = "general";
+				else if (panelTab === "network") settingsTab = "network";
 				this.menu = null;
 				cx.notify();
 			},
@@ -6997,7 +7764,12 @@ var Cockpit = class extends View {
 			},
 			cancel: () => hub.cancel(),
 			addToStatusBar: (cx) => this.setup("add", cx),
-			removeFromStatusBar: (cx) => this.setup("remove", cx)
+			removeFromStatusBar: (cx) => this.setup("remove", cx),
+			checkUpdates: (cx, install) => {
+				updater.checkNow(install);
+				cx.notify();
+			},
+			whatsNew: () => this.whatsNew()
 		};
 	}
 	render(_cx) {
@@ -7034,7 +7806,8 @@ var Cockpit = class extends View {
 				} : null,
 				busy: hub.setupBusy
 			},
-			tab: settingsTab
+			tab: settingsTab,
+			update: updater.state
 		}, p, this.settingsActions(), Math.min(this.room(), this.placedFor ?? hub.panelFit?.height ?? this.expectedHeight())).on_size_change(onSize);
 		return renderPanel(hub.model(), cfg, hub.warnings, p, {
 			width: this.width,
@@ -7043,7 +7816,8 @@ var Cockpit = class extends View {
 			note: this.note(),
 			setup: this.setupState(),
 			tab: panelTab,
-			network: panelTab === "network" ? this.network(cfg) : null
+			network: panelTab === "network" ? this.network(cfg) : null,
+			updateWaiting: updater.waiting
 		}, this.panelActions()).on_mouse_down("left", (e) => {
 			this.pressedAt = e.position;
 		}).on_mouse_up("left", () => {

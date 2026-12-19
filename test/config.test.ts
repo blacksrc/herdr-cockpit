@@ -199,6 +199,7 @@ describe("sections", () => {
       "Display",
       "Refresh",
       "Network",
+      "Updates",
       "Advanced",
     ]);
     expect(sections()[0]?.fields.map((f) => f.path)).toContain("strip.speed");
@@ -211,6 +212,12 @@ describe("sections", () => {
     const tabbed = SETTINGS_TABS.flatMap((t) => t.sections);
     expect(tabbed.toSorted()).toEqual(onScreen.toSorted());
     expect(new Set(tabbed).size).toBe(tabbed.length);
+  });
+});
+
+describe("update settings", () => {
+  it("checks once a day and installs by itself by default", () => {
+    expect(DEFAULT_CONFIG.updates).toEqual({ check: true, auto: true });
   });
 });
 

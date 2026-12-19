@@ -15,6 +15,8 @@ import {
 } from "../core/config.ts";
 import { stackChoices } from "../core/fit.ts";
 import type { ConnectState } from "../host/hub.ts";
+import type { UpdateInfo } from "../host/update.ts";
+import { formatMoment } from "../core/format.ts";
 import { button, iconButton, mono, sectionTitle, segmented, toggle } from "./parts.ts";
 import { type Palette } from "./theme.ts";
 import { RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
@@ -31,6 +33,10 @@ export interface SettingsActions {
   cancel(cx: Context): void;
   addToStatusBar(cx: Context): void;
   removeFromStatusBar(cx: Context): void;
+  /** Asks GitHub now; with `install`, installs a newer version too. */
+  checkUpdates(cx: Context, install: boolean): void;
+  /** Opens the release notes. */
+  whatsNew(cx: Context): void;
 }
 
 export interface PlacementInfo {
@@ -50,6 +56,7 @@ export interface SettingsInfo {
   configFile: string;
   placement: PlacementInfo;
   tab: SettingsTab;
+  update: UpdateInfo;
 }
 
 function label(f: Field, p: Palette): NativeElement {
@@ -270,6 +277,116 @@ function statusBarCard(s: PlacementInfo, p: Palette, a: SettingsActions): Native
     );
 }
 
+/** What the update card says, and its dot, for the updater's state. */
+function updateWords(
+  u: UpdateInfo,
+  cfg: CockpitConfig,
+): { title: string; line: string; level: "ok" | "warn" | "crit" | "idle" } {
+  const title = u.version ? `Cockpit ${u.version}` : "Cockpit";
+  const now = Date.now() / 1000;
+  const checked = u.checkedAt
+    ? ` · checked ${formatMoment(u.checkedAt / 1000, now, cfg.display.clock)}`
+    : "";
+  const latest = u.latest;
+  if (u.dev) {
+    return {
+      title,
+      line: latest
+        ? `${latest.version} is out. This copy is linked for development, so it doesn't update itself.`
+        : `This copy is linked for development, so it doesn't update itself${checked}.`,
+      level: latest ? "warn" : "idle",
+    };
+  }
+  switch (u.status) {
+    case "starting":
+      return { title, line: "Looking at this copy…", level: "idle" };
+    case "checking":
+      return { title, line: "Asking GitHub for a newer version…", level: "idle" };
+    case "none":
+      return { title, line: `No releases yet${checked}.`, level: "idle" };
+    case "available":
+      return {
+        title,
+        line: `${latest?.version ?? "A newer version"} is out${latest?.summary ? `: ${latest.summary}` : "."}`,
+        level: "warn",
+      };
+    case "installing":
+      return { title, line: `Installing ${latest?.version ?? "the new version"}…`, level: "idle" };
+    case "updated":
+      return {
+        title,
+        line: u.updatedFrom ? `Updated from ${u.updatedFrom}${checked}.` : `Up to date${checked}.`,
+        level: "ok",
+      };
+    case "failed":
+      return {
+        title,
+        line: `Couldn't update to ${u.failedVersion ?? "the new version"}: ${u.error ?? "it failed"}.`,
+        level: "crit",
+      };
+    case "unreachable":
+      return { title, line: "Couldn't reach GitHub; it tries again in an hour.", level: "idle" };
+    default:
+      return { title, line: `Up to date${checked}.`, level: "ok" };
+  }
+}
+
+function updateCard(
+  u: UpdateInfo,
+  cfg: CockpitConfig,
+  p: Palette,
+  a: SettingsActions,
+): NativeElement {
+  const words = updateWords(u, cfg);
+  const busy = u.status === "checking" || u.status === "installing" || u.status === "starting";
+  const install = !u.dev && (u.status === "available" || u.status === "failed");
+  const notes = u.notesUrl !== null || u.latest !== null;
+  const dot =
+    words.level === "ok"
+      ? p.ok
+      : words.level === "warn"
+        ? p.warn
+        : words.level === "crit"
+          ? p.crit
+          : p.dim;
+  return v_flex()
+    .id("update-card")
+    .gap(SPACE.md)
+    .p(SPACE.lg)
+    .rounded(RADIUS.lg)
+    .bg(p.raised)
+    .child(
+      h_flex()
+        .gap(SPACE.md)
+        .items_center()
+        .child(div().size(8).flex_none().rounded(4).bg(dot))
+        .child(div().flex_1().min_w(0).text_size(TEXT.body).font_medium().child(words.title))
+        .when(notes && !busy, (el) =>
+          el.child(button("whats-new", "What's new", "quiet", p, (cx) => a.whatsNew(cx))),
+        )
+        .when(!busy, (el) =>
+          el.child(
+            install
+              ? button(
+                  "update-now",
+                  u.status === "failed" ? "Try again" : "Update now",
+                  "solid",
+                  p,
+                  (cx) => a.checkUpdates(cx, true),
+                )
+              : button("check-updates", "Check now", "quiet", p, (cx) => a.checkUpdates(cx, false)),
+          ),
+        ),
+    )
+    .child(
+      div()
+        .text_size(TEXT.meta)
+        .text_color(words.level === "crit" ? p.crit : p.muted)
+        .whitespace_normal()
+        .child(words.line),
+    );
+}
+
 /** Settings, `height` tall (the panel's own height, so the window keeps its size); the list scrolls. */
 export function renderSettings(
   info: SettingsInfo,
@@ -280,8 +397,10 @@ export function renderSettings(
   const tab = SETTINGS_TABS.find((t) => t.id === info.tab) ?? SETTINGS_TABS[0];
   const shown = new Set(tab?.sections ?? []);
   const general = info.tab === "general";
+  const order = tab?.sections ?? [];
   const groups = sections()
     .filter((s) => shown.has(s.title))
+    .toSorted((x, y) => order.indexOf(x.title) - order.indexOf(y.title))
     .map((s) => ({
       title: s.title,
       rows: s.fields
@@ -350,7 +469,19 @@ export function renderSettings(
         )
         .children(
           groups.map((g) =>
-            v_flex().id(`group-${g.title}`).gap(2).child(sectionTitle(g.title, p)).children(g.rows),
+            v_flex()
+              .id(`group-${g.title}`)
+              .gap(2)
+              .child(sectionTitle(g.title, p))
+              .when(g.title === "Updates", (el) =>
+                el.child(
+                  div()
+                    .pt(SPACE.xs)
+                    .pb(SPACE.sm)
+                    .child(updateCard(info.update, info.config, p, a)),
+                ),
+              )
+              .children(g.rows),
           ),
         )
         .when(info.warnings.length > 0, (el) =>

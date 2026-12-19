@@ -17,7 +17,8 @@ curl -fsSL https://github.com/blacksrc/herdr-cockpit/archive/main.tar.gz | tar -
 Cockpit opens with two buttons: **Add** puts it in your status bar, and **Connect…**
 lets Claude Code report its limits to it (you see the change to
 `~/.claude/settings.json` first, and a backup is kept). If it doesn't open, choose
-**Cockpit** in the command palette. Run the same command again to update.
+**Cockpit** in the command palette. From then on it keeps itself up to date (Settings →
+General → Updates).
 
 Or tell your Herdr agent: "Add herdr.dev/mods/blacksrc/herdr-cockpit".
 
@@ -69,6 +70,8 @@ It reaches the network only in these cases:
   - With the ping chart on, a ping a second to your router and to 1.1.1.1.
 - **Run test:** speed.cloudflare.com, about 60 MB.
 - **NET light**, when you turn it on: one request to 1.1.1.1 a minute.
+- **Updates**, on by default: api.github.com once a day, and a new version's download from
+  github.com. Switch it off in Settings → General → Updates.
 
 The connection's details come from your computer's own tools (`ip`, `nmcli`, `route`,
 `networksetup`). Cloudflare sees your IP address, as any website does. For screen sharing,
@@ -94,6 +97,16 @@ pnpm verify                       # lint, format, typecheck, test, build
 `herdr-app do cockpit.demo` switches to sample data (that's `preview.png`).
 `cockpit.claude`, `cockpit.network` and `cockpit.speedtest` open the panel on a tab.
 [RECIPE.md](RECIPE.md) describes the whole thing for an agent to rebuild or install.
+
+### Releases
+
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org)
+(`feat:`, `fix:`). On every push to `main`, release-please keeps a release pull request up
+to date with the next version and the changelog. Merging it publishes the release, and the
+Release workflow checks it and attaches `cockpit.tar.gz` and `SHA256SUMS`. Installed copies
+find it within a day, check it against its SHA-256 sum and `herdr-app check`, and move it
+in file by file. A copy that's a link or a git checkout, like one from `pnpm herdr:link`,
+never replaces itself.
 
 ## License
 

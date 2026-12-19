@@ -22,8 +22,10 @@ item on or off.
    `scutil` (macOS), plus `ping`, `getent`/`dscacheutil` and `curl`. It reaches the
    network only while the Network tab is open (Cloudflare's 1.1.1.1 every 30 s, a DNS
    lookup, pings to the router and 1.1.1.1 once a second), when they press Run test
-   (speed.cloudflare.com, about 60 MB), and when they turn on the STATUS light
-   (status.claude.com) or the NET light (1.1.1.1 once a minute).
+   (speed.cloudflare.com, about 60 MB), when they turn on the STATUS light
+   (status.claude.com) or the NET light (1.1.1.1 once a minute), and once a day to ask
+   api.github.com for a newer release, which it then installs over its own folder
+   (Settings → General → Updates switches either off).
 3. Open it and put it in the status bar: `herdr-app do mod.open '{"name":"cockpit"}'`
    (wait a second or two after copying), then `herdr-app do cockpit.setup`. On one of
    Herdr's own layouts this writes a copy with the strip (`main-cockpit`) and switches to
@@ -124,8 +126,8 @@ item on or off.
   hides it (Settings → Panel → Setup card).
 - **Settings** (in the same window, as tall as the panel), with tabs under its header:
   General (Claude Code's connection with Connect…/Disconnect… and a preview of the change;
-  the status bar placement with Add or Remove; Display; Refresh; the config file's path
-  and "Reset to defaults"), Status bar, Panel (with Agent columns), Gauges (Speed, Fuel,
+  the status bar placement with Add or Remove; Updates; Display; Refresh; the config
+  file's path and "Reset to defaults"), Status bar, Panel (with Agent columns), Gauges (Speed, Fuel,
   Context), Lights (Warning lights; Runaway, wait and status) and Network (Ping chart, NET
   light, Hide external IP, off by default). Every row explains itself in a tooltip. Opened from the
   Network tab, it opens on Network.
@@ -170,6 +172,30 @@ item on or off.
 - When the 5-hour window resets, Claude Code drops it from idle sessions' status lines;
   Cockpit keeps the last window it saw (in `data/cockpit/limits.json`) and shows it full,
   "new window", until a session reports the next one.
+- **Updates** (Settings → General → Updates: "Check for updates" and "Install updates by
+  themselves", both on by default). A minute after Herdr starts, then once a day (an hour
+  after GitHub couldn't be reached), and only while Herdr's window shows, it asks
+  `api.github.com/repos/blacksrc/herdr-cockpit/releases/latest` (curl, User-Agent
+  `herdr-cockpit`; a 404 means no release yet). A newer release (not a draft or a
+  pre-release, a plain `vX.Y.Z` tag, both files on this repository's download path) is
+  downloaded to `data/cockpit/update/`, checked against `SHA256SUMS`, unpacked with fresh
+  file times (`tar -m`), checked to be Cockpit at that version, and checked with `herdr-app
+  check`. Then it's moved in file by file (renames, `main.js` last, then touched), after the
+  old folder is copied to `update/previous`; a move that fails puts the old files back. Files
+  the release doesn't have (Herdr's `gpui-kit.d.ts`, say) stay. A swap cut short is finished
+  at the next start (`update.json` says one is under way; a lock in `update/swap.lock`, stale
+  after 2 minutes, keeps two from running at once). The reload then shows a Herdr note
+  "Cockpit updated to 0.2.0" with the notes' first line; clicking it opens the release page.
+  A version that failed isn't tried again by itself for 6 hours. A copy that's a link, a git
+  checkout or the `mods/cockpit` folder of Cockpit's own repository never replaces itself
+  (it still says when a version is out).
+- Settings' card says "Cockpit 0.2.0" and "Up to date · checked 14:02", "0.3.0 is out: …",
+  "Installing 0.3.0…", "Updated from 0.1.0", "Couldn't update to 0.3.0: …" (red, Try
+  again), "No releases yet" or "Couldn't reach GitHub"; Check now, Update now and What's new
+  buttons. While an update waits for a click or failed, the panel's Settings icon has an
+  amber dot, and Settings opens on General.
+- The panel remembers its tab in `data/cockpit/ui.json` (Herdr's localStorage keeps one
+  store per set of props, and the panel's props change with its height).
 
 ## Built from
 
@@ -195,9 +221,15 @@ item on or off.
 - **Herdr functions:** `agents`, `focused`, `theme`, `settings`, `exec` (and `hc send` through
   it), `readTextFile`, `writeTextFile`, `watchFolder`, `openOverlay`, `closeOverlay`,
   `nextCommand`, `props`, `run("pane.focus")`, `checking`, `window`, `fetch`, `notify`,
-  `cx.write_to_clipboard`, `fs/promises` (`readdir`, `unlink`).
+  `cx.write_to_clipboard`, and `fs/promises` (`mkdir`, `readdir`, `unlink`).
 - **Commands:** `cockpit.panel`, `cockpit.settings`, `cockpit.connect`, `cockpit.disconnect`,
-  `cockpit.claude` and `cockpit.network` (the panel on that tab), `cockpit.speedtest`.
+  `cockpit.claude` and `cockpit.network` (the panel on that tab), `cockpit.speedtest`,
+  `cockpit.update` (check now and install a newer version), `cockpit.whatsnew` (the notes).
+- **Releases:** release-please (`.github/workflows/release.yml`,
+  `release-please-config.json`) bumps `package.json` and `mods/cockpit/mod.json` in a release
+  pull request; merged, a second job runs `pnpm verify`, checks the versions match the tag
+  (`scripts/check-versions.ts`) and attaches `git archive --prefix=cockpit/
+  HEAD:mods/cockpit` as `cockpit.tar.gz`, with `SHA256SUMS`.
 - **Settings file:** `~/.config/herdr-app/data/cockpit/config.json`, every setting written out.
 
 ## Watch out
@@ -208,6 +240,13 @@ item on or off.
   closes (`src/host/jobs.ts`), or that work never runs again.
 - curl's `-w` reads its format from a file when the value starts with "@": start it with
   "\n".
+- Herdr reloads a mod when one of its files gets a new modification time: a rename that
+  keeps the old time (tar's default, `cp -p`) doesn't count. A program the mod started
+  (`exec`) keeps running through a reload and a layout switch.
+- A mod's `readTextFile` and `fs` read under the home folder and write under
+  `~/.config/herdr-app`; elsewhere a read comes back empty. Right after a reload a read can
+  come back empty too: the updater re-reads before it trusts one, and changes `update.json`
+  by reading it, editing and writing it back with `writeTextFile`'s check, never from memory.
 - A popup opened from a key or the palette lands at the pointer, which may be outside
   the window: the panel is a `window` overlay with an explicit `at` instead.
 - A window or dialog with no `height` is as tall as its content and follows it, but a
@@ -260,3 +299,6 @@ item on or off.
   `config.json` by hand changes the strip within a second.
 - Connect shows the change, writes a backup, and the person's status line still prints the
   same. Disconnect puts back the original command, byte for byte.
+- A newer release installs within a minute of Herdr starting, the mod reloads by itself,
+  and the note says which version it updated to; a release whose sum doesn't match changes
+  nothing and says why.

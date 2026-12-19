@@ -43,17 +43,19 @@ export function control(el: NativeElement, onClick: (cx: Context) => void): Nati
     });
 }
 
-/** A square icon button, dim until hovered, as in Herdr's own lists. */
+/** A square icon button, dim until hovered, as in Herdr's own lists; `dot` marks it for attention. */
 export function iconButton(
   id: string,
   name: IconName,
   tip: string,
   p: Palette,
   onClick: (cx: Context) => void,
+  dot: Color | null = null,
 ): NativeElement {
   return control(
     h_flex()
       .id(id)
+      .relative()
       .flex_none()
       .size(SIZE.iconButton)
       .items_center()
@@ -62,7 +64,20 @@ export function iconButton(
       .text_color(p.muted)
       .hover((s) => s.bg(p.hover).text_color(p.foreground))
       .tooltip(tip)
-      .child(svg(`mods/cockpit/icons/${name}.svg`).size(SIZE.icon).flex_none()),
+      .child(svg(`mods/cockpit/icons/${name}.svg`).size(SIZE.icon).flex_none())
+      .when(dot !== null, (el) =>
+        el.child(
+          div()
+            .absolute()
+            .top(3)
+            .right(3)
+            .size(7)
+            .rounded(3.5)
+            .border_1()
+            .border_color(p.popover)
+            .bg(dot ?? p.warn),
+        ),
+      ),
     onClick,
   );
 }

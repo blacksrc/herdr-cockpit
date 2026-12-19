@@ -2,12 +2,17 @@
   "place": "none",
   "version": "0.1.0",
   "title": "Cockpit",
-  "overlay": { "kind": "dialog", "width": 460 },
+  "overlay": {
+    "kind": "dialog",
+    "width": 460
+  },
   "palette": [
     {
       "title": "Cockpit",
       "command": "mod.open",
-      "args": { "name": "cockpit" },
+      "args": {
+        "name": "cockpit"
+      },
       "words": "set up setup install instruments tokens usage limits speed fuel claude quota"
     },
     {
@@ -24,6 +29,11 @@
       "title": "Cockpit: speed test",
       "command": "cockpit.speedtest",
       "words": "network internet speed test download upload bandwidth"
+    },
+    {
+      "title": "Cockpit: update",
+      "command": "cockpit.update",
+      "words": "update upgrade new version release cockpit"
     }
   ]
 }

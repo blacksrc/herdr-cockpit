@@ -87,6 +87,7 @@ export interface CockpitConfig {
   pollSec: number;
   animation: Animation;
   net: { ping: boolean; light: boolean; hideIp: boolean };
+  updates: { check: boolean; auto: boolean };
 }
 
 export interface Choice {
@@ -767,6 +768,21 @@ export const FIELDS: readonly Field[] = [
     "Shows the address the internet sees as dots until you click it, so it doesn't end up in a screen share or a screenshot.",
   ),
 
+  bool(
+    "updates.check",
+    true,
+    "Updates",
+    "Check for updates",
+    "Once a day Cockpit asks GitHub (api.github.com) for its newest release: one small request. Off, it only looks when you click Check now.",
+  ),
+  bool(
+    "updates.auto",
+    true,
+    "Updates",
+    "Install updates by themselves",
+    "A newer release is downloaded, checked against its SHA-256 sum and installed as soon as it's found, and a note says so. Off, Settings shows an Update button instead. A developer's copy (a link or a git checkout) never updates itself.",
+  ),
+
   {
     path: "pace.windowMin",
     type: "int",
@@ -817,13 +833,13 @@ export const FIELDS: readonly Field[] = [
 
 export type SettingsTab = "general" | "strip" | "panel" | "gauges" | "lights" | "network";
 
-/** Settings' tabs, and the sections on each, in order. Sections with nothing on screen (Advanced) are on none. */
+/** Settings' tabs, and the sections on each in the order shown. Sections with nothing on screen (Advanced) are on none. */
 export const SETTINGS_TABS: ReadonlyArray<{
   id: SettingsTab;
   label: string;
   sections: readonly string[];
 }> = [
-  { id: "general", label: "General", sections: ["Display", "Refresh"] },
+  { id: "general", label: "General", sections: ["Updates", "Display", "Refresh"] },
   { id: "strip", label: "Status bar", sections: [STRIP] },
   { id: "panel", label: "Panel", sections: [PANEL, "Agent columns"] },
   { id: "gauges", label: "Gauges", sections: ["Speed", "Fuel", "Context"] },
