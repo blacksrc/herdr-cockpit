@@ -692,42 +692,43 @@ describe("weekly glide path", () => {
   });
 });
 
-describe("5-hour share", () => {
-  const busy = (address: string, windowTokens: number, over: Partial<AgentLite> = {}) =>
-    agent({
-      address,
-      pane: `p-${address}`,
-      name: address,
-      focused: false,
-      activity: { perMin: null, ratePerMin: null, workingSec: 0, waitingSec: 0, windowTokens },
-      ...over,
-    });
-  // 40,000 tokens in the window so far; a point of the limit costs 1,000.
-  const shares = (over: Partial<ModelInput> = {}, config: CockpitConfig = DEFAULT_CONFIG) =>
-    buildModel(
-      input(
-        {
-          agents: [busy("a", 15_200), busy("b", 24_000), busy("c", 100), busy("d", 0)],
-          windowTokens: 40_000,
-          ...over,
-        },
-        config,
-      ),
-    ).agents;
+/** An agent that used `windowTokens` of the 5-hour window. */
+const sharer = (address: string, windowTokens: number) =>
+  agent({
+    address,
+    pane: `p-${address}`,
+    name: address,
+    focused: false,
+    activity: { perMin: null, ratePerMin: null, workingSec: 0, waitingSec: 0, windowTokens },
+  });
 
+/** Four agents' rows, from 40,000 tokens in the window so far; a point of the limit costs 1,000. */
+const shares = (over: Partial<ModelInput> = {}, config: CockpitConfig = DEFAULT_CONFIG) =>
+  buildModel(
+    input(
+      {
+        agents: [sharer("a", 15_200), sharer("b", 24_000), sharer("c", 100), sharer("d", 0)],
+        windowTokens: 40_000,
+        ...over,
+      },
+      config,
+    ),
+  ).agents;
+
+describe("5-hour share", () => {
   it("gives each agent its share of the window, and marks the biggest", () => {
-    const rows = shares();
-    expect(rows.map((r) => [r.name, r.shareLabel, r.shareTop])).toEqual([
+    const list = shares();
+    expect(list.map((r) => [r.name, r.shareLabel, r.shareTop])).toEqual([
       ["a", "38%", false],
       ["b", "60%", true],
       ["c", "<1%", false],
       ["d", "0%", false],
     ]);
-    expect(rows[0]?.share).toBeCloseTo(0.38, 5);
-    expect(rows[0]?.shareDetail).toBe(
+    expect(list[0]?.share).toBeCloseTo(0.38, 5);
+    expect(list[0]?.shareDetail).toBe(
       "a: 38% of the tokens used in this 5-hour window (15.2k of 40k), about 15 points of the limit.",
     );
-    expect(rows[2]?.shareDetail).toContain("under a point of the limit");
+    expect(list[2]?.shareDetail).toContain("under a point of the limit");
   });
 
   it("leaves out the points before the cost of a point is learned, and names in privacy mode", () => {
