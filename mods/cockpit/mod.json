@@ -1,6 +1,6 @@
 {
   "place": "none",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "title": "Cockpit",
   "overlay": {
     "kind": "dialog",
