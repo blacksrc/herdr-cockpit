@@ -974,3 +974,59 @@ describe("recent run-dry estimate", () => {
     expect(buildModel(input()).fiveHour?.note).toBe("on pace");
   });
 });
+
+/** A day's totals: `m` thousand new tokens, mostly cache writes, and its cost if counted. */
+function dayOf(m: number, costUsd: number | null = null) {
+  return { input: m * 100, cacheCreate: m * 800, cacheRead: m * 9000, output: m * 100, costUsd };
+}
+
+describe("daily use", () => {
+  const daily = {
+    days: {
+      "2026-11-14": dayOf(400),
+      "2026-11-25": dayOf(2000),
+      "2026-11-26": dayOf(1000, 12.5),
+      "2026-11-27": dayOf(600, 4.2),
+    },
+    since: NOW - 27 * 3600,
+    scanned: true,
+  };
+
+  it("draws a bar a day for two weeks, today's last, with each day's numbers on hover", () => {
+    const d = buildModel(input({ daily })).daily;
+    expect(d?.bars).toHaveLength(14);
+    expect(d?.bars.map((b) => b.label).join(" ")).toBe("14 15 16 17 18 19 20 21 22 23 24 25 26 27");
+    expect(d?.bars.at(-1)).toMatchObject({ today: true, tokens: 600_000 });
+    expect(d?.max).toBe(2_000_000);
+    expect(d?.scanning).toBe(false);
+    // Counting began on Thursday at 09:00, so only the rest of that day's cost is known.
+    expect(d?.bars.at(-2)?.tip).toBe("Thu 26 Nov: 1M new tokens · $12.50 since 09:00");
+    expect(d?.bars.at(-1)?.tip).toBe("Fri 27 Nov, today: 600k new tokens so far · $4.20");
+    expect(d?.bars.at(-3)?.tip).toBe("Wed 25 Nov: 2M new tokens");
+    expect(d?.bars[1]?.tip).toBe("Sun 15 Nov: nothing used");
+  });
+
+  it("gives the average of the days with use, and the cost counted so far", () => {
+    const d = buildModel(input({ daily })).daily;
+    expect(d?.label).toBe("avg 1M a day");
+    expect(d?.detail).toContain("The average is of the 4 days with any use.");
+    expect(d?.detail).toContain("counted since Thu 26 Nov, 09:00: $16.70 in all.");
+  });
+
+  it("counts the tokens the speedometer counts", () => {
+    const all = withValue(DEFAULT_CONFIG, "speed.count", "all");
+    expect(buildModel(input({ daily }, all)).daily?.bars.at(-1)?.tip).toContain("6M tokens so far");
+    const output = withValue(DEFAULT_CONFIG, "speed.count", "output");
+    expect(buildModel(input({ daily }, output)).daily?.bars.at(-1)?.tokens).toBe(60_000);
+  });
+
+  it("says when it's still reading, and stays away with nothing to show or switched off", () => {
+    const first = buildModel(input({ daily: { days: {}, since: NOW, scanned: false } })).daily;
+    expect(first?.label).toBe("reading past days…");
+    expect(first?.scanning).toBe(true);
+    expect(buildModel(input({ daily: { days: {}, since: NOW, scanned: true } })).daily).toBeNull();
+    expect(buildModel(input()).daily).toBeNull();
+    const off = withValue(DEFAULT_CONFIG, "panel.days", false);
+    expect(buildModel(input({ daily }, off)).daily).toBeNull();
+  });
+});

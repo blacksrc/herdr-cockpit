@@ -11,6 +11,7 @@ import { MAX_ROWS } from "../core/place.ts";
 import type {
   AgentRow,
   AgentStatus,
+  DailyChart,
   FuelModel,
   HeaderTarget,
   Level,
@@ -55,13 +56,13 @@ const NOTE_HEIGHT = 30;
 export type MenuKind = "model" | "effort";
 /** The panel's tabs: Claude's instruments, and the network tool. */
 export type PanelTab = "claude" | "network";
-/** Which limit the glide path chart shows. */
-export type GlideSpan = "fiveHour" | "sevenDay";
+/** What the chart under the fuel gauges shows: a limit's glide path, or daily use. */
+export type GlideSpan = "fiveHour" | "sevenDay" | "days";
 
 export interface PanelActions {
   settings(cx: Context): void;
   tab(tab: PanelTab, cx: Context): void;
-  /** The glide chart's switch: the 5-hour limit or the weekly one. */
+  /** The chart's switch: the 5-hour limit, the weekly one, or daily use. */
   glideSpan(span: GlideSpan, cx: Context): void;
   /** The fuel saver's ×: hides it until that limit resets. */
   hideSaver(key: string, cx: Context): void;
@@ -100,7 +101,7 @@ export interface PanelState {
   /** The setup card, while there's something left to set up; null hides it. */
   setup: SetupState | null;
   tab: PanelTab;
-  /** Which limit the glide path chart shows, when both are known. */
+  /** What the chart shows, when there's more than one to pick from. */
   glideSpan: GlideSpan;
   /** The fuel saver hidden with its ×, by its key, until that limit resets. */
   hiddenSaver: string | null;
@@ -603,11 +604,24 @@ function fuel(m: Model, p: Palette, width: number, a: PanelActions): NativeEleme
     );
 }
 
-/** The glide chart's two limits, picked with the switch beside its title. */
+/** The chart's choices, picked with the switch beside its title. */
 const SPANS: readonly Choice[] = [
   { value: "fiveHour", label: "5-hour" },
   { value: "sevenDay", label: "Weekly" },
+  { value: "days", label: "14 days" },
 ];
+
+/** A lone choice, named where the switch would be. */
+const SPAN_NAMES: Record<GlideSpan, string> = {
+  fiveHour: "5-hour",
+  sevenDay: "weekly",
+  days: "14 days",
+};
+
+/** Room for either title ("Glide path", "Daily use"), so the switch beside it stays put. */
+const TITLE_W = 62;
+/** Between the daily chart's bars. */
+const BAR_GAP = 4;
 
 /** A weekly chart's day this narrow (px) goes without its name. */
 const DAY_LABEL_MIN = 26;
@@ -665,17 +679,153 @@ function saverRow(s: SaverModel, p: Palette, a: PanelActions): NativeElement {
     );
 }
 
+/** The chart's title row: the title, the switch (or the lone choice's name), and its mark on the right. */
+function spanHead(
+  title: string,
+  spans: readonly Choice[],
+  span: GlideSpan,
+  p: Palette,
+  a: PanelActions,
+  after: NativeElement | null,
+  mark: NativeElement,
+): NativeElement {
+  const many = spans.length > 1;
+  return h_flex()
+    .when(many, (el) => el.items_center())
+    .when(!many, (el) => el.items_end())
+    .justify_between()
+    .gap(SPACE.sm)
+    .child(
+      // Only the note after the switch gives way when the row runs short.
+      h_flex()
+        .flex_1()
+        .min_w(0)
+        .when(many, (el) => el.items_center())
+        .when(!many, (el) => el.items_end())
+        .gap(SPACE.sm)
+        .child(
+          div()
+            .flex_none()
+            .when(many, (el) => el.min_w(TITLE_W))
+            .child(sectionTitle(title, p)),
+        )
+        .when(many, (el) =>
+          el.child(
+            segmented("glide-span", spans, span, p, (v, cx) =>
+              a.glideSpan(v === "sevenDay" || v === "days" ? v : "fiveHour", cx),
+            ),
+          ),
+        )
+        .when(!many, (el) =>
+          el.child(
+            div().flex_none().text_size(TEXT.meta).text_color(p.dim).child(SPAN_NAMES[span]),
+          ),
+        )
+        .when(after !== null, (el) => el.child(after ?? div())),
+    )
+    .child(mark);
+}
+
+/** Daily use: a bar a day for the last two weeks, today's brightest, each day's numbers on hover. */
+function daily(
+  d: DailyChart,
+  p: Palette,
+  width: number,
+  spans: readonly Choice[],
+  a: PanelActions,
+): NativeElement {
+  const n = Math.max(1, d.bars.length);
+  const barW = Math.max(2, Math.floor((width - BAR_GAP * (n - 1)) / n));
+  // What's left over, split either side.
+  const pad = Math.max(0, Math.floor((width - n * barW - (n - 1) * BAR_GAP) / 2));
+  return v_flex()
+    .id("panel-glide")
+    .gap(SPACE.sm)
+    .child(
+      spanHead(
+        "Daily use",
+        spans,
+        "days",
+        p,
+        a,
+        null,
+        div()
+          .id("daily-mark")
+          .flex_none()
+          .text_size(TEXT.meta)
+          .text_color(p.muted)
+          .tooltip(d.detail)
+          .child(d.label),
+      ),
+    )
+    .child(
+      h_flex()
+        .id("daily-chart")
+        .w(width)
+        .h(CHART_HEIGHT)
+        .pl(pad)
+        .items_end()
+        .gap(BAR_GAP)
+        .children(
+          d.bars.map((b, i) =>
+            v_flex()
+              .id(`daily-bar-${i}`)
+              .flex_none()
+              .w(barW)
+              .h(CHART_HEIGHT)
+              .justify_end()
+              .tooltip(b.tip)
+              .child(
+                div()
+                  .w(barW)
+                  .h(b.tokens > 0 ? Math.max(2, Math.round((b.tokens / d.max) * CHART_HEIGHT)) : 1)
+                  .rounded_t(2)
+                  .bg(b.today ? p.accent : b.tokens > 0 ? alpha(p.accent, "73") : p.border),
+              ),
+          ),
+        ),
+    )
+    .child(
+      // Each day's date under its bar, today's brighter.
+      h_flex()
+        .w(width)
+        .h(14)
+        .pl(pad)
+        .gap(BAR_GAP)
+        .text_size(TEXT.micro)
+        .text_color(p.dim)
+        .children(
+          d.bars.map((b) =>
+            div()
+              .flex_none()
+              .w(barW)
+              .text_center()
+              .when(b.today, (el) => el.text_color(p.foreground).font_medium())
+              .child(b.label),
+          ),
+        ),
+    );
+}
+
 function glide(
   m: Model,
   p: Palette,
   width: number,
   pick: GlideSpan,
   a: PanelActions,
+  cfg: CockpitConfig,
 ): NativeElement | null {
-  // The one picked; the other when only it is known.
-  const g = pick === "sevenDay" ? (m.weekGlide ?? m.glide) : (m.glide ?? m.weekGlide);
+  // The choices there's something to show for; the one picked, or the first.
+  const has = (v: Choice["value"]): boolean =>
+    v === "days"
+      ? m.daily !== null
+      : cfg.panel.glide && (v === "sevenDay" ? m.weekGlide : m.glide) !== null;
+  const spans = SPANS.filter((s) => has(s.value));
+  const picked = (spans.find((s) => s.value === pick) ?? spans[0])?.value;
+  if (picked === undefined) return null;
+  if (picked === "days") return m.daily ? daily(m.daily, p, width, spans, a) : null;
+  const g = picked === "sevenDay" ? m.weekGlide : m.glide;
   if (!g) return null;
-  const both = m.glide !== null && m.weekGlide !== null;
   const weekly = g.span === "sevenDay";
   const gl = g.glide;
   const color =
@@ -702,51 +852,31 @@ function glide(
     .id("panel-glide")
     .gap(SPACE.sm)
     .child(
-      h_flex()
-        .when(both, (el) => el.items_center())
-        .when(!both, (el) => el.items_end())
-        .justify_between()
-        .child(
-          h_flex()
-            .when(both, (el) => el.items_center())
-            .when(!both, (el) => el.items_end())
-            .gap(SPACE.sm)
-            .child(sectionTitle("Glide path", p))
-            .when(both, (el) =>
-              el.child(
-                segmented("glide-span", SPANS, g.span, p, (v, cx) =>
-                  a.glideSpan(v === "sevenDay" ? "sevenDay" : "fiveHour", cx),
-                ),
-              ),
-            )
-            .when(!both, (el) =>
-              el.child(
-                div()
-                  .text_size(TEXT.meta)
-                  .text_color(p.dim)
-                  .child(weekly ? "weekly" : "5-hour"),
-              ),
-            )
-            // Against your usual window, the faint line.
-            .when(g.usual !== null, (el) =>
-              el.child(
-                div()
-                  .id("glide-usual")
-                  .text_size(TEXT.meta)
-                  .text_color(p.muted)
-                  .tooltip(g.usual?.detail ?? "")
-                  .child(`· ${g.usual?.text ?? ""}`),
-              ),
-            ),
-        )
-        .child(
-          div()
-            .id("glide-mark")
-            .text_size(TEXT.meta)
-            .text_color(gl.level === "idle" ? p.muted : color)
-            .tooltip(explain)
-            .child(gl.label),
-        ),
+      spanHead(
+        "Glide path",
+        spans,
+        g.span,
+        p,
+        a,
+        // Against your usual window, the faint line.
+        g.usual === null
+          ? null
+          : div()
+              .id("glide-usual")
+              .min_w(0)
+              .truncate()
+              .text_size(TEXT.meta)
+              .text_color(p.muted)
+              .tooltip(g.usual.detail)
+              .child(`· ${g.usual.text}`),
+        div()
+          .id("glide-mark")
+          .flex_none()
+          .text_size(TEXT.meta)
+          .text_color(gl.level === "idle" ? p.muted : color)
+          .tooltip(explain)
+          .child(gl.label),
+      ),
     )
     .child(
       glideChart({
@@ -1186,7 +1316,7 @@ export function renderPanel(
   const lights = cfg.panel.lights && net === null ? m.lights : [];
   const top = header(m, p, state, a);
   const target = m.header.target;
-  const glideSection = cfg.panel.glide ? glide(m, p, inner, state.glideSpan, a) : null;
+  const glideSection = glide(m, p, inner, state.glideSpan, a, cfg);
   const saver = m.saver !== null && m.saver.key !== state.hiddenSaver ? m.saver : null;
   const rangeAlone = !cfg.panel.speed && cfg.panel.range ? rangeRow(m, p) : null;
 

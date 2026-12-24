@@ -41,7 +41,8 @@ Or tell your Herdr agent: "Add herdr.dev/mods/blacksrc/herdr-cockpit".
   Never into an agent asking you something or showing a menu. Switch it off in Settings.
 - **The panel** (click the strip) has two tabs:
   - **Claude:** everything at full size, a glide path chart of the 5-hour window with your
-    usual one faintly behind it, or of the week, day by day (a switch picks which), and
+    usual one faintly behind it, or of the week, day by day, or your daily use over the
+    last 14 days, a bar a day with its tokens and cost on hover (a switch picks which), and
     each agent's context, prompt cache, share of the 5-hour window (which one is using up
     your limit) and what it's doing right now ("editing hub.ts", "waiting for you · 3m").
     Click an agent to jump to it, or the model or effort in the header to change them.

@@ -6,6 +6,7 @@
 
 import { cloneConfig, DEFAULT_CONFIG, type CockpitConfig } from "./config.ts";
 import type { UsualWindow, WindowRecord } from "./ghost.ts";
+import { dayKey, lastDays, type DayTotals, type History } from "./history.ts";
 import type { AccountLimits } from "./limits.ts";
 import type { AgentLite, AgentStatus, ModelInput } from "./model.ts";
 import type { TapReading } from "./tap.ts";
@@ -193,6 +194,31 @@ function sampleCurve(opened: number, now: number): Array<{ t: number; tokens: nu
 }
 
 /** Everything the views need, made up, as of `now` (unix seconds). */
+/** New tokens (millions) a day over two weeks, oldest first: quieter weekends, today half done. */
+const DAILY_M = [1.4, 1.9, 0.3, 0.2, 1.6, 2.3, 1.8, 2.6, 1.2, 0.4, 0, 1.7, 2.1, 1.1] as const;
+/** Cost counted for the last three days (from 09:00 on the first of them). */
+const DAILY_USD = [11.2, 16.85, 9.4] as const;
+
+/** Two weeks of daily use, cost counted for the last three days. */
+function sampleDaily(now: number): Pick<History, "days" | "since" | "scanned"> {
+  const midnights = lastDays(now);
+  const days: Record<string, DayTotals> = {};
+  midnights.forEach((from, i) => {
+    const m = DAILY_M[i] ?? 0;
+    if (m === 0) return;
+    const usd = DAILY_USD[i - (midnights.length - DAILY_USD.length)] ?? null;
+    days[dayKey(from)] = {
+      input: Math.round(m * 0.04e6),
+      cacheCreate: Math.round(m * 0.86e6),
+      cacheRead: Math.round(m * 9e6),
+      output: Math.round(m * 0.1e6),
+      costUsd: usd,
+    };
+  });
+  const firstCost = midnights[midnights.length - DAILY_USD.length] ?? now;
+  return { days, since: firstCost + 9 * 3600, scanned: true };
+}
+
 export function demoInput(now: number): ModelInput {
   const readings = AGENTS.map((a, i) => reading(i + 1, a, now, i === 0));
   const first = readings[0];
@@ -233,6 +259,7 @@ export function demoInput(now: number): ModelInput {
     service: null,
     usual: sampleUsual(),
     weeks: [sampleWeek(now)],
+    daily: sampleDaily(now),
   };
 }
 

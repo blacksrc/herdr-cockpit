@@ -54,6 +54,7 @@ import {
 import { demoConfig, demoInput } from "../core/demo.ts";
 import type { Action } from "../core/doing.ts";
 import { FIVE_HOUR_SHAPE, usualWindow, WEEK_SHAPE, type UsualWindow } from "../core/ghost.ts";
+import { emptyHistory } from "../core/history.ts";
 import {
   heldAt,
   limitName,
@@ -87,6 +88,7 @@ import {
   TAIL_SCRIPT,
   type TailChunk,
 } from "../core/transcript.ts";
+import { DailyUse } from "./daily.ts";
 import { paths } from "./env.ts";
 import { Jobs } from "./jobs.ts";
 import { WindowFile } from "./window-file.ts";
@@ -182,6 +184,8 @@ class Hub {
   private usual: UsualWindow | null = null;
   /** The weekly windows seen, for the weekly chart's line (weeks.json). */
   private readonly weeks = new WindowFile("weeks.json", WEEK_SHAPE);
+  /** Tokens and cost per day (days.json), for the daily use chart. */
+  private readonly daily = new DailyUse();
   /** Where the transcripts beyond one pass's share take turns from. */
   private readTurn = 0;
   private readonly history = new LimitHistory();
@@ -297,6 +301,19 @@ class Hub {
     // (to type "continue" into it when it resets).
     const hidden = herdrWindow()?.visible === false;
     if (hidden && !this.mayHold(now / 1000)) return;
+    // Daily use reads only what's new since its last look, so it can wait while hidden.
+    if (!hidden && this.config.panel.days && this.daily.due(now)) {
+      this.daily.busy = true;
+      this.job(
+        view,
+        cx,
+        () => this.daily.pass(this.claudeDir()),
+        () => {
+          this.daily.busy = false;
+          this.publish();
+        },
+      );
+    }
     const active = !hidden && (this.anyWorking() || now - this.lastActivity < ACTIVE_FOR_MS);
     const every = active
       ? this.config.pollSec * 1000
@@ -421,6 +438,7 @@ class Hub {
       await this.fives.load();
       this.usual = usualWindow(this.fives.windows, Date.now() / 1000);
       await this.weeks.load();
+      await this.daily.load();
       await this.loadAllTaps();
       for (;;) {
         try {
@@ -505,6 +523,7 @@ class Hub {
       const known = this.readings.get(reading.sessionId);
       if (known && known.at > reading.at) continue;
       this.readings.set(reading.sessionId, reading);
+      this.daily.noteCost(reading.sessionId, reading.costUsd, reading.at);
       this.lastActivity = Math.max(this.lastActivity, reading.at * 1000);
       changed = true;
     }
@@ -1397,6 +1416,7 @@ class Hub {
       service: this.service(),
       usual: this.usual,
       weeks: this.weeks.windows,
+      daily: this.config.panel.days ? (this.daily.history ?? emptyHistory(now)) : null,
       agents: list,
       focusedTerminal: focused()?.terminal ?? null,
       connected: this.connected,

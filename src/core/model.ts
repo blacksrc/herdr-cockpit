@@ -28,12 +28,14 @@ import {
 } from "./glide.ts";
 import type { Action } from "./doing.ts";
 import { findWindow, usedAt, type UsualWindow, type WindowRecord } from "./ghost.ts";
+import { HISTORY_DAYS, historyDays, type History } from "./history.ts";
 import { limitName, RESUME_DELAY_SEC, type LimitHit } from "./hold.ts";
 import type { AccountLimits } from "./limits.ts";
 import { averagePace, FIVE_HOURS, SEVEN_DAYS, speedLimit, type PaceInfo } from "./pace.ts";
 import { scaleTicks } from "./speed.ts";
 import { STATUS_PAGE, type ServiceStatus } from "./status.ts";
 import type { TapReading } from "./tap.ts";
+import { countTokens } from "./transcript.ts";
 
 export type Level = "ok" | "warn" | "crit" | "idle";
 export type AgentStatus = "working" | "blocked" | "done" | "idle";
@@ -116,6 +118,8 @@ export interface ModelInput {
   usual?: UsualWindow | null;
   /** The weekly windows Cockpit recorded (weeks.json), for the weekly chart's line. */
   weeks?: readonly WindowRecord[];
+  /** Daily use (days.json), when it's switched on. */
+  daily?: Pick<History, "days" | "since" | "scanned"> | null;
 }
 
 export interface TapeModel {
@@ -330,6 +334,31 @@ export interface HeaderTarget {
   effort: string | null;
 }
 
+/** One day of the daily use chart. */
+export interface DailyBar {
+  /** Local midnight, unix seconds. */
+  from: number;
+  /** Its day of the month, under its bar. */
+  label: string;
+  tokens: number;
+  today: boolean;
+  /** "Tue 22 Dec: 1.2M new tokens · $14.20". */
+  tip: string;
+}
+
+export interface DailyChart {
+  /** Oldest first, today's last. */
+  bars: DailyBar[];
+  /** The tallest bar's tokens, at least 1. */
+  max: number;
+  /** Still reading the past two weeks, the first time. */
+  scanning: boolean;
+  /** Right of the title: "avg 1.2M a day", or "reading past days…". */
+  label: string;
+  /** Its tooltip. */
+  detail: string;
+}
+
 export interface Model {
   tape: TapeModel;
   /** The panel's range line. */
@@ -343,6 +372,8 @@ export interface Model {
   spare: SpareModel | null;
   /** While a limit runs dry before its reset: an agent to step down. */
   saver: SaverModel | null;
+  /** Tokens per day over the last two weeks. */
+  daily: DailyChart | null;
   context: ContextModel | null;
   agents: AgentRow[];
   lights: Light[];
@@ -1182,6 +1213,93 @@ export function smartPick(
   return null;
 }
 
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+/** Which tokens a day's bar counts, as the speedometer does. */
+const DAY_UNITS = {
+  new: ["new tokens", "New tokens (input, cache writes and output; not cache reads)"],
+  all: ["tokens", "Tokens (cache reads included)"],
+  output: ["output tokens", "Output tokens"],
+} as const;
+
+/** "Tue 22 Dec". */
+function dayName(t: number): string {
+  const d = new Date(t * 1000);
+  return `${formatWeekday(t)} ${d.getDate()} ${MONTHS[d.getMonth()] ?? ""}`;
+}
+
+function usd(v: number): string {
+  return `$${v.toFixed(2)}`;
+}
+
+/** The daily use chart: a bar a day, with its cost from the day Cockpit began counting it. */
+function dailyChart(input: ModelInput): DailyChart | null {
+  const d = input.daily;
+  const { config, now } = input;
+  if (!d || !config.panel.days) return null;
+  const [unit, unitLong] = DAY_UNITS[config.speed.count];
+  const clock = config.display.clock;
+  const days = historyDays(d.days, now);
+  let costSum = 0;
+  let costKnown = false;
+  const bars = days.map((day, i): DailyBar => {
+    const tokens = countTokens(day.totals, config.speed.count);
+    const until = days[i + 1]?.from ?? Infinity;
+    const cost = day.totals.costUsd;
+    const parts = [
+      tokens > 0 ? `${formatTokens(tokens)} ${unit}${day.today ? " so far" : ""}` : "nothing used",
+    ];
+    if (cost !== null && cost > 0) {
+      costSum += cost;
+      costKnown = true;
+      // Counting began that day: the cost covers only the rest of it.
+      const from =
+        d.since > day.from && d.since < until ? ` since ${formatClock(d.since, clock)}` : "";
+      parts.push(`${usd(cost)}${from}`);
+    }
+    return {
+      from: day.from,
+      label: String(new Date(day.from * 1000).getDate()),
+      tokens,
+      today: day.today,
+      tip: `${dayName(day.from)}${day.today ? ", today" : ""}: ${parts.join(" · ")}`,
+    };
+  });
+  const used = bars.filter((b) => b.tokens > 0);
+  if (d.scanned && used.length === 0) return null;
+  const avg = used.reduce((s, b) => s + b.tokens, 0) / Math.max(1, used.length);
+  const since = `${dayName(d.since)}, ${formatClock(d.since, clock)}`;
+  const costNote = costKnown
+    ? `Cost is Claude Code's own estimate, from its status line, counted since ${since}: ${usd(costSum)} in all.`
+    : `Cost is counted from ${since} on, from Claude Code's status line.`;
+  return {
+    bars,
+    max: Math.max(1, ...bars.map((b) => b.tokens)),
+    scanning: !d.scanned,
+    label: !d.scanned ? "reading past days…" : `avg ${formatTokens(avg)} a day`,
+    detail: !d.scanned
+      ? `Reading the last ${HISTORY_DAYS} days of Claude Code's transcripts, once. Only totals per day are kept, in days.json.`
+      : [
+          `${unitLong} per day over the last ${HISTORY_DAYS} days, read from Claude Code's transcripts, as on the speedometer.`,
+          `The average is of the ${used.length} ${used.length === 1 ? "day" : "days"} with any use.`,
+          costNote,
+        ].join(" "),
+  };
+}
+
 export function buildModel(input: ModelInput): Model {
   const { config, now, readings } = input;
   const privacy = config.display.privacy;
@@ -1281,6 +1399,7 @@ export function buildModel(input: ModelInput): Model {
     weekGlide: weekChart(sevenDay, input),
     spare: spareModel(fiveHour, sevenDay),
     saver: saverModel(input, rows, fiveHour, sevenDay),
+    daily: dailyChart(input),
     context,
     agents: rows,
     lights: lights(input, tapeModel, fiveHour, sevenDay, context, rows),

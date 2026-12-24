@@ -1,5 +1,5 @@
-// What the panel remembers between runs: the tab it showed last, and which
-// limit its glide chart showed, in data/cockpit/ui.json. Herdr's localStorage
+// What the panel remembers between runs: the tab it showed last, and what
+// its chart showed (a limit's glide path, or daily use), in data/cockpit/ui.json. Herdr's localStorage
 // keeps one store per set of a copy's props, and the panel's props change with
 // its height, so it left a file per height and read back a different one after
 // a restart.
@@ -9,7 +9,7 @@ import { readTextFile, writeTextFile } from "herdr";
 import { paths } from "./env.ts";
 
 export type RememberedTab = "claude" | "network";
-export type RememberedSpan = "fiveHour" | "sevenDay";
+export type RememberedSpan = "fiveHour" | "sevenDay" | "days";
 
 export interface UiState {
   panelTab: RememberedTab;
@@ -17,6 +17,10 @@ export interface UiState {
 }
 
 const file = () => `${paths().configDir}/ui.json`;
+
+function spanOf(v: unknown): RememberedSpan {
+  return v === "sevenDay" || v === "days" ? v : "fiveHour";
+}
 
 /** ui.json's fields that make sense; Claude's tab and the 5-hour chart otherwise. */
 export function parseUi(text: string | null): UiState {
@@ -30,7 +34,7 @@ export function parseUi(text: string | null): UiState {
     typeof v === "object" && v !== null ? Object.getOwnPropertyDescriptor(v, key)?.value : null;
   return {
     panelTab: field("panelTab") === "network" ? "network" : "claude",
-    glideSpan: field("glideSpan") === "sevenDay" ? "sevenDay" : "fiveHour",
+    glideSpan: spanOf(field("glideSpan")),
   };
 }
 

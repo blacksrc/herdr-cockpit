@@ -37,6 +37,7 @@ export interface CockpitConfig {
     saver: boolean;
     glide: boolean;
     ghost: boolean;
+    days: boolean;
     agents: boolean;
     lights: boolean;
   };
@@ -313,6 +314,14 @@ export const FIELDS: readonly Field[] = [
     "Usual window",
     "A faint line on the glide path chart: how much of your 5-hour limit you usually use by each point of the window, the median of the last windows Cockpit saw (kept in windows.json next to config.json: times and percentages only). It shows once Cockpit has seen 3 windows.",
     "A faint line of your usual 5-hour window",
+  ),
+  bool(
+    "panel.days",
+    true,
+    PANEL,
+    "Daily use",
+    "A chart of the last 14 days, a bar a day, as the third choice beside the glide paths. The first time, Cockpit reads two weeks of transcripts in the background; then only what's new, every few minutes. It keeps totals per day in days.json next to config.json (dates and numbers only). Cost shows from the day it's turned on: Claude Code's own estimate, from its status line.",
+    "A bar a day for the last 14 days",
   ),
   bool(
     "panel.agents",

@@ -100,6 +100,25 @@ item on or off.
     before); and the projection at the average pace since the week opened, as the 7-day
     gauge's note goes by. Before Cockpit has seen the start of the week, the line starts
     where it first saw it, and the mark's tooltip says since when;
+  - daily use (Settings → Panel → Daily use, on): a third choice, "14 days", on the same
+    switch (the only one shown when no limit is known; the title then reads "Daily use",
+    and the title keeps 62px either way, so the switch stays put). A bar a day for the last
+    14 days, 4px apart, as tall as the day's tokens against the busiest day (counted as the
+    speedometer counts them), today's in the accent color and the rest fainter, each day's
+    date under its bar (today's brighter) and on hover "Tue 22 Dec: 1.2M new tokens ·
+    $14.20". On the right, "avg 1.2M a day" (the average of the days with any use). The
+    first time, Cockpit reads every transcript written to in the last 15 days, in the
+    background ("reading past days…" until done), through a shell script that prints only
+    each assistant message's time, id and four token counts (Herdr's QuickJS would choke
+    on the JSON); then, every 5 minutes while the window shows, only what was written
+    since. It keeps per day the four token counts and the cost, per transcript how far it
+    was read (under a hash of its path, never the path), and per session its last cost, in
+    `data/cockpit/days.json`, written only if nobody else wrote it since it was read (so
+    two Herdr windows never count anything twice). Each message counts once (by its id);
+    a transcript first seen after that first read counts only from then on (a fork starts
+    with copies). Cost is Claude Code's own estimate from its status line: each session's
+    running total, the rise since it was last seen added to that day, counted from when
+    daily use began (that day's tooltip says "since 09:00");
   - agents: column heads, then a row per Claude Code agent (40px, 8px corners, the focused
     one highlighted): a status dot, its name with "now doing" under it, and the chosen
     columns: context (bar and percent), prompt cache, speed, 5h share, cost, lines changed,

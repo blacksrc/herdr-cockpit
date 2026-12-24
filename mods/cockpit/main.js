@@ -129,6 +129,7 @@ const FIELDS = [
 	bool("panel.saver", true, PANEL, "Fuel saver", "When a limit is set to run dry before it resets (the PACE light), a line under the fuel gauges offers to step the agent using the most down one model (Opus to Sonnet, say) or one effort level. Nothing changes until you click; it types /model or /effort, as the header's menus do."),
 	bool("panel.glide", true, PANEL, "Glide path chart", "A chart of the 5-hour window, or of the week (the switch beside its title): your real use against the straight line that would empty it exactly at the reset, with where this pace takes you. The week's line is drawn from what Cockpit sees, kept in weeks.json next to config.json (times and percentages only)."),
 	bool("panel.ghost", true, PANEL, "Usual window", "A faint line on the glide path chart: how much of your 5-hour limit you usually use by each point of the window, the median of the last windows Cockpit saw (kept in windows.json next to config.json: times and percentages only). It shows once Cockpit has seen 3 windows.", "A faint line of your usual 5-hour window"),
+	bool("panel.days", true, PANEL, "Daily use", "A chart of the last 14 days, a bar a day, as the third choice beside the glide paths. The first time, Cockpit reads two weeks of transcripts in the background; then only what's new, every few minutes. It keeps totals per day in days.json next to config.json (dates and numbers only). Cost shows from the day it's turned on: Claude Code's own estimate, from its status line.", "A bar a day for the last 14 days"),
 	bool("panel.agents", true, PANEL, "Agents", "Every Claude Code agent in Herdr, one row each. Click a row to jump to its pane."),
 	bool("panel.lights", true, PANEL, "Warning lights", "Every warning light at the bottom of the panel, lit or dark, so you can see what's being watched."),
 	bool("agents.context", true, "Agent columns", "Context", "How full each agent's context window is, as a bar and a percentage."),
@@ -652,7 +653,7 @@ function parseTapCommand(cmd) {
 		parsed: false
 	};
 }
-function isObj$10(v) {
+function isObj$11(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 function errorMessage(e) {
@@ -673,7 +674,7 @@ function readSettings(text) {
 			message: `settings.json isn't valid JSON (${errorMessage(e)}). Fix it first; Cockpit won't overwrite it.`
 		};
 	}
-	if (!isObj$10(root)) return {
+	if (!isObj$11(root)) return {
 		ok: false,
 		reason: "not-object",
 		message: "settings.json doesn't hold a JSON object."
@@ -705,7 +706,7 @@ function planConnect(text, pathExpr) {
 			after
 		};
 	}
-	if (!isObj$10(existing)) return {
+	if (!isObj$11(existing)) return {
 		ok: false,
 		reason: "unsupported",
 		message: "statusLine in settings.json isn't an object."
@@ -741,9 +742,9 @@ function planDisconnect(text) {
 	if (!read.ok) return read;
 	const root = read.root;
 	const line = root.statusLine;
-	const command = isObj$10(line) && typeof line.command === "string" ? line.command : null;
+	const command = isObj$11(line) && typeof line.command === "string" ? line.command : null;
 	const parsed = command === null ? { tap: false } : parseTapCommand(command);
-	if (!isObj$10(line) || command === null || !parsed.tap) return {
+	if (!isObj$11(line) || command === null || !parsed.tap) return {
 		ok: false,
 		reason: "not-connected",
 		message: "Claude Code isn't connected to Cockpit."
@@ -778,7 +779,7 @@ function isConnected(text) {
 	const read = readSettings(text);
 	if (!read.ok) return false;
 	const line = read.root.statusLine;
-	return isObj$10(line) && typeof line.command === "string" && parseTapCommand(line.command).tap;
+	return isObj$11(line) && typeof line.command === "string" && parseTapCommand(line.command).tap;
 }
 /** Expands a leading ~ to the home folder. */
 function expandHome(path, home) {
@@ -1040,20 +1041,20 @@ function limitsAt(known, now) {
 		spend: windowAt(known.spend, now)
 	};
 }
-function isObj$9(v) {
+function isObj$10(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
-function num$3(v) {
+function num$4(v) {
 	return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 function numOrNull(v) {
-	return v === null ? null : num$3(v) ?? void 0;
+	return v === null ? null : num$4(v) ?? void 0;
 }
 function parseSeen(v) {
-	if (!isObj$9(v) || !isObj$9(v.window)) return null;
-	const usedPct = num$3(v.window.usedPct);
+	if (!isObj$10(v) || !isObj$10(v.window)) return null;
+	const usedPct = num$4(v.window.usedPct);
 	const resetsAt = numOrNull(v.window.resetsAt);
-	const firstSeen = num$3(v.firstSeen);
+	const firstSeen = num$4(v.firstSeen);
 	if (usedPct === null || resetsAt === void 0 || firstSeen === null) return null;
 	return {
 		window: {
@@ -1065,14 +1066,14 @@ function parseSeen(v) {
 }
 function parseSpend(v) {
 	const seen = parseSeen(v);
-	if (!seen || !isObj$9(v) || !isObj$9(v.window)) return null;
+	if (!seen || !isObj$10(v) || !isObj$10(v.window)) return null;
 	const w = v.window;
 	const period = typeof w.period === "string" ? w.period : null;
 	return {
 		window: {
 			...seen.window,
-			usedUsd: num$3(w.usedUsd),
-			limitUsd: num$3(w.limitUsd),
+			usedUsd: num$4(w.usedUsd),
+			limitUsd: num$4(w.limitUsd),
 			period
 		},
 		firstSeen: seen.firstSeen
@@ -1087,7 +1088,7 @@ function parseKnownLimits(text) {
 	} catch {
 		return NO_LIMITS;
 	}
-	if (!isObj$9(root) || root.v !== 1) return NO_LIMITS;
+	if (!isObj$10(root) || root.v !== 1) return NO_LIMITS;
 	return {
 		fiveHour: parseSeen(root.fiveHour),
 		sevenDay: parseSeen(root.sevenDay),
@@ -1191,7 +1192,7 @@ const SAME_RESET_SEC = 120;
 /** The usual line shows once this many windows were seen. */
 const MIN_WINDOWS = 3;
 const STEP_MIN = 5;
-function isObj$8(v) {
+function isObj$9(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 function finite(v) {
@@ -1284,10 +1285,10 @@ function parseWindows(text, shape = FIVE_HOUR_SHAPE) {
 	} catch {
 		return [];
 	}
-	if (!isObj$8(o) || !Array.isArray(o.windows)) return [];
+	if (!isObj$9(o) || !Array.isArray(o.windows)) return [];
 	const out = [];
 	for (const w of o.windows) {
-		if (!isObj$8(w) || !finite(w.resetsAt) || !Array.isArray(w.samples)) continue;
+		if (!isObj$9(w) || !finite(w.resetsAt) || !Array.isArray(w.samples)) continue;
 		const samples = w.samples.filter((s) => Array.isArray(s) && s.length === 2 && finite(s[0]) && finite(s[1]));
 		out.push({
 			resetsAt: w.resetsAt,
@@ -1295,6 +1296,293 @@ function parseWindows(text, shape = FIVE_HOUR_SHAPE) {
 		});
 	}
 	return out.toSorted((a, b) => a.resetsAt - b.resetsAt).slice(-shape.keep);
+}
+
+// src/core/history.ts
+/** Days the chart shows, today's included. */
+const HISTORY_DAYS = 14;
+/** Transcripts written to this many days back are read. */
+const SCAN_DAYS = 15;
+/** Message ids kept per transcript: one message's lines can straddle two reads. */
+const LAST_IDS = 4;
+const DAY_SEC = 86400;
+/**
+* POSIX sh. Arguments: file, offset, cap. Prints "#SIZE <size> <start>
+* <length>", then one line per assistant message line with usage,
+* "<timestamp> <message id> <input> <cache writes> <cache reads> <output>",
+* then "#END <offset>", the offset just past the last whole line read. A file
+* shorter than the offset is read from its start.
+*
+* Only a line whose first "role" is the assistant's counts (a user line can
+* carry a subagent's usage in its tool result). The usage is the line's last
+* "usage" object, read key by key at its own depth (its "iterations" repeat
+* the same keys); the time is the line's last "timestamp" (the top-level one
+* follows the message). Checked against Claude Code's transcripts with a
+* JSON parser: the same totals, day by day.
+*/
+const HISTORY_SCRIPT = `f=$1; o=$2; cap=$3
+s=$(wc -c < "$f") || exit 1
+s=\${s##* }
+[ "$s" -lt "$o" ] && o=0
+n=$((s - o)); [ "$n" -gt "$cap" ] && n=$cap; [ "$n" -lt 0 ] && n=0
+printf '#SIZE %s %s %s\\n' "$s" "$o" "$n"
+[ "$n" -le 0 ] && exit 0
+tail -c +$((o + 1)) "$f" | head -c "$n" | LC_ALL=C awk -v o="$o" -v n="$n" '
+function lastAt(t,   i, j, rest) {
+  i = 0; rest = $0
+  while ((j = index(rest, t)) > 0) { i += j; rest = substr(rest, j + 1) }
+  return i
+}
+function valueAt(i,   v) { v = substr($0, i, 200); return substr(v, 1, index(v, "\\"") - 1) }
+function usage(p,   seg, m, i, c, d, str, esc, k0, key, v) {
+  seg = substr($0, p, 4000); m = length(seg)
+  d = 0; str = 0; esc = 0; key = ""
+  ui = uc = ur = uo = -1
+  for (i = 1; i <= m; i++) {
+    c = substr(seg, i, 1)
+    if (str) {
+      if (esc) esc = 0
+      else if (c == "\\\\") esc = 1
+      else if (c == "\\"") { str = 0; if (d == 1) key = substr(seg, k0, i - k0) }
+      continue
+    }
+    if (c == "\\"") { str = 1; k0 = i + 1 }
+    else if (c == "{" || c == "[") d++
+    else if (c == "}" || c == "]") { d--; if (d == 0) return 1 }
+    else if (c == ":" && d == 1 && key != "") {
+      v = substr(seg, i + 1, 24); sub(/^ +/, "", v)
+      if (match(v, /^[0-9]+/)) {
+        v = substr(v, 1, RLENGTH) + 0
+        if (key == "input_tokens") ui = v
+        else if (key == "cache_creation_input_tokens") uc = v
+        else if (key == "cache_read_input_tokens") ur = v
+        else if (key == "output_tokens") uo = v
+      }
+      key = ""
+    }
+    else if (c == ",") key = ""
+  }
+  return 0
+}
+{ len = length($0) + 1; if (pos + len > n) exit; pos += len
+  if (!index($0, "\\"usage\\"") || !index($0, "\\"assistant\\"")) next
+  r = index($0, "\\"role\\":\\""); if (!r || substr($0, r + 8, 10) != "assistant\\"") next
+  u = lastAt("\\"usage\\":{"); if (!u || !usage(u + 8) || (ui < 0 && uo < 0)) next
+  t = lastAt("\\"timestamp\\":\\""); if (!t) next
+  ts = valueAt(t + 13)
+  i = index($0, "\\"id\\":\\"msg_"); id = i ? valueAt(i + 6) : ""
+  if (id == "") { i = index($0, "\\"requestId\\":\\""); if (i) id = valueAt(i + 13) }
+  if (id == "") { i = index($0, "\\"uuid\\":\\""); if (i) id = valueAt(i + 8) }
+  if (id == "" || ts == "") next
+  print ts, id, (ui < 0 ? 0 : ui), (uc < 0 ? 0 : uc), (ur < 0 ? 0 : ur), (uo < 0 ? 0 : uo)
+}
+END { print "#END " (o + pos) }'
+`;
+function tokensOf(s) {
+	const v = Number(s);
+	return Number.isFinite(v) && v > 0 ? v : 0;
+}
+/** One line of HISTORY_SCRIPT's output. */
+function parseHistoryRecord(line) {
+	const f = line.split(" ");
+	if (f.length !== 6) return null;
+	const [ts = "", id = ""] = f;
+	const t = Date.parse(ts);
+	if (!Number.isFinite(t) || id === "") return null;
+	return {
+		id,
+		t,
+		model: null,
+		sidechain: false,
+		input: tokensOf(f[2]),
+		cacheCreate: tokensOf(f[3]),
+		cacheRead: tokensOf(f[4]),
+		output: tokensOf(f[5])
+	};
+}
+function emptyHistory(now) {
+	return {
+		days: {},
+		files: {},
+		costs: {},
+		since: now,
+		listedAt: 0,
+		scanned: false
+	};
+}
+/** The local date of a moment (unix seconds): "2026-12-24". */
+function dayKey(t) {
+	const d = /* @__PURE__ */ new Date(t * 1e3);
+	return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+/** The local midnights of the last `count` days, oldest first, today's last (unix seconds). */
+function lastDays(now, count = 14) {
+	const d = /* @__PURE__ */ new Date(now * 1e3);
+	const out = [];
+	for (let back = count - 1; back >= 0; back--) out.push(new Date(d.getFullYear(), d.getMonth(), d.getDate() - back).getTime() / 1e3);
+	return out;
+}
+function oldestKey(now) {
+	return dayKey(lastDays(now)[0] ?? now);
+}
+/**
+* A short key for a transcript's path, so days.json names no folders
+* (cyrb53: 53 bits, base 36).
+*/
+function pathKey(path) {
+	let h1 = 0xdeadbeef;
+	let h2 = 0x41c6ce57;
+	for (let i = 0; i < path.length; i++) {
+		const c = path.charCodeAt(i);
+		h1 = Math.imul(h1 ^ c, 0x9e3779b1);
+		h2 = Math.imul(h2 ^ c, 0x5f356495);
+	}
+	h1 = Math.imul(h1 ^ h1 >>> 16, 0x85ebca6b) ^ Math.imul(h2 ^ h2 >>> 13, 0xc2b2ae35);
+	h2 = Math.imul(h2 ^ h2 >>> 16, 0x85ebca6b) ^ Math.imul(h1 ^ h1 >>> 13, 0xc2b2ae35);
+	return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+function zero() {
+	return {
+		input: 0,
+		cacheCreate: 0,
+		cacheRead: 0,
+		output: 0,
+		costUsd: null
+	};
+}
+/**
+* Counts what a read of a transcript found and moves its mark to `next`.
+* A message counted before (its other lines, or `seen`), one older than the
+* days kept, and one before the mark's `from` are left out. `from` is set
+* when the mark is made.
+*/
+function countEvents(h, key, events, next, now, from, seen) {
+	const mark = h.files[key] ?? {
+		at: 0,
+		last: [],
+		from,
+		grew: now
+	};
+	const oldest = oldestKey(now);
+	const last = [...mark.last];
+	for (const e of events) {
+		if (last.includes(e.id) || seen?.has(e.id)) continue;
+		seen?.add(e.id);
+		last.push(e.id);
+		if (last.length > LAST_IDS) last.shift();
+		const t = e.t / 1e3;
+		if (t < mark.from) continue;
+		const day = dayKey(t);
+		if (day < oldest) continue;
+		const totals = h.days[day] ?? zero();
+		totals.input += e.input;
+		totals.cacheCreate += e.cacheCreate;
+		totals.cacheRead += e.cacheRead;
+		totals.output += e.output;
+		h.days[day] = totals;
+	}
+	const grew = next > mark.at;
+	h.files[key] = {
+		at: Math.max(mark.at, next),
+		last,
+		from: mark.from,
+		grew: grew ? now : mark.grew
+	};
+}
+/**
+* Adds what a session spent since it was last seen to the day it was seen.
+* A session seen for the first time only sets where it starts from (its
+* total may hold days of work); a lower total after a later reading means
+* Claude Code started it over, so all of it is new. A reading older than the
+* one kept is ignored.
+*/
+function addCost(h, sessionId, usd, at) {
+	if (!Number.isFinite(usd) || usd < 0 || !Number.isFinite(at)) return;
+	const before = h.costs[sessionId];
+	if (before !== void 0 && at <= before.at) return;
+	h.costs[sessionId] = {
+		usd,
+		at
+	};
+	if (before === void 0) return;
+	const spent = usd < before.usd ? usd : usd - before.usd;
+	if (spent <= 0) return;
+	const day = dayKey(at);
+	if (day < oldestKey(at)) return;
+	const totals = h.days[day] ?? zero();
+	totals.costUsd = (totals.costUsd ?? 0) + spent;
+	h.days[day] = totals;
+}
+/** Drops days older than the chart, and transcripts and sessions not seen for two weeks. */
+function pruneHistory(h, now) {
+	const oldest = oldestKey(now);
+	const stale = now - 15 * DAY_SEC;
+	for (const key of Object.keys(h.days)) if (key < oldest) delete h.days[key];
+	for (const [key, m] of Object.entries(h.files)) if (m.grew < stale) delete h.files[key];
+	for (const [sid, c] of Object.entries(h.costs)) if (c.at < stale) delete h.costs[sid];
+}
+/** The chart's days, oldest first: a day with nothing used is all zeros. */
+function historyDays(days, now) {
+	const all = lastDays(now);
+	return all.map((from, i) => ({
+		from,
+		totals: days[dayKey(from)] ?? zero(),
+		today: i === all.length - 1
+	}));
+}
+/** days.json's text. */
+function serializeHistory(h) {
+	return `${JSON.stringify({
+		version: 1,
+		...h
+	})}\n`;
+}
+function isObj$8(v) {
+	return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+function num$3(v) {
+	return typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 0;
+}
+function entries(v) {
+	return isObj$8(v) ? Object.entries(v).filter((e) => isObj$8(e[1])) : [];
+}
+/** What days.json holds; null when it's missing or unreadable (counting starts over). */
+function parseHistory(text) {
+	if (text === null) return null;
+	let o;
+	try {
+		o = JSON.parse(text);
+	} catch {
+		return null;
+	}
+	if (!isObj$8(o) || o.version !== 1 || typeof o.since !== "number") return null;
+	const h = emptyHistory(o.since);
+	for (const [key, v] of entries(o.days)) {
+		if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) continue;
+		h.days[key] = {
+			input: num$3(v.input),
+			cacheCreate: num$3(v.cacheCreate),
+			cacheRead: num$3(v.cacheRead),
+			output: num$3(v.output),
+			costUsd: typeof v.costUsd === "number" && Number.isFinite(v.costUsd) ? v.costUsd : null
+		};
+	}
+	for (const [key, v] of entries(o.files)) {
+		const last = Array.isArray(v.last) ? v.last.filter((x) => typeof x === "string").slice(-4) : [];
+		h.files[key] = {
+			at: num$3(v.at),
+			last,
+			from: num$3(v.from),
+			grew: num$3(v.grew)
+		};
+	}
+	for (const [sid, v] of entries(o.costs)) h.costs[sid] = {
+		usd: num$3(v.usd),
+		at: num$3(v.at)
+	};
+	h.listedAt = num$3(o.listedAt);
+	h.scanned = o.scanned === true;
+	return h;
 }
 
 // src/core/hold.ts
@@ -2667,6 +2955,80 @@ function smartPick(cfg, tapeModel, five, seven, context) {
 	if (s.context && context) return "context";
 	return null;
 }
+const MONTHS = [
+	"Jan",
+	"Feb",
+	"Mar",
+	"Apr",
+	"May",
+	"Jun",
+	"Jul",
+	"Aug",
+	"Sep",
+	"Oct",
+	"Nov",
+	"Dec"
+];
+/** Which tokens a day's bar counts, as the speedometer does. */
+const DAY_UNITS = {
+	new: ["new tokens", "New tokens (input, cache writes and output; not cache reads)"],
+	all: ["tokens", "Tokens (cache reads included)"],
+	output: ["output tokens", "Output tokens"]
+};
+/** "Tue 22 Dec". */
+function dayName(t) {
+	const d = /* @__PURE__ */ new Date(t * 1e3);
+	return `${formatWeekday(t)} ${d.getDate()} ${MONTHS[d.getMonth()] ?? ""}`;
+}
+function usd(v) {
+	return `$${v.toFixed(2)}`;
+}
+/** The daily use chart: a bar a day, with its cost from the day Cockpit began counting it. */
+function dailyChart(input) {
+	const d = input.daily;
+	const { config, now } = input;
+	if (!d || !config.panel.days) return null;
+	const [unit, unitLong] = DAY_UNITS[config.speed.count];
+	const clock = config.display.clock;
+	const days = historyDays(d.days, now);
+	let costSum = 0;
+	let costKnown = false;
+	const bars = days.map((day, i) => {
+		const tokens = countTokens(day.totals, config.speed.count);
+		const until = days[i + 1]?.from ?? 1e400;
+		const cost = day.totals.costUsd;
+		const parts = [tokens > 0 ? `${formatTokens(tokens)} ${unit}${day.today ? " so far" : ""}` : "nothing used"];
+		if (cost !== null && cost > 0) {
+			costSum += cost;
+			costKnown = true;
+			const from = d.since > day.from && d.since < until ? ` since ${formatClock(d.since, clock)}` : "";
+			parts.push(`${usd(cost)}${from}`);
+		}
+		return {
+			from: day.from,
+			label: String((/* @__PURE__ */ new Date(day.from * 1e3)).getDate()),
+			tokens,
+			today: day.today,
+			tip: `${dayName(day.from)}${day.today ? ", today" : ""}: ${parts.join(" · ")}`
+		};
+	});
+	const used = bars.filter((b) => b.tokens > 0);
+	if (d.scanned && used.length === 0) return null;
+	const avg = used.reduce((s, b) => s + b.tokens, 0) / Math.max(1, used.length);
+	const since = `${dayName(d.since)}, ${formatClock(d.since, clock)}`;
+	const costNote = costKnown ? `Cost is Claude Code's own estimate, from its status line, counted since ${since}: ${usd(costSum)} in all.` : `Cost is counted from ${since} on, from Claude Code's status line.`;
+	return {
+		bars,
+		max: Math.max(1, ...bars.map((b) => b.tokens)),
+		scanning: !d.scanned,
+		label: !d.scanned ? "reading past days…" : `avg ${formatTokens(avg)} a day`,
+		detail: !d.scanned ? `Reading the last ${14} days of Claude Code's transcripts, once. Only totals per day are kept, in days.json.` : [
+			`${unitLong} per day over the last ${14} days, read from Claude Code's transcripts, as on the speedometer.`,
+			`The average is of the ${used.length} ${used.length === 1 ? "day" : "days"} with any use.`,
+			costNote
+		].join(" ")
+	};
+}
 function buildModel(input) {
 	const { config, now, readings } = input;
 	const privacy = config.display.privacy;
@@ -2748,6 +3110,7 @@ function buildModel(input) {
 		weekGlide: weekChart(sevenDay, input),
 		spare: spareModel(fiveHour, sevenDay),
 		saver: saverModel(input, rows, fiveHour, sevenDay),
+		daily: dailyChart(input),
 		context,
 		agents: rows,
 		lights: lights(input, tapeModel, fiveHour, sevenDay, context, rows),
@@ -3150,6 +3513,51 @@ function sampleCurve(opened, now) {
 	return out;
 }
 /** Everything the views need, made up, as of `now` (unix seconds). */
+/** New tokens (millions) a day over two weeks, oldest first: quieter weekends, today half done. */
+const DAILY_M = [
+	1.4,
+	1.9,
+	.3,
+	.2,
+	1.6,
+	2.3,
+	1.8,
+	2.6,
+	1.2,
+	.4,
+	0,
+	1.7,
+	2.1,
+	1.1
+];
+/** Cost counted for the last three days (from 09:00 on the first of them). */
+const DAILY_USD = [
+	11.2,
+	16.85,
+	9.4
+];
+/** Two weeks of daily use, cost counted for the last three days. */
+function sampleDaily(now) {
+	const midnights = lastDays(now);
+	const days = {};
+	midnights.forEach((from, i) => {
+		const m = DAILY_M[i] ?? 0;
+		if (m === 0) return;
+		const usd = DAILY_USD[i - (midnights.length - DAILY_USD.length)] ?? null;
+		days[dayKey(from)] = {
+			input: Math.round(m * 4e4),
+			cacheCreate: Math.round(m * 86e4),
+			cacheRead: Math.round(m * 9e6),
+			output: Math.round(m * 1e5),
+			costUsd: usd
+		};
+	});
+	return {
+		days,
+		since: (midnights[midnights.length - DAILY_USD.length] ?? now) + 32400,
+		scanned: true
+	};
+}
 function demoInput(now) {
 	const readings = AGENTS.map((a, i) => reading(i + 1, a, now, i === 0));
 	const first = readings[0];
@@ -3206,7 +3614,8 @@ function demoInput(now) {
 		windowTokens: USED_5H * TOKENS_PER_PCT,
 		service: null,
 		usual: sampleUsual(),
-		weeks: [sampleWeek(now)]
+		weeks: [sampleWeek(now)],
+		daily: sampleDaily(now)
 	};
 }
 /**
@@ -3400,6 +3809,142 @@ function turnAction(action, status, track) {
 	return action.t * 1e3 >= track.from ? action : null;
 }
 
+// src/host/daily.ts
+const READ_CAP$1 = 4194304;
+/** Read in one pass at most: the first scan takes several, a moment apart. */
+const PASS_BYTES = 25165824;
+/** How often to look for new lines once the past is read. */
+const EVERY_MS = 3e5;
+/** Between the passes of the first scan. */
+const SCAN_GAP_MS = 2e3;
+/** After a pass that failed to read or save. */
+const RETRY_MS = 6e4;
+/** Slack on when the last pass listed the transcripts. */
+const LIST_SLACK_SEC = 120;
+var DailyUse = class {
+	/** What days.json held after the last pass, for the chart; null before the first load. */
+	history = null;
+	/** A pass is running (cleared by the job that runs it, however it stops). */
+	busy = false;
+	next = 0;
+	/** Message ids counted in this run, against one message counted from two transcripts. */
+	counted = new BoundedSet(2e4);
+	/** Session totals seen since the last save, oldest first. */
+	costs = [];
+	file() {
+		return `${paths().configDir}/days.json`;
+	}
+	async load() {
+		this.history = parseHistory(await readTextFile(this.file()).catch(() => null));
+	}
+	due(nowMs) {
+		return !this.busy && nowMs >= this.next;
+	}
+	/** A session's running cost, from its status line. */
+	noteCost(sid, usd, at) {
+		if (usd === null || !Number.isFinite(usd)) return;
+		const last = this.costs.findLast((c) => c.sid === sid);
+		if (last && last.at <= at && usd >= last.usd && dayKey(last.at) === dayKey(at)) {
+			last.usd = usd;
+			last.at = at;
+			return;
+		}
+		this.costs.push({
+			sid,
+			usd,
+			at
+		});
+		if (this.costs.length > 5e3) this.costs.shift();
+	}
+	/** Reads what's new in the transcripts under `claudeDir` and saves the counts. */
+	async pass(claudeDir) {
+		const startMs = Date.now();
+		const now = startMs / 1e3;
+		const file = this.file();
+		const text = await readTextFile(file).catch(() => null);
+		const h = parseHistory(text) ?? emptyHistory(now);
+		const minutes = h.scanned ? Math.min(15 * 1440, Math.ceil((now - h.listedAt + LIST_SLACK_SEC) / 60)) : 15 * 1440;
+		const found = await exec("find", [
+			`${claudeDir}/projects`,
+			"-type",
+			"f",
+			"-name",
+			"*.jsonl",
+			"-mmin",
+			`-${minutes}`
+		], { timeout: 3e4 }).catch(() => null);
+		if (found === null) {
+			this.next = startMs + RETRY_MS;
+			return;
+		}
+		const listed = found.stdout.split("\n").filter((l) => l.startsWith("/"));
+		const fresh = /* @__PURE__ */ new Set();
+		const seen = {
+			has: (id) => this.counted.has(id) || fresh.has(id),
+			add: (id) => fresh.add(id)
+		};
+		let budget = PASS_BYTES;
+		let whole = true;
+		for (const path of listed) {
+			if (budget <= 0) {
+				whole = false;
+				break;
+			}
+			budget -= await this.readFile(h, path, now, budget, seen);
+		}
+		if (budget <= 0) whole = false;
+		if (whole) {
+			h.listedAt = now;
+			h.scanned = true;
+		}
+		const costs = this.costs;
+		this.costs = [];
+		for (const c of costs) addCost(h, c.sid, c.usd, c.at);
+		pruneHistory(h, now);
+		const out = serializeHistory(h);
+		try {
+			if (out !== text) {
+				await fs.mkdir(paths().configDir, { recursive: true });
+				await writeTextFile(file, out, text);
+			}
+			for (const id of fresh) this.counted.add(id);
+			this.history = h;
+			this.next = startMs + (whole ? EVERY_MS : SCAN_GAP_MS);
+		} catch {
+			this.costs = [...costs, ...this.costs];
+			this.next = startMs + SCAN_GAP_MS;
+		}
+	}
+	/** Counts one transcript from its mark, up to `budget` bytes; the bytes read. */
+	async readFile(h, path, now, budget, seen) {
+		const key = pathKey(path);
+		const from = h.scanned ? h.listedAt - LIST_SLACK_SEC : 0;
+		let read = 0;
+		for (;;) {
+			const at = h.files[key]?.at ?? 0;
+			const cap = Math.min(READ_CAP$1, budget - read);
+			if (cap <= 0) return read;
+			const r = await exec("sh", [
+				"-c",
+				HISTORY_SCRIPT,
+				"sh",
+				path,
+				String(at),
+				String(cap)
+			], { timeout: 3e4 }).catch(() => null);
+			if (!r || r.code !== 0) return read;
+			const chunk = parseTailOutput(r.stdout);
+			if (!chunk) return read;
+			if (chunk.start < at) delete h.files[key];
+			const events = chunk.lines.map(parseHistoryRecord).filter((e) => e !== null);
+			const next = nextOffset(chunk, READ_CAP$1);
+			countEvents(h, key, events, next, now, from, seen);
+			read += Math.max(chunk.length, 1);
+			if (next <= chunk.start || next >= chunk.size) return read;
+		}
+	}
+};
+
 // src/host/jobs.ts
 var Jobs = class {
 	running = /* @__PURE__ */ new Set();
@@ -3558,6 +4103,8 @@ var Hub = class {
 	usual = null;
 	/** The weekly windows seen, for the weekly chart's line (weeks.json). */
 	weeks = new WindowFile("weeks.json", WEEK_SHAPE);
+	/** Tokens and cost per day (days.json), for the daily use chart. */
+	daily = new DailyUse();
 	/** Where the transcripts beyond one pass's share take turns from. */
 	readTurn = 0;
 	history = new LimitHistory();
@@ -3657,6 +4204,13 @@ var Hub = class {
 		this.resumeHeld(view, cx);
 		const hidden = window$1()?.visible === false;
 		if (hidden && !this.mayHold(now / 1e3)) return;
+		if (!hidden && this.config.panel.days && this.daily.due(now)) {
+			this.daily.busy = true;
+			this.job(view, cx, () => this.daily.pass(this.claudeDir()), () => {
+				this.daily.busy = false;
+				this.publish();
+			});
+		}
 		const every = !hidden && (this.anyWorking() || now - this.lastActivity < ACTIVE_FOR_MS) ? this.config.pollSec * 1e3 : Math.max(IDLE_POLL_MS, this.config.pollSec * 1e3);
 		if (this.polling || now - this.lastPoll < every) return;
 		this.polling = true;
@@ -3754,6 +4308,7 @@ var Hub = class {
 			await this.fives.load();
 			this.usual = usualWindow(this.fives.windows, Date.now() / 1e3);
 			await this.weeks.load();
+			await this.daily.load();
 			await this.loadAllTaps();
 			for (;;) try {
 				const changed = await watchFolder(p.tapDir);
@@ -3822,6 +4377,7 @@ var Hub = class {
 			const known = this.readings.get(reading.sessionId);
 			if (known && known.at > reading.at) continue;
 			this.readings.set(reading.sessionId, reading);
+			this.daily.noteCost(reading.sessionId, reading.costUsd, reading.at);
 			this.lastActivity = Math.max(this.lastActivity, reading.at * 1e3);
 			changed = true;
 		}
@@ -4614,6 +5170,7 @@ var Hub = class {
 			service: this.service(),
 			usual: this.usual,
 			weeks: this.weeks.windows,
+			daily: this.config.panel.days ? this.daily.history ?? emptyHistory(now) : null,
 			agents: list,
 			focusedTerminal: focused()?.terminal ?? null,
 			connected: this.connected
@@ -6426,6 +6983,9 @@ const updater = new Updater();
 
 // src/host/ui-state.ts
 const file = () => `${paths().configDir}/ui.json`;
+function spanOf(v) {
+	return v === "sevenDay" || v === "days" ? v : "fiveHour";
+}
 /** ui.json's fields that make sense; Claude's tab and the 5-hour chart otherwise. */
 function parseUi(text) {
 	let v = null;
@@ -6435,7 +6995,7 @@ function parseUi(text) {
 	const field = (key) => typeof v === "object" && v !== null ? Object.getOwnPropertyDescriptor(v, key)?.value : null;
 	return {
 		panelTab: field("panelTab") === "network" ? "network" : "claude",
-		glideSpan: field("glideSpan") === "sevenDay" ? "sevenDay" : "fiveHour"
+		glideSpan: spanOf(field("glideSpan"))
 	};
 }
 /** What the panel showed last. */
@@ -7157,14 +7717,31 @@ function fuel(m, p, width, a) {
 	if (m.connected === false) return h_flex().id("panel-fuel").gap(SPACE.lg).items_center().p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(icon("plug", SIZE.icon, p.accent)).child(div().flex_1().min_w(0).text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child("Your 5-hour and 7-day limits come from Claude Code's status line.")).child(button("panel-connect", "Connect…", "solid", p, (cx) => a.settings(cx)));
 	return div().id("panel-fuel").text_size(TEXT.meta).text_color(p.dim).child(m.connected === null ? "Looking for Claude Code…" : "Your limits show after Claude Code's next reply (Pro, Max and Ultra plans).");
 }
-/** The glide chart's two limits, picked with the switch beside its title. */
-const SPANS = [{
-	value: "fiveHour",
-	label: "5-hour"
-}, {
-	value: "sevenDay",
-	label: "Weekly"
-}];
+/** The chart's choices, picked with the switch beside its title. */
+const SPANS = [
+	{
+		value: "fiveHour",
+		label: "5-hour"
+	},
+	{
+		value: "sevenDay",
+		label: "Weekly"
+	},
+	{
+		value: "days",
+		label: "14 days"
+	}
+];
+/** A lone choice, named where the switch would be. */
+const SPAN_NAMES = {
+	fiveHour: "5-hour",
+	sevenDay: "weekly",
+	days: "14 days"
+};
+/** Room for either title ("Glide path", "Daily use"), so the switch beside it stays put. */
+const TITLE_W = 62;
+/** Between the daily chart's bars. */
+const BAR_GAP = 4;
 /** A weekly chart's day this narrow (px) goes without its name. */
 const DAY_LABEL_MIN = 26;
 /**
@@ -7175,10 +7752,26 @@ function saverRow(s, p, a) {
 	const { model, effort, target } = s;
 	return h_flex().id("panel-saver").items_center().gap(SPACE.md).pl(SPACE.lg).pr(SPACE.sm).py(SPACE.sm).rounded(RADIUS.lg).bg(alpha(p.warn, "14")).border_1().border_color(alpha(p.warn, "40")).child(h_flex().id("saver-why").flex_1().min_w(0).gap(SPACE.sm).text_size(TEXT.meta).tooltip(s.why).child(div().flex_none().text_color(p.warn).child("Make it last:")).child(div().min_w(0).truncate().text_color(p.foreground).child(target.name))).when(model !== null, (el) => el.child(button("saver-model", model?.label ?? "", "quiet", p, (cx) => a.pick("model", model?.value ?? "", target, cx)).tooltip(`Types /model ${model?.value ?? ""} into ${target.name}. ${model?.label ?? ""} costs less per token than ${model?.from ?? ""}, so your limit lasts longer. A new model starts its own prompt cache, so its next reply re-reads the whole context once.`))).when(effort !== null, (el) => el.child(button("saver-effort", `Effort ${effort?.value ?? ""}`, "quiet", p, (cx) => a.pick("effort", effort?.value ?? "", target, cx)).tooltip(`Types /effort ${effort?.value ?? ""} into ${target.name} (now ${effort?.from ?? ""}): less thinking in each reply, so fewer tokens. Its next reply may re-read the whole context once.`))).child(iconButton("saver-hide", "close", `Hide until the ${s.limit} limit resets`, p, (cx) => a.hideSaver(s.key, cx)));
 }
-function glide(m, p, width, pick, a) {
-	const g = pick === "sevenDay" ? m.weekGlide ?? m.glide : m.glide ?? m.weekGlide;
+/** The chart's title row: the title, the switch (or the lone choice's name), and its mark on the right. */
+function spanHead(title, spans, span, p, a, after, mark) {
+	const many = spans.length > 1;
+	return h_flex().when(many, (el) => el.items_center()).when(!many, (el) => el.items_end()).justify_between().gap(SPACE.sm).child(h_flex().flex_1().min_w(0).when(many, (el) => el.items_center()).when(!many, (el) => el.items_end()).gap(SPACE.sm).child(div().flex_none().when(many, (el) => el.min_w(TITLE_W)).child(sectionTitle(title, p))).when(many, (el) => el.child(segmented("glide-span", spans, span, p, (v, cx) => a.glideSpan(v === "sevenDay" || v === "days" ? v : "fiveHour", cx)))).when(!many, (el) => el.child(div().flex_none().text_size(TEXT.meta).text_color(p.dim).child(SPAN_NAMES[span]))).when(after !== null, (el) => el.child(after ?? div()))).child(mark);
+}
+/** Daily use: a bar a day for the last two weeks, today's brightest, each day's numbers on hover. */
+function daily(d, p, width, spans, a) {
+	const n = Math.max(1, d.bars.length);
+	const barW = Math.max(2, Math.floor((width - BAR_GAP * (n - 1)) / n));
+	const pad = Math.max(0, Math.floor((width - n * barW - (n - 1) * BAR_GAP) / 2));
+	return v_flex().id("panel-glide").gap(SPACE.sm).child(spanHead("Daily use", spans, "days", p, a, null, div().id("daily-mark").flex_none().text_size(TEXT.meta).text_color(p.muted).tooltip(d.detail).child(d.label))).child(h_flex().id("daily-chart").w(width).h(CHART_HEIGHT).pl(pad).items_end().gap(BAR_GAP).children(d.bars.map((b, i) => v_flex().id(`daily-bar-${i}`).flex_none().w(barW).h(CHART_HEIGHT).justify_end().tooltip(b.tip).child(div().w(barW).h(b.tokens > 0 ? Math.max(2, Math.round(b.tokens / d.max * CHART_HEIGHT)) : 1).rounded_t(2).bg(b.today ? p.accent : b.tokens > 0 ? alpha(p.accent, "73") : p.border))))).child(h_flex().w(width).h(14).pl(pad).gap(BAR_GAP).text_size(TEXT.micro).text_color(p.dim).children(d.bars.map((b) => div().flex_none().w(barW).text_center().when(b.today, (el) => el.text_color(p.foreground).font_medium()).child(b.label))));
+}
+function glide(m, p, width, pick, a, cfg) {
+	const has = (v) => v === "days" ? m.daily !== null : cfg.panel.glide && (v === "sevenDay" ? m.weekGlide : m.glide) !== null;
+	const spans = SPANS.filter((s) => has(s.value));
+	const picked = (spans.find((s) => s.value === pick) ?? spans[0])?.value;
+	if (picked === void 0) return null;
+	if (picked === "days") return m.daily ? daily(m.daily, p, width, spans, a) : null;
+	const g = picked === "sevenDay" ? m.weekGlide : m.glide;
 	if (!g) return null;
-	const both = m.glide !== null && m.weekGlide !== null;
 	const weekly = g.span === "sevenDay";
 	const gl = g.glide;
 	const color = gl.level === "warn" || gl.level === "crit" ? levelColor(p, gl.level) : gl.level === "ok" ? p.ok : p.accent;
@@ -7188,7 +7781,7 @@ function glide(m, p, width, pick, a) {
 	const showNow = nowX > 56 && nowX < width - 56;
 	const explain = weekly ? [`The weekly glide path runs straight from nothing used when the week opens (${g.openedLabel}) to everything used at its reset (${g.resetLabel}). Above it you burn too fast to last the week; below it you have fuel to spare. The dashed line ahead is where the average pace since the week opened takes you.`, g.curveNote].filter(Boolean).join(" ") : "The glide path runs straight from nothing used when the window opens to everything used at its reset. Above it you burn too fast to last; below it you have fuel to spare.";
 	const days = g.days ?? [];
-	return v_flex().id("panel-glide").gap(SPACE.sm).child(h_flex().when(both, (el) => el.items_center()).when(!both, (el) => el.items_end()).justify_between().child(h_flex().when(both, (el) => el.items_center()).when(!both, (el) => el.items_end()).gap(SPACE.sm).child(sectionTitle("Glide path", p)).when(both, (el) => el.child(segmented("glide-span", SPANS, g.span, p, (v, cx) => a.glideSpan(v === "sevenDay" ? "sevenDay" : "fiveHour", cx)))).when(!both, (el) => el.child(div().text_size(TEXT.meta).text_color(p.dim).child(weekly ? "weekly" : "5-hour"))).when(g.usual !== null, (el) => el.child(div().id("glide-usual").text_size(TEXT.meta).text_color(p.muted).tooltip(g.usual?.detail ?? "").child(`· ${g.usual?.text ?? ""}`)))).child(div().id("glide-mark").text_size(TEXT.meta).text_color(gl.level === "idle" ? p.muted : color).tooltip(explain).child(gl.label))).child(glideChart({
+	return v_flex().id("panel-glide").gap(SPACE.sm).child(spanHead("Glide path", spans, g.span, p, a, g.usual === null ? null : div().id("glide-usual").min_w(0).truncate().text_size(TEXT.meta).text_color(p.muted).tooltip(g.usual.detail).child(`· ${g.usual.text}`), div().id("glide-mark").flex_none().text_size(TEXT.meta).text_color(gl.level === "idle" ? p.muted : color).tooltip(explain).child(gl.label))).child(glideChart({
 		id: weekly ? "glide-chart-week" : "glide-chart",
 		width,
 		height: CHART_HEIGHT,
@@ -7324,7 +7917,7 @@ function renderPanel(m, cfg, warnings, p, state, a) {
 	const lights = cfg.panel.lights && net === null ? m.lights : [];
 	const top = header(m, p, state, a);
 	const target = m.header.target;
-	const glideSection = cfg.panel.glide ? glide(m, p, inner, state.glideSpan, a) : null;
+	const glideSection = glide(m, p, inner, state.glideSpan, a, cfg);
 	const saver = m.saver !== null && m.saver.key !== state.hiddenSaver ? m.saver : null;
 	const rangeAlone = !cfg.panel.speed && cfg.panel.range ? rangeRow(m, p) : null;
 	return v_flex().id("cockpit-panel").relative().w_full().max_h(state.maxHeight).when(state.menu !== null, (el) => el.min_h(Math.min(MENU_ROOM, state.maxHeight))).bg(p.popover).text_color(p.foreground).child(top.el).child(v_flex().id("panel-body").flex_initial().min_h(0).overflow_hidden().px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).when(net !== null, (el) => el.child(net ? renderNetwork(net.info, inner, p, net.actions) : div())).when(net === null && state.setup !== null, (el) => el.child(setupCard(m, state.setup ?? {
