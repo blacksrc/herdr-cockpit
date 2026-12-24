@@ -692,6 +692,66 @@ describe("weekly glide path", () => {
   });
 });
 
+describe("5-hour share", () => {
+  const busy = (address: string, windowTokens: number, over: Partial<AgentLite> = {}) =>
+    agent({
+      address,
+      pane: `p-${address}`,
+      name: address,
+      focused: false,
+      activity: { perMin: null, ratePerMin: null, workingSec: 0, waitingSec: 0, windowTokens },
+      ...over,
+    });
+  // 40,000 tokens in the window so far; a point of the limit costs 1,000.
+  const shares = (over: Partial<ModelInput> = {}, config: CockpitConfig = DEFAULT_CONFIG) =>
+    buildModel(
+      input(
+        {
+          agents: [busy("a", 15_200), busy("b", 24_000), busy("c", 100), busy("d", 0)],
+          windowTokens: 40_000,
+          ...over,
+        },
+        config,
+      ),
+    ).agents;
+
+  it("gives each agent its share of the window, and marks the biggest", () => {
+    const rows = shares();
+    expect(rows.map((r) => [r.name, r.shareLabel, r.shareTop])).toEqual([
+      ["a", "38%", false],
+      ["b", "60%", true],
+      ["c", "<1%", false],
+      ["d", "0%", false],
+    ]);
+    expect(rows[0]?.share).toBeCloseTo(0.38, 5);
+    expect(rows[0]?.shareDetail).toBe(
+      "a: 38% of the tokens used in this 5-hour window (15.2k of 40k), about 15 points of the limit.",
+    );
+    expect(rows[2]?.shareDetail).toContain("under a point of the limit");
+  });
+
+  it("leaves out the points before the cost of a point is learned, and names in privacy mode", () => {
+    const unknown = { perMin: null, tokensPerPct: null, scaleMax: 40_000 };
+    expect(shares({ speed: unknown })[0]?.shareDetail).toBe(
+      "a: 38% of the tokens used in this 5-hour window (15.2k of 40k).",
+    );
+    const privacy = withValue(DEFAULT_CONFIG, "display.privacy", true);
+    expect(shares({}, privacy)[0]?.shareDetail).toMatch(/^Agent 1: 38%/);
+  });
+
+  it("shows a dash with no window, or nothing used in it", () => {
+    for (const windowTokens of [null, 0]) {
+      const r = shares({ windowTokens })[0];
+      expect(r).toMatchObject({ share: null, shareLabel: "–", shareDetail: null, shareTop: false });
+    }
+  });
+
+  it("sorts by share, biggest first", () => {
+    const by = withValue(DEFAULT_CONFIG, "agents.sort", "share");
+    expect(shares({}, by).map((r) => r.name)).toEqual(["b", "a", "c", "d"]);
+  });
+});
+
 describe("spare fuel", () => {
   // 60% of the 5-hour limit left, 20 minutes before it resets.
   const nearReset = reading({ fiveHour: { usedPct: 40, resetsAt: NOW + 20 * 60 } });

@@ -38,6 +38,8 @@ interface SampleAgent {
   perMin: number;
   workingMin: number;
   waitingMin: number;
+  /** Its share of the 5-hour window's tokens, percent. */
+  sharePct: number;
   /** What it last started doing, and how many minutes ago. */
   doing: { text: string; plain: string; min: number };
 }
@@ -51,6 +53,7 @@ const AGENTS: readonly SampleAgent[] = [
     perMin: 9800,
     workingMin: 12,
     waitingMin: 0,
+    sharePct: 38,
     doing: { text: "editing routes.ts", plain: "editing a file", min: 0.4 },
   },
   {
@@ -61,6 +64,7 @@ const AGENTS: readonly SampleAgent[] = [
     perMin: 5300,
     workingMin: 6,
     waitingMin: 0,
+    sharePct: 24,
     doing: { text: "running npm run build", plain: "running a command", min: 2.2 },
   },
   {
@@ -71,6 +75,7 @@ const AGENTS: readonly SampleAgent[] = [
     perMin: 0,
     workingMin: 0,
     waitingMin: 3.4,
+    sharePct: 14,
     doing: { text: "run the flaky e2e tests", plain: "running a command", min: 3.4 },
   },
   {
@@ -81,6 +86,7 @@ const AGENTS: readonly SampleAgent[] = [
     perMin: 0,
     workingMin: 0,
     waitingMin: 0,
+    sharePct: 3,
     doing: { text: "writing a reply", plain: "writing a reply", min: 25 },
   },
   {
@@ -91,6 +97,7 @@ const AGENTS: readonly SampleAgent[] = [
     perMin: 0,
     workingMin: 0,
     waitingMin: 0,
+    sharePct: 9,
     doing: { text: "writing a reply", plain: "writing a reply", min: 4 },
   },
 ];
@@ -206,6 +213,7 @@ export function demoInput(now: number): ModelInput {
       ratePerMin: a.perMin,
       workingSec: a.workingMin * 60,
       waitingSec: a.waitingMin * 60,
+      windowTokens: (a.sharePct / 100) * USED_5H * TOKENS_PER_PCT,
     },
     action: { t: now - a.doing.min * 60, text: a.doing.text, plain: a.doing.plain },
   }));
@@ -220,6 +228,8 @@ export function demoInput(now: number): ModelInput {
     focusedTerminal: "demo-t1",
     connected: true,
     curve: { points: sampleCurve(resetsAt - FIVE_HOURS, now), fromStart: true },
+    // The agents' shares add up to 88%: the rest ran outside Herdr.
+    windowTokens: USED_5H * TOKENS_PER_PCT,
     service: null,
     usual: sampleUsual(),
     weeks: [sampleWeek(now)],

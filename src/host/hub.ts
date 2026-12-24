@@ -110,8 +110,8 @@ const ACTIVE_FOR_MS = 120_000;
 const PRUNE_MS = 3600_000;
 const CONNECT_CHECK_MS = 60_000;
 const CALIBRATION_TTL_MS = 6 * 3600_000;
-/** Each session's own events are kept this long: enough for the longest runaway window. */
-const KEEP_SESSION_MS = 125 * 60_000;
+/** Each session's own events are kept this long: a whole 5-hour window, for each agent's share of it. */
+const KEEP_SESSION_MS = KEEP_EVENTS_MS;
 /** A working agent may pause this long (between tools, say) and still count as working non-stop. */
 const WORK_GAP_MS = 20_000;
 const STATUS_EVERY_MS = 5 * 60_000;
@@ -186,7 +186,7 @@ class Hub {
   private readTurn = 0;
   private readonly history = new LimitHistory();
   private readonly meter = new SpeedMeter(KEEP_EVENTS_MS);
-  /** Each session's own events (subagents' included), for per-agent speed. */
+  /** Each session's own events (subagents' included), for per-agent speed and 5-hour share. */
   private readonly sessionMeters = new Map<string, SpeedMeter>();
   /** Per terminal: since when an agent has worked without stopping for you, and when it last did. */
   private readonly working = new Map<string, { since: number; last: number }>();
@@ -347,6 +347,30 @@ class Hub {
     for (const k of this.working.keys()) if (!present.has(k)) this.working.delete(k);
     for (const k of this.waiting.keys()) if (!present.has(k)) this.waiting.delete(k);
     for (const k of this.turns.keys()) if (!present.has(k)) this.turns.delete(k);
+  }
+
+  /**
+   * Tokens used in the 5-hour window so far: in all, and per terminal (every
+   * session that ran there, subagents included); null with no window known.
+   */
+  private windowShare(
+    now: number,
+    nowMs: number,
+  ): { total: number; of: (terminal: string) => number } | null {
+    const resetsAt = limitsAt(this.known, now).fiveHour?.window.resetsAt ?? null;
+    if (resetsAt === null) return null;
+    const fromMs = (resetsAt - FIVE_HOURS) * 1000;
+    const mode = this.config.speed.count;
+    const byTerminal = new Map<string, number>();
+    for (const r of this.readings.values()) {
+      if (r.terminal === null) continue;
+      const used = this.sessionMeters.get(r.sessionId)?.sum(fromMs, nowMs, mode) ?? 0;
+      byTerminal.set(r.terminal, (byTerminal.get(r.terminal) ?? 0) + used);
+    }
+    return {
+      total: this.meter.sum(fromMs, nowMs, mode),
+      of: (terminal) => byTerminal.get(terminal) ?? 0,
+    };
   }
 
   private activityFor(
@@ -1332,13 +1356,17 @@ class Hub {
     if (this.demo) return buildModel(demoInput(now));
     const nowMs = Date.now();
     const latest = this.latestByTerminal();
+    const share = this.windowShare(now, nowMs);
     const list: AgentLite[] = agents()
       .filter(isClaude)
       .map((a) => ({
         address: a.address,
         pane: a.pane,
         status: a.status,
-        activity: this.activityFor(a.address, a.status, latest.get(a.address) ?? null, nowMs),
+        activity: {
+          ...this.activityFor(a.address, a.status, latest.get(a.address) ?? null, nowMs),
+          windowTokens: share?.of(a.address) ?? null,
+        },
         name: agentName({
           address: a.address,
           paneName: a.pane_name,
@@ -1365,6 +1393,7 @@ class Hub {
         recentPerMin: this.recentPerMin,
       },
       curve: this.curve,
+      windowTokens: share?.total ?? null,
       service: this.service(),
       usual: this.usual,
       weeks: this.weeks.windows,

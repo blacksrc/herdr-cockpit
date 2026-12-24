@@ -38,9 +38,9 @@ Or tell your Herdr agent: "Add herdr.dev/mods/blacksrc/herdr-cockpit".
 - **The panel** (click the strip) has two tabs:
   - **Claude:** everything at full size, a glide path chart of the 5-hour window with your
     usual one faintly behind it, or of the week, day by day (a switch picks which), and
-    each agent's context, prompt cache and what it's doing right now ("editing hub.ts",
-    "waiting for you · 3m"). Click an agent to jump to it, or the model or effort in the
-    header to change them.
+    each agent's context, prompt cache, share of the 5-hour window (which one is using up
+    your limit) and what it's doing right now ("editing hub.ts", "waiting for you · 3m").
+    Click an agent to jump to it, or the model or effort in the header to change them.
   - **Network:** a plain network tool, nothing about Claude. Whether you're online and
     where it breaks (link, router, DNS, internet, or a sign-in page in the way), a speed
     test, a live ping chart of your router and the internet, and the connection: Wi-Fi

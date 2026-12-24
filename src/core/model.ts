@@ -67,6 +67,8 @@ export interface AgentActivity {
   workingSec: number;
   /** Seconds it has waited for you; 0 while it isn't waiting. */
   waitingSec: number;
+  /** Tokens it used in the 5-hour window so far (all its sessions, subagents included); null with no window. */
+  windowTokens?: number | null;
 }
 
 export interface AgentLite {
@@ -106,6 +108,8 @@ export interface ModelInput {
   connected: boolean | null;
   /** Tokens added up over the 5-hour window so far, for the glide chart. */
   curve?: { points: ReadonlyArray<{ t: number; tokens: number }>; fromStart: boolean } | null;
+  /** Tokens used in the 5-hour window so far by every session Cockpit reads, for each agent's share. */
+  windowTokens?: number | null;
   /** The status page, once read; null while STATUS is off. */
   service?: { status: ServiceStatus | null; error: boolean } | null;
   /** Your usual 5-hour window, once enough windows were seen. */
@@ -257,6 +261,14 @@ export interface AgentRow {
   waitingSec: number;
   /** Tokens per minute over the runaway window. */
   ratePerMin: number | null;
+  /** Its share of the tokens used in the 5-hour window so far, 0–1; null when that isn't known. */
+  share: number | null;
+  /** "38%", "<1%", or "–". */
+  shareLabel: string;
+  /** What the share means, for its tooltip. */
+  shareDetail: string | null;
+  /** It has the biggest share (of at least 1%). */
+  shareTop: boolean;
   /** Stopped at a usage limit until it resets. */
   hold: AgentHold | null;
   /** The "now doing" line under its name; null with that setting off. */
@@ -931,6 +943,33 @@ export function modelKey(id: string | null): string | null {
   return MODEL_KEYS.find((k) => lower.includes(k)) ?? null;
 }
 
+/** An agent's share of the 5-hour window's tokens, and what it comes to. */
+function shareOf(
+  tokens: number | null,
+  input: ModelInput,
+  name: string,
+): Pick<AgentRow, "share" | "shareLabel" | "shareDetail"> {
+  const total = input.windowTokens ?? null;
+  if (tokens === null || total === null || !(total > 0)) {
+    return { share: null, shareLabel: "–", shareDetail: null };
+  }
+  const share = clamp(tokens / total, 0, 1);
+  const label = share > 0 && share < 0.005 ? "<1%" : formatPercent(share * 100);
+  const k = input.speed.tokensPerPct;
+  const pts = k !== null && k > 0 ? tokens / k : null;
+  const points =
+    pts === null
+      ? ""
+      : pts < 0.5
+        ? ", under a point of the limit"
+        : `, about ${Math.round(pts)} ${Math.round(pts) === 1 ? "point" : "points"} of the limit`;
+  return {
+    share,
+    shareLabel: label,
+    shareDetail: `${name}: ${label} of the tokens used in this 5-hour window (${formatTokens(tokens)} of ${formatTokens(total)})${points}.`,
+  };
+}
+
 /** Highest first, unknown last. */
 function desc(x: number | null, y: number | null): number {
   return (y ?? -1) - (x ?? -1);
@@ -942,6 +981,9 @@ function sortRows(rows: AgentRow[], cfg: CockpitConfig): void {
   switch (cfg.agents.sort) {
     case "speed":
       rows.sort((a, b) => desc(a.speedPerMin, b.speedPerMin) || order(a, b));
+      return;
+    case "share":
+      rows.sort((a, b) => desc(a.share, b.share) || order(a, b));
       return;
     case "context":
       rows.sort((a, b) => desc(a.ctxPct, b.ctxPct) || order(a, b));
@@ -1078,10 +1120,17 @@ export function buildModel(input: ModelInput): Model {
       workingSec: a.activity?.workingSec ?? 0,
       waitingSec: a.activity?.waitingSec ?? 0,
       ratePerMin: a.activity?.ratePerMin ?? null,
+      ...shareOf(a.activity?.windowTokens ?? null, input, privacy ? `Agent ${i + 1}` : a.name),
+      shareTop: false,
       hold: holdOf(a.hold, a.status, config, now),
       doing: null,
     };
   });
+  const biggest = rows.reduce<AgentRow | null>(
+    (best, r) => ((r.share ?? 0) > (best?.share ?? 0) ? r : best),
+    null,
+  );
+  if (biggest && (biggest.share ?? 0) >= 0.01) biggest.shareTop = true;
   if (config.agents.doing) {
     for (const [i, row] of rows.entries())
       row.doing = doingOf(input.agents[i], row.hold, config, now);

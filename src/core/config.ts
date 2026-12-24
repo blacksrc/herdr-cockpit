@@ -9,7 +9,7 @@ export type ScaleMode = "15m" | "1h" | "25k" | "50k" | "100k";
 export type FuelShow = "left" | "used";
 export type PaceFrom = "window" | "recent";
 export type ContextSource = "focused" | "highest";
-export type AgentSort = "focus" | "speed" | "context" | "name";
+export type AgentSort = "focus" | "speed" | "share" | "context" | "name";
 export type RunawayOver = "limit" | "10k" | "20k" | "50k";
 export type StatusWatch = "claude" | "all";
 export type ClockStyle = "24h" | "12h";
@@ -43,6 +43,7 @@ export interface CockpitConfig {
     context: boolean;
     cache: boolean;
     speed: boolean;
+    share: boolean;
     cost: boolean;
     lines: boolean;
     time: boolean;
@@ -342,6 +343,13 @@ export const FIELDS: readonly Field[] = [
     "Each agent's own tokens per minute, so the one burning the most stands out.",
   ),
   bool(
+    "agents.share",
+    true,
+    "Agent columns",
+    "5-hour share",
+    "Each agent's share of the tokens used in this 5-hour window so far, so you can see which one is using up your limit. Closed sessions and Claude Code outside Herdr count in the total but have no row.",
+  ),
+  bool(
     "agents.cost",
     false,
     "Agent columns",
@@ -374,10 +382,11 @@ export const FIELDS: readonly Field[] = [
     "focus",
     "Agent columns",
     "Sort by",
-    "The agents' order: the focused one first, then those at work, then idle ones; or by speed or context (highest first); or by name.",
+    "The agents' order: the focused one first, then those at work, then idle ones; or by speed, 5-hour share or context (highest first); or by name.",
     [
       ["focus", "Focus"],
       ["speed", "Speed"],
+      ["share", "5-hour share"],
       ["context", "Context"],
       ["name", "Name"],
     ],

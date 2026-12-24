@@ -92,8 +92,14 @@ item on or off.
     where it first saw it, and the mark's tooltip says since when;
   - agents: column heads, then a row per Claude Code agent (40px, 8px corners, the focused
     one highlighted): a status dot, its name with "now doing" under it, and the chosen
-    columns: context (bar and percent), prompt cache, speed, cost, lines changed, time. Up
-    to six show; with more, only the rows scroll;
+    columns: context (bar and percent), prompt cache, speed, 5h share, cost, lines changed,
+    time. Up to six show; with more, only the rows scroll;
+  - 5h share (on by default): each agent's share of the tokens used in the 5-hour window so
+    far ("38%", "<1%"; the biggest in the foreground color), over every session that ran in
+    its terminal, subagents included; the total also counts closed sessions and Claude Code
+    outside Herdr, which have no row. Its tooltip gives the tokens and, once the cost of a
+    point is learned, about how many points of the limit that is. The per-session token
+    counts are kept for 5.5 hours for it. Sort by → 5-hour share puts the biggest first;
   - now doing: from the newest main-thread line of the agent's transcript: the tool it
     runs ("editing hub.ts", a Bash call's own description, "searching for TODO"), "writing
     a reply" or "thinking", with how long past a minute ("· 2m"); "waiting for you · 3m",

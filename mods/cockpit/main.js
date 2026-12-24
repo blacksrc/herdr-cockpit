@@ -133,13 +133,15 @@ const FIELDS = [
 	bool("agents.context", true, "Agent columns", "Context", "How full each agent's context window is, as a bar and a percentage."),
 	bool("agents.cache", true, "Agent columns", "Prompt cache", "How long each agent's prompt cache stays warm. Replying after it goes cold re-reads the whole context."),
 	bool("agents.speed", false, "Agent columns", "Speed", "Each agent's own tokens per minute, so the one burning the most stands out."),
+	bool("agents.share", true, "Agent columns", "5-hour share", "Each agent's share of the tokens used in this 5-hour window so far, so you can see which one is using up your limit. Closed sessions and Claude Code outside Herdr count in the total but have no row."),
 	bool("agents.cost", false, "Agent columns", "Cost", "What each session would cost at API prices, as Claude Code estimates it. On Pro and Max plans you don't pay this; it shows what your plan is worth."),
 	bool("agents.lines", false, "Agent columns", "Lines changed", "Lines each session added and removed (+1.2k −340), as Claude Code counts them."),
 	bool("agents.time", false, "Agent columns", "Time", "How long Claude has spent generating in each session (its API time), not counting the time it waited for you."),
 	bool("agents.doing", true, "Agent columns", "Now doing", "A second line under each agent's name: what it's doing right now (\"editing hub.ts\", \"running pnpm test\"), that it waits for you, or when it finished. Privacy mode leaves out file names and commands (\"editing a file\")."),
-	choice("agents.sort", "focus", "Agent columns", "Sort by", "The agents' order: the focused one first, then those at work, then idle ones; or by speed or context (highest first); or by name.", [
+	choice("agents.sort", "focus", "Agent columns", "Sort by", "The agents' order: the focused one first, then those at work, then idle ones; or by speed, 5-hour share or context (highest first); or by name.", [
 		["focus", "Focus"],
 		["speed", "Speed"],
+		["share", "5-hour share"],
 		["context", "Context"],
 		["name", "Name"]
 	]),
@@ -2489,6 +2491,25 @@ function modelKey(id) {
 	const lower = id.toLowerCase();
 	return MODEL_KEYS.find((k) => lower.includes(k)) ?? null;
 }
+/** An agent's share of the 5-hour window's tokens, and what it comes to. */
+function shareOf(tokens, input, name) {
+	const total = input.windowTokens ?? null;
+	if (tokens === null || total === null || !(total > 0)) return {
+		share: null,
+		shareLabel: "–",
+		shareDetail: null
+	};
+	const share = clamp(tokens / total, 0, 1);
+	const label = share > 0 && share < .005 ? "<1%" : formatPercent(share * 100);
+	const k = input.speed.tokensPerPct;
+	const pts = k !== null && k > 0 ? tokens / k : null;
+	const points = pts === null ? "" : pts < .5 ? ", under a point of the limit" : `, about ${Math.round(pts)} ${Math.round(pts) === 1 ? "point" : "points"} of the limit`;
+	return {
+		share,
+		shareLabel: label,
+		shareDetail: `${name}: ${label} of the tokens used in this 5-hour window (${formatTokens(tokens)} of ${formatTokens(total)})${points}.`
+	};
+}
 /** Highest first, unknown last. */
 function desc(x, y) {
 	return (y ?? -1) - (x ?? -1);
@@ -2499,6 +2520,9 @@ function sortRows(rows, cfg) {
 	switch (cfg.agents.sort) {
 		case "speed":
 			rows.sort((a, b) => desc(a.speedPerMin, b.speedPerMin) || order(a, b));
+			return;
+		case "share":
+			rows.sort((a, b) => desc(a.share, b.share) || order(a, b));
 			return;
 		case "context":
 			rows.sort((a, b) => desc(a.ctxPct, b.ctxPct) || order(a, b));
@@ -2607,10 +2631,14 @@ function buildModel(input) {
 			workingSec: a.activity?.workingSec ?? 0,
 			waitingSec: a.activity?.waitingSec ?? 0,
 			ratePerMin: a.activity?.ratePerMin ?? null,
+			...shareOf(a.activity?.windowTokens ?? null, input, privacy ? `Agent ${i + 1}` : a.name),
+			shareTop: false,
 			hold: holdOf(a.hold, a.status, config, now),
 			doing: null
 		};
 	});
+	const biggest = rows.reduce((best, r) => (r.share ?? 0) > (best?.share ?? 0) ? r : best, null);
+	if (biggest && (biggest.share ?? 0) >= .01) biggest.shareTop = true;
 	if (config.agents.doing) for (const [i, row] of rows.entries()) row.doing = doingOf(input.agents[i], row.hold, config, now);
 	sortRows(rows, config);
 	let context = null;
@@ -2877,6 +2905,7 @@ const AGENTS = [
 		perMin: 9800,
 		workingMin: 12,
 		waitingMin: 0,
+		sharePct: 38,
 		doing: {
 			text: "editing routes.ts",
 			plain: "editing a file",
@@ -2891,6 +2920,7 @@ const AGENTS = [
 		perMin: 5300,
 		workingMin: 6,
 		waitingMin: 0,
+		sharePct: 24,
 		doing: {
 			text: "running npm run build",
 			plain: "running a command",
@@ -2905,6 +2935,7 @@ const AGENTS = [
 		perMin: 0,
 		workingMin: 0,
 		waitingMin: 3.4,
+		sharePct: 14,
 		doing: {
 			text: "run the flaky e2e tests",
 			plain: "running a command",
@@ -2919,6 +2950,7 @@ const AGENTS = [
 		perMin: 0,
 		workingMin: 0,
 		waitingMin: 0,
+		sharePct: 3,
 		doing: {
 			text: "writing a reply",
 			plain: "writing a reply",
@@ -2933,6 +2965,7 @@ const AGENTS = [
 		perMin: 0,
 		workingMin: 0,
 		waitingMin: 0,
+		sharePct: 9,
 		doing: {
 			text: "writing a reply",
 			plain: "writing a reply",
@@ -3077,7 +3110,8 @@ function demoInput(now) {
 			perMin: a.perMin,
 			ratePerMin: a.perMin,
 			workingSec: a.workingMin * 60,
-			waitingSec: a.waitingMin * 60
+			waitingSec: a.waitingMin * 60,
+			windowTokens: a.sharePct / 100 * USED_5H * TOKENS_PER_PCT
 		},
 		action: {
 			t: now - a.doing.min * 60,
@@ -3104,6 +3138,7 @@ function demoInput(now) {
 			points: sampleCurve(resetsAt - FIVE_HOURS, now),
 			fromStart: true
 		},
+		windowTokens: USED_5H * TOKENS_PER_PCT,
 		service: null,
 		usual: sampleUsual(),
 		weeks: [sampleWeek(now)]
@@ -3407,8 +3442,8 @@ const ACTIVE_FOR_MS = 12e4;
 const PRUNE_MS = 36e5;
 const CONNECT_CHECK_MS = 6e4;
 const CALIBRATION_TTL_MS = 216e5;
-/** Each session's own events are kept this long: enough for the longest runaway window. */
-const KEEP_SESSION_MS = 75e5;
+/** Each session's own events are kept this long: a whole 5-hour window, for each agent's share of it. */
+const KEEP_SESSION_MS = KEEP_EVENTS_MS;
 /** A working agent may pause this long (between tools, say) and still count as working non-stop. */
 const WORK_GAP_MS = 2e4;
 const STATUS_EVERY_MS = 3e5;
@@ -3462,7 +3497,7 @@ var Hub = class {
 	readTurn = 0;
 	history = new LimitHistory();
 	meter = new SpeedMeter(KEEP_EVENTS_MS);
-	/** Each session's own events (subagents' included), for per-agent speed. */
+	/** Each session's own events (subagents' included), for per-agent speed and 5-hour share. */
 	sessionMeters = /* @__PURE__ */ new Map();
 	/** Per terminal: since when an agent has worked without stopping for you, and when it last did. */
 	working = /* @__PURE__ */ new Map();
@@ -3595,6 +3630,26 @@ var Hub = class {
 		for (const k of this.working.keys()) if (!present.has(k)) this.working.delete(k);
 		for (const k of this.waiting.keys()) if (!present.has(k)) this.waiting.delete(k);
 		for (const k of this.turns.keys()) if (!present.has(k)) this.turns.delete(k);
+	}
+	/**
+	* Tokens used in the 5-hour window so far: in all, and per terminal (every
+	* session that ran there, subagents included); null with no window known.
+	*/
+	windowShare(now, nowMs) {
+		const resetsAt = limitsAt(this.known, now).fiveHour?.window.resetsAt ?? null;
+		if (resetsAt === null) return null;
+		const fromMs = (resetsAt - FIVE_HOURS$1) * 1e3;
+		const mode = this.config.speed.count;
+		const byTerminal = /* @__PURE__ */ new Map();
+		for (const r of this.readings.values()) {
+			if (r.terminal === null) continue;
+			const used = this.sessionMeters.get(r.sessionId)?.sum(fromMs, nowMs, mode) ?? 0;
+			byTerminal.set(r.terminal, (byTerminal.get(r.terminal) ?? 0) + used);
+		}
+		return {
+			total: this.meter.sum(fromMs, nowMs, mode),
+			of: (terminal) => byTerminal.get(terminal) ?? 0
+		};
 	}
 	activityFor(address, status, reading, now) {
 		const cfg = this.config;
@@ -4455,11 +4510,15 @@ var Hub = class {
 		if (this.demo) return buildModel(demoInput(now));
 		const nowMs = Date.now();
 		const latest = this.latestByTerminal();
+		const share = this.windowShare(now, nowMs);
 		const list = agents$1().filter(isClaude).map((a) => ({
 			address: a.address,
 			pane: a.pane,
 			status: a.status,
-			activity: this.activityFor(a.address, a.status, latest.get(a.address) ?? null, nowMs),
+			activity: {
+				...this.activityFor(a.address, a.status, latest.get(a.address) ?? null, nowMs),
+				windowTokens: share?.of(a.address) ?? null
+			},
 			name: agentName({
 				address: a.address,
 				paneName: a.pane_name,
@@ -4486,6 +4545,7 @@ var Hub = class {
 				recentPerMin: this.recentPerMin
 			},
 			curve: this.curve,
+			windowTokens: share?.total ?? null,
 			service: this.service(),
 			usual: this.usual,
 			weeks: this.weeks.windows,
@@ -7074,6 +7134,7 @@ function glide(m, p, width, pick, a) {
 }
 const CTX_BAR = 48;
 const PCT_W = 34;
+const SHARE_W = 52;
 function count(n) {
 	return n < 1e3 ? String(Math.round(n)) : formatTokens(n);
 }
@@ -7100,6 +7161,13 @@ function columns(cfg, p) {
 		tip: "Each agent's own tokens per minute.",
 		width: 46,
 		cell: (r) => right(46).font_family(MONO).text_color(r.speedPerMin !== null && r.speedPerMin >= 1 ? p.foreground : p.dim).child(r.speedPerMin === null ? "–" : count(r.speedPerMin))
+	});
+	if (c.share) out.push({
+		key: "share",
+		head: "5h share",
+		tip: "Each agent's share of the tokens used in this 5-hour window so far. Closed sessions and Claude Code outside Herdr count in the total but have no row.",
+		width: SHARE_W,
+		cell: (r) => right(SHARE_W).id(`agent-${r.address}-share`).font_family(MONO).text_color(r.shareTop ? p.foreground : r.share === null ? p.dim : p.muted).when(r.shareDetail !== null, (el) => el.tooltip(r.shareDetail ?? "")).child(r.shareLabel)
 	});
 	if (c.cost) out.push({
 		key: "cost",

@@ -757,6 +757,7 @@ function glide(
 
 const CTX_BAR = 48;
 const PCT_W = 34;
+const SHARE_W = 52;
 
 interface Column {
   key: string;
@@ -816,6 +817,21 @@ function columns(cfg: CockpitConfig, p: Palette): Column[] {
           .font_family(MONO)
           .text_color(r.speedPerMin !== null && r.speedPerMin >= 1 ? p.foreground : p.dim)
           .child(r.speedPerMin === null ? "–" : count(r.speedPerMin)),
+    });
+  }
+  if (c.share) {
+    out.push({
+      key: "share",
+      head: "5h share",
+      tip: "Each agent's share of the tokens used in this 5-hour window so far. Closed sessions and Claude Code outside Herdr count in the total but have no row.",
+      width: SHARE_W,
+      cell: (r) =>
+        right(SHARE_W)
+          .id(`agent-${r.address}-share`)
+          .font_family(MONO)
+          .text_color(r.shareTop ? p.foreground : r.share === null ? p.dim : p.muted)
+          .when(r.shareDetail !== null, (el) => el.tooltip(r.shareDetail ?? ""))
+          .child(r.shareLabel),
     });
   }
   if (c.cost) {
