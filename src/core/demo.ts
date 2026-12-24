@@ -5,7 +5,7 @@
 // is waiting for you.
 
 import { cloneConfig, DEFAULT_CONFIG, type CockpitConfig } from "./config.ts";
-import type { UsualWindow } from "./ghost.ts";
+import type { UsualWindow, WindowRecord } from "./ghost.ts";
 import type { AccountLimits } from "./limits.ts";
 import type { AgentLite, AgentStatus, ModelInput } from "./model.ts";
 import type { TapReading } from "./tap.ts";
@@ -99,6 +99,8 @@ const FIVE_HOURS = 5 * 3600;
 /** What one point of the 5-hour limit costs in the sample. */
 const TOKENS_PER_PCT = 29_000;
 const USED_5H = 50;
+const USED_7D = 41;
+const SEVEN_DAYS = 7 * 86_400;
 
 function reading(i: number, a: SampleAgent, now: number, limits: boolean): TapReading {
   return {
@@ -122,9 +124,42 @@ function reading(i: number, a: SampleAgent, now: number, limits: boolean): TapRe
         ? { warm: false, expiresAt: null, ttl: null, hitRatio: null }
         : { warm: true, expiresAt: now + a.cacheMin * 60, ttl: "1h", hitRatio: 0.95 },
     fiveHour: limits ? { usedPct: USED_5H, resetsAt: now + 2 * 3600 + 50 * 60 } : null,
-    sevenDay: limits ? { usedPct: 41, resetsAt: now + 3.6 * 86_400 } : null,
+    sevenDay: limits ? { usedPct: USED_7D, resetsAt: weekReset(now) } : null,
     spend: null,
   };
+}
+
+/** The sample week resets in 3.6 days. */
+function weekReset(now: number): number {
+  return now + 3.6 * 86_400;
+}
+
+/**
+ * The sample week as Cockpit would have recorded it, every 30 minutes: busy
+ * working hours, quiet evenings and nights, a lighter weekend, ending at what
+ * the 7-day percentage says was used.
+ */
+function sampleWeek(now: number): WindowRecord {
+  const resetsAt = weekReset(now);
+  const opened = resetsAt - SEVEN_DAYS;
+  const step = 30;
+  const weights: number[] = [];
+  for (let m = step; opened + m * 60 <= now; m += step) {
+    const d = new Date((opened + m * 60) * 1000);
+    const h = d.getHours();
+    const weekend = d.getDay() === 0 || d.getDay() === 6;
+    const hours = h >= 9 && h < 19 ? 1 : h >= 19 && h < 23 ? 0.3 : 0.01;
+    const day = Math.floor(m / 1440);
+    weights.push(hours * (weekend ? 0.25 : 1) * (0.6 + 0.8 * (((day * 37) % 10) / 10)));
+  }
+  const sum = weights.reduce((a, w) => a + w, 0) || 1;
+  const samples: Array<[number, number]> = [];
+  let acc = 0;
+  weights.forEach((w, i) => {
+    acc += (w / sum) * USED_7D;
+    samples.push([(i + 1) * step, Math.round(acc * 10) / 10]);
+  });
+  return { resetsAt, samples };
 }
 
 /**
@@ -187,6 +222,7 @@ export function demoInput(now: number): ModelInput {
     curve: { points: sampleCurve(resetsAt - FIVE_HOURS, now), fromStart: true },
     service: null,
     usual: sampleUsual(),
+    weeks: [sampleWeek(now)],
   };
 }
 

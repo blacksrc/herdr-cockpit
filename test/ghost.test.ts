@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  findWindow,
   MIN_WINDOWS,
   parseWindows,
   recordWindow,
   serializeWindows,
   usedAt,
   usualWindow,
+  WEEK_SHAPE,
   type WindowRecord,
 } from "../src/core/ghost.ts";
 
@@ -51,6 +53,50 @@ describe("recordWindow", () => {
     expect(windows).toHaveLength(30);
     expect(windows[0]?.resetsAt).toBe(RESET + 10 * 5 * H);
     expect(windows[29]?.resetsAt).toBe(RESET + 39 * 5 * H);
+  });
+});
+
+describe("recordWindow, weekly", () => {
+  const WEEK_OPEN = RESET - 7 * 24 * H;
+
+  it("counts minutes from the week's opening, and samples every 30 minutes", () => {
+    const one = recordWindow([], RESET, WEEK_OPEN + 2 * 24 * H, 20, WEEK_SHAPE) ?? [];
+    expect(one).toEqual([{ resetsAt: RESET, samples: [[2880, 20]] }]);
+    expect(recordWindow(one, RESET, WEEK_OPEN + 2 * 24 * H + 20 * 60, 20, WEEK_SHAPE)).toBeNull();
+    expect(
+      recordWindow(one, RESET, WEEK_OPEN + 2 * 24 * H + 30 * 60, 20, WEEK_SHAPE)?.[0]?.samples,
+    ).toEqual([
+      [2880, 20],
+      [2910, 20],
+    ]);
+  });
+
+  it("keeps this week and the two before", () => {
+    let weeks: WindowRecord[] = [];
+    for (let i = 0; i < 5; i++) {
+      const reset = RESET + i * 7 * 24 * H;
+      weeks = recordWindow(weeks, reset, reset - H, 10, WEEK_SHAPE) ?? weeks;
+    }
+    expect(weeks.map((w) => w.resetsAt)).toEqual([2, 3, 4].map((i) => RESET + i * 7 * 24 * H));
+    expect(parseWindows(serializeWindows([...weeks, ...weeks]), WEEK_SHAPE)).toHaveLength(3);
+  });
+});
+
+describe("a reset reported a little differently", () => {
+  it("is the same window", () => {
+    const one = recordWindow([], RESET, OPEN + 600, 3) ?? [];
+    const two = recordWindow(one, RESET + 50, OPEN + 900, 4);
+    expect(two).toEqual([
+      {
+        resetsAt: RESET,
+        samples: [
+          [10, 3],
+          [15, 4],
+        ],
+      },
+    ]);
+    expect(findWindow(two ?? [], RESET - 90)?.resetsAt).toBe(RESET);
+    expect(findWindow(two ?? [], RESET + 5 * H)).toBeUndefined();
   });
 });
 

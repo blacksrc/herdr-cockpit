@@ -3,7 +3,7 @@
 A speed tape, fuel gauges and warning lights for your Claude Code agents, in
 [Herdr](https://herdr.dev)'s status bar.
 
-![Cockpit's panel, its Network and Claude tabs side by side, above its strip in Herdr's status bar (sample data)](preview.png)
+![Cockpit's panel, its Network and Claude tabs side by side (the Claude tab showing the weekly glide path), above its strip in Herdr's status bar (sample data)](preview.png)
 
 ## Install
 
@@ -36,10 +36,11 @@ Or tell your Herdr agent: "Add herdr.dev/mods/blacksrc/herdr-cockpit".
   5 minutes after the limit resets, Cockpit types "continue" into it (HOLD shows when).
   Never into an agent asking you something or showing a menu. Switch it off in Settings.
 - **The panel** (click the strip) has two tabs:
-  - **Claude:** everything at full size, a chart of the 5-hour window with your usual one
-    faintly behind it, and each agent's context, prompt cache and what it's doing right
-    now ("editing hub.ts", "waiting for you · 3m"). Click an agent to jump to it, or the
-    model or effort in the header to change them.
+  - **Claude:** everything at full size, a glide path chart of the 5-hour window with your
+    usual one faintly behind it, or of the week, day by day (a switch picks which), and
+    each agent's context, prompt cache and what it's doing right now ("editing hub.ts",
+    "waiting for you · 3m"). Click an agent to jump to it, or the model or effort in the
+    header to change them.
   - **Network:** a plain network tool, nothing about Claude. Whether you're online and
     where it breaks (link, router, DNS, internet, or a sign-in page in the way), a speed
     test, a live ping chart of your router and the internet, and the connection: Wi-Fi

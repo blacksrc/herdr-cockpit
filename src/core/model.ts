@@ -12,6 +12,7 @@ import {
   formatPercent,
   formatReset,
   formatTokens,
+  formatWeekday,
   niceCeil,
   type TimeStyle,
 } from "./format.ts";
@@ -26,7 +27,7 @@ import {
   type GlideMark,
 } from "./glide.ts";
 import type { Action } from "./doing.ts";
-import { usedAt, type UsualWindow } from "./ghost.ts";
+import { findWindow, usedAt, type UsualWindow, type WindowRecord } from "./ghost.ts";
 import { limitName, RESUME_DELAY_SEC, type LimitHit } from "./hold.ts";
 import type { AccountLimits } from "./limits.ts";
 import { averagePace, FIVE_HOURS, SEVEN_DAYS, speedLimit, type PaceInfo } from "./pace.ts";
@@ -109,6 +110,8 @@ export interface ModelInput {
   service?: { status: ServiceStatus | null; error: boolean } | null;
   /** Your usual 5-hour window, once enough windows were seen. */
   usual?: UsualWindow | null;
+  /** The weekly windows Cockpit recorded (weeks.json), for the weekly chart's line. */
+  weeks?: readonly WindowRecord[];
 }
 
 export interface TapeModel {
@@ -188,7 +191,20 @@ export interface SpareModel {
   detail: string;
 }
 
+/** A day of the weekly chart, in local time. */
+export interface GlideDay {
+  /** Unix seconds: its midnight, or the window's opening. */
+  from: number;
+  /** The next midnight, or the reset. */
+  to: number;
+  /** "Mon". */
+  label: string;
+  today: boolean;
+}
+
 export interface GlideChart {
+  /** Which limit it charts. */
+  span: "fiveHour" | "sevenDay";
   /** Unix seconds. */
   opened: number;
   resetsAt: number;
@@ -207,6 +223,10 @@ export interface GlideChart {
   ghost: CurvePoint[] | null;
   /** This window against the usual one: "faster than usual". */
   usual: { text: string; detail: string } | null;
+  /** The weekly chart's days, for its grid and the names under it; null on the 5-hour chart. */
+  days: GlideDay[] | null;
+  /** When the line of real use can't start at the window's opening, why. */
+  curveNote: string | null;
 }
 
 export interface ContextModel {
@@ -289,6 +309,8 @@ export interface Model {
   fiveHour: FuelModel | null;
   sevenDay: FuelModel | null;
   glide: GlideChart | null;
+  /** The weekly glide path chart. */
+  weekGlide: GlideChart | null;
   /** The limit to use before it resets, if any (the 5-hour one first). */
   spare: SpareModel | null;
   context: ContextModel | null;
@@ -414,9 +436,10 @@ function tape(input: ModelInput): TapeModel {
 function glideModel(
   usedPct: number,
   resetsAt: number | null,
+  windowSec: number,
   input: ModelInput,
 ): GlideModel | null {
-  const g = glideSlope(usedPct, resetsAt, FIVE_HOURS, input.now, input.config.pace.glideBand);
+  const g = glideSlope(usedPct, resetsAt, windowSec, input.now, input.config.pace.glideBand);
   if (!g) return null;
   const level: Level =
     g.mark === "above"
@@ -516,7 +539,7 @@ function fuel(id: "fiveHour" | "sevenDay", input: ModelInput): FuelModel | null 
     pace,
     note,
     noteLevel,
-    glide: id === "fiveHour" ? glideModel(used, w.resetsAt, input) : null,
+    glide: id === "fiveHour" ? glideModel(used, w.resetsAt, FIVE_HOURS, input) : null,
     range,
     spare,
   };
@@ -583,6 +606,7 @@ function glideChart(five: FuelModel | null, input: ModelInput): GlideChart | nul
   const proj = projection(five.usedPct, now, resetsAt, five.range?.sec ?? null);
   const usual = config.panel.ghost ? (input.usual ?? null) : null;
   return {
+    span: "fiveHour",
     opened,
     resetsAt,
     now,
@@ -595,7 +619,87 @@ function glideChart(five: FuelModel | null, input: ModelInput): GlideChart | nul
     resetLabel: formatClock(resetsAt, config.display.clock),
     ghost: usual ? usual.points.map(([m, pct]) => ({ t: opened + m * 60, pct })) : null,
     usual: usual ? usualNote(usual, five.usedPct, (now - opened) / 60) : null,
+    days: null,
+    curveNote: null,
   };
+}
+
+/** A line of real use that starts this late into the week says so. */
+const LATE_START_MIN = 60;
+
+/**
+ * The weekly glide path chart: the same as the 5-hour one over the week, with
+ * real use from what Cockpit recorded (weeks.json) and the projection at the
+ * average pace since the week opened, the one the 7-day gauge goes by.
+ */
+function weekChart(seven: FuelModel | null, input: ModelInput): GlideChart | null {
+  const resetsAt = input.limits.sevenDay?.window.resetsAt ?? null;
+  if (!seven || resetsAt === null) return null;
+  const { now, config } = input;
+  const glide = glideModel(seven.usedPct, resetsAt, SEVEN_DAYS, input);
+  if (!glide) return null;
+  const opened = resetsAt - SEVEN_DAYS;
+  const seen = findWindow(input.weeks ?? [], resetsAt);
+  const curve = (seen?.samples ?? [])
+    .map(([m, pct]) => ({ t: opened + m * 60, pct }))
+    .filter((q) => q.t <= now);
+  const first = curve[0];
+  const clock = config.display.clock;
+  const curveNote = !first
+    ? "Cockpit draws this week's use from now on."
+    : first.t - opened > LATE_START_MIN * 60
+      ? `Cockpit has drawn this week's use since ${formatWeekday(first.t)} ${formatClock(first.t, clock)}.`
+      : null;
+  const proj = paceProjection(seven.usedPct, now, resetsAt, seven.pace);
+  return {
+    span: "sevenDay",
+    opened,
+    resetsAt,
+    now,
+    usedPct: seven.usedPct,
+    curve,
+    projection: proj,
+    projectionLevel: proj && proj.pct >= 100 && proj.t < resetsAt ? "crit" : "ok",
+    glide,
+    openedLabel: `${formatWeekday(opened)} ${formatClock(opened, clock)}`,
+    resetLabel: `${formatWeekday(resetsAt)} ${formatClock(resetsAt, clock)}`,
+    ghost: null,
+    usual: null,
+    days: localDays(opened, resetsAt, now),
+    curveNote,
+  };
+}
+
+/** Where a pace takes the window: 100% when it runs dry before the reset, or the level at the reset. */
+function paceProjection(
+  usedPct: number,
+  now: number,
+  resetsAt: number,
+  pace: PaceInfo | null,
+): CurvePoint | null {
+  if (!pace || usedPct >= 100 || resetsAt <= now) return null;
+  if (pace.dryAt !== null && pace.dryAt <= resetsAt) return { t: pace.dryAt, pct: 100 };
+  return { t: resetsAt, pct: clamp(usedPct + (pace.pctPerMin * (resetsAt - now)) / 60, 0, 100) };
+}
+
+/** The days from `from` to `to`, split at local midnights. */
+function localDays(from: number, to: number, now: number): GlideDay[] {
+  const out: GlideDay[] = [];
+  let start = from;
+  while (start < to && out.length < 10) {
+    const d = new Date(start * 1000);
+    d.setHours(24, 0, 0, 0);
+    const end = Math.min(to, d.getTime() / 1000);
+    if (!(end > start)) break;
+    out.push({
+      from: start,
+      to: end,
+      label: formatWeekday(start),
+      today: now >= start && now < end,
+    });
+    start = end;
+  }
+  return out;
 }
 
 /** This window against the usual one, by now: "faster than usual" within 5 points either way is "as usual". */
@@ -1034,6 +1138,7 @@ export function buildModel(input: ModelInput): Model {
     fiveHour,
     sevenDay,
     glide: glideChart(fiveHour, input),
+    weekGlide: weekChart(sevenDay, input),
     spare: spareModel(fiveHour, sevenDay),
     context,
     agents: rows,

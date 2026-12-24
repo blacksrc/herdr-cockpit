@@ -611,6 +611,87 @@ describe("usual window", () => {
   });
 });
 
+describe("weekly glide path", () => {
+  // The week opened Tuesday 12:00 and resets next Tuesday 12:00; 68% used by Friday noon.
+  const opened = NOW - 3 * 86_400;
+  const resetsAt = NOW + 4 * 86_400;
+  const week = (samples: Array<[number, number]>, at = resetsAt) => [{ resetsAt: at, samples }];
+
+  it("charts the week against its glide path, with where the average pace takes it", () => {
+    const g = buildModel(input()).weekGlide;
+    expect(g).toMatchObject({ span: "sevenDay", opened, resetsAt, usedPct: 68, ghost: null });
+    // 3 days of 7 is 43% of the way: 25 points above.
+    expect(g?.glide).toMatchObject({ mark: "above", label: "▲ 25 pts above", level: "crit" });
+    // 68 points in 3 days runs dry 1.4 days later, before the reset.
+    expect(g?.projection?.pct).toBe(100);
+    expect(g?.projection?.t).toBeCloseTo(NOW + (32 / 68) * 3 * 86_400, 0);
+    expect(g?.projectionLevel).toBe("crit");
+    expect(g?.openedLabel).toBe("Tue 12:00");
+    expect(g?.resetLabel).toBe("Tue 12:00");
+  });
+
+  it("splits the week into days at midnight, today's marked", () => {
+    const days = buildModel(input()).weekGlide?.days ?? [];
+    expect(days.map((d) => d.label)).toEqual([
+      "Tue",
+      "Wed",
+      "Thu",
+      "Fri",
+      "Sat",
+      "Sun",
+      "Mon",
+      "Tue",
+    ]);
+    expect(days[0]).toMatchObject({ from: opened, to: opened + 12 * 3600, today: false });
+    expect(days.at(-1)).toMatchObject({ from: resetsAt - 12 * 3600, to: resetsAt });
+    expect(days.filter((d) => d.today).map((d) => d.label)).toEqual(["Fri"]);
+  });
+
+  it("draws real use from what was recorded, up to now", () => {
+    const weeks = week([
+      [30, 0],
+      [1440, 20],
+      [4320, 68],
+      [5000, 70],
+    ]);
+    const g = buildModel(input({ weeks })).weekGlide;
+    expect(g?.curve).toEqual([
+      { t: opened + 30 * 60, pct: 0 },
+      { t: opened + 1440 * 60, pct: 20 },
+      { t: opened + 4320 * 60, pct: 68 },
+    ]);
+    expect(g?.curveNote).toBeNull();
+    // A reset reported a minute off is the same week.
+    expect(buildModel(input({ weeks: week([[30, 0]], resetsAt + 60) })).weekGlide?.curve).toEqual([
+      { t: opened + 30 * 60, pct: 0 },
+    ]);
+  });
+
+  it("says when its line starts late, or hasn't started", () => {
+    const late = buildModel(input({ weeks: week([[2880, 50]]) })).weekGlide;
+    expect(late?.curveNote).toBe("Cockpit has drawn this week's use since Thu 12:00.");
+    expect(buildModel(input()).weekGlide?.curveNote).toBe(
+      "Cockpit draws this week's use from now on.",
+    );
+  });
+
+  it("projects to the reset when the pace lasts the week", () => {
+    const slow = reading({ sevenDay: { usedPct: 30, resetsAt } });
+    const g = buildModel(input({ readings: [slow] })).weekGlide;
+    // 30 points in 3 days: 40 more by the reset.
+    expect(g?.projection?.t).toBe(resetsAt);
+    expect(g?.projection?.pct).toBeCloseTo(70, 5);
+    expect(g?.projectionLevel).toBe("ok");
+    expect(g?.glide.mark).toBe("below");
+  });
+
+  it("is left out without the weekly limit, and the 5-hour chart has no days", () => {
+    const none = reading({ sevenDay: null });
+    expect(buildModel(input({ readings: [none] })).weekGlide).toBeNull();
+    expect(buildModel(input()).glide).toMatchObject({ span: "fiveHour", days: null });
+  });
+});
+
 describe("spare fuel", () => {
   // 60% of the 5-hour limit left, 20 minutes before it resets.
   const nearReset = reading({ fiveHour: { usedPct: 40, resetsAt: NOW + 20 * 60 } });

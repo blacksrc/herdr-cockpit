@@ -53,14 +53,7 @@ import {
 } from "../core/model.ts";
 import { demoConfig, demoInput } from "../core/demo.ts";
 import type { Action } from "../core/doing.ts";
-import {
-  parseWindows,
-  recordWindow,
-  serializeWindows,
-  usualWindow,
-  type UsualWindow,
-  type WindowRecord,
-} from "../core/ghost.ts";
+import { FIVE_HOUR_SHAPE, usualWindow, WEEK_SHAPE, type UsualWindow } from "../core/ghost.ts";
 import {
   heldAt,
   limitName,
@@ -96,6 +89,7 @@ import {
 } from "../core/transcript.ts";
 import { paths } from "./env.ts";
 import { Jobs } from "./jobs.ts";
+import { WindowFile } from "./window-file.ts";
 
 /** Bytes read from one transcript per pass; exec's output limit is 8 MiB. */
 const READ_CAP = 4 * 1024 * 1024;
@@ -130,8 +124,6 @@ const MAX_TRANSCRIPTS = 16;
 const KEEP_TURN_MS = 6 * 3600_000;
 /** A limit this nearly used up keeps Cockpit reading while Herdr is hidden: an agent may stop at it. */
 const NEAR_LIMIT_PCT = 95;
-/** windows.json is written at most this often while a window fills. */
-const SAVE_WINDOWS_MS = 5 * 60_000;
 
 export type Role = "strip" | "panel";
 
@@ -185,12 +177,11 @@ class Hub {
   private known: AccountLimits = NO_LIMITS;
   /** limits.json's text when last read or written, for writing it safely. */
   private knownText: string | null = null;
-  /** The 5-hour windows seen, for your usual window (windows.json), and that file's text. */
-  private windows: WindowRecord[] = [];
-  private windowsText: string | null = null;
-  private windowsDirty = false;
-  private windowsSavedAt = 0;
+  /** The 5-hour windows seen, for your usual window (windows.json). */
+  private readonly fives = new WindowFile("windows.json", FIVE_HOUR_SHAPE);
   private usual: UsualWindow | null = null;
+  /** The weekly windows seen, for the weekly chart's line (weeks.json). */
+  private readonly weeks = new WindowFile("weeks.json", WEEK_SHAPE);
   /** Where the transcripts beyond one pass's share take turns from. */
   private readTurn = 0;
   private readonly history = new LimitHistory();
@@ -403,7 +394,9 @@ class Hub {
         p.tapDir,
       ]).catch(() => null);
       await this.loadKnown();
-      await this.loadWindows();
+      await this.fives.load();
+      this.usual = usualWindow(this.fives.windows, Date.now() / 1000);
+      await this.weeks.load();
       await this.loadAllTaps();
       for (;;) {
         try {
@@ -506,7 +499,7 @@ class Hub {
     const moved = JSON.stringify(next) !== JSON.stringify(this.known);
     this.known = next;
     const nowSec = Date.now() / 1000;
-    const five = limitsAt(next, nowSec).fiveHour;
+    const { fiveHour: five, sevenDay: week } = limitsAt(next, nowSec);
     let rolled = false;
     if (five && five.window.resetsAt !== null) {
       this.history.add({
@@ -514,54 +507,17 @@ class Hub {
         usedPct: five.window.usedPct,
         resetsAt: five.window.resetsAt,
       });
-      const windows = recordWindow(this.windows, five.window.resetsAt, nowSec, five.window.usedPct);
-      if (windows) {
-        // A new window: the last one is done, so the usual one may change.
-        rolled = !this.windows.some((w) => w.resetsAt === windows[windows.length - 1]?.resetsAt);
-        this.windows = windows;
-        this.windowsDirty = true;
-        if (rolled) this.usual = usualWindow(this.windows, nowSec);
-      }
+      // A new window: the last one is done, so the usual one may change.
+      rolled = this.fives.record(five.window.resetsAt, nowSec, five.window.usedPct) === true;
+      if (rolled) this.usual = usualWindow(this.fives.windows, nowSec);
     }
+    const weekRolled =
+      week !== null &&
+      week.window.resetsAt !== null &&
+      this.weeks.record(week.window.resetsAt, nowSec, week.window.usedPct) === true;
     if (moved) await this.saveKnown();
-    await this.saveWindows(rolled);
-  }
-
-  private windowsFile(): string {
-    return `${paths().configDir}/windows.json`;
-  }
-
-  private async loadWindows(): Promise<void> {
-    const text = await readTextFile(this.windowsFile()).catch(() => null);
-    this.windowsText = text;
-    this.windows = parseWindows(text);
-    this.usual = usualWindow(this.windows, Date.now() / 1000);
-  }
-
-  /** Saves the windows seen, at most every few minutes while one fills. */
-  private async saveWindows(force = false): Promise<void> {
-    if (!this.windowsDirty || (!force && Date.now() - this.windowsSavedAt < SAVE_WINDOWS_MS))
-      return;
-    const file = this.windowsFile();
-    try {
-      await fs.mkdir(paths().configDir, { recursive: true });
-      // Another Herdr window may write it too: whichever writes last keeps its own.
-      const current = await readTextFile(file).catch(() => null);
-      if (current !== this.windowsText && current !== null) {
-        const theirs = parseWindows(current);
-        const mine = new Set(this.windows.map((w) => w.resetsAt));
-        this.windows = [...theirs.filter((w) => !mine.has(w.resetsAt)), ...this.windows].toSorted(
-          (a, b) => a.resetsAt - b.resetsAt,
-        );
-      }
-      const merged = serializeWindows(this.windows);
-      await writeTextFile(file, merged, current);
-      this.windowsText = merged;
-      this.windowsDirty = false;
-      this.windowsSavedAt = Date.now();
-    } catch {
-      // Kept in memory; saved with a later reading.
-    }
+    await this.fives.save(rolled);
+    await this.weeks.save(weekRolled);
   }
 
   private knownFile(): string {
@@ -1411,6 +1367,7 @@ class Hub {
       curve: this.curve,
       service: this.service(),
       usual: this.usual,
+      weeks: this.weeks.windows,
       agents: list,
       focusedTerminal: focused()?.terminal ?? null,
       connected: this.connected,

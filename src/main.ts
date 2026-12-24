@@ -14,13 +14,14 @@ import { addToStatusBar, inStatusBar, removeFromStatusBar, shownLayout } from ".
 import type { LightAction } from "./core/model.ts";
 import { net } from "./host/net.ts";
 import { updater } from "./host/update.ts";
-import { loadPanelTab, removeOldTabStores, savePanelTab } from "./host/ui-state.ts";
+import { loadUi, removeOldTabStores, saveUi } from "./host/ui-state.ts";
 import { demoNetwork } from "./core/demo.ts";
 import { verdict } from "./core/net.ts";
 import { PingSeries } from "./core/ping.ts";
 import { checkedWords, type NetworkActions, type NetworkInfo } from "./ui/network.ts";
 import {
   renderPanel,
+  type GlideSpan,
   type MenuKind,
   type PanelActions,
   type PanelTab,
@@ -44,7 +45,7 @@ const DIALOG_MARGIN = 24;
  * The main page's height besides its agent rows before it has been measured:
  * the default sections and lights (measured). A wrong guess costs one move.
  */
-const FIRST_GUESS = 470;
+const FIRST_GUESS = 479;
 /** A window placed for a height this far off opens again in the right place. */
 const REFIT_PX = 4;
 /** How long the panel says what it typed into an agent. */
@@ -55,19 +56,23 @@ const SETUP_NOTE_MS = 60_000;
 const FLASH_MS = 2500;
 /** The Network tab's height before it has been measured (measured). */
 const NET_GUESS = 560;
-/** The panel's tab and Settings' tab, shared by every copy; the panel's is kept across restarts (ui.json). */
+/**
+ * The panel's tab, the limit its glide chart shows and Settings' tab, shared
+ * by every copy; the panel's two are kept across restarts (ui.json).
+ */
 let panelTab: PanelTab = "claude";
+let glideSpan: GlideSpan = "fiveHour";
 let tabRead = false;
 let settingsTab: SettingsTab = "general";
 /** The Network tab's height as last measured, to open it in the right place. */
 let netFit: number | null = null;
 
-/** Reads the tab the panel showed last, once per start; meanwhile tidies what the old way left. */
+/** Reads what the panel showed last, once per start; meanwhile tidies what the old way left. */
 function readTab(cx: AsyncContext): void {
   if (tabRead) return;
   tabRead = true;
   cx.spawn(async (cx) => {
-    panelTab = await loadPanelTab();
+    ({ panelTab, glideSpan } = await loadUi());
     cx.notify();
     await removeOldTabStores();
   });
@@ -76,7 +81,7 @@ function readTab(cx: AsyncContext): void {
 function useTab(tab: PanelTab): void {
   if (tab === panelTab) return;
   panelTab = tab;
-  savePanelTab(tab);
+  saveUi({ panelTab: tab });
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -358,6 +363,12 @@ export default class Cockpit extends View implements HubView {
         this.menu = null;
         cx.notify();
       },
+      glideSpan: (span, cx) => {
+        if (span === glideSpan) return;
+        glideSpan = span;
+        saveUi({ glideSpan: span });
+        cx.notify();
+      },
       refresh: (cx) => {
         net.refresh();
         cx.notify();
@@ -604,6 +615,7 @@ export default class Cockpit extends View implements HubView {
         note: this.note(),
         setup: this.setupState(),
         tab: panelTab,
+        glideSpan,
         network: panelTab === "network" ? this.network(cfg) : null,
         updateWaiting: updater.waiting,
       },

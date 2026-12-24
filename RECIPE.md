@@ -80,6 +80,16 @@ item on or off.
     and every 5 minutes) into `data/cockpit/windows.json` (times and percentages only, the
     last 30 windows), and draws the median of the finished windows it saw from near their
     opening, once there are 3 (Settings → Panel → Usual window);
+  - the weekly glide path: with both limits known, a "5-hour | Weekly" segmented control
+    takes the place of "· 5-hour" after the title (the last one used is kept in
+    `data/cockpit/ui.json`). Weekly is the same chart over the 7-day window: a faint
+    upright line at each local midnight and the days' names underneath (today's
+    brighter, a day too narrow for its name left blank) instead of the times; real use
+    from what Cockpit sampled of the 7-day limit (when it moves, and every 30 minutes)
+    into `data/cockpit/weeks.json` (times and percentages only, this week and the two
+    before); and the projection at the average pace since the week opened, as the 7-day
+    gauge's note goes by. Before Cockpit has seen the start of the week, the line starts
+    where it first saw it, and the mark's tooltip says since when;
   - agents: column heads, then a row per Claude Code agent (40px, 8px corners, the focused
     one highlighted): a status dot, its name with "now doing" under it, and the chosen
     columns: context (bar and percent), prompt cache, speed, cost, lines changed, time. Up
@@ -194,8 +204,9 @@ item on or off.
   again), "No releases yet" or "Couldn't reach GitHub"; Check now, Update now and What's new
   buttons. While an update waits for a click or failed, the panel's Settings icon has an
   amber dot, and Settings opens on General.
-- The panel remembers its tab in `data/cockpit/ui.json` (Herdr's localStorage keeps one
-  store per set of props, and the panel's props change with its height).
+- The panel remembers its tab and its glide chart's limit in `data/cockpit/ui.json`
+  (Herdr's localStorage keeps one store per set of props, and the panel's props change with
+  its height). Each save reads the file first and changes only its own field.
 
 ## Built from
 
@@ -295,6 +306,8 @@ item on or off.
 - The strip shows a moving speed while an agent works, and fuel gauges within a reply of
   connecting.
 - Clicking the strip opens the panel above it; a second click closes it.
+- The glide chart's switch shows the week day by day, at the same height, and the panel
+  opens on the one picked last.
 - Switching an item off in Settings removes it at once and writes `config.json`. Editing
   `config.json` by hand changes the strip within a second.
 - Connect shows the change, writes a backup, and the person's status line still prints the

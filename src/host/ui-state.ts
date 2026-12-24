@@ -1,40 +1,54 @@
-// What the panel remembers between runs: the tab it showed last, in
-// data/cockpit/ui.json. Herdr's localStorage keeps one store per set of a
-// copy's props, and the panel's props change with its height, so it left a
-// file per height and read back a different one after a restart.
+// What the panel remembers between runs: the tab it showed last, and which
+// limit its glide chart showed, in data/cockpit/ui.json. Herdr's localStorage
+// keeps one store per set of a copy's props, and the panel's props change with
+// its height, so it left a file per height and read back a different one after
+// a restart.
 
 import * as fs from "fs/promises";
 import { readTextFile, writeTextFile } from "herdr";
 import { paths } from "./env.ts";
 
 export type RememberedTab = "claude" | "network";
+export type RememberedSpan = "fiveHour" | "sevenDay";
+
+export interface UiState {
+  panelTab: RememberedTab;
+  glideSpan: RememberedSpan;
+}
 
 const file = () => `${paths().configDir}/ui.json`;
 
-/** The tab the panel showed last; Claude's when nothing says otherwise. */
-export async function loadPanelTab(): Promise<RememberedTab> {
-  const text = await readTextFile(file()).catch(() => null);
+/** ui.json's fields that make sense; Claude's tab and the 5-hour chart otherwise. */
+export function parseUi(text: string | null): UiState {
+  let v: unknown = null;
   try {
-    const v: unknown = JSON.parse(text ?? "null");
-    const tab =
-      typeof v === "object" && v !== null
-        ? Object.getOwnPropertyDescriptor(v, "panelTab")?.value
-        : null;
-    return tab === "network" ? "network" : "claude";
+    v = JSON.parse(text ?? "null");
   } catch {
-    return "claude";
+    // Read as empty.
   }
+  const field = (key: string): unknown =>
+    typeof v === "object" && v !== null ? Object.getOwnPropertyDescriptor(v, key)?.value : null;
+  return {
+    panelTab: field("panelTab") === "network" ? "network" : "claude",
+    glideSpan: field("glideSpan") === "sevenDay" ? "sevenDay" : "fiveHour",
+  };
+}
+
+/** What the panel showed last. */
+export async function loadUi(): Promise<UiState> {
+  return parseUi(await readTextFile(file()).catch(() => null));
 }
 
 let saving: Promise<void> = Promise.resolve();
 
-/** Remembers the panel's tab; saves run one after another, the last one wins. */
-export function savePanelTab(tab: RememberedTab): void {
+/** Remembers part of what the panel shows; saves run one after another, each on the file as it is. */
+export function saveUi(change: Partial<UiState>): void {
   saving = saving.then(async () => {
     try {
       await fs.mkdir(paths().configDir, { recursive: true });
       const current = await readTextFile(file()).catch(() => null);
-      await writeTextFile(file(), `${JSON.stringify({ panelTab: tab }, null, 2)}\n`, current);
+      const next = { ...parseUi(current), ...change };
+      await writeTextFile(file(), `${JSON.stringify(next, null, 2)}\n`, current);
     } catch {
       // Remembered for this run only.
     }

@@ -295,7 +295,7 @@ export const FIELDS: readonly Field[] = [
     true,
     PANEL,
     "Glide path chart",
-    "A chart of the 5-hour window: your real use against the straight line that would empty it exactly at the reset, with where this speed takes you.",
+    "A chart of the 5-hour window, or of the week (the switch beside its title): your real use against the straight line that would empty it exactly at the reset, with where this pace takes you. The week's line is drawn from what Cockpit sees, kept in weeks.json next to config.json (times and percentages only).",
   ),
   bool(
     "panel.ghost",

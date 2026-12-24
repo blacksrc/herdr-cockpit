@@ -2,11 +2,12 @@
 // of the windows Cockpit has seen. It records the 5-hour limit as Claude Code
 // reports it (a sample whenever it moves, and every few minutes), keeps the
 // last windows in data/cockpit/windows.json, and the glide chart draws their
-// median faintly: "faster than usual today".
+// median faintly: "faster than usual today". The weekly limit is recorded the
+// same way, less often, in weeks.json: the weekly chart's line of real use.
 
-/** One 5-hour window as Cockpit saw it. */
+/** One window as Cockpit saw it. */
 export interface WindowRecord {
-  /** When it reset, unix seconds; it opened five hours before. */
+  /** When it reset, unix seconds; it opened a window's length before. */
   resetsAt: number;
   /** [minutes since it opened, percent used], oldest first. */
   samples: Array<[number, number]>;
@@ -20,12 +21,34 @@ export interface UsualWindow {
   count: number;
 }
 
+/** How a limit's windows are recorded. */
+export interface WindowShape {
+  /** How long a window lasts, minutes. */
+  lengthMin: number;
+  /** A sample at least this often while the limit doesn't move, minutes. */
+  sampleMin: number;
+  /** Windows kept, newest; and none older than `keepDays`. */
+  keep: number;
+  keepDays: number;
+}
+
 export const WINDOW_MIN = 300;
-/** A sample at least this often while the limit doesn't move. */
-const SAMPLE_MIN = 5;
-/** Windows kept, newest; and no older than this. */
-const KEEP_WINDOWS = 30;
-const KEEP_DAYS = 21;
+/** The 5-hour limit: a sample every 5 minutes at least, the last 30 windows. */
+export const FIVE_HOUR_SHAPE: WindowShape = {
+  lengthMin: WINDOW_MIN,
+  sampleMin: 5,
+  keep: 30,
+  keepDays: 21,
+};
+/** The weekly limit: a sample every 30 minutes at least, this week and the two before. */
+export const WEEK_SHAPE: WindowShape = {
+  lengthMin: 7 * 1440,
+  sampleMin: 30,
+  keep: 3,
+  keepDays: 22,
+};
+/** Resets this close together are the same one, reported a little differently. */
+const SAME_RESET_SEC = 120;
 /** The usual line shows once this many windows were seen. */
 export const MIN_WINDOWS = 3;
 const STEP_MIN = 5;
@@ -45,37 +68,46 @@ function round1(n: number): number {
 }
 
 /**
- * The windows with a reading of the 5-hour limit added: `usedPct` at `now`,
- * in the window that resets at `resetsAt`. Null when nothing needs keeping
- * (the limit hasn't moved, and the last sample is recent).
+ * The windows with a reading of the limit added: `usedPct` at `now`, in the
+ * window that resets at `resetsAt`. Null when nothing needs keeping (the limit
+ * hasn't moved, and the last sample is recent).
  */
 export function recordWindow(
   windows: readonly WindowRecord[],
   resetsAt: number,
   now: number,
   usedPct: number,
+  shape: WindowShape = FIVE_HOUR_SHAPE,
 ): WindowRecord[] | null {
-  const key = Math.round(resetsAt / 60) * 60;
-  const minutes = round1(Math.min(WINDOW_MIN, Math.max(0, (now - (key - WINDOW_MIN * 60)) / 60)));
+  const w = findWindow(windows, resetsAt);
+  const key = w?.resetsAt ?? Math.round(resetsAt / 60) * 60;
+  const len = shape.lengthMin;
+  const minutes = round1(Math.min(len, Math.max(0, (now - (key - len * 60)) / 60)));
   const pct = round1(Math.min(100, Math.max(0, usedPct)));
   if (!(now < key) || !finite(minutes)) return null;
-  const at = windows.findIndex((w) => w.resetsAt === key);
-  const w = at >= 0 ? windows[at] : undefined;
   const last = w?.samples[w.samples.length - 1];
-  if (last && pct === last[1] && minutes - last[0] < SAMPLE_MIN) return null;
+  if (last && pct === last[1] && minutes - last[0] < shape.sampleMin) return null;
   if (last && minutes <= last[0]) return null;
   const next: WindowRecord = { resetsAt: key, samples: [...(w?.samples ?? []), [minutes, pct]] };
   const out = windows.filter((x) => x.resetsAt !== key);
   out.push(next);
-  return prune(out, now);
+  return prune(out, now, shape);
 }
 
-/** The newest KEEP_WINDOWS, none older than KEEP_DAYS, oldest first. */
-function prune(windows: WindowRecord[], now: number): WindowRecord[] {
+/** The window recorded for the reset at `resetsAt`, give or take a little. */
+export function findWindow(
+  windows: readonly WindowRecord[],
+  resetsAt: number,
+): WindowRecord | undefined {
+  return windows.find((w) => Math.abs(w.resetsAt - resetsAt) <= SAME_RESET_SEC);
+}
+
+/** The newest windows, none too old, oldest first. */
+function prune(windows: WindowRecord[], now: number, shape: WindowShape): WindowRecord[] {
   return windows
-    .filter((w) => now - w.resetsAt < KEEP_DAYS * 86_400)
+    .filter((w) => now - w.resetsAt < shape.keepDays * 86_400)
     .toSorted((a, b) => a.resetsAt - b.resetsAt)
-    .slice(-KEEP_WINDOWS);
+    .slice(-shape.keep);
 }
 
 /**
@@ -118,13 +150,16 @@ export function usualWindow(windows: readonly WindowRecord[], now: number): Usua
   return { points, count: seen.length };
 }
 
-/** windows.json's text: the windows, compact. */
+/** windows.json's (or weeks.json's) text: the windows, compact. */
 export function serializeWindows(windows: readonly WindowRecord[]): string {
   return `${JSON.stringify({ version: 1, windows })}\n`;
 }
 
-/** The windows in windows.json; anything unreadable is left out. */
-export function parseWindows(text: string | null): WindowRecord[] {
+/** The windows in windows.json (or weeks.json); anything unreadable is left out. */
+export function parseWindows(
+  text: string | null,
+  shape: WindowShape = FIVE_HOUR_SHAPE,
+): WindowRecord[] {
   if (text === null) return [];
   let o: unknown;
   try {
@@ -142,5 +177,5 @@ export function parseWindows(text: string | null): WindowRecord[] {
     );
     out.push({ resetsAt: w.resetsAt, samples });
   }
-  return out.toSorted((a, b) => a.resetsAt - b.resetsAt).slice(-KEEP_WINDOWS);
+  return out.toSorted((a, b) => a.resetsAt - b.resetsAt).slice(-shape.keep);
 }

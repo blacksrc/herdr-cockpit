@@ -54,10 +54,14 @@ const NOTE_HEIGHT = 30;
 export type MenuKind = "model" | "effort";
 /** The panel's tabs: Claude's instruments, and the network tool. */
 export type PanelTab = "claude" | "network";
+/** Which limit the glide path chart shows. */
+export type GlideSpan = "fiveHour" | "sevenDay";
 
 export interface PanelActions {
   settings(cx: Context): void;
   tab(tab: PanelTab, cx: Context): void;
+  /** The glide chart's switch: the 5-hour limit or the weekly one. */
+  glideSpan(span: GlideSpan, cx: Context): void;
   /** The Network tab's ↻: check again now. */
   refresh(cx: Context): void;
   /** Null when the panel isn't a window (a dialog closes with Esc). */
@@ -93,6 +97,8 @@ export interface PanelState {
   /** The setup card, while there's something left to set up; null hides it. */
   setup: SetupState | null;
   tab: PanelTab;
+  /** Which limit the glide path chart shows, when both are known. */
+  glideSpan: GlideSpan;
   /** A Cockpit update waits for a click, or failed: a dot on the Settings icon. */
   updateWaiting: boolean;
   /** The Network tab's facts and controls, and when it last checked; null on the Claude tab. */
@@ -592,9 +598,27 @@ function fuel(m: Model, p: Palette, width: number, a: PanelActions): NativeEleme
     );
 }
 
-function glide(m: Model, p: Palette, width: number): NativeElement | null {
-  const g = m.glide;
+/** The glide chart's two limits, picked with the switch beside its title. */
+const SPANS: readonly Choice[] = [
+  { value: "fiveHour", label: "5-hour" },
+  { value: "sevenDay", label: "Weekly" },
+];
+
+/** A weekly chart's day this narrow (px) goes without its name. */
+const DAY_LABEL_MIN = 26;
+
+function glide(
+  m: Model,
+  p: Palette,
+  width: number,
+  pick: GlideSpan,
+  a: PanelActions,
+): NativeElement | null {
+  // The one picked; the other when only it is known.
+  const g = pick === "sevenDay" ? (m.weekGlide ?? m.glide) : (m.glide ?? m.weekGlide);
   if (!g) return null;
+  const both = m.glide !== null && m.weekGlide !== null;
+  const weekly = g.span === "sevenDay";
   const gl = g.glide;
   const color =
     gl.level === "warn" || gl.level === "crit"
@@ -603,22 +627,48 @@ function glide(m: Model, p: Palette, width: number): NativeElement | null {
         ? p.ok
         : p.accent;
   const span = Math.max(1, g.resetsAt - g.opened);
-  const nowX = Math.round(((g.now - g.opened) / span) * width);
+  const xOf = (t: number) => Math.round(((t - g.opened) / span) * width);
+  const nowX = xOf(g.now);
   // "now" under the dot, unless it would crowd the times at either end.
   const showNow = nowX > 56 && nowX < width - 56;
+  const explain = weekly
+    ? [
+        `The weekly glide path runs straight from nothing used when the week opens (${g.openedLabel}) to everything used at its reset (${g.resetLabel}). Above it you burn too fast to last the week; below it you have fuel to spare. The dashed line ahead is where the average pace since the week opened takes you.`,
+        g.curveNote,
+      ]
+        .filter(Boolean)
+        .join(" ")
+    : "The glide path runs straight from nothing used when the window opens to everything used at its reset. Above it you burn too fast to last; below it you have fuel to spare.";
+  const days = g.days ?? [];
   return v_flex()
     .id("panel-glide")
     .gap(SPACE.sm)
     .child(
       h_flex()
-        .items_end()
+        .when(both, (el) => el.items_center())
+        .when(!both, (el) => el.items_end())
         .justify_between()
         .child(
           h_flex()
-            .items_end()
+            .when(both, (el) => el.items_center())
+            .when(!both, (el) => el.items_end())
             .gap(SPACE.sm)
             .child(sectionTitle("Glide path", p))
-            .child(div().text_size(TEXT.meta).text_color(p.dim).child("5-hour"))
+            .when(both, (el) =>
+              el.child(
+                segmented("glide-span", SPANS, g.span, p, (v, cx) =>
+                  a.glideSpan(v === "sevenDay" ? "sevenDay" : "fiveHour", cx),
+                ),
+              ),
+            )
+            .when(!both, (el) =>
+              el.child(
+                div()
+                  .text_size(TEXT.meta)
+                  .text_color(p.dim)
+                  .child(weekly ? "weekly" : "5-hour"),
+              ),
+            )
             // Against your usual window, the faint line.
             .when(g.usual !== null, (el) =>
               el.child(
@@ -633,17 +683,16 @@ function glide(m: Model, p: Palette, width: number): NativeElement | null {
         )
         .child(
           div()
+            .id("glide-mark")
             .text_size(TEXT.meta)
             .text_color(gl.level === "idle" ? p.muted : color)
-            .tooltip(
-              "The glide path runs straight from nothing used when the window opens to everything used at its reset. Above it you burn too fast to last; below it you have fuel to spare.",
-            )
+            .tooltip(explain)
             .child(gl.label),
         ),
     )
     .child(
       glideChart({
-        id: "glide-chart",
+        id: weekly ? "glide-chart-week" : "glide-chart",
         width,
         height: CHART_HEIGHT,
         opened: g.opened,
@@ -653,31 +702,54 @@ function glide(m: Model, p: Palette, width: number): NativeElement | null {
         curve: g.curve,
         projection: g.projection,
         ghost: g.ghost,
+        days: days.slice(1).map((d) => d.from),
         color,
         ahead: g.projectionLevel === "crit" ? p.crit : p.muted,
         p,
       }),
     )
     .child(
-      div()
-        .relative()
-        .w(width)
-        .h(14)
-        .text_size(TEXT.micro)
-        .text_color(p.dim)
-        .child(div().absolute().left(0).top(0).child(g.openedLabel))
-        .when(showNow, (el) =>
-          el.child(
-            div()
-              .absolute()
-              .left(nowX - 30)
-              .w(60)
-              .top(0)
-              .text_center()
-              .child("now"),
-          ),
-        )
-        .child(div().absolute().right(0).top(0).child(g.resetLabel)),
+      weekly
+        ? // The days of the week under their columns, today's brighter.
+          div()
+            .relative()
+            .w(width)
+            .h(14)
+            .text_size(TEXT.micro)
+            .text_color(p.dim)
+            .children(
+              days
+                .filter((d) => xOf(d.to) - xOf(d.from) >= DAY_LABEL_MIN)
+                .map((d) =>
+                  div()
+                    .absolute()
+                    .top(0)
+                    .left(xOf(d.from))
+                    .w(xOf(d.to) - xOf(d.from))
+                    .text_center()
+                    .when(d.today, (el) => el.text_color(p.foreground).font_medium())
+                    .child(d.label),
+                ),
+            )
+        : div()
+            .relative()
+            .w(width)
+            .h(14)
+            .text_size(TEXT.micro)
+            .text_color(p.dim)
+            .child(div().absolute().left(0).top(0).child(g.openedLabel))
+            .when(showNow, (el) =>
+              el.child(
+                div()
+                  .absolute()
+                  .left(nowX - 30)
+                  .w(60)
+                  .top(0)
+                  .text_center()
+                  .child("now"),
+              ),
+            )
+            .child(div().absolute().right(0).top(0).child(g.resetLabel)),
     );
 }
 
@@ -1040,7 +1112,7 @@ export function renderPanel(
   const lights = cfg.panel.lights && net === null ? m.lights : [];
   const top = header(m, p, state, a);
   const target = m.header.target;
-  const glideSection = cfg.panel.glide ? glide(m, p, inner) : null;
+  const glideSection = cfg.panel.glide ? glide(m, p, inner, state.glideSpan, a) : null;
   const rangeAlone = !cfg.panel.speed && cfg.panel.range ? rangeRow(m, p) : null;
 
   // As tall as what it shows: Herdr sizes the window to this. On a short
