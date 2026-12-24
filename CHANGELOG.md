@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.4.0](https://github.com/blacksrc/herdr-cockpit/compare/v0.3.0...v0.4.0) (2026-12-24)
+
+
+### Features
+
+* a 14-day daily use chart, the third choice beside the glide paths ([760bd6e](https://github.com/blacksrc/herdr-cockpit/commit/760bd6e243f0c4432a09bcc60c65d6ca465cbcee))
+* a fuel saver that offers to step the busiest agent down a model or effort level ([36cb8ad](https://github.com/blacksrc/herdr-cockpit/commit/36cb8ad9d5496a6938032577c4f69b724bcc1f11))
+* each agent's share of the 5-hour window, in the agent list ([2a06b22](https://github.com/blacksrc/herdr-cockpit/commit/2a06b220941caa96c73a6dd490271726b731b38e))
+
 ## [0.3.0](https://github.com/blacksrc/herdr-cockpit/compare/v0.2.0...v0.3.0) (2026-12-24)
 
 
