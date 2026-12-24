@@ -3,7 +3,7 @@
 A speed tape, fuel gauges and warning lights for your Claude Code agents, in
 [Herdr](https://herdr.dev)'s status bar.
 
-![Cockpit's panel, its Network and Claude tabs side by side (the Claude tab showing the weekly glide path), above its strip in Herdr's status bar (sample data)](preview.png)
+![Cockpit's panel, its Network and Claude tabs side by side (the Claude tab showing the fuel saver, 14 days of daily use and each agent's 5-hour share), above its strip in Herdr's status bar (sample data)](preview.png)
 
 ## Install
 
