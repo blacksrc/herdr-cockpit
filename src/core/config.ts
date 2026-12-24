@@ -34,6 +34,7 @@ export interface CockpitConfig {
     speed: boolean;
     range: boolean;
     fuel: boolean;
+    saver: boolean;
     glide: boolean;
     ghost: boolean;
     agents: boolean;
@@ -290,6 +291,13 @@ export const FIELDS: readonly Field[] = [
     PANEL,
     "Fuel gauges",
     "The 5-hour and 7-day limits side by side, with their reset times and run-dry estimates.",
+  ),
+  bool(
+    "panel.saver",
+    true,
+    PANEL,
+    "Fuel saver",
+    "When a limit is set to run dry before it resets (the PACE light), a line under the fuel gauges offers to step the agent using the most down one model (Opus to Sonnet, say) or one effort level. Nothing changes until you click; it types /model or /effort, as the header's menus do.",
   ),
   bool(
     "panel.glide",

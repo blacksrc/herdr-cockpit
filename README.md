@@ -32,6 +32,10 @@ Or tell your Herdr agent: "Add herdr.dev/mods/blacksrc/herdr-cockpit".
   (Claude's status page; off until you turn it on).
 - **Spare fuel:** near a reset with much left that would go unused, a green "spare 58%":
   a good time to start something big.
+- **Fuel saver:** when a limit is set to run dry before it resets, a line under the
+  gauges names the agent using the most and offers one step down: the next model (Opus to
+  Sonnet, say) or effort level. Nothing changes until you click; it types `/model` or
+  `/effort` into that agent, never into one asking you something.
 - **Resume at reset:** when a usage limit stops an agent and it hasn't carried on by itself
   5 minutes after the limit resets, Cockpit types "continue" into it (HOLD shows when).
   Never into an agent asking you something or showing a menu. Switch it off in Settings.

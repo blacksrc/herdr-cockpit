@@ -62,6 +62,8 @@ const NET_GUESS = 560;
  */
 let panelTab: PanelTab = "claude";
 let glideSpan: GlideSpan = "fiveHour";
+/** The fuel saver hidden with its ×: the limit and reset it was for. */
+let hiddenSaver: string | null = null;
 let tabRead = false;
 let settingsTab: SettingsTab = "general";
 /** The Network tab's height as last measured, to open it in the right place. */
@@ -363,6 +365,10 @@ export default class Cockpit extends View implements HubView {
         this.menu = null;
         cx.notify();
       },
+      hideSaver: (key, cx) => {
+        hiddenSaver = key;
+        cx.notify();
+      },
       glideSpan: (span, cx) => {
         if (span === glideSpan) return;
         glideSpan = span;
@@ -616,6 +622,7 @@ export default class Cockpit extends View implements HubView {
         setup: this.setupState(),
         tab: panelTab,
         glideSpan,
+        hiddenSaver,
         network: panelTab === "network" ? this.network(cfg) : null,
         updateWaiting: updater.waiting,
       },

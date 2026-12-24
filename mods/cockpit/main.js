@@ -126,6 +126,7 @@ const FIELDS = [
 	bool("panel.speed", true, PANEL, "Speed tape", "The big speed readout and tape, with the speed limit line and its scale."),
 	bool("panel.range", true, PANEL, "Range", "A line under the tape: how long the 5-hour limit lasts at this speed, and when it resets."),
 	bool("panel.fuel", true, PANEL, "Fuel gauges", "The 5-hour and 7-day limits side by side, with their reset times and run-dry estimates."),
+	bool("panel.saver", true, PANEL, "Fuel saver", "When a limit is set to run dry before it resets (the PACE light), a line under the fuel gauges offers to step the agent using the most down one model (Opus to Sonnet, say) or one effort level. Nothing changes until you click; it types /model or /effort, as the header's menus do."),
 	bool("panel.glide", true, PANEL, "Glide path chart", "A chart of the 5-hour window, or of the week (the switch beside its title): your real use against the straight line that would empty it exactly at the reset, with where this pace takes you. The week's line is drawn from what Cockpit sees, kept in weeks.json next to config.json (times and percentages only)."),
 	bool("panel.ghost", true, PANEL, "Usual window", "A faint line on the glide path chart: how much of your 5-hour limit you usually use by each point of the window, the median of the last windows Cockpit saw (kept in windows.json next to config.json: times and percentages only). It shows once Cockpit has seen 3 windows.", "A faint line of your usual 5-hour window"),
 	bool("panel.agents", true, PANEL, "Agents", "Every Claude Code agent in Herdr, one row each. Click a row to jump to its pane."),
@@ -2510,6 +2511,69 @@ function shareOf(tokens, input, name) {
 		shareDetail: `${name}: ${label} of the tokens used in this 5-hour window (${formatTokens(tokens)} of ${formatTokens(total)})${points}.`
 	};
 }
+/** Claude Code's model aliases, dearest first: a step down is the next one. */
+const MODEL_LABELS = {
+	fable: "Fable",
+	opus: "Opus",
+	sonnet: "Sonnet",
+	haiku: "Haiku"
+};
+/** Effort levels, least first: a step down is the one before. */
+const EFFORT_LEVELS = [
+	"low",
+	"medium",
+	"high",
+	"xhigh",
+	"max"
+];
+/**
+* While a limit runs dry before its reset: the agent using the most (over the
+* runaway window, or else of the 5-hour window), with the next model and the
+* next effort level down. An agent already on the cheapest of both gives way
+* to the next one.
+*/
+function saverModel(input, rows, five, seven) {
+	const { config, readings, now } = input;
+	if (!config.panel.saver) return null;
+	const dry = [five, seven].find((f) => f?.pace?.alarm === true && f.usedPct < 100);
+	if (!dry) return null;
+	const busiest = rows.filter((r) => (r.ratePerMin ?? 0) > 0 || (r.share ?? 0) > 0).toSorted((a, b) => desc(a.ratePerMin, b.ratePerMin) || desc(a.share, b.share));
+	for (const r of busiest) {
+		const reading = latestFor(readings, r.address);
+		const key = modelKey(reading?.modelId ?? null);
+		const order = Object.keys(MODEL_LABELS);
+		const nextModel = key === null ? void 0 : order[order.indexOf(key) + 1];
+		const effort = reading?.effort ?? null;
+		const at = EFFORT_LEVELS.findIndex((e) => e === effort);
+		const nextEffort = at > 0 ? EFFORT_LEVELS[at - 1] : void 0;
+		if (nextModel === void 0 && nextEffort === void 0) continue;
+		const rate = r.ratePerMin ?? 0;
+		const dryAt = dry.pace?.dryAt ?? null;
+		const when = dryAt === null ? "" : ` At this pace the ${dry.title} limit runs dry ${formatDeadline(dryAt, now, config.display.clock)}, before it resets.`;
+		return {
+			key: `${dry.id}:${input.limits[dry.id]?.window.resetsAt ?? 0}`,
+			limit: dry.title,
+			target: {
+				terminal: r.address,
+				name: r.name,
+				status: r.status,
+				modelKey: key,
+				effort
+			},
+			model: nextModel === void 0 || key === null ? null : {
+				value: nextModel,
+				label: MODEL_LABELS[nextModel] ?? nextModel,
+				from: MODEL_LABELS[key] ?? key
+			},
+			effort: nextEffort === void 0 || effort === null ? null : {
+				value: nextEffort,
+				from: effort
+			},
+			why: rate > 0 ? `${r.name} uses the most right now (${formatTokens(rate)} tokens a minute).${when}` : `${r.name} used the most of this 5-hour window (${r.shareLabel}).${when}`
+		};
+	}
+	return null;
+}
 /** Highest first, unknown last. */
 function desc(x, y) {
 	return (y ?? -1) - (x ?? -1);
@@ -2683,6 +2747,7 @@ function buildModel(input) {
 		glide: glideChart$1(fiveHour, input),
 		weekGlide: weekChart(sevenDay, input),
 		spare: spareModel(fiveHour, sevenDay),
+		saver: saverModel(input, rows, fiveHour, sevenDay),
 		context,
 		agents: rows,
 		lights: lights(input, tapeModel, fiveHour, sevenDay, context, rows),
@@ -7102,6 +7167,14 @@ const SPANS = [{
 }];
 /** A weekly chart's day this narrow (px) goes without its name. */
 const DAY_LABEL_MIN = 26;
+/**
+* The fuel saver: while a limit runs dry before its reset, one step down for
+* the agent using the most. Each button types into it, as the header's menus do.
+*/
+function saverRow(s, p, a) {
+	const { model, effort, target } = s;
+	return h_flex().id("panel-saver").items_center().gap(SPACE.md).pl(SPACE.lg).pr(SPACE.sm).py(SPACE.sm).rounded(RADIUS.lg).bg(alpha(p.warn, "14")).border_1().border_color(alpha(p.warn, "40")).child(h_flex().id("saver-why").flex_1().min_w(0).gap(SPACE.sm).text_size(TEXT.meta).tooltip(s.why).child(div().flex_none().text_color(p.warn).child("Make it last:")).child(div().min_w(0).truncate().text_color(p.foreground).child(target.name))).when(model !== null, (el) => el.child(button("saver-model", model?.label ?? "", "quiet", p, (cx) => a.pick("model", model?.value ?? "", target, cx)).tooltip(`Types /model ${model?.value ?? ""} into ${target.name}. ${model?.label ?? ""} costs less per token than ${model?.from ?? ""}, so your limit lasts longer. A new model starts its own prompt cache, so its next reply re-reads the whole context once.`))).when(effort !== null, (el) => el.child(button("saver-effort", `Effort ${effort?.value ?? ""}`, "quiet", p, (cx) => a.pick("effort", effort?.value ?? "", target, cx)).tooltip(`Types /effort ${effort?.value ?? ""} into ${target.name} (now ${effort?.from ?? ""}): less thinking in each reply, so fewer tokens. Its next reply may re-read the whole context once.`))).child(iconButton("saver-hide", "close", `Hide until the ${s.limit} limit resets`, p, (cx) => a.hideSaver(s.key, cx)));
+}
 function glide(m, p, width, pick, a) {
 	const g = pick === "sevenDay" ? m.weekGlide ?? m.glide : m.glide ?? m.weekGlide;
 	if (!g) return null;
@@ -7252,12 +7325,13 @@ function renderPanel(m, cfg, warnings, p, state, a) {
 	const top = header(m, p, state, a);
 	const target = m.header.target;
 	const glideSection = cfg.panel.glide ? glide(m, p, inner, state.glideSpan, a) : null;
+	const saver = m.saver !== null && m.saver.key !== state.hiddenSaver ? m.saver : null;
 	const rangeAlone = !cfg.panel.speed && cfg.panel.range ? rangeRow(m, p) : null;
 	return v_flex().id("cockpit-panel").relative().w_full().max_h(state.maxHeight).when(state.menu !== null, (el) => el.min_h(Math.min(MENU_ROOM, state.maxHeight))).bg(p.popover).text_color(p.foreground).child(top.el).child(v_flex().id("panel-body").flex_initial().min_h(0).overflow_hidden().px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).when(net !== null, (el) => el.child(net ? renderNetwork(net.info, inner, p, net.actions) : div())).when(net === null && state.setup !== null, (el) => el.child(setupCard(m, state.setup ?? {
 		placed: true,
 		note: null,
 		busy: false
-	}, p, a))).when(net === null && cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner))).when(net === null && rangeAlone !== null, (el) => el.child(rangeAlone ?? div())).when(net === null && cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a))).when(net === null && glideSection !== null, (el) => el.child(glideSection ?? div())).when(net === null && cfg.panel.agents, (el) => el.child(agents(m, cfg, p, a))).when(net === null && warnings.length > 0, (el) => el.child(control(div().id("panel-warnings").self_start().text_size(TEXT.meta).text_color(p.warn).hover((s) => s.opacity(.8)).child(`config.json has ${warnings.length === 1 ? "a problem" : `${warnings.length} problems`}: see Settings`), (cx) => a.settings(cx))))).when(lights.length > 0, (el) => el.child(lightsFooter(lights, p, a))).when(state.note !== null, (el) => el.child(noteToast(state.note ?? {
+	}, p, a))).when(net === null && cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner))).when(net === null && rangeAlone !== null, (el) => el.child(rangeAlone ?? div())).when(net === null && cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a))).when(net === null && saver !== null, (el) => el.child(saver ? saverRow(saver, p, a) : div())).when(net === null && glideSection !== null, (el) => el.child(glideSection ?? div())).when(net === null && cfg.panel.agents, (el) => el.child(agents(m, cfg, p, a))).when(net === null && warnings.length > 0, (el) => el.child(control(div().id("panel-warnings").self_start().text_size(TEXT.meta).text_color(p.warn).hover((s) => s.opacity(.8)).child(`config.json has ${warnings.length === 1 ? "a problem" : `${warnings.length} problems`}: see Settings`), (cx) => a.settings(cx))))).when(lights.length > 0, (el) => el.child(lightsFooter(lights, p, a))).when(state.note !== null, (el) => el.child(noteToast(state.note ?? {
 		text: "",
 		error: false
 	}, p))).when(net === null && state.menu !== null && target !== null, (el) => el.child(control(div().id("menu-backdrop").absolute().top(0).left(0).size_full(), (cx) => a.toggleMenu(null, cx))).child(headerMenu(state.menu ?? "model", target ?? NO_TARGET, top.layout, width, p, a)));
@@ -7599,6 +7673,8 @@ const NET_GUESS = 560;
 */
 let panelTab = "claude";
 let glideSpan = "fiveHour";
+/** The fuel saver hidden with its ×: the limit and reset it was for. */
+let hiddenSaver = null;
 let tabRead = false;
 let settingsTab = "general";
 /** The Network tab's height as last measured, to open it in the right place. */
@@ -7861,6 +7937,10 @@ var Cockpit = class extends View {
 				this.menu = null;
 				cx.notify();
 			},
+			hideSaver: (key, cx) => {
+				hiddenSaver = key;
+				cx.notify();
+			},
 			glideSpan: (span, cx) => {
 				if (span === glideSpan) return;
 				glideSpan = span;
@@ -8077,6 +8157,7 @@ var Cockpit = class extends View {
 			setup: this.setupState(),
 			tab: panelTab,
 			glideSpan,
+			hiddenSaver,
 			network: panelTab === "network" ? this.network(cfg) : null,
 			updateWaiting: updater.waiting
 		}, this.panelActions()).on_mouse_down("left", (e) => {

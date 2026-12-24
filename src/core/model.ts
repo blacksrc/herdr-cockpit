@@ -304,6 +304,22 @@ export interface Light {
   action?: LightAction;
 }
 
+/** A one-step-down offer for the agent using the most, while a limit runs dry before its reset. */
+export interface SaverModel {
+  /** The limit and its reset: hiding the offer lasts until that reset. */
+  key: string;
+  /** "5-hour" or "7-day": the first that runs dry. */
+  limit: string;
+  /** The agent to type into. */
+  target: HeaderTarget;
+  /** The next model down: { value: "sonnet", label: "Sonnet", from: "Opus" }; null on the cheapest. */
+  model: { value: string; label: string; from: string } | null;
+  /** The next effort down: { value: "medium", from: "high" }; null at low, or with none known. */
+  effort: { value: string; from: string } | null;
+  /** Why this agent, and why now, for the tooltip. */
+  why: string;
+}
+
 export interface HeaderTarget {
   /** The agent's terminal, to type /model and /effort into. */
   terminal: string;
@@ -325,6 +341,8 @@ export interface Model {
   weekGlide: GlideChart | null;
   /** The limit to use before it resets, if any (the 5-hour one first). */
   spare: SpareModel | null;
+  /** While a limit runs dry before its reset: an agent to step down. */
+  saver: SaverModel | null;
   context: ContextModel | null;
   agents: AgentRow[];
   lights: Light[];
@@ -970,6 +988,79 @@ function shareOf(
   };
 }
 
+/** Claude Code's model aliases, dearest first: a step down is the next one. */
+const MODEL_LABELS: Record<string, string> = {
+  fable: "Fable",
+  opus: "Opus",
+  sonnet: "Sonnet",
+  haiku: "Haiku",
+};
+/** Effort levels, least first: a step down is the one before. */
+const EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
+
+/**
+ * While a limit runs dry before its reset: the agent using the most (over the
+ * runaway window, or else of the 5-hour window), with the next model and the
+ * next effort level down. An agent already on the cheapest of both gives way
+ * to the next one.
+ */
+function saverModel(
+  input: ModelInput,
+  rows: readonly AgentRow[],
+  five: FuelModel | null,
+  seven: FuelModel | null,
+): SaverModel | null {
+  const { config, readings, now } = input;
+  if (!config.panel.saver) return null;
+  const dry = [five, seven].find((f) => f?.pace?.alarm === true && f.usedPct < 100);
+  if (!dry) return null;
+  const busiest = rows
+    .filter((r) => (r.ratePerMin ?? 0) > 0 || (r.share ?? 0) > 0)
+    .toSorted((a, b) => desc(a.ratePerMin, b.ratePerMin) || desc(a.share, b.share));
+  for (const r of busiest) {
+    const reading = latestFor(readings, r.address);
+    const key = modelKey(reading?.modelId ?? null);
+    const order = Object.keys(MODEL_LABELS);
+    const nextModel = key === null ? undefined : order[order.indexOf(key) + 1];
+    const effort = reading?.effort ?? null;
+    const at = EFFORT_LEVELS.findIndex((e) => e === effort);
+    const nextEffort = at > 0 ? EFFORT_LEVELS[at - 1] : undefined;
+    if (nextModel === undefined && nextEffort === undefined) continue;
+    const rate = r.ratePerMin ?? 0;
+    const dryAt = dry.pace?.dryAt ?? null;
+    const when =
+      dryAt === null
+        ? ""
+        : ` At this pace the ${dry.title} limit runs dry ${formatDeadline(dryAt, now, config.display.clock)}, before it resets.`;
+    return {
+      key: `${dry.id}:${input.limits[dry.id]?.window.resetsAt ?? 0}`,
+      limit: dry.title,
+      target: {
+        terminal: r.address,
+        name: r.name,
+        status: r.status,
+        modelKey: key,
+        effort,
+      },
+      model:
+        nextModel === undefined || key === null
+          ? null
+          : {
+              value: nextModel,
+              label: MODEL_LABELS[nextModel] ?? nextModel,
+              from: MODEL_LABELS[key] ?? key,
+            },
+      effort:
+        nextEffort === undefined || effort === null ? null : { value: nextEffort, from: effort },
+      why:
+        rate > 0
+          ? `${r.name} uses the most right now (${formatTokens(rate)} tokens a minute).${when}`
+          : `${r.name} used the most of this 5-hour window (${r.shareLabel}).${when}`,
+    };
+  }
+  return null;
+}
+
 /** Highest first, unknown last. */
 function desc(x: number | null, y: number | null): number {
   return (y ?? -1) - (x ?? -1);
@@ -1189,6 +1280,7 @@ export function buildModel(input: ModelInput): Model {
     glide: glideChart(fiveHour, input),
     weekGlide: weekChart(sevenDay, input),
     spare: spareModel(fiveHour, sevenDay),
+    saver: saverModel(input, rows, fiveHour, sevenDay),
     context,
     agents: rows,
     lights: lights(input, tapeModel, fiveHour, sevenDay, context, rows),

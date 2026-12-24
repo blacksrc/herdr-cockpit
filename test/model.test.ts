@@ -753,6 +753,97 @@ describe("5-hour share", () => {
   });
 });
 
+/** An agent at `rate` tokens a minute, on `modelId` at `effort`, with its own reading. */
+function runner(address: string, rate: number, modelId: string, effort: string | null) {
+  return {
+    agent: agent({
+      address,
+      pane: `p-${address}`,
+      name: address,
+      focused: false,
+      activity: { perMin: rate, ratePerMin: rate, workingSec: 600, waitingSec: 0 },
+    }),
+    reading: reading({ sessionId: `s-${address}`, terminal: address, modelId, effort }),
+  };
+}
+
+/** The fuel saver, with the 7-day limit running dry (the default readings). */
+function saverFor(
+  list: Array<ReturnType<typeof runner>>,
+  over: Partial<ModelInput> = {},
+  config: CockpitConfig = DEFAULT_CONFIG,
+) {
+  return buildModel(
+    input(
+      { agents: list.map((x) => x.agent), readings: list.map((x) => x.reading), ...over },
+      config,
+    ),
+  ).saver;
+}
+
+describe("fuel saver", () => {
+  it("offers the busiest agent one model and one effort level down", () => {
+    const s = saverFor([
+      runner("a", 5000, "claude-opus-5-5", "max"),
+      runner("b", 9000, "claude-sonnet-5-6", "high"),
+    ]);
+    expect(s).toMatchObject({
+      limit: "7-day",
+      key: `sevenDay:${NOW + 4 * 86_400}`,
+      target: { terminal: "b", name: "b", modelKey: "sonnet", effort: "high" },
+      model: { value: "haiku", label: "Haiku", from: "Sonnet" },
+      effort: { value: "medium", from: "high" },
+    });
+    expect(s?.why).toMatch(
+      /^b uses the most right now \(9k tokens a minute\)\. At this pace the 7-day limit runs dry by Sat /,
+    );
+  });
+
+  it("steps Fable down to Opus, and leaves out what can't go lower", () => {
+    expect(saverFor([runner("a", 100, "claude-fable-5-2", "low")])).toMatchObject({
+      model: { value: "opus", label: "Opus", from: "Fable" },
+      effort: null,
+    });
+    expect(saverFor([runner("a", 100, "claude-haiku-5-5", "auto")])).toBeNull();
+    // On the cheapest of both, the next agent is offered instead.
+    const s = saverFor([
+      runner("a", 9000, "claude-haiku-5-5", "low"),
+      runner("b", 100, "claude-opus-5-5", null),
+    ]);
+    expect(s).toMatchObject({ target: { terminal: "b" }, effort: null });
+    expect(s?.model?.value).toBe("sonnet");
+  });
+
+  it("goes by the 5-hour share when nothing is burning right now", () => {
+    const idle = runner("a", 0, "claude-opus-5-5", "high");
+    idle.agent.activity = {
+      perMin: 0,
+      ratePerMin: 0,
+      workingSec: 0,
+      waitingSec: 0,
+      windowTokens: 300,
+    };
+    const s = saverFor([idle], { windowTokens: 1000 });
+    expect(s?.why).toMatch(/^a used the most of this 5-hour window \(30%\)\./);
+    expect(saverFor([runner("a", 0, "claude-opus-5-5", "high")])).toBeNull();
+  });
+
+  it("stays away while every limit lasts, once one is used up, or with the setting off", () => {
+    const burner = runner("a", 9000, "claude-opus-5-5", "high");
+    const calm = {
+      ...burner,
+      reading: { ...burner.reading, sevenDay: { usedPct: 20, resetsAt: NOW + 4 * 86_400 } },
+    };
+    expect(saverFor([calm])).toBeNull();
+    const out = {
+      ...burner,
+      reading: { ...burner.reading, sevenDay: { usedPct: 100, resetsAt: NOW + 4 * 86_400 } },
+    };
+    expect(saverFor([out])).toBeNull();
+    expect(saverFor([burner], {}, withValue(DEFAULT_CONFIG, "panel.saver", false))).toBeNull();
+  });
+});
+
 describe("spare fuel", () => {
   // 60% of the 5-hour limit left, 20 minutes before it resets.
   const nearReset = reading({ fiveHour: { usedPct: 40, resetsAt: NOW + 20 * 60 } });

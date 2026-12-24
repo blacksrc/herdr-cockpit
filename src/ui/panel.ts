@@ -17,6 +17,7 @@ import type {
   Light,
   LightAction,
   Model,
+  SaverModel,
 } from "../core/model.ts";
 import {
   bar,
@@ -62,6 +63,8 @@ export interface PanelActions {
   tab(tab: PanelTab, cx: Context): void;
   /** The glide chart's switch: the 5-hour limit or the weekly one. */
   glideSpan(span: GlideSpan, cx: Context): void;
+  /** The fuel saver's ×: hides it until that limit resets. */
+  hideSaver(key: string, cx: Context): void;
   /** The Network tab's ↻: check again now. */
   refresh(cx: Context): void;
   /** Null when the panel isn't a window (a dialog closes with Esc). */
@@ -99,6 +102,8 @@ export interface PanelState {
   tab: PanelTab;
   /** Which limit the glide path chart shows, when both are known. */
   glideSpan: GlideSpan;
+  /** The fuel saver hidden with its ×, by its key, until that limit resets. */
+  hiddenSaver: string | null;
   /** A Cockpit update waits for a click, or failed: a dot on the Settings icon. */
   updateWaiting: boolean;
   /** The Network tab's facts and controls, and when it last checked; null on the Claude tab. */
@@ -606,6 +611,59 @@ const SPANS: readonly Choice[] = [
 
 /** A weekly chart's day this narrow (px) goes without its name. */
 const DAY_LABEL_MIN = 26;
+
+/**
+ * The fuel saver: while a limit runs dry before its reset, one step down for
+ * the agent using the most. Each button types into it, as the header's menus do.
+ */
+function saverRow(s: SaverModel, p: Palette, a: PanelActions): NativeElement {
+  const { model, effort, target } = s;
+  return h_flex()
+    .id("panel-saver")
+    .items_center()
+    .gap(SPACE.md)
+    .pl(SPACE.lg)
+    .pr(SPACE.sm)
+    .py(SPACE.sm)
+    .rounded(RADIUS.lg)
+    .bg(alpha(p.warn, "14"))
+    .border_1()
+    .border_color(alpha(p.warn, "40"))
+    .child(
+      h_flex()
+        .id("saver-why")
+        .flex_1()
+        .min_w(0)
+        .gap(SPACE.sm)
+        .text_size(TEXT.meta)
+        .tooltip(s.why)
+        .child(div().flex_none().text_color(p.warn).child("Make it last:"))
+        .child(div().min_w(0).truncate().text_color(p.foreground).child(target.name)),
+    )
+    .when(model !== null, (el) =>
+      el.child(
+        button("saver-model", model?.label ?? "", "quiet", p, (cx) =>
+          a.pick("model", model?.value ?? "", target, cx),
+        ).tooltip(
+          `Types /model ${model?.value ?? ""} into ${target.name}. ${model?.label ?? ""} costs less per token than ${model?.from ?? ""}, so your limit lasts longer. A new model starts its own prompt cache, so its next reply re-reads the whole context once.`,
+        ),
+      ),
+    )
+    .when(effort !== null, (el) =>
+      el.child(
+        button("saver-effort", `Effort ${effort?.value ?? ""}`, "quiet", p, (cx) =>
+          a.pick("effort", effort?.value ?? "", target, cx),
+        ).tooltip(
+          `Types /effort ${effort?.value ?? ""} into ${target.name} (now ${effort?.from ?? ""}): less thinking in each reply, so fewer tokens. Its next reply may re-read the whole context once.`,
+        ),
+      ),
+    )
+    .child(
+      iconButton("saver-hide", "close", `Hide until the ${s.limit} limit resets`, p, (cx) =>
+        a.hideSaver(s.key, cx),
+      ),
+    );
+}
 
 function glide(
   m: Model,
@@ -1129,6 +1187,7 @@ export function renderPanel(
   const top = header(m, p, state, a);
   const target = m.header.target;
   const glideSection = cfg.panel.glide ? glide(m, p, inner, state.glideSpan, a) : null;
+  const saver = m.saver !== null && m.saver.key !== state.hiddenSaver ? m.saver : null;
   const rangeAlone = !cfg.panel.speed && cfg.panel.range ? rangeRow(m, p) : null;
 
   // As tall as what it shows: Herdr sizes the window to this. On a short
@@ -1161,6 +1220,9 @@ export function renderPanel(
         .when(net === null && cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner)))
         .when(net === null && rangeAlone !== null, (el) => el.child(rangeAlone ?? div()))
         .when(net === null && cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a)))
+        .when(net === null && saver !== null, (el) =>
+          el.child(saver ? saverRow(saver, p, a) : div()),
+        )
         .when(net === null && glideSection !== null, (el) => el.child(glideSection ?? div()))
         .when(net === null && cfg.panel.agents, (el) => el.child(agents(m, cfg, p, a)))
         .when(net === null && warnings.length > 0, (el) =>

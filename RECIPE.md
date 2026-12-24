@@ -71,6 +71,16 @@ item on or off.
   - fuel: 5-hour and 7-day side by side, each with its value ("65% left"), a 6px bar, the
     reset and the pace ("empty by Sat at this pace", amber), or near a reset with fuel
     that would go unused, "58% to spare: use it before the reset" in green;
+  - fuel saver (Settings → Panel → Fuel saver, on): while a limit runs dry before its
+    reset (and isn't used up yet), a line in a faint amber box under the gauges: "Make it
+    last:" and the agent using the most (by tokens a minute over the runaway window, or
+    else by 5-hour share), then a button for the next model down (Fable → Opus → Sonnet →
+    Haiku, dearest first by price per token), one for the next effort down (max → xhigh →
+    high → medium → low; none for auto) and a × that hides it until that limit resets. An
+    agent already on the cheapest of both gives way to the next one. The buttons type
+    `/model <alias>` or `/effort <level>` as the header's menus do, with the same checks;
+    their tooltips say a new model starts its own prompt cache (its next reply re-reads
+    the whole context once);
   - glide path: "Glide path · 5-hour" with "▲ 8 pts above" on the right, then a 64px chart
     from the window's opening to its reset: the dashed glide path, real use as a line with
     a light fill, a dot at now and a dashed projection at this speed (red when it empties
