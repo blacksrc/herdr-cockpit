@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/blacksrc/herdr-cockpit/compare/v0.2.0...v0.3.0) (2026-12-24)
+
+
+### Features
+
+* a weekly glide path chart, picked with a switch beside the 5-hour one ([41f0056](https://github.com/blacksrc/herdr-cockpit/commit/41f005633da46236df7a12e75b9d950db226fc47))
+
 ## [0.2.0](https://github.com/blacksrc/herdr-cockpit/compare/v0.1.0...v0.2.0) (2026-12-19)
 
 
