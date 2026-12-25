@@ -2,11 +2,12 @@
 
 An instrument strip at the right end of Herdr's status bar for Claude Code usage: a speed
 tape of tokens per minute against a red speed-limit line, fuel gauges for the 5-hour and
-7-day limits, the focused agent's context, and warning lights. Clicking it opens a small
-window with two tabs: Claude (every instrument at full size, each agent's context and
-prompt cache) and Network (a plain network tool: online or not and where it breaks, a
-speed test, a ping chart and the connection's details). Settings, in tabs, switches every
-item on or off.
+7-day limits, the focused agent's context, warning lights, and a dot on a date's day and
+the day before. Clicking it opens a small window with three tabs: Claude (every instrument
+at full size, each agent's context and prompt cache), Network (a plain network tool:
+online or not and where it breaks, a speed test, a ping chart and the connection's
+details) and Dates (days off, flag days and people's days from the calendars picked, and
+the person's own, four weeks ahead). Settings, in tabs, switches every item on or off.
 
 ![Cockpit](preview.png)
 
@@ -25,7 +26,8 @@ item on or off.
    (speed.cloudflare.com, about 60 MB), when they turn on the STATUS light
    (status.claude.com) or the NET light (1.1.1.1 once a minute), and once a day to ask
    api.github.com for a newer release, which it then installs over its own folder
-   (Settings → General → Updates switches either off).
+   (Settings → General → Updates switches either off). Dates are worked out on the
+   computer; clicking one opens a web search for it in the browser.
 3. Open it and put it in the status bar: `herdr-app do mod.open '{"name":"cockpit"}'`
    (wait a second or two after copying), then `herdr-app do cockpit.setup`. On one of
    Herdr's own layouts this writes a copy with the strip (`main-cockpit`) and switches to
@@ -53,17 +55,25 @@ item on or off.
   - lit warning lights as a colored dot and a lowercase word ("wait"; HOLD adds when its
     agent goes on: "hold 16:40"); RUNAWAY, WAIT and HOLD jump to their agent when
     clicked, STATUS opens the status page.
+  - a date today or tomorrow (Settings → Dates → Dot for today and tomorrow, on by
+    default): a dot and "Juldagen & Rudaki Day today" in the accent, or "Nyårsafton
+    tomorrow" dimmer; three or more name two and count the rest ("+1"), days off first.
+    Hover lists every one with its calendar; a click opens the Dates tab. Short of room it
+    drops its second name with the reset times ("Juldagen +2 today"), then the 7-day gauge
+    goes, then it shows the first name alone, cut short if need be; only then does it go
+    (and the 7-day gauge comes back).
   - Before Claude Code is connected: "connect Claude" in the accent color with a plug icon.
   - Smart strip (a setting): only the instrument that matters most right now. Quiet (a
     setting): only the icon and lit lights while no agent works.
 - **Panel** (a 460px-wide window just above the strip, as tall as what it shows), top to bottom:
-  - a 44px header bar with a divider below: gauge icon, the tabs "Claude | Network" (a
-    segmented control; the last one used is kept in `data/cockpit/ui.json`), then on the Claude tab
-    the model and the effort as dropdowns ("Opus 5.5 ▾", "effort max ▾"), or "updated 12s
-    ago" when there are none, then settings (sliders) and close icon buttons. On the Network
-    tab: "checked 12:04" and a ↻ button instead. A dropdown lists Fable, Opus,
-    Sonnet and Haiku, or auto, low, medium, high, xhigh and max, the current one ticked;
-    picking one types `/model <alias>` or `/effort <level>` into that agent with `hc send`.
+  - a 44px header bar with a divider below: gauge icon, the tabs "Claude | Network |
+    Dates" (a segmented control; the last one used is kept in `data/cockpit/ui.json`),
+    then on the Claude tab the model and the effort as dropdowns ("Opus 5.5 ▾", "effort
+    max ▾"), or "updated 12s ago" when there are none, then settings (sliders) and close
+    icon buttons. On the Network tab: "checked 12:04" and a ↻ button instead; on the Dates
+    tab, today ("Fri 25 Dec"). A dropdown lists Fable, Opus, Sonnet and Haiku, or auto,
+    low, medium, high, xhigh and max, the current one ticked; picking one types `/model
+    <alias>` or `/effort <level>` into that agent with `hc send`.
     While the agent waits on a question the list is disabled and says why;
   - speed: a 26px readout and its unit, the speed limit ("speed limit ≈ 22k", red) or
     "learning the speed limit", a 10px tape across the panel with round tick labels, then
@@ -162,6 +172,22 @@ item on or off.
     and source address; `nmcli` the kind, Wi-Fi and DNS (`iw`, `resolvectl` and
     resolv.conf without it). macOS: `route -n get`, `ifconfig`, `networksetup`,
     `ipconfig getsummary` (newer macOS may hide the Wi-Fi name) and `scutil --dns`.
+- **Dates tab**, top to bottom:
+  - Next four weeks: a lane per calendar picked (Settings → Dates → Calendars) in Settings'
+    order, then Mine (the person's own dates) last, each 18px with its label on the left;
+    28 day columns from today, today's tinted in the accent and weekends faintly shaded; a
+    5px dot per date (up to three stacked on one day), days off in the accent and the rest
+    dimmer. Hovering a lane says how many dates it has in the four weeks. Under the lanes:
+    "today", then a date a week apart ("1 Jan");
+  - Next dates: the next 8 within a year, a row each: "Today", "Tomorrow" or "Mon 28 Dec";
+    the name (a day off's a little bolder) and "· Christmas Day" (its `about`, or
+    "substitute day" for a weekday off standing in for a weekend one); the calendar and
+    "in 3 days" on the right. Hover for the date, how far off, the calendar and the kind.
+    A click opens a web search (its `search`, or its name and the calendar's search word);
+    one of the person's own only when it names a `search`;
+  - no calendar and no dates of one's own: "Pick the calendars you follow in Settings →
+    Dates, or add dates of your own there. …" with Open Settings; every kind off: "Every
+    kind of date is turned off in Settings → Dates."
 - **NET light** (Settings → Network, off by default): "net no internet" / "net offline" /
   "net sign in" in the strip after two failed checks in a row; a Herdr toast "Back online"
   when it goes out. With the tab closed its check is one HTTPS request a minute; the steps
@@ -173,9 +199,13 @@ item on or off.
   General (Claude Code's connection with Connect…/Disconnect… and a preview of the change;
   the status bar placement with Add or Remove; Updates; Display; Refresh; the config
   file's path and "Reset to defaults"), Status bar, Panel (with Agent columns), Gauges (Speed, Fuel,
-  Context), Lights (Warning lights; Runaway, wait and status) and Network (Ping chart, NET
-  light, Hide external IP, off by default). Every row explains itself in a tooltip. Opened from the
-  Network tab, it opens on Network.
+  Context), Lights (Warning lights; Runaway, wait and status), Network (Ping chart, NET
+  light, Hide external IP, off by default) and Dates (Calendars: Persian, Swedish and UK,
+  each off until picked; Kinds of date: Days off, Flag and national days, Traditions and
+  food days (off by default), People's days; In the status bar: Dot for today and
+  tomorrow; Your own dates: Create dates.json, then the file's path with Copy path, how
+  many dates work, and "Problems in dates.json"). Every row explains itself in a tooltip.
+  Opened from the Network or Dates tab, it opens on that one.
 
 ## How it behaves
 
@@ -239,6 +269,16 @@ item on or off.
   again), "No releases yet" or "Couldn't reach GitHub"; Check now, Update now and What's new
   buttons. While an update waits for a click or failed, the panel's Settings icon has an
   amber dot, and Settings opens on General.
+- **Dates** come from rules (`when`, listed in `src/core/dates.ts`), worked out on the
+  computer: a fixed date, days from Easter Sunday, a date in the Persian calendar (its new
+  year worked out by Cockpit), the first such weekday on or after a date, the Nth or last
+  such weekday of a month, and "every N years from YYYY". Nothing goes online until a date
+  is clicked. The person's own are in `data/cockpit/dates.json`, a list like
+  `[{"name": "Mum's birthday", "when": "03-14", "kind": "people"}]` (also `about`,
+  `search`, `substitute`); it's read again when the data folder changes, like config.json.
+  They show whichever kinds are picked; `kind` only sets the look. A date or field that
+  can't be used is skipped and named under "Problems in dates.json". Create dates.json
+  writes one example date and never writes over a file that's there.
 - The panel remembers its tab and its glide chart's limit in `data/cockpit/ui.json`
   (Herdr's localStorage keeps one store per set of props, and the panel's props change with
   its height). Each save reads the file first and changes only its own field.
@@ -264,6 +304,9 @@ item on or off.
   - STATUS only: `fetch("https://status.claude.com/api/v2/summary.json")` every 5 minutes.
   - Network tab: see above; curl when it's there, else `fetch` (timed as a whole, and no
     speed test).
+  - Dates: a file per calendar in `src/core/calendars/` (its sources named at the top;
+    days that celebrate a dictatorship, a regime or its ideology left out), and the
+    person's `data/cockpit/dates.json`.
 - **Herdr functions:** `agents`, `focused`, `theme`, `settings`, `exec` (and `hc send` through
   it), `readTextFile`, `writeTextFile`, `watchFolder`, `openOverlay`, `closeOverlay`,
   `nextCommand`, `props`, `run("pane.focus")`, `checking`, `window`, `fetch`, `notify`,
@@ -291,8 +334,9 @@ item on or off.
   (`exec`) keeps running through a reload and a layout switch.
 - A mod's `readTextFile` and `fs` read under the home folder and write under
   `~/.config/herdr-app`; elsewhere a read comes back empty. Right after a reload a read can
-  come back empty too: the updater re-reads before it trusts one, and changes `update.json`
-  by reading it, editing and writing it back with `writeTextFile`'s check, never from memory.
+  come back empty too: the updater and the dates.json reader re-read before they trust
+  one, and the updater changes `update.json` by reading it, editing and writing it back
+  with `writeTextFile`'s check, never from memory.
 - A popup opened from a key or the palette lands at the pointer, which may be outside
   the window: the panel is a `window` overlay with an explicit `at` instead.
 - A window or dialog with no `height` is as tall as its content and follows it, but a
@@ -345,6 +389,8 @@ item on or off.
   opens on the one picked last.
 - Switching an item off in Settings removes it at once and writes `config.json`. Editing
   `config.json` by hand changes the strip within a second.
+- The Dates tab shows a lane per calendar picked; a date added to `dates.json` shows in
+  its Mine lane within a second, and one it can't read is named in Settings → Dates.
 - Connect shows the change, writes a backup, and the person's status line still prints the
   same. Disconnect puts back the original command, byte for byte.
 - A newer release installs within a minute of Herdr starting, the mod reloads by itself,
