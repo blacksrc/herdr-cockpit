@@ -43,7 +43,8 @@ export interface DateEntry {
   about?: string;
   /** When it falls: see the rules above. */
   when: string;
-  kind: DateKind;
+  /** What sort of day it is. Shipped calendars always say; your own dates may not. */
+  kind?: DateKind;
   /** A day off that falls on a Saturday or Sunday also gives the next free weekday off (UK bank holidays). */
   substitute?: boolean;
   /** What clicking it searches the web for; its name and its calendar's search word otherwise. */
@@ -58,6 +59,11 @@ export interface Calendar {
   about: string;
   /** Added to a date's name for a web search: "Sweden". */
   searchWord: string;
+  /**
+   * The person's own dates, from dates.json: they show whichever kinds are
+   * picked, and look nothing up unless a date says what to search for.
+   */
+  own?: boolean;
   dates: readonly DateEntry[];
 }
 
@@ -313,7 +319,8 @@ export function datesBetween(calendars: readonly Calendar[], from: number, to: n
 }
 
 /** A web search for a date: its own search words, or its name and its calendar's search word. */
-export function searchUrl(hit: DateHit): string {
+export function searchUrl(hit: DateHit): string | null {
+  if (hit.calendar.own === true && hit.entry.search === undefined) return null;
   const words =
     hit.entry.search ?? [hit.entry.name, hit.calendar.searchWord].filter(Boolean).join(" ");
   return `https://www.google.com/search?q=${encodeURIComponent(words).replace(/%20/g, "+")}`;
@@ -326,7 +333,11 @@ export function checkCalendar(calendar: Calendar): string[] {
     const name = e.name.trim() || "(no name)";
     if (!e.name.trim()) out.push(`${calendar.label}: a date has no name`);
     if (!parseWhen(e.when)) out.push(`${calendar.label}: ${name}: can't read "${e.when}"`);
-    if (!DATE_KINDS.includes(e.kind)) out.push(`${calendar.label}: ${name}: no kind "${e.kind}"`);
+    if (e.kind === undefined) {
+      if (calendar.own !== true) out.push(`${calendar.label}: ${name}: has no kind`);
+    } else if (!DATE_KINDS.includes(e.kind)) {
+      out.push(`${calendar.label}: ${name}: no kind "${e.kind}"`);
+    }
     if (e.substitute && e.kind !== "dayOff") {
       out.push(`${calendar.label}: ${name}: only a day off can move to a weekday`);
     }
@@ -340,8 +351,8 @@ export function checkCalendar(calendar: Calendar): string[] {
 export const CHART_DAYS = 28;
 /** How many dates the list under the chart shows. */
 export const LIST_ROWS = 8;
-/** How far ahead the list looks: a year, so every date turns up. */
-const LIST_DAYS = 400;
+/** How far ahead the list looks, today included: a year, so each date turns up once. */
+const LIST_DAYS = 364;
 
 /** A day with dates on a calendar's lane. */
 export interface DatesMark {
@@ -371,8 +382,8 @@ export interface DatesRow {
   aside: string;
   today: boolean;
   dayOff: boolean;
-  /** Its web search. */
-  url: string;
+  /** Its web search; null for one of your own that names none. */
+  url: string | null;
   tip: string;
 }
 
@@ -381,7 +392,7 @@ export interface DatesView {
   today: string;
   /** No calendar is picked in Settings. */
   noCalendars: boolean;
-  /** Every kind of date is turned off in Settings. */
+  /** Every kind of date is turned off in Settings, and there are none of your own. */
   noKinds: boolean;
   /** One per calendar picked, in Settings' order. */
   lanes: DatesLane[];
@@ -406,6 +417,11 @@ export function untilLabel(days: number): string {
   if (days < 14) return `in ${days} days`;
   if (days < 60) return `in ${Math.round(days / 7)} weeks`;
   return `in ${Math.round(days / 30)} months`;
+}
+
+/** Whether a date shows: one of the kinds picked, or one of the person's own. */
+function shows(hit: DateHit, wanted: ReadonlySet<DateKind>): boolean {
+  return hit.calendar.own === true || (hit.entry.kind !== undefined && wanted.has(hit.entry.kind));
 }
 
 /** What a date says about itself: a weekday off says what it stands in for. */
@@ -434,10 +450,10 @@ export function datesView(
   today: number,
 ): DatesView {
   const wanted = new Set(kinds);
-  const picked = (h: DateHit) => wanted.has(h.entry.kind);
+  const own = calendars.some((c) => c.own === true);
   const soon =
-    calendars.length > 0 && wanted.size > 0
-      ? datesBetween(calendars, today, today + LIST_DAYS).filter(picked)
+    calendars.length > 0 && (wanted.size > 0 || own)
+      ? datesBetween(calendars, today, today + LIST_DAYS).filter((h) => shows(h, wanted))
       : [];
   const chart = soon.filter((h) => h.day < today + CHART_DAYS);
 
@@ -463,7 +479,9 @@ export function datesView(
   const list = soon.slice(0, LIST_ROWS).map((h): DatesRow => {
     const n = h.day - today;
     const when = whenOn(h.day, today);
-    const kind = KIND_WORDS[h.entry.kind];
+    const kind = h.entry.kind === undefined ? null : KIND_WORDS[h.entry.kind];
+    const url = searchUrl(h);
+    const where = kind === null ? h.calendar.label : `${h.calendar.label} · ${kind}`;
     return {
       date: n === 0 ? "Today" : n === 1 ? "Tomorrow" : dateLabel(h.day),
       name: h.entry.name,
@@ -471,8 +489,8 @@ export function datesView(
       aside: n <= 1 ? h.calendar.label : `${h.calendar.label} · ${when}`,
       today: n === 0,
       dayOff: h.entry.kind === "dayOff",
-      url: searchUrl(h),
-      tip: `${dateLabel(h.day)}, ${when} · ${h.calendar.label} · ${kind}. Click to look it up on the web.`,
+      url,
+      tip: `${dateLabel(h.day)}, ${when} · ${where}.${url === null ? "" : " Click to look it up on the web."}`,
     };
   });
 
@@ -488,7 +506,7 @@ export function datesView(
   return {
     today: dateLabel(today),
     noCalendars: calendars.length === 0,
-    noKinds: wanted.size === 0,
+    noKinds: wanted.size === 0 && !own,
     lanes,
     ticks,
     weekends,
@@ -541,8 +559,9 @@ export function datesDot(
   today: number,
 ): DatesDot | null {
   const wanted = new Set(kinds);
-  if (calendars.length === 0 || wanted.size === 0) return null;
-  const hits = datesBetween(calendars, today, today + 1).filter((h) => wanted.has(h.entry.kind));
+  const own = calendars.some((c) => c.own === true);
+  if (calendars.length === 0 || (wanted.size === 0 && !own)) return null;
+  const hits = datesBetween(calendars, today, today + 1).filter((h) => shows(h, wanted));
   const now = dayOffFirst(hits.filter((h) => h.day === today));
   const next = dayOffFirst(hits.filter((h) => h.day === today + 1));
   const shown = now.length > 0 ? now : next;
@@ -563,4 +582,113 @@ export function datesDot(
     today: isToday,
     tip: tip.filter((t) => t !== null).join(" "),
   };
+}
+
+// ---- your own dates ----------------------------------------------------------
+
+/** What dates.json gave: the "Mine" lane, and what's wrong with it. */
+export interface OwnDates {
+  /** Null when the file has no date that works. */
+  calendar: Calendar | null;
+  /** A line per problem; those dates, or those fields, are skipped. */
+  problems: string[];
+}
+
+/** The fields a date in dates.json may have. */
+const OWN_FIELDS = ["name", "about", "when", "kind", "search", "substitute"];
+
+/** What "Create dates.json" writes: one date to change. */
+export const OWN_DATES_EXAMPLE = `${JSON.stringify(
+  [{ name: "My birthday", about: "an example: change it", when: "06-15", kind: "people" }],
+  null,
+  2,
+)}\n`;
+
+/** The lane for the person's own dates. */
+export function ownCalendar(dates: readonly DateEntry[]): Calendar {
+  return {
+    id: "mine",
+    label: "Mine",
+    about: "Your own dates, from dates.json.",
+    searchWord: "",
+    own: true,
+    dates,
+  };
+}
+
+function isKind(v: unknown): v is DateKind {
+  return DATE_KINDS.some((k) => k === v);
+}
+
+/** One date from dates.json, or null (and why) when it can't be used. */
+function ownEntry(item: unknown, n: number, problems: string[]): DateEntry | null {
+  if (typeof item !== "object" || item === null || Array.isArray(item)) {
+    problems.push(`Date ${n}: not a {…} with a name and a when (skipped)`);
+    return null;
+  }
+  const field = (key: string): unknown => Object.getOwnPropertyDescriptor(item, key)?.value;
+  const name = field("name");
+  if (typeof name !== "string" || name.trim() === "") {
+    problems.push(`Date ${n}: it has no "name" (skipped)`);
+    return null;
+  }
+  const which = `Date ${n} ("${name}")`;
+  const when = field("when");
+  if (typeof when !== "string") {
+    problems.push(`${which}: it has no "when" (skipped)`);
+    return null;
+  }
+  if (!parseWhen(when)) {
+    problems.push(`${which}: can't read "when": "${when}" (skipped)`);
+    return null;
+  }
+  const entry: DateEntry = { name, when };
+  for (const key of Object.keys(item)) {
+    if (!OWN_FIELDS.includes(key)) {
+      problems.push(`${which}: "${key}" isn't one of ${OWN_FIELDS.join(", ")} (ignored)`);
+    }
+  }
+  const about = field("about");
+  if (typeof about === "string" && about.trim() !== "") entry.about = about;
+  const search = field("search");
+  if (typeof search === "string" && search.trim() !== "") entry.search = search;
+  const kind = field("kind");
+  if (isKind(kind)) entry.kind = kind;
+  else if (kind !== undefined) {
+    problems.push(
+      `${which}: "kind" is one of ${DATE_KINDS.join(", ")}, not ${JSON.stringify(kind)} (ignored)`,
+    );
+  }
+  if (field("substitute") === true) {
+    if (entry.kind === "dayOff") entry.substitute = true;
+    else problems.push(`${which}: only a "dayOff" can move to a weekday (substitute ignored)`);
+  }
+  return entry;
+}
+
+/**
+ * Reads dates.json: a list like [{"name": "Mum's birthday", "when": "03-14"}],
+ * each date with the same fields and rules as a calendar's.
+ */
+export function parseOwnDates(text: string | null): OwnDates {
+  if (text === null || text.trim() === "") return { calendar: null, problems: [] };
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    return { calendar: null, problems: [`It isn't JSON that can be read: ${why}`] };
+  }
+  if (!Array.isArray(data)) {
+    return {
+      calendar: null,
+      problems: ['It should be a list of dates: [{"name": "…", "when": "MM-DD"}]'],
+    };
+  }
+  const list: unknown[] = data;
+  const problems: string[] = [];
+  const dates = list
+    .map((item, i) => ownEntry(item, i + 1, problems))
+    .filter((e): e is DateEntry => e !== null);
+  return { calendar: dates.length > 0 ? ownCalendar(dates) : null, problems };
 }

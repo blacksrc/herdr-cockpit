@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { demoInput } from "../src/core/demo.ts";
+import { datesView, dayOf } from "../src/core/dates.ts";
+import { demoInput, demoOwnDates } from "../src/core/demo.ts";
 import { buildModel } from "../src/core/model.ts";
 
 describe("demo", () => {
@@ -21,5 +22,17 @@ describe("demo", () => {
     expect(m.fiveHour?.range?.level).toBe("warn");
     expect(m.glide?.curve.length).toBeGreaterThan(100);
     expect(m.lights.filter((l) => l.on).map((l) => l.id)).toEqual(["pace", "wait"]);
+  });
+});
+
+describe("demo dates", () => {
+  it("makes up two dates of your own in the next four weeks, the first soon", () => {
+    const today = dayOf(2026, 12, 25);
+    const v = datesView([demoOwnDates(today)], [], today);
+    expect(v.lanes[0]?.marks.map((m) => [m.index, m.dayOff])).toEqual([
+      [2, false],
+      [17, true],
+    ]);
+    expect(v.list.map((r) => r.name)).toEqual(["Alex's birthday", "Day off"]);
   });
 });

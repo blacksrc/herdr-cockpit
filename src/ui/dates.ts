@@ -123,53 +123,57 @@ function chart(v: DatesView, width: number, p: Palette): NativeElement {
     );
 }
 
+/** A date in the list; clicking one looks it up, unless it's one of your own that names no search. */
 function row(r: DatesRow, i: number, p: Palette, a: DatesActions): NativeElement {
-  return control(
-    h_flex()
-      .id(`dates-row-${i}`)
-      .h(22)
-      .gap(SPACE.md)
-      .items_center()
-      .text_size(TEXT.body)
-      .tooltip(r.tip)
-      .hover((st) => st.opacity(0.8))
-      .child(
-        div()
-          .flex_none()
-          .w(DATE_W)
-          .text_size(TEXT.meta)
-          .text_color(r.today ? p.accent : p.muted)
-          .when(r.today, (el) => el.font_medium())
-          .child(r.date),
-      )
-      .child(
-        h_flex()
-          .flex_1()
-          .min_w(0)
-          .gap(SPACE.xs)
-          .items_center()
-          .child(
+  const line = h_flex()
+    .id(`dates-row-${i}`)
+    .h(22)
+    .gap(SPACE.md)
+    .items_center()
+    .text_size(TEXT.body)
+    .tooltip(r.tip)
+    .child(
+      div()
+        .flex_none()
+        .w(DATE_W)
+        .text_size(TEXT.meta)
+        .text_color(r.today ? p.accent : p.muted)
+        .when(r.today, (el) => el.font_medium())
+        .child(r.date),
+    )
+    .child(
+      h_flex()
+        .flex_1()
+        .min_w(0)
+        .gap(SPACE.xs)
+        .items_center()
+        .child(
+          div()
+            .min_w(0)
+            .truncate()
+            .text_color(p.foreground)
+            .when(r.dayOff, (el) => el.font_medium())
+            .child(r.name),
+        )
+        .when(r.about !== null, (el) =>
+          el.child(
             div()
+              .flex_1()
               .min_w(0)
               .truncate()
-              .text_color(p.foreground)
-              .when(r.dayOff, (el) => el.font_medium())
-              .child(r.name),
-          )
-          .when(r.about !== null, (el) =>
-            el.child(
-              div()
-                .flex_1()
-                .min_w(0)
-                .truncate()
-                .text_color(p.muted)
-                .child(`· ${r.about ?? ""}`),
-            ),
+              .text_color(p.muted)
+              .child(`· ${r.about ?? ""}`),
           ),
-      )
-      .child(div().flex_none().text_size(TEXT.meta).text_color(p.dim).child(r.aside)),
-    () => a.open(r.url),
-  );
+        ),
+    )
+    .child(div().flex_none().text_size(TEXT.meta).text_color(p.dim).child(r.aside));
+  const url = r.url;
+  return url === null
+    ? line
+    : control(
+        line.hover((st) => st.opacity(0.8)),
+        () => a.open(url),
+      );
 }
 
 function list(v: DatesView, p: Palette, a: DatesActions): NativeElement {
@@ -199,7 +203,7 @@ export function renderDates(
 ): NativeElement {
   if (v.noCalendars) {
     return empty(
-      "Pick the calendars you follow in Settings → Dates. Their days off, flag days and people's days show here, four weeks ahead.",
+      "Pick the calendars you follow in Settings → Dates, or add dates of your own there. Their days off, flag days and people's days show here, four weeks ahead.",
       p,
       a,
     );

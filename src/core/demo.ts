@@ -5,6 +5,8 @@
 // is waiting for you.
 
 import { cloneConfig, DEFAULT_CONFIG, type CockpitConfig } from "./config.ts";
+import { civil, ownCalendar, type Calendar } from "./dates.ts";
+import { pad2 } from "./format.ts";
 import type { UsualWindow, WindowRecord } from "./ghost.ts";
 import { dayKey, lastDays, type DayTotals, type History } from "./history.ts";
 import type { AccountLimits } from "./limits.ts";
@@ -13,6 +15,18 @@ import type { TapReading } from "./tap.ts";
 import type { Connection, OnlineCheck } from "./net.ts";
 import { PING_KEEP, type PingSample } from "./ping.ts";
 import { STEPS, type SpeedRun } from "./speedtest.ts";
+
+/** A made-up "Mine" lane for demo mode: a birthday soon enough for the list, and a day off. */
+export function demoOwnDates(today: number): Calendar {
+  const on = (days: number) => {
+    const [, m, d] = civil(today + days);
+    return `${pad2(m)}-${pad2(d)}`;
+  };
+  return ownCalendar([
+    { name: "Alex's birthday", when: on(2), kind: "people" },
+    { name: "Day off", about: "booked", when: on(17), kind: "dayOff" },
+  ]);
+}
 
 /** The settings the sample shows: the defaults, with reset times in the status bar. */
 export function demoConfig(): CockpitConfig {

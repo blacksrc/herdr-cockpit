@@ -49,6 +49,7 @@ function paths() {
 		tapDir: `${h}/.cache/herdr-cockpit/claude`,
 		configDir: `${app}/data/cockpit`,
 		configFile: `${app}/data/cockpit/config.json`,
+		datesFile: `${app}/data/cockpit/dates.json`,
 		layoutsDir: `${app}/layouts`
 	};
 	return cached;
@@ -3916,6 +3917,563 @@ function buildModel(input) {
 	};
 }
 
+// src/core/dates.ts
+/** In the order Settings lists them. */
+const DATE_KINDS = [
+	"dayOff",
+	"flag",
+	"tradition",
+	"people"
+];
+/** One of a kind, in a sentence: "Swedish · day off". */
+const KIND_WORDS = {
+	dayOff: "day off",
+	flag: "flag or national day",
+	tradition: "tradition",
+	people: "people's day"
+};
+const DAY_MS = 864e5;
+/** The day number of a calendar date (month 1–12; days past the month's end roll over). */
+function dayOf(year, month, day) {
+	return Math.round(Date.UTC(year, month - 1, day) / DAY_MS);
+}
+/** [year, month 1–12, day of the month] of a day number. */
+function civil(day) {
+	const d = /* @__PURE__ */ new Date(day * DAY_MS);
+	return [
+		d.getUTCFullYear(),
+		d.getUTCMonth() + 1,
+		d.getUTCDate()
+	];
+}
+/** 0 for Sunday to 6 for Saturday (1 January 1970 was a Thursday). */
+function weekday(day) {
+	return mod(day + 4, 7);
+}
+/** The calendar day it is (or was) at that moment, where this computer is. */
+function localDay(epochSec) {
+	const d = /* @__PURE__ */ new Date(epochSec * 1e3);
+	return dayOf(d.getFullYear(), d.getMonth() + 1, d.getDate());
+}
+function mod(a, b) {
+	return (a % b + b) % b;
+}
+/** Easter Sunday of a year (the anonymous Gregorian algorithm). */
+function easter(year) {
+	const a = year % 19;
+	const b = Math.floor(year / 100);
+	const c = year % 100;
+	const f = Math.floor((b + 8) / 25);
+	const g = Math.floor((b - f + 1) / 3);
+	const h = (19 * a + b - Math.floor(b / 4) - g + 15) % 30;
+	const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - c % 4) % 7;
+	const m = Math.floor((a + 11 * h + 22 * l) / 451);
+	const n = h + l - 7 * m + 114;
+	return dayOf(year, Math.floor(n / 31), n % 31 + 1);
+}
+const FIRST_BREAK = -61;
+const BREAKS = [
+	9,
+	38,
+	199,
+	426,
+	686,
+	756,
+	818,
+	1111,
+	1181,
+	1210,
+	1635,
+	2060,
+	2097,
+	2192,
+	2262,
+	2324,
+	2394,
+	2456,
+	3178
+];
+/** Division and remainder that round towards zero, as in the reference code. */
+function div(a, b) {
+	return Math.trunc(a / b);
+}
+function rem(a, b) {
+	return a - div(a, b) * b;
+}
+/** Nowruz, 1 Farvardin, of a Persian year. */
+function nowruz(jy) {
+	let leapJ = -14;
+	let jp = FIRST_BREAK;
+	let jump = 0;
+	for (const jm of BREAKS) {
+		jump = jm - jp;
+		if (jy < jm) break;
+		leapJ += div(jump, 33) * 8 + div(rem(jump, 33), 4);
+		jp = jm;
+	}
+	const n = jy - jp;
+	leapJ += div(n, 33) * 8 + div(rem(n, 33) + 3, 4);
+	if (rem(jump, 33) === 4 && jump - n === 4) leapJ += 1;
+	const gy = jy + 621;
+	const leapG = div(gy, 4) - div((div(gy, 100) + 1) * 3, 4) - 150;
+	return dayOf(gy, 3, 20 + leapJ - leapG);
+}
+/** Day jd of month jm of a Persian year: months 1–6 have 31 days, 7–11 have 30, 12 has 29 or 30. */
+function persianDay(jy, jm, jd) {
+	return nowruz(jy) + (jm - 1) * 31 - Math.floor(jm / 7) * (jm - 7) + jd - 1;
+}
+/** As rules spell them, 0 for Sunday. */
+const RULE_WEEKDAYS = [
+	"sun",
+	"mon",
+	"tue",
+	"wed",
+	"thu",
+	"fri",
+	"sat"
+];
+const MONTH_DAYS = [
+	31,
+	29,
+	31,
+	30,
+	31,
+	30,
+	31,
+	31,
+	30,
+	31,
+	30,
+	31
+];
+function gregorian(month, day) {
+	return month >= 1 && month <= 12 && day >= 1 && day <= (MONTH_DAYS[month - 1] ?? 0);
+}
+function parseRule(text) {
+	if (text === "chaharshanbe-suri") return { type: "suri" };
+	let m = /^easter(?:([+-])(\d{1,3}))?$/.exec(text);
+	if (m) {
+		const offset = Number(m[2] ?? 0) * (m[1] === "-" ? -1 : 1);
+		return Math.abs(offset) <= 300 ? {
+			type: "easter",
+			offset
+		} : null;
+	}
+	m = /^(\d\d)-(\d\d)$/.exec(text);
+	if (m) {
+		const month = Number(m[1]);
+		const day = Number(m[2]);
+		return gregorian(month, day) ? {
+			type: "date",
+			month,
+			day
+		} : null;
+	}
+	m = /^fa:(\d\d)-(\d\d)$/.exec(text);
+	if (m) {
+		const month = Number(m[1]);
+		const day = Number(m[2]);
+		return month >= 1 && month <= 12 && day >= 1 && day <= (month <= 6 ? 31 : 30) ? {
+			type: "persian",
+			month,
+			day
+		} : null;
+	}
+	m = /^([a-z]{3}):(\d\d)-(\d\d)$/.exec(text);
+	if (m) {
+		const wd = RULE_WEEKDAYS.indexOf(m[1] ?? "");
+		const month = Number(m[2]);
+		const day = Number(m[3]);
+		return wd >= 0 && gregorian(month, day) ? {
+			type: "onOrAfter",
+			weekday: wd,
+			month,
+			day
+		} : null;
+	}
+	m = /^([1-5]|last)-([a-z]{3}):(\d\d)$/.exec(text);
+	if (m) {
+		const wd = RULE_WEEKDAYS.indexOf(m[2] ?? "");
+		const month = Number(m[3]);
+		const nth = m[1] === "last" ? 0 : Number(m[1]);
+		return wd >= 0 && month >= 1 && month <= 12 ? {
+			type: "nth",
+			weekday: wd,
+			month,
+			nth
+		} : null;
+	}
+	return null;
+}
+/** A rule read from its text, or null if it can't be. */
+function parseWhen(text) {
+	const [ruleText = "", everyText, ...more] = text.trim().split("@");
+	if (more.length > 0) return null;
+	const rule = parseRule(ruleText);
+	if (!rule) return null;
+	if (everyText === void 0) return {
+		rule,
+		every: null
+	};
+	const m = /^(\d{4})\/(\d{1,3})$/.exec(everyText);
+	const step = Number(m?.[2] ?? 0);
+	return m && step >= 1 ? {
+		rule,
+		every: {
+			from: Number(m[1]),
+			step
+		}
+	} : null;
+}
+const parsed = /* @__PURE__ */ new Map();
+function whenOf(text) {
+	let w = parsed.get(text);
+	if (w === void 0) {
+		w = parseWhen(text);
+		parsed.set(text, w);
+	}
+	return w;
+}
+/**
+* The day a rule falls on for a year, or null when it doesn't that year (29
+* February, a fifth Monday, an off year). For a Persian rule, the year is the
+* one that starts with Nowruz in its March; Chaharshanbe Suri is in that March.
+*/
+function dayFor(when, year) {
+	if (when.every && mod(year - when.every.from, when.every.step) !== 0) return null;
+	const r = when.rule;
+	switch (r.type) {
+		case "date": {
+			const d = dayOf(year, r.month, r.day);
+			return civil(d)[1] === r.month ? d : null;
+		}
+		case "easter": return easter(year) + r.offset;
+		case "persian": {
+			const jy = year - 621;
+			const d = persianDay(jy, r.month, r.day);
+			return d < nowruz(jy + 1) ? d : null;
+		}
+		case "onOrAfter": {
+			const d = dayOf(year, r.month, r.day);
+			return d + mod(r.weekday - weekday(d), 7);
+		}
+		case "nth": {
+			if (r.nth === 0) {
+				const last = dayOf(year, r.month + 1, 1) - 1;
+				return last - mod(weekday(last) - r.weekday, 7);
+			}
+			const first = dayOf(year, r.month, 1);
+			const d = first + mod(r.weekday - weekday(first), 7) + 7 * (r.nth - 1);
+			return civil(d)[1] === r.month ? d : null;
+		}
+	}
+	let d = nowruz(year - 621) - 1;
+	while (weekday(d) !== 3) d -= 1;
+	return d - 1;
+}
+/** Every date of these calendars from day `from` to day `to`, both included: soonest first, then in calendar order. */
+function datesBetween(calendars, from, to) {
+	const lo = from - 7;
+	const firstYear = civil(lo)[0] - 1;
+	const lastYear = civil(to)[0] + 1;
+	const out = [];
+	calendars.forEach((calendar, c) => {
+		const own = [];
+		calendar.dates.forEach((entry, e) => {
+			const when = whenOf(entry.when);
+			if (!when) return;
+			for (let y = firstYear; y <= lastYear; y++) {
+				const day = dayFor(when, y);
+				if (day !== null && day >= lo && day <= to + 7) own.push({
+					hit: {
+						day,
+						calendar,
+						entry,
+						substitute: false
+					},
+					order: c * 1e4 + e
+				});
+			}
+		});
+		const off = new Set(own.filter((x) => x.hit.entry.kind === "dayOff").map((x) => x.hit.day));
+		const moved = own.filter((x) => x.hit.entry.substitute && x.hit.entry.kind === "dayOff").filter((x) => weekday(x.hit.day) === 0 || weekday(x.hit.day) === 6).toSorted((a, b) => a.hit.day - b.hit.day || a.order - b.order);
+		for (const x of moved) {
+			let day = x.hit.day + 1;
+			while (weekday(day) === 0 || weekday(day) === 6 || off.has(day)) day += 1;
+			off.add(day);
+			own.push({
+				hit: {
+					...x.hit,
+					day,
+					substitute: true
+				},
+				order: x.order + 5e3
+			});
+		}
+		out.push(...own.filter((x) => x.hit.day >= from && x.hit.day <= to));
+	});
+	return out.toSorted((a, b) => a.hit.day - b.hit.day || a.order - b.order).map((x) => x.hit);
+}
+/** A web search for a date: its own search words, or its name and its calendar's search word. */
+function searchUrl(hit) {
+	if (hit.calendar.own === true && hit.entry.search === void 0) return null;
+	const words = hit.entry.search ?? [hit.entry.name, hit.calendar.searchWord].filter(Boolean).join(" ");
+	return `https://www.google.com/search?q=${encodeURIComponent(words).replace(/%20/g, "+")}`;
+}
+/** How many days the chart shows, from today. */
+const CHART_DAYS = 28;
+/** How many dates the list under the chart shows. */
+const LIST_ROWS = 8;
+/** How far ahead the list looks, today included: a year, so each date turns up once. */
+const LIST_DAYS = 364;
+/** "Fri 25 Dec". */
+function dateLabel(day) {
+	const [, m, d] = civil(day);
+	return `${WEEKDAYS[weekday(day)] ?? ""} ${d} ${MONTHS[m - 1] ?? ""}`;
+}
+/** "today", "tomorrow", "in 6 days", "in 3 weeks", "in 4 months". */
+function untilLabel(days) {
+	if (days <= 0) return "today";
+	if (days === 1) return "tomorrow";
+	if (days < 14) return `in ${days} days`;
+	if (days < 60) return `in ${Math.round(days / 7)} weeks`;
+	return `in ${Math.round(days / 30)} months`;
+}
+/** Whether a date shows: one of the kinds picked, or one of the person's own. */
+function shows(hit, wanted) {
+	return hit.calendar.own === true || hit.entry.kind !== void 0 && wanted.has(hit.entry.kind);
+}
+/** What a date says about itself: a weekday off says what it stands in for. */
+function aboutOf(hit) {
+	return hit.substitute ? "substitute day" : hit.entry.about ?? null;
+}
+/** "Juldagen (Christmas Day)". */
+function titleOf(hit) {
+	const about = aboutOf(hit);
+	return about ? `${hit.entry.name} (${about})` : hit.entry.name;
+}
+function whenOn(day, today) {
+	const n = day - today;
+	return n === 0 ? "today" : n === 1 ? "tomorrow" : untilLabel(n);
+}
+/**
+* The Dates tab: the next four weeks on a lane per calendar, and the next
+* dates in a list, keeping only the kinds picked.
+*/
+function datesView(calendars, kinds, today) {
+	const wanted = new Set(kinds);
+	const own = calendars.some((c) => c.own === true);
+	const soon = calendars.length > 0 && (wanted.size > 0 || own) ? datesBetween(calendars, today, today + LIST_DAYS).filter((h) => shows(h, wanted)) : [];
+	const chart = soon.filter((h) => h.day < today + 28);
+	const lanes = calendars.map((calendar) => {
+		const byDay = /* @__PURE__ */ new Map();
+		for (const h of chart) if (h.calendar === calendar) byDay.set(h.day, [...byDay.get(h.day) ?? [], h]);
+		const marks = [...byDay].map(([day, hits]) => ({
+			index: day - today,
+			count: hits.length,
+			dayOff: hits.some((h) => h.entry.kind === "dayOff"),
+			tip: `${dateLabel(day)}, ${whenOn(day, today)}: ${hits.map(titleOf).join(" · ")}`
+		}));
+		const n = marks.reduce((sum, m) => sum + m.count, 0);
+		const tip = n === 0 ? `${calendar.label}: nothing in the next four weeks` : `${calendar.label}: ${n === 1 ? "one date" : `${n} dates`} in the next four weeks`;
+		return {
+			id: calendar.id,
+			label: calendar.label,
+			marks,
+			tip
+		};
+	});
+	const list = soon.slice(0, 8).map((h) => {
+		const n = h.day - today;
+		const when = whenOn(h.day, today);
+		const kind = h.entry.kind === void 0 ? null : KIND_WORDS[h.entry.kind];
+		const url = searchUrl(h);
+		const where = kind === null ? h.calendar.label : `${h.calendar.label} · ${kind}`;
+		return {
+			date: n === 0 ? "Today" : n === 1 ? "Tomorrow" : dateLabel(h.day),
+			name: h.entry.name,
+			about: aboutOf(h),
+			aside: n <= 1 ? h.calendar.label : `${h.calendar.label} · ${when}`,
+			today: n === 0,
+			dayOff: h.entry.kind === "dayOff",
+			url,
+			tip: `${dateLabel(h.day)}, ${when} · ${where}.${url === null ? "" : " Click to look it up on the web."}`
+		};
+	});
+	const ticks = [
+		0,
+		7,
+		14,
+		21
+	].map((index) => {
+		const [, m, d] = civil(today + index);
+		return {
+			index,
+			label: index === 0 ? "today" : `${d} ${MONTHS[m - 1] ?? ""}`
+		};
+	});
+	const weekends = [];
+	for (let i = 0; i < 28; i++) {
+		const wd = weekday(today + i);
+		if (wd === 0 || wd === 6) weekends.push(i);
+	}
+	return {
+		today: dateLabel(today),
+		noCalendars: calendars.length === 0,
+		noKinds: wanted.size === 0 && !own,
+		lanes,
+		ticks,
+		weekends,
+		list
+	};
+}
+/** How many names the dot shows before a count. */
+const DOT_NAMES = 2;
+/** Days off first, then the rest, each in calendar order. */
+function dayOffFirst(hits) {
+	const rank = (h) => h.entry.kind === "dayOff" ? 0 : 1;
+	return hits.toSorted((a, b) => rank(a) - rank(b));
+}
+/** "Juldagen (Christmas Day, Swedish), Rudaki Day (poet, Persian)". */
+function hitList(hits) {
+	return hits.map((h) => {
+		const about = aboutOf(h);
+		return `${h.entry.name} (${about === null ? "" : `${about}, `}${h.calendar.label})`;
+	}).join(", ");
+}
+/**
+* The status bar's dot: the dates of the kinds picked today or, when today
+* has none, tomorrow, days off first. Null when neither day has one.
+*/
+function datesDot(calendars, kinds, today) {
+	const wanted = new Set(kinds);
+	const own = calendars.some((c) => c.own === true);
+	if (calendars.length === 0 || wanted.size === 0 && !own) return null;
+	const hits = datesBetween(calendars, today, today + 1).filter((h) => shows(h, wanted));
+	const now = dayOffFirst(hits.filter((h) => h.day === today));
+	const next = dayOffFirst(hits.filter((h) => h.day === today + 1));
+	const shown = now.length > 0 ? now : next;
+	if (shown.length === 0) return null;
+	const names = [...new Set(shown.map((h) => h.entry.name))];
+	const more = (named) => names.length > named ? ` +${names.length - named}` : "";
+	const isToday = now.length > 0;
+	const when = isToday ? "today" : "tomorrow";
+	const tip = [
+		now.length > 0 ? `Today: ${hitList(now)}.` : null,
+		next.length > 0 ? `Tomorrow: ${hitList(next)}.` : null,
+		"Click for the Dates tab."
+	];
+	return {
+		word: `${names.slice(0, DOT_NAMES).join(" & ")}${more(DOT_NAMES)} ${when}`,
+		short: {
+			name: names[0] ?? "",
+			rest: `${more(1)} ${when}`.trim()
+		},
+		today: isToday,
+		tip: tip.filter((t) => t !== null).join(" ")
+	};
+}
+/** The fields a date in dates.json may have. */
+const OWN_FIELDS = [
+	"name",
+	"about",
+	"when",
+	"kind",
+	"search",
+	"substitute"
+];
+/** What "Create dates.json" writes: one date to change. */
+const OWN_DATES_EXAMPLE = `${JSON.stringify([{
+	name: "My birthday",
+	about: "an example: change it",
+	when: "06-15",
+	kind: "people"
+}], null, 2)}\n`;
+/** The lane for the person's own dates. */
+function ownCalendar(dates) {
+	return {
+		id: "mine",
+		label: "Mine",
+		about: "Your own dates, from dates.json.",
+		searchWord: "",
+		own: true,
+		dates
+	};
+}
+function isKind(v) {
+	return DATE_KINDS.some((k) => k === v);
+}
+/** One date from dates.json, or null (and why) when it can't be used. */
+function ownEntry(item, n, problems) {
+	if (typeof item !== "object" || item === null || Array.isArray(item)) {
+		problems.push(`Date ${n}: not a {…} with a name and a when (skipped)`);
+		return null;
+	}
+	const field = (key) => Object.getOwnPropertyDescriptor(item, key)?.value;
+	const name = field("name");
+	if (typeof name !== "string" || name.trim() === "") {
+		problems.push(`Date ${n}: it has no "name" (skipped)`);
+		return null;
+	}
+	const which = `Date ${n} ("${name}")`;
+	const when = field("when");
+	if (typeof when !== "string") {
+		problems.push(`${which}: it has no "when" (skipped)`);
+		return null;
+	}
+	if (!parseWhen(when)) {
+		problems.push(`${which}: can't read "when": "${when}" (skipped)`);
+		return null;
+	}
+	const entry = {
+		name,
+		when
+	};
+	for (const key of Object.keys(item)) if (!OWN_FIELDS.includes(key)) problems.push(`${which}: "${key}" isn't one of ${OWN_FIELDS.join(", ")} (ignored)`);
+	const about = field("about");
+	if (typeof about === "string" && about.trim() !== "") entry.about = about;
+	const search = field("search");
+	if (typeof search === "string" && search.trim() !== "") entry.search = search;
+	const kind = field("kind");
+	if (isKind(kind)) entry.kind = kind;
+	else if (kind !== void 0) problems.push(`${which}: "kind" is one of ${DATE_KINDS.join(", ")}, not ${JSON.stringify(kind)} (ignored)`);
+	if (field("substitute") === true) {
+		if (entry.kind === "dayOff") entry.substitute = true;
+		else problems.push(`${which}: only a "dayOff" can move to a weekday (substitute ignored)`);
+	}
+	return entry;
+}
+/**
+* Reads dates.json: a list like [{"name": "Mum's birthday", "when": "03-14"}],
+* each date with the same fields and rules as a calendar's.
+*/
+function parseOwnDates(text) {
+	if (text === null || text.trim() === "") return {
+		calendar: null,
+		problems: []
+	};
+	let data;
+	try {
+		data = JSON.parse(text);
+	} catch (e) {
+		return {
+			calendar: null,
+			problems: [`It isn't JSON that can be read: ${e instanceof Error ? e.message : String(e)}`]
+		};
+	}
+	if (!Array.isArray(data)) return {
+		calendar: null,
+		problems: ["It should be a list of dates: [{\"name\": \"…\", \"when\": \"MM-DD\"}]"]
+	};
+	const list = data;
+	const problems = [];
+	const dates = list.map((item, i) => ownEntry(item, i + 1, problems)).filter((e) => e !== null);
+	return {
+		calendar: dates.length > 0 ? ownCalendar(dates) : null,
+		problems
+	};
+}
+
 // src/core/ping.ts
 /** Samples kept: three minutes at one a second. */
 const PING_KEEP = 180;
@@ -4095,6 +4653,23 @@ function formatBytes(bytes) {
 }
 
 // src/core/demo.ts
+/** A made-up "Mine" lane for demo mode: a birthday soon enough for the list, and a day off. */
+function demoOwnDates(today) {
+	const on = (days) => {
+		const [, m, d] = civil(today + days);
+		return `${pad2(m)}-${pad2(d)}`;
+	};
+	return ownCalendar([{
+		name: "Alex's birthday",
+		when: on(2),
+		kind: "people"
+	}, {
+		name: "Day off",
+		about: "booked",
+		when: on(17),
+		kind: "dayOff"
+	}]);
+}
 /** The settings the sample shows: the defaults, with reset times in the status bar. */
 function demoConfig() {
 	const c = cloneConfig(DEFAULT_CONFIG);
@@ -4882,6 +5457,15 @@ var Hub = class {
 	/** When the panel window last moved to fit its height, so a height that keeps changing can't keep it moving. */
 	panelRefits = [];
 	configText = null;
+	/** The person's own dates (dates.json): the "Mine" lane, what's wrong, whether the file is there. */
+	ownDates = {
+		calendar: null,
+		problems: [],
+		exists: false,
+		version: 0
+	};
+	/** dates.json as last read; undefined before the first read. */
+	ownDatesText = void 0;
 	configLoaded = false;
 	readings = /* @__PURE__ */ new Map();
 	/** The newest of each limit window, kept past its reset and across restarts (limits.json). */
@@ -5077,6 +5661,7 @@ var Hub = class {
 		const p = paths();
 		cx.spawn(async (cx) => {
 			await this.loadConfig();
+			await this.loadOwnDates(cx);
 			for (;;) {
 				try {
 					await fs.mkdir(p.configDir, { recursive: true });
@@ -5085,6 +5670,7 @@ var Hub = class {
 					await cx.sleep(3e4);
 				}
 				await this.loadConfig();
+				await this.loadOwnDates(cx);
 			}
 		});
 		cx.spawn(async (cx) => {
@@ -5135,6 +5721,45 @@ var Hub = class {
 		this.useConfig(config);
 		this.warnings = warnings;
 		this.publish();
+	}
+	/**
+	* Reads dates.json again, when it has changed. Right after a reload a read
+	* can come back null once, so a file that seems to be gone is read twice.
+	*/
+	async loadOwnDates(cx) {
+		const file = paths().datesFile;
+		let text = await readTextFile(file).catch(() => null);
+		if (text === null && this.ownDatesText !== null) {
+			await cx.sleep(1e3);
+			text = await readTextFile(file).catch(() => null);
+		}
+		if (text === this.ownDatesText) return;
+		this.ownDatesText = text;
+		this.ownDates = {
+			...parseOwnDates(text),
+			exists: text !== null,
+			version: this.ownDates.version + 1
+		};
+		this.publish();
+	}
+	/** Writes dates.json with one example date to change; never over a file that's there. */
+	async createOwnDates(cx) {
+		const p = paths();
+		let failed = null;
+		try {
+			await fs.mkdir(p.configDir, { recursive: true });
+			await writeTextFile(p.datesFile, OWN_DATES_EXAMPLE, null);
+		} catch (e) {
+			failed = errorText(e);
+		}
+		await this.loadOwnDates(cx);
+		if (failed !== null && !this.ownDates.exists) {
+			this.ownDates = {
+				...this.ownDates,
+				problems: [`Couldn't create it: ${failed}`]
+			};
+			this.publish();
+		}
 	}
 	async loadAllTaps() {
 		const dir = paths().tapDir;
@@ -8351,455 +8976,6 @@ function checkedWords(check, clock) {
 	return check ? `checked ${formatClock(check.at / 1e3, clock)}` : null;
 }
 
-// src/core/dates.ts
-/** In the order Settings lists them. */
-const DATE_KINDS = [
-	"dayOff",
-	"flag",
-	"tradition",
-	"people"
-];
-/** One of a kind, in a sentence: "Swedish · day off". */
-const KIND_WORDS = {
-	dayOff: "day off",
-	flag: "flag or national day",
-	tradition: "tradition",
-	people: "people's day"
-};
-const DAY_MS = 864e5;
-/** The day number of a calendar date (month 1–12; days past the month's end roll over). */
-function dayOf(year, month, day) {
-	return Math.round(Date.UTC(year, month - 1, day) / DAY_MS);
-}
-/** [year, month 1–12, day of the month] of a day number. */
-function civil(day) {
-	const d = /* @__PURE__ */ new Date(day * DAY_MS);
-	return [
-		d.getUTCFullYear(),
-		d.getUTCMonth() + 1,
-		d.getUTCDate()
-	];
-}
-/** 0 for Sunday to 6 for Saturday (1 January 1970 was a Thursday). */
-function weekday(day) {
-	return mod(day + 4, 7);
-}
-/** The calendar day it is (or was) at that moment, where this computer is. */
-function localDay(epochSec) {
-	const d = /* @__PURE__ */ new Date(epochSec * 1e3);
-	return dayOf(d.getFullYear(), d.getMonth() + 1, d.getDate());
-}
-function mod(a, b) {
-	return (a % b + b) % b;
-}
-/** Easter Sunday of a year (the anonymous Gregorian algorithm). */
-function easter(year) {
-	const a = year % 19;
-	const b = Math.floor(year / 100);
-	const c = year % 100;
-	const f = Math.floor((b + 8) / 25);
-	const g = Math.floor((b - f + 1) / 3);
-	const h = (19 * a + b - Math.floor(b / 4) - g + 15) % 30;
-	const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - c % 4) % 7;
-	const m = Math.floor((a + 11 * h + 22 * l) / 451);
-	const n = h + l - 7 * m + 114;
-	return dayOf(year, Math.floor(n / 31), n % 31 + 1);
-}
-const FIRST_BREAK = -61;
-const BREAKS = [
-	9,
-	38,
-	199,
-	426,
-	686,
-	756,
-	818,
-	1111,
-	1181,
-	1210,
-	1635,
-	2060,
-	2097,
-	2192,
-	2262,
-	2324,
-	2394,
-	2456,
-	3178
-];
-/** Division and remainder that round towards zero, as in the reference code. */
-function div(a, b) {
-	return Math.trunc(a / b);
-}
-function rem(a, b) {
-	return a - div(a, b) * b;
-}
-/** Nowruz, 1 Farvardin, of a Persian year. */
-function nowruz(jy) {
-	let leapJ = -14;
-	let jp = FIRST_BREAK;
-	let jump = 0;
-	for (const jm of BREAKS) {
-		jump = jm - jp;
-		if (jy < jm) break;
-		leapJ += div(jump, 33) * 8 + div(rem(jump, 33), 4);
-		jp = jm;
-	}
-	const n = jy - jp;
-	leapJ += div(n, 33) * 8 + div(rem(n, 33) + 3, 4);
-	if (rem(jump, 33) === 4 && jump - n === 4) leapJ += 1;
-	const gy = jy + 621;
-	const leapG = div(gy, 4) - div((div(gy, 100) + 1) * 3, 4) - 150;
-	return dayOf(gy, 3, 20 + leapJ - leapG);
-}
-/** Day jd of month jm of a Persian year: months 1–6 have 31 days, 7–11 have 30, 12 has 29 or 30. */
-function persianDay(jy, jm, jd) {
-	return nowruz(jy) + (jm - 1) * 31 - Math.floor(jm / 7) * (jm - 7) + jd - 1;
-}
-/** As rules spell them, 0 for Sunday. */
-const RULE_WEEKDAYS = [
-	"sun",
-	"mon",
-	"tue",
-	"wed",
-	"thu",
-	"fri",
-	"sat"
-];
-const MONTH_DAYS = [
-	31,
-	29,
-	31,
-	30,
-	31,
-	30,
-	31,
-	31,
-	30,
-	31,
-	30,
-	31
-];
-function gregorian(month, day) {
-	return month >= 1 && month <= 12 && day >= 1 && day <= (MONTH_DAYS[month - 1] ?? 0);
-}
-function parseRule(text) {
-	if (text === "chaharshanbe-suri") return { type: "suri" };
-	let m = /^easter(?:([+-])(\d{1,3}))?$/.exec(text);
-	if (m) {
-		const offset = Number(m[2] ?? 0) * (m[1] === "-" ? -1 : 1);
-		return Math.abs(offset) <= 300 ? {
-			type: "easter",
-			offset
-		} : null;
-	}
-	m = /^(\d\d)-(\d\d)$/.exec(text);
-	if (m) {
-		const month = Number(m[1]);
-		const day = Number(m[2]);
-		return gregorian(month, day) ? {
-			type: "date",
-			month,
-			day
-		} : null;
-	}
-	m = /^fa:(\d\d)-(\d\d)$/.exec(text);
-	if (m) {
-		const month = Number(m[1]);
-		const day = Number(m[2]);
-		return month >= 1 && month <= 12 && day >= 1 && day <= (month <= 6 ? 31 : 30) ? {
-			type: "persian",
-			month,
-			day
-		} : null;
-	}
-	m = /^([a-z]{3}):(\d\d)-(\d\d)$/.exec(text);
-	if (m) {
-		const wd = RULE_WEEKDAYS.indexOf(m[1] ?? "");
-		const month = Number(m[2]);
-		const day = Number(m[3]);
-		return wd >= 0 && gregorian(month, day) ? {
-			type: "onOrAfter",
-			weekday: wd,
-			month,
-			day
-		} : null;
-	}
-	m = /^([1-5]|last)-([a-z]{3}):(\d\d)$/.exec(text);
-	if (m) {
-		const wd = RULE_WEEKDAYS.indexOf(m[2] ?? "");
-		const month = Number(m[3]);
-		const nth = m[1] === "last" ? 0 : Number(m[1]);
-		return wd >= 0 && month >= 1 && month <= 12 ? {
-			type: "nth",
-			weekday: wd,
-			month,
-			nth
-		} : null;
-	}
-	return null;
-}
-/** A rule read from its text, or null if it can't be. */
-function parseWhen(text) {
-	const [ruleText = "", everyText, ...more] = text.trim().split("@");
-	if (more.length > 0) return null;
-	const rule = parseRule(ruleText);
-	if (!rule) return null;
-	if (everyText === void 0) return {
-		rule,
-		every: null
-	};
-	const m = /^(\d{4})\/(\d{1,3})$/.exec(everyText);
-	const step = Number(m?.[2] ?? 0);
-	return m && step >= 1 ? {
-		rule,
-		every: {
-			from: Number(m[1]),
-			step
-		}
-	} : null;
-}
-const parsed = /* @__PURE__ */ new Map();
-function whenOf(text) {
-	let w = parsed.get(text);
-	if (w === void 0) {
-		w = parseWhen(text);
-		parsed.set(text, w);
-	}
-	return w;
-}
-/**
-* The day a rule falls on for a year, or null when it doesn't that year (29
-* February, a fifth Monday, an off year). For a Persian rule, the year is the
-* one that starts with Nowruz in its March; Chaharshanbe Suri is in that March.
-*/
-function dayFor(when, year) {
-	if (when.every && mod(year - when.every.from, when.every.step) !== 0) return null;
-	const r = when.rule;
-	switch (r.type) {
-		case "date": {
-			const d = dayOf(year, r.month, r.day);
-			return civil(d)[1] === r.month ? d : null;
-		}
-		case "easter": return easter(year) + r.offset;
-		case "persian": {
-			const jy = year - 621;
-			const d = persianDay(jy, r.month, r.day);
-			return d < nowruz(jy + 1) ? d : null;
-		}
-		case "onOrAfter": {
-			const d = dayOf(year, r.month, r.day);
-			return d + mod(r.weekday - weekday(d), 7);
-		}
-		case "nth": {
-			if (r.nth === 0) {
-				const last = dayOf(year, r.month + 1, 1) - 1;
-				return last - mod(weekday(last) - r.weekday, 7);
-			}
-			const first = dayOf(year, r.month, 1);
-			const d = first + mod(r.weekday - weekday(first), 7) + 7 * (r.nth - 1);
-			return civil(d)[1] === r.month ? d : null;
-		}
-	}
-	let d = nowruz(year - 621) - 1;
-	while (weekday(d) !== 3) d -= 1;
-	return d - 1;
-}
-/** Every date of these calendars from day `from` to day `to`, both included: soonest first, then in calendar order. */
-function datesBetween(calendars, from, to) {
-	const lo = from - 7;
-	const firstYear = civil(lo)[0] - 1;
-	const lastYear = civil(to)[0] + 1;
-	const out = [];
-	calendars.forEach((calendar, c) => {
-		const own = [];
-		calendar.dates.forEach((entry, e) => {
-			const when = whenOf(entry.when);
-			if (!when) return;
-			for (let y = firstYear; y <= lastYear; y++) {
-				const day = dayFor(when, y);
-				if (day !== null && day >= lo && day <= to + 7) own.push({
-					hit: {
-						day,
-						calendar,
-						entry,
-						substitute: false
-					},
-					order: c * 1e4 + e
-				});
-			}
-		});
-		const off = new Set(own.filter((x) => x.hit.entry.kind === "dayOff").map((x) => x.hit.day));
-		const moved = own.filter((x) => x.hit.entry.substitute && x.hit.entry.kind === "dayOff").filter((x) => weekday(x.hit.day) === 0 || weekday(x.hit.day) === 6).toSorted((a, b) => a.hit.day - b.hit.day || a.order - b.order);
-		for (const x of moved) {
-			let day = x.hit.day + 1;
-			while (weekday(day) === 0 || weekday(day) === 6 || off.has(day)) day += 1;
-			off.add(day);
-			own.push({
-				hit: {
-					...x.hit,
-					day,
-					substitute: true
-				},
-				order: x.order + 5e3
-			});
-		}
-		out.push(...own.filter((x) => x.hit.day >= from && x.hit.day <= to));
-	});
-	return out.toSorted((a, b) => a.hit.day - b.hit.day || a.order - b.order).map((x) => x.hit);
-}
-/** A web search for a date: its own search words, or its name and its calendar's search word. */
-function searchUrl(hit) {
-	const words = hit.entry.search ?? [hit.entry.name, hit.calendar.searchWord].filter(Boolean).join(" ");
-	return `https://www.google.com/search?q=${encodeURIComponent(words).replace(/%20/g, "+")}`;
-}
-/** How many days the chart shows, from today. */
-const CHART_DAYS = 28;
-/** How many dates the list under the chart shows. */
-const LIST_ROWS = 8;
-/** How far ahead the list looks: a year, so every date turns up. */
-const LIST_DAYS = 400;
-/** "Fri 25 Dec". */
-function dateLabel(day) {
-	const [, m, d] = civil(day);
-	return `${WEEKDAYS[weekday(day)] ?? ""} ${d} ${MONTHS[m - 1] ?? ""}`;
-}
-/** "today", "tomorrow", "in 6 days", "in 3 weeks", "in 4 months". */
-function untilLabel(days) {
-	if (days <= 0) return "today";
-	if (days === 1) return "tomorrow";
-	if (days < 14) return `in ${days} days`;
-	if (days < 60) return `in ${Math.round(days / 7)} weeks`;
-	return `in ${Math.round(days / 30)} months`;
-}
-/** What a date says about itself: a weekday off says what it stands in for. */
-function aboutOf(hit) {
-	return hit.substitute ? "substitute day" : hit.entry.about ?? null;
-}
-/** "Juldagen (Christmas Day)". */
-function titleOf(hit) {
-	const about = aboutOf(hit);
-	return about ? `${hit.entry.name} (${about})` : hit.entry.name;
-}
-function whenOn(day, today) {
-	const n = day - today;
-	return n === 0 ? "today" : n === 1 ? "tomorrow" : untilLabel(n);
-}
-/**
-* The Dates tab: the next four weeks on a lane per calendar, and the next
-* dates in a list, keeping only the kinds picked.
-*/
-function datesView(calendars, kinds, today) {
-	const wanted = new Set(kinds);
-	const picked = (h) => wanted.has(h.entry.kind);
-	const soon = calendars.length > 0 && wanted.size > 0 ? datesBetween(calendars, today, today + LIST_DAYS).filter(picked) : [];
-	const chart = soon.filter((h) => h.day < today + 28);
-	const lanes = calendars.map((calendar) => {
-		const byDay = /* @__PURE__ */ new Map();
-		for (const h of chart) if (h.calendar === calendar) byDay.set(h.day, [...byDay.get(h.day) ?? [], h]);
-		const marks = [...byDay].map(([day, hits]) => ({
-			index: day - today,
-			count: hits.length,
-			dayOff: hits.some((h) => h.entry.kind === "dayOff"),
-			tip: `${dateLabel(day)}, ${whenOn(day, today)}: ${hits.map(titleOf).join(" · ")}`
-		}));
-		const n = marks.reduce((sum, m) => sum + m.count, 0);
-		const tip = n === 0 ? `${calendar.label}: nothing in the next four weeks` : `${calendar.label}: ${n === 1 ? "one date" : `${n} dates`} in the next four weeks`;
-		return {
-			id: calendar.id,
-			label: calendar.label,
-			marks,
-			tip
-		};
-	});
-	const list = soon.slice(0, 8).map((h) => {
-		const n = h.day - today;
-		const when = whenOn(h.day, today);
-		const kind = KIND_WORDS[h.entry.kind];
-		return {
-			date: n === 0 ? "Today" : n === 1 ? "Tomorrow" : dateLabel(h.day),
-			name: h.entry.name,
-			about: aboutOf(h),
-			aside: n <= 1 ? h.calendar.label : `${h.calendar.label} · ${when}`,
-			today: n === 0,
-			dayOff: h.entry.kind === "dayOff",
-			url: searchUrl(h),
-			tip: `${dateLabel(h.day)}, ${when} · ${h.calendar.label} · ${kind}. Click to look it up on the web.`
-		};
-	});
-	const ticks = [
-		0,
-		7,
-		14,
-		21
-	].map((index) => {
-		const [, m, d] = civil(today + index);
-		return {
-			index,
-			label: index === 0 ? "today" : `${d} ${MONTHS[m - 1] ?? ""}`
-		};
-	});
-	const weekends = [];
-	for (let i = 0; i < 28; i++) {
-		const wd = weekday(today + i);
-		if (wd === 0 || wd === 6) weekends.push(i);
-	}
-	return {
-		today: dateLabel(today),
-		noCalendars: calendars.length === 0,
-		noKinds: wanted.size === 0,
-		lanes,
-		ticks,
-		weekends,
-		list
-	};
-}
-/** How many names the dot shows before a count. */
-const DOT_NAMES = 2;
-/** Days off first, then the rest, each in calendar order. */
-function dayOffFirst(hits) {
-	const rank = (h) => h.entry.kind === "dayOff" ? 0 : 1;
-	return hits.toSorted((a, b) => rank(a) - rank(b));
-}
-/** "Juldagen (Christmas Day, Swedish), Rudaki Day (poet, Persian)". */
-function hitList(hits) {
-	return hits.map((h) => {
-		const about = aboutOf(h);
-		return `${h.entry.name} (${about === null ? "" : `${about}, `}${h.calendar.label})`;
-	}).join(", ");
-}
-/**
-* The status bar's dot: the dates of the kinds picked today or, when today
-* has none, tomorrow, days off first. Null when neither day has one.
-*/
-function datesDot(calendars, kinds, today) {
-	const wanted = new Set(kinds);
-	if (calendars.length === 0 || wanted.size === 0) return null;
-	const hits = datesBetween(calendars, today, today + 1).filter((h) => wanted.has(h.entry.kind));
-	const now = dayOffFirst(hits.filter((h) => h.day === today));
-	const next = dayOffFirst(hits.filter((h) => h.day === today + 1));
-	const shown = now.length > 0 ? now : next;
-	if (shown.length === 0) return null;
-	const names = [...new Set(shown.map((h) => h.entry.name))];
-	const more = (named) => names.length > named ? ` +${names.length - named}` : "";
-	const isToday = now.length > 0;
-	const when = isToday ? "today" : "tomorrow";
-	const tip = [
-		now.length > 0 ? `Today: ${hitList(now)}.` : null,
-		next.length > 0 ? `Tomorrow: ${hitList(next)}.` : null,
-		"Click for the Dates tab."
-	];
-	return {
-		word: `${names.slice(0, DOT_NAMES).join(" & ")}${more(DOT_NAMES)} ${when}`,
-		short: {
-			name: names[0] ?? "",
-			rest: `${more(1)} ${when}`.trim()
-		},
-		today: isToday,
-		tip: tip.filter((t) => t !== null).join(" ")
-	};
-}
-
 // src/core/place.ts
 /** Agent rows the panel shows; with more, the list scrolls. */
 const MAX_ROWS = 6;
@@ -8854,8 +9030,11 @@ function chart(v, width, p) {
 	const left = LABEL_W + SPACE.md;
 	return v_flex().id("dates-chart").gap(SPACE.sm).child(sectionTitle("Next four weeks", p)).child(v_flex().children(v.lanes.map((l) => lane(l, cell, weekends, p)))).child(div$1().relative().w(width).h(14).text_size(TEXT.micro).text_color(p.dim).children(v.ticks.map((t) => div$1().absolute().top(0).left(left + t.index * cell).whitespace_nowrap().when(t.index === 0, (el) => el.text_color(p.foreground).font_medium()).child(t.label))));
 }
+/** A date in the list; clicking one looks it up, unless it's one of your own that names no search. */
 function row(r, i, p, a) {
-	return control(h_flex().id(`dates-row-${i}`).h(22).gap(SPACE.md).items_center().text_size(TEXT.body).tooltip(r.tip).hover((st) => st.opacity(.8)).child(div$1().flex_none().w(DATE_W).text_size(TEXT.meta).text_color(r.today ? p.accent : p.muted).when(r.today, (el) => el.font_medium()).child(r.date)).child(h_flex().flex_1().min_w(0).gap(SPACE.xs).items_center().child(div$1().min_w(0).truncate().text_color(p.foreground).when(r.dayOff, (el) => el.font_medium()).child(r.name)).when(r.about !== null, (el) => el.child(div$1().flex_1().min_w(0).truncate().text_color(p.muted).child(`· ${r.about ?? ""}`)))).child(div$1().flex_none().text_size(TEXT.meta).text_color(p.dim).child(r.aside)), () => a.open(r.url));
+	const line = h_flex().id(`dates-row-${i}`).h(22).gap(SPACE.md).items_center().text_size(TEXT.body).tooltip(r.tip).child(div$1().flex_none().w(DATE_W).text_size(TEXT.meta).text_color(r.today ? p.accent : p.muted).when(r.today, (el) => el.font_medium()).child(r.date)).child(h_flex().flex_1().min_w(0).gap(SPACE.xs).items_center().child(div$1().min_w(0).truncate().text_color(p.foreground).when(r.dayOff, (el) => el.font_medium()).child(r.name)).when(r.about !== null, (el) => el.child(div$1().flex_1().min_w(0).truncate().text_color(p.muted).child(`· ${r.about ?? ""}`)))).child(div$1().flex_none().text_size(TEXT.meta).text_color(p.dim).child(r.aside));
+	const url = r.url;
+	return url === null ? line : control(line.hover((st) => st.opacity(.8)), () => a.open(url));
 }
 function list(v, p, a) {
 	return v_flex().id("dates-list").gap(2).child(div$1().pb(SPACE.xs).child(sectionTitle("Next dates", p))).children(v.list.map((r, i) => row(r, i, p, a)));
@@ -8866,7 +9045,7 @@ function empty(text, p, a) {
 }
 /** The Dates tab's body. */
 function renderDates(v, width, p, a) {
-	if (v.noCalendars) return empty("Pick the calendars you follow in Settings → Dates. Their days off, flag days and people's days show here, four weeks ahead.", p, a);
+	if (v.noCalendars) return empty("Pick the calendars you follow in Settings → Dates, or add dates of your own there. Their days off, flag days and people's days show here, four weeks ahead.", p, a);
 	if (v.noKinds) return empty("Every kind of date is turned off in Settings → Dates.", p, a);
 	return v_flex().id("dates-body").gap(20).child(chart(v, width, p)).child(list(v, p, a));
 }
@@ -9404,6 +9583,12 @@ function updateCard(u, cfg, p, a) {
 	const dot = words.level === "ok" ? p.ok : words.level === "warn" ? p.warn : words.level === "crit" ? p.crit : p.dim;
 	return v_flex().id("update-card").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().gap(SPACE.md).items_center().child(div$1().size(8).flex_none().rounded(4).bg(dot)).child(div$1().flex_1().min_w(0).text_size(TEXT.body).font_medium().child(words.title)).when(notes && !busy, (el) => el.child(button("whats-new", "What's new", "quiet", p, (cx) => a.whatsNew(cx)))).when(!busy, (el) => el.child(install ? button("update-now", u.status === "failed" ? "Try again" : "Update now", "solid", p, (cx) => a.checkUpdates(cx, true)) : button("check-updates", "Check now", "quiet", p, (cx) => a.checkUpdates(cx, false))))).child(div$1().text_size(TEXT.meta).text_color(words.level === "crit" ? p.crit : p.muted).whitespace_normal().child(words.line));
 }
+/** Settings → Dates: where your own dates go, and what's wrong with them. */
+function ownDatesCard(o, p, a) {
+	const count = o.count === 0 ? "No dates in it that work yet." : o.count === 1 ? "One date in it." : `${o.count} dates in it.`;
+	const note = (id, text) => div$1().id(id).text_size(TEXT.meta).text_color(p.warn).whitespace_normal().child(text);
+	return v_flex().id("own-dates").gap(SPACE.md).child(sectionTitle("Your own dates", p)).child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child("Birthdays and other days of your own go in dates.json, next to config.json, and show as a lane called Mine. They stay on this computer, and edits apply at once.")).when(o.exists, (el) => el.child(mono(o.file, TEXT.meta, p.dim).truncate().tooltip(o.file)).child(h_flex().gap(SPACE.md).items_center().child(div$1().flex_1().min_w(0).text_size(TEXT.meta).text_color(p.muted).child(count)).child(button("copy-dates-path", o.copied ? "Copied" : "Copy path", "quiet", p, (cx) => a.copyDatesPath(cx))))).when(!o.exists, (el) => el.child(h_flex().child(button("create-dates", "Create dates.json", "quiet", p, (cx) => a.createDates(cx))))).when(o.problems.length > 0, (el) => el.child(v_flex().id("own-dates-problems").gap(SPACE.xs).child(div$1().text_size(TEXT.section).font_medium().text_color(p.warn).child("Problems in dates.json")).children(o.problems.map((w, i) => note(`own-dates-problem-${i}`, w)))));
+}
 /** Settings, `height` tall (the panel's own height, so the window keeps its size); the list scrolls. */
 function renderSettings(info, p, a, height) {
 	const tab = SETTINGS_TABS.find((t) => t.id === info.tab) ?? SETTINGS_TABS[0];
@@ -9420,7 +9605,7 @@ function renderSettings(info, p, a, height) {
 	})), info.tab, p, (v, cx) => {
 		const next = SETTINGS_TABS.find((t) => t.id === v);
 		if (next) a.tab(next.id, cx);
-	}))).child(v_flex().id("settings-body").flex_1().min_h(0).overflow_y_scrollbar().px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).when(general, (el) => el.child(claudeCard(info, p, a)).child(statusBarCard(info.placement, p, a))).children(groups.map((g) => v_flex().id(`group-${g.title}`).gap(2).child(sectionTitle(g.title, p)).when(g.title === "Updates", (el) => el.child(div$1().pt(SPACE.xs).pb(SPACE.sm).child(updateCard(info.update, info.config, p, a)))).children(g.rows))).when(info.warnings.length > 0, (el) => el.child(v_flex().id("warnings").gap(SPACE.xs).child(div$1().text_size(TEXT.section).font_medium().text_color(p.warn).child("Problems in config.json")).children(info.warnings.map((w, i) => div$1().id(`warning-${i}`).text_size(TEXT.meta).text_color(p.warn).whitespace_normal().child(w))))).when(general, (el) => el.child(v_flex().id("file-note").gap(SPACE.md).pt(SPACE.md).border_t(1).border_color(p.border).child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child("More settings, such as the tape scale, the color thresholds and the Claude Code folder, are in config.json. Edits there apply at once.")).child(mono(info.configFile, TEXT.meta, p.dim).truncate().tooltip(info.configFile)).child(h_flex().child(button("reset", "Reset to defaults", "quiet", p, (cx) => a.reset(cx)))))));
+	}))).child(v_flex().id("settings-body").flex_1().min_h(0).overflow_y_scrollbar().px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).when(general, (el) => el.child(claudeCard(info, p, a)).child(statusBarCard(info.placement, p, a))).children(groups.map((g) => v_flex().id(`group-${g.title}`).gap(2).child(sectionTitle(g.title, p)).when(g.title === "Updates", (el) => el.child(div$1().pt(SPACE.xs).pb(SPACE.sm).child(updateCard(info.update, info.config, p, a)))).children(g.rows))).when(info.tab === "dates", (el) => el.child(ownDatesCard(info.ownDates, p, a))).when(info.warnings.length > 0, (el) => el.child(v_flex().id("warnings").gap(SPACE.xs).child(div$1().text_size(TEXT.section).font_medium().text_color(p.warn).child("Problems in config.json")).children(info.warnings.map((w, i) => div$1().id(`warning-${i}`).text_size(TEXT.meta).text_color(p.warn).whitespace_normal().child(w))))).when(general, (el) => el.child(v_flex().id("file-note").gap(SPACE.md).pt(SPACE.md).border_t(1).border_color(p.border).child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child("More settings, such as the tape scale, the color thresholds and the Claude Code folder, are in config.json. Edits there apply at once.")).child(mono(info.configFile, TEXT.meta, p.dim).truncate().tooltip(info.configFile)).child(h_flex().child(button("reset", "Reset to defaults", "quiet", p, (cx) => a.reset(cx)))))));
 }
 
 // src/ui/strip.ts
@@ -9648,16 +9833,21 @@ function readTab(cx) {
 		await removeOldTabStores();
 	});
 }
-/** Today, and the calendars and kinds of date picked in Settings (every calendar in demo mode). */
+/**
+* Today, and the calendars and kinds of date picked in Settings, with your
+* own dates last. Demo mode shows every calendar, and made-up dates of your own.
+*/
 function datePicks(cfg) {
 	const today = localDay(Date.now() / 1e3);
-	const calendars = CALENDARS.filter((c) => cfg.calendars[c.id] === true);
+	const own = hub.demo ? demoOwnDates(today) : hub.ownDates.calendar;
+	const calendars = [...CALENDARS.filter((c) => cfg.calendars[c.id] === true), ...own === null ? [] : [own]];
 	const kinds = DATE_KINDS.filter((k) => cfg.dates[k]);
+	const ownKey = hub.demo ? "demo" : String(hub.ownDates.version);
 	return {
 		today,
 		calendars,
 		kinds,
-		key: `${today} ${calendars.map((c) => c.id).join(",")} ${kinds.join(",")}`
+		key: `${today} ${calendars.map((c) => c.id).join(",")} ${kinds.join(",")} ${ownKey}`
 	};
 }
 /** The status bar's dot, when it's on and today or tomorrow has a date. */
@@ -9705,6 +9895,8 @@ var Cockpit = class extends View {
 	revealed = false;
 	/** A word under the header for a moment: "Copied 192.168.1.24". */
 	flash = null;
+	/** When Settings copied the path of dates.json, for its button's "Copied". */
+	copiedAt = 0;
 	init(_props, cx) {
 		const p = props();
 		const given = isRecord(p) ? p : {};
@@ -10119,6 +10311,16 @@ var Cockpit = class extends View {
 	}
 	settingsActions() {
 		return {
+			createDates: (cx) => hub.job(this, cx, (acx) => hub.createOwnDates(acx)),
+			copyDatesPath: (cx) => {
+				cx.write_to_clipboard(paths().datesFile);
+				this.copiedAt = Date.now();
+				cx.notify();
+				cx.spawn(async (cx) => {
+					await cx.sleep(2600);
+					cx.notify();
+				});
+			},
 			close: this.inWindow ? () => this.closeSelf() : null,
 			back: (cx) => {
 				hub.clearMessage();
@@ -10187,7 +10389,14 @@ var Cockpit = class extends View {
 				busy: hub.setupBusy
 			},
 			tab: settingsTab,
-			update: updater.state
+			update: updater.state,
+			ownDates: {
+				file: paths().datesFile,
+				exists: hub.ownDates.exists,
+				count: hub.ownDates.calendar?.dates.length ?? 0,
+				problems: hub.ownDates.problems,
+				copied: Date.now() - this.copiedAt < FLASH_MS
+			}
 		}, p, this.settingsActions(), Math.min(this.room(), this.placedFor ?? this.settingsHeight())).on_size_change(onSize);
 		return renderPanel(hub.model(), cfg, hub.warnings, p, {
 			width: this.width,

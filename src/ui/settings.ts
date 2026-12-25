@@ -37,6 +37,20 @@ export interface SettingsActions {
   checkUpdates(cx: Context, install: boolean): void;
   /** Opens the release notes. */
   whatsNew(cx: Context): void;
+  /** Writes dates.json with an example date, for Settings → Dates. */
+  createDates(cx: Context): void;
+  copyDatesPath(cx: Context): void;
+}
+
+/** Your own dates, for Settings → Dates. */
+export interface OwnDatesInfo {
+  file: string;
+  exists: boolean;
+  /** The dates in it that work. */
+  count: number;
+  problems: readonly string[];
+  /** Its path was copied a moment ago. */
+  copied: boolean;
 }
 
 export interface PlacementInfo {
@@ -57,6 +71,7 @@ export interface SettingsInfo {
   placement: PlacementInfo;
   tab: SettingsTab;
   update: UpdateInfo;
+  ownDates: OwnDatesInfo;
 }
 
 function label(f: Field, p: Palette): NativeElement {
@@ -387,6 +402,66 @@ function updateCard(
     );
 }
 
+/** Settings → Dates: where your own dates go, and what's wrong with them. */
+function ownDatesCard(o: OwnDatesInfo, p: Palette, a: SettingsActions): NativeElement {
+  const count =
+    o.count === 0
+      ? "No dates in it that work yet."
+      : o.count === 1
+        ? "One date in it."
+        : `${o.count} dates in it.`;
+  const note = (id: string, text: string) =>
+    div().id(id).text_size(TEXT.meta).text_color(p.warn).whitespace_normal().child(text);
+  return v_flex()
+    .id("own-dates")
+    .gap(SPACE.md)
+    .child(sectionTitle("Your own dates", p))
+    .child(
+      div()
+        .text_size(TEXT.meta)
+        .text_color(p.muted)
+        .whitespace_normal()
+        .child(
+          "Birthdays and other days of your own go in dates.json, next to config.json, and show as a lane called Mine. They stay on this computer, and edits apply at once.",
+        ),
+    )
+    .when(o.exists, (el) =>
+      el.child(mono(o.file, TEXT.meta, p.dim).truncate().tooltip(o.file)).child(
+        h_flex()
+          .gap(SPACE.md)
+          .items_center()
+          .child(div().flex_1().min_w(0).text_size(TEXT.meta).text_color(p.muted).child(count))
+          .child(
+            button("copy-dates-path", o.copied ? "Copied" : "Copy path", "quiet", p, (cx) =>
+              a.copyDatesPath(cx),
+            ),
+          ),
+      ),
+    )
+    .when(!o.exists, (el) =>
+      el.child(
+        h_flex().child(
+          button("create-dates", "Create dates.json", "quiet", p, (cx) => a.createDates(cx)),
+        ),
+      ),
+    )
+    .when(o.problems.length > 0, (el) =>
+      el.child(
+        v_flex()
+          .id("own-dates-problems")
+          .gap(SPACE.xs)
+          .child(
+            div()
+              .text_size(TEXT.section)
+              .font_medium()
+              .text_color(p.warn)
+              .child("Problems in dates.json"),
+          )
+          .children(o.problems.map((w, i) => note(`own-dates-problem-${i}`, w))),
+      ),
+    );
+}
+
 /** Settings, `height` tall (the panel's own height, so the window keeps its size); the list scrolls. */
 export function renderSettings(
   info: SettingsInfo,
@@ -484,6 +559,7 @@ export function renderSettings(
               .children(g.rows),
           ),
         )
+        .when(info.tab === "dates", (el) => el.child(ownDatesCard(info.ownDates, p, a)))
         .when(info.warnings.length > 0, (el) =>
           el.child(
             v_flex()

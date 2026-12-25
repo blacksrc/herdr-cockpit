@@ -15,7 +15,7 @@ import type { LightAction } from "./core/model.ts";
 import { net } from "./host/net.ts";
 import { updater } from "./host/update.ts";
 import { loadUi, removeOldTabStores, saveUi } from "./host/ui-state.ts";
-import { demoNetwork } from "./core/demo.ts";
+import { demoNetwork, demoOwnDates } from "./core/demo.ts";
 import { verdict } from "./core/net.ts";
 import { PingSeries } from "./core/ping.ts";
 import { checkedWords, type NetworkActions, type NetworkInfo } from "./ui/network.ts";
@@ -100,7 +100,10 @@ function readTab(cx: AsyncContext): void {
   });
 }
 
-/** Today, and the calendars and kinds of date picked in Settings (every calendar in demo mode). */
+/**
+ * Today, and the calendars and kinds of date picked in Settings, with your
+ * own dates last. Demo mode shows every calendar, and made-up dates of your own.
+ */
 function datePicks(cfg: CockpitConfig): {
   today: number;
   calendars: Calendar[];
@@ -108,13 +111,18 @@ function datePicks(cfg: CockpitConfig): {
   key: string;
 } {
   const today = localDay(Date.now() / 1000);
-  const calendars = CALENDARS.filter((c) => cfg.calendars[c.id] === true);
+  const own = hub.demo ? demoOwnDates(today) : hub.ownDates.calendar;
+  const calendars = [
+    ...CALENDARS.filter((c) => cfg.calendars[c.id] === true),
+    ...(own === null ? [] : [own]),
+  ];
   const kinds = DATE_KINDS.filter((k) => cfg.dates[k]);
+  const ownKey = hub.demo ? "demo" : String(hub.ownDates.version);
   return {
     today,
     calendars,
     kinds,
-    key: `${today} ${calendars.map((c) => c.id).join(",")} ${kinds.join(",")}`,
+    key: `${today} ${calendars.map((c) => c.id).join(",")} ${kinds.join(",")} ${ownKey}`,
   };
 }
 
@@ -165,6 +173,8 @@ export default class Cockpit extends View implements HubView {
   private revealed = false;
   /** A word under the header for a moment: "Copied 192.168.1.24". */
   private flash: { text: string; error: boolean; at: number } | null = null;
+  /** When Settings copied the path of dates.json, for its button's "Copied". */
+  private copiedAt = 0;
 
   override init(_props: Props | undefined, cx: AsyncContext): void {
     const p: unknown = props();
@@ -616,6 +626,16 @@ export default class Cockpit extends View implements HubView {
 
   private settingsActions(): SettingsActions {
     return {
+      createDates: (cx) => hub.job(this, cx, (acx) => hub.createOwnDates(acx)),
+      copyDatesPath: (cx) => {
+        cx.write_to_clipboard(paths().datesFile);
+        this.copiedAt = Date.now();
+        cx.notify();
+        cx.spawn(async (cx) => {
+          await cx.sleep(FLASH_MS + 100);
+          cx.notify();
+        });
+      },
       close: this.inWindow ? () => this.closeSelf() : null,
       back: (cx) => {
         hub.clearMessage();
@@ -709,6 +729,13 @@ export default class Cockpit extends View implements HubView {
           },
           tab: settingsTab,
           update: updater.state,
+          ownDates: {
+            file: paths().datesFile,
+            exists: hub.ownDates.exists,
+            count: hub.ownDates.calendar?.dates.length ?? 0,
+            problems: hub.ownDates.problems,
+            copied: Date.now() - this.copiedAt < FLASH_MS,
+          },
         },
         p,
         this.settingsActions(),

@@ -21,6 +21,9 @@ import {
   dateLabel,
   datesDot,
   datesView,
+  OWN_DATES_EXAMPLE,
+  ownCalendar,
+  parseOwnDates,
   untilLabel,
   type Calendar,
   type DateEntry,
@@ -392,7 +395,7 @@ describe("the shipped calendars", () => {
     });
 
     it("has a date of every kind", () => {
-      const kinds = new Set(cal.dates.map((e) => e.kind));
+      const kinds = new Set(cal.dates.map((e) => e.kind).filter((k) => k !== undefined));
       expect([...kinds].toSorted()).toEqual([...DATE_KINDS].toSorted());
     });
 
@@ -570,5 +573,103 @@ describe("the status bar's dot", () => {
   it("names a date two calendars share once", () => {
     const mine = calendar([{ name: "Christmas Day", when: "12-25", kind: "dayOff" }], "mine");
     expect(datesDot([UK, mine], picked, christmas)?.word).toBe("Christmas Day today");
+  });
+});
+
+describe("your own dates", () => {
+  const today = day("2026-12-25");
+
+  it("reads a list of dates, with or without a kind", () => {
+    const own = parseOwnDates(
+      JSON.stringify([
+        { name: "Mum's birthday", when: "03-14", kind: "people" },
+        { name: "Dentist", about: "check-up", when: "01-12" },
+        { name: "Moving day", when: "02-20", kind: "dayOff", search: "moving checklist" },
+      ]),
+    );
+    expect(own.problems).toEqual([]);
+    expect(own.calendar).toEqual(
+      ownCalendar([
+        { name: "Mum's birthday", when: "03-14", kind: "people" },
+        { name: "Dentist", about: "check-up", when: "01-12" },
+        { name: "Moving day", when: "02-20", kind: "dayOff", search: "moving checklist" },
+      ]),
+    );
+    expect(checkCalendar(own.calendar ?? ownCalendar([]))).toEqual([]);
+  });
+
+  it("has no lane without a file, or with nothing in it that works", () => {
+    expect(parseOwnDates(null)).toEqual({ calendar: null, problems: [] });
+    expect(parseOwnDates("  \n")).toEqual({ calendar: null, problems: [] });
+    expect(parseOwnDates("[]")).toEqual({ calendar: null, problems: [] });
+  });
+
+  it("says what's wrong, skipping the dates it can't use", () => {
+    const own = parseOwnDates(
+      JSON.stringify([
+        "Mum's birthday",
+        { when: "03-14" },
+        { name: "Party" },
+        { name: "Party", when: "13-40" },
+        { name: "Gig", when: "05-02", kind: "fun", wen: "x" },
+        { name: "Trip", when: "07-01", substitute: true },
+      ]),
+    );
+    expect(own.problems).toEqual([
+      "Date 1: not a {…} with a name and a when (skipped)",
+      'Date 2: it has no "name" (skipped)',
+      'Date 3 ("Party"): it has no "when" (skipped)',
+      'Date 4 ("Party"): can\'t read "when": "13-40" (skipped)',
+      'Date 5 ("Gig"): "wen" isn\'t one of name, about, when, kind, search, substitute (ignored)',
+      'Date 5 ("Gig"): "kind" is one of dayOff, flag, tradition, people, not "fun" (ignored)',
+      'Date 6 ("Trip"): only a "dayOff" can move to a weekday (substitute ignored)',
+    ]);
+    expect(own.calendar?.dates).toEqual([
+      { name: "Gig", when: "05-02" },
+      { name: "Trip", when: "07-01" },
+    ]);
+  });
+
+  it("says when the file isn't a list of dates", () => {
+    expect(parseOwnDates("{").problems[0]).toMatch(/^It isn't JSON that can be read: /);
+    expect(parseOwnDates('{"name": "x"}').problems).toEqual([
+      'It should be a list of dates: [{"name": "…", "when": "MM-DD"}]',
+    ]);
+  });
+
+  it("starts the file with one date that works", () => {
+    expect(parseOwnDates(OWN_DATES_EXAMPLE)).toEqual({
+      calendar: ownCalendar([
+        { name: "My birthday", about: "an example: change it", when: "06-15", kind: "people" },
+      ]),
+      problems: [],
+    });
+  });
+
+  it("shows them whatever kinds are picked, last, and looks them up only when asked", () => {
+    const mine = ownCalendar([
+      { name: "Dentist", when: "12-28" },
+      { name: "Moving day", when: "12-30", kind: "dayOff", search: "moving checklist" },
+    ]);
+    const v = datesView([SWEDISH, mine], [], today);
+    expect([v.noKinds, v.lanes.map((l) => l.label)]).toEqual([false, ["Swedish", "Mine"]]);
+    expect(v.list.map((r) => [r.date, r.name, r.aside, r.url, r.tip])).toEqual([
+      ["Mon 28 Dec", "Dentist", "Mine · in 3 days", null, "Mon 28 Dec, in 3 days · Mine."],
+      [
+        "Wed 30 Dec",
+        "Moving day",
+        "Mine · in 5 days",
+        "https://www.google.com/search?q=moving+checklist",
+        "Wed 30 Dec, in 5 days · Mine · day off. Click to look it up on the web.",
+      ],
+    ]);
+    expect(v.list[1]?.dayOff).toBe(true);
+    expect(datesDot([mine], [], day("2026-12-27"))?.word).toBe("Dentist tomorrow");
+  });
+
+  it("checks that a shipped calendar gives every date a kind", () => {
+    expect(checkCalendar(calendar([{ name: "Gig", when: "05-02" }]))).toEqual([
+      "test: Gig: has no kind",
+    ]);
   });
 });

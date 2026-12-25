@@ -13,6 +13,8 @@ export interface Paths {
   tapDir: string;
   configDir: string;
   configFile: string;
+  /** The person's own dates, the Dates tab's "Mine" lane. */
+  datesFile: string;
   /** Herdr's layouts, one file each. */
   layoutsDir: string;
 }
@@ -41,6 +43,7 @@ export function paths(): Paths {
     tapDir: `${h}/.cache/herdr-cockpit/claude`,
     configDir: `${app}/data/cockpit`,
     configFile: `${app}/data/cockpit/config.json`,
+    datesFile: `${app}/data/cockpit/dates.json`,
     layoutsDir: `${app}/layouts`,
   };
   return cached;

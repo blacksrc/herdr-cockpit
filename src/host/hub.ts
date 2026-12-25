@@ -52,6 +52,7 @@ import {
   type Model,
 } from "../core/model.ts";
 import { demoConfig, demoInput } from "../core/demo.ts";
+import { OWN_DATES_EXAMPLE, parseOwnDates, type OwnDates } from "../core/dates.ts";
 import type { Action } from "../core/doing.ts";
 import { FIVE_HOUR_SHAPE, usualWindow, WEEK_SHAPE, type UsualWindow } from "../core/ghost.ts";
 import { emptyHistory } from "../core/history.ts";
@@ -173,6 +174,15 @@ class Hub {
   panelRefits: number[] = [];
 
   private configText: string | null = null;
+  /** The person's own dates (dates.json): the "Mine" lane, what's wrong, whether the file is there. */
+  ownDates: OwnDates & { exists: boolean; version: number } = {
+    calendar: null,
+    problems: [],
+    exists: false,
+    version: 0,
+  };
+  /** dates.json as last read; undefined before the first read. */
+  private ownDatesText: string | null | undefined = undefined;
   private configLoaded = false;
   private readonly readings = new Map<string, TapReading>();
   /** The newest of each limit window, kept past its reset and across restarts (limits.json). */
@@ -416,6 +426,7 @@ class Hub {
     const p = paths();
     cx.spawn(async (cx) => {
       await this.loadConfig();
+      await this.loadOwnDates(cx);
       for (;;) {
         try {
           await fs.mkdir(p.configDir, { recursive: true });
@@ -424,6 +435,7 @@ class Hub {
           await cx.sleep(30_000);
         }
         await this.loadConfig();
+        await this.loadOwnDates(cx);
       }
     });
     cx.spawn(async (cx) => {
@@ -484,6 +496,45 @@ class Hub {
     this.useConfig(config);
     this.warnings = warnings;
     this.publish();
+  }
+
+  /**
+   * Reads dates.json again, when it has changed. Right after a reload a read
+   * can come back null once, so a file that seems to be gone is read twice.
+   */
+  private async loadOwnDates(cx: AsyncContext): Promise<void> {
+    const file = paths().datesFile;
+    let text = await readTextFile(file).catch(() => null);
+    if (text === null && this.ownDatesText !== null) {
+      await cx.sleep(1000);
+      text = await readTextFile(file).catch(() => null);
+    }
+    if (text === this.ownDatesText) return;
+    this.ownDatesText = text;
+    this.ownDates = {
+      ...parseOwnDates(text),
+      exists: text !== null,
+      version: this.ownDates.version + 1,
+    };
+    this.publish();
+  }
+
+  /** Writes dates.json with one example date to change; never over a file that's there. */
+  async createOwnDates(cx: AsyncContext): Promise<void> {
+    const p = paths();
+    let failed: string | null = null;
+    try {
+      await fs.mkdir(p.configDir, { recursive: true });
+      await writeTextFile(p.datesFile, OWN_DATES_EXAMPLE, null);
+    } catch (e) {
+      failed = errorText(e);
+    }
+    await this.loadOwnDates(cx);
+    // A file that was there already isn't a problem: it has just been read.
+    if (failed !== null && !this.ownDates.exists) {
+      this.ownDates = { ...this.ownDates, problems: [`Couldn't create it: ${failed}`] };
+      this.publish();
+    }
   }
 
   private async loadAllTaps(): Promise<void> {
