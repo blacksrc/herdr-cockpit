@@ -31,6 +31,11 @@
       "words": "network internet speed test download upload bandwidth"
     },
     {
+      "title": "Cockpit: dates",
+      "command": "cockpit.dates",
+      "words": "dates holidays calendar birthdays flag days national days off"
+    },
+    {
       "title": "Cockpit: update",
       "command": "cockpit.update",
       "words": "update upgrade new version release cockpit"

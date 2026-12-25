@@ -269,7 +269,7 @@ item on or off.
   `nextCommand`, `props`, `run("pane.focus")`, `checking`, `window`, `fetch`, `notify`,
   `cx.write_to_clipboard`, and `fs/promises` (`mkdir`, `readdir`, `unlink`).
 - **Commands:** `cockpit.panel`, `cockpit.settings`, `cockpit.connect`, `cockpit.disconnect`,
-  `cockpit.claude` and `cockpit.network` (the panel on that tab), `cockpit.speedtest`,
+  `cockpit.claude`, `cockpit.network` and `cockpit.dates` (the panel on that tab), `cockpit.speedtest`,
   `cockpit.update` (check now and install a newer version), `cockpit.whatsnew` (the notes).
 - **Releases:** release-please (`.github/workflows/release.yml`,
   `release-please-config.json`) bumps `package.json` and `mods/cockpit/mod.json` in a release

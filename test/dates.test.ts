@@ -18,9 +18,13 @@ import {
   persianDay,
   searchUrl,
   weekday,
+  dateLabel,
+  datesView,
+  untilLabel,
   type Calendar,
   type DateEntry,
   type DateHit,
+  type DateKind,
 } from "../src/core/dates.ts";
 
 /** "2026-12-25" for a day number. */
@@ -50,7 +54,7 @@ function lines(hits: DateHit[]): string[] {
 }
 
 function calendar(dates: readonly DateEntry[], id = "test"): Calendar {
-  return { id, label: id, searchWord: "", dates };
+  return { id, label: id, about: "", searchWord: "", dates };
 }
 
 function weekend(d: number): boolean {
@@ -66,6 +70,11 @@ function ukDaysOff(from: string, to: string): string[] {
 function timesIn2027(entry: DateEntry): number {
   const hits = datesBetween([calendar([entry])], day("2027-01-01"), day("2027-12-31"));
   return hits.filter((h) => !h.substitute).length;
+}
+
+/** The Swedish dates of those kinds the Dates tab lists from 1 October 2026. */
+function octoberNames(kinds: DateKind[]): string[] {
+  return datesView([SWEDISH], kinds, day("2026-10-01")).list.map((r) => r.name);
 }
 
 function hitOf(entry: DateEntry, cal: Calendar): DateHit {
@@ -408,5 +417,108 @@ describe("checkCalendar", () => {
       'test: Bad kind: no kind "party"',
       "test: Moving flag: only a day off can move to a weekday",
     ]);
+  });
+});
+
+describe("the Dates tab", () => {
+  const today = day("2026-12-25"); // a Friday
+  const picked: DateKind[] = ["dayOff", "flag", "people"];
+  const v = datesView([PERSIAN, SWEDISH, UK], picked, today);
+
+  it("names days and how far off they are", () => {
+    expect(dateLabel(today)).toBe("Fri 25 Dec");
+    expect(dateLabel(day("2027-01-01"))).toBe("Fri 1 Jan");
+    expect([0, 1, 6, 13, 14, 59, 60, 365].map(untilLabel)).toEqual([
+      "today",
+      "tomorrow",
+      "in 6 days",
+      "in 13 days",
+      "in 2 weeks",
+      "in 8 weeks",
+      "in 2 months",
+      "in 12 months",
+    ]);
+  });
+
+  it("lists the next dates of the kinds picked, soonest first", () => {
+    expect(v.today).toBe("Fri 25 Dec");
+    expect(v.list.map((r) => [r.date, r.name, r.about, r.aside])).toEqual([
+      ["Today", "Rudaki Day", "poet", "Persian"],
+      ["Today", "Juldagen", "Christmas Day", "Swedish"],
+      ["Today", "Christmas Day", null, "UK"],
+      ["Tomorrow", "Annandag jul", "Boxing Day", "Swedish"],
+      ["Tomorrow", "Boxing Day", null, "UK"],
+      ["Mon 28 Dec", "Boxing Day", "substitute day", "UK · in 3 days"],
+      ["Thu 31 Dec", "Nyårsafton", "New Year's Eve", "Swedish · in 6 days"],
+      ["Fri 1 Jan", "Nyårsdagen", "New Year's Day", "Swedish · in 7 days"],
+    ]);
+    expect(v.list.map((r) => r.today)).toEqual([
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
+    expect(v.list[0]?.dayOff).toBe(false);
+    expect(v.list[1]?.dayOff).toBe(true);
+    expect(v.list[1]?.url).toBe("https://www.google.com/search?q=Juldagen+Sverige");
+    expect(v.list[5]?.tip).toBe(
+      "Mon 28 Dec, in 3 days · UK · day off. Click to look it up on the web.",
+    );
+  });
+
+  it("gives each calendar a lane with a mark on each day it has a date", () => {
+    expect(v.lanes.map((l) => [l.id, l.label, l.marks.map((m) => m.index)])).toEqual([
+      ["persian", "Persian", [0, 13, 27]],
+      ["swedish", "Swedish", [0, 1, 6, 7, 12]],
+      ["uk", "UK", [0, 1, 3, 7]],
+    ]);
+    expect(v.lanes[2]?.marks[2]).toEqual({
+      index: 3,
+      count: 1,
+      dayOff: true,
+      tip: "Mon 28 Dec, in 3 days: Boxing Day (substitute day)",
+    });
+    expect(v.lanes[1]?.tip).toBe("Swedish: 5 dates in the next four weeks");
+  });
+
+  it("stacks the dates of one day on one mark", () => {
+    const april = datesView([SWEDISH], DATE_KINDS, day("2026-04-30"));
+    expect(april.lanes[0]?.marks.slice(0, 2)).toEqual([
+      {
+        index: 0,
+        count: 2,
+        dayOff: false,
+        tip: "Thu 30 Apr, today: Valborgsmässoafton (Walpurgis Night) · Kungens födelsedag (the King's birthday)",
+      },
+      { index: 1, count: 1, dayOff: true, tip: "Fri 1 May, tomorrow: Första maj (May Day)" },
+    ]);
+  });
+
+  it("leaves out the kinds not picked", () => {
+    expect(octoberNames(["tradition"])).toContain("Kanelbullens dag");
+    expect(octoberNames(picked)).not.toContain("Kanelbullens dag");
+  });
+
+  it("marks a date each week and the weekends under the chart", () => {
+    expect(v.ticks).toEqual([
+      { index: 0, label: "today" },
+      { index: 7, label: "1 Jan" },
+      { index: 14, label: "8 Jan" },
+      { index: 21, label: "15 Jan" },
+    ]);
+    expect(v.weekends).toEqual([1, 2, 8, 9, 15, 16, 22, 23]);
+  });
+
+  it("says when there's nothing to show", () => {
+    const none = datesView([], DATE_KINDS, today);
+    expect([none.noCalendars, none.noKinds, none.lanes, none.list]).toEqual([true, false, [], []]);
+    const off = datesView([SWEDISH], [], today);
+    expect([off.noCalendars, off.noKinds, off.list]).toEqual([false, true, []]);
+    expect(off.lanes[0]?.marks).toEqual([]);
+    expect(off.lanes[0]?.tip).toBe("Swedish: nothing in the next four weeks");
   });
 });

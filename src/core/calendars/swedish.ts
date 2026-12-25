@@ -15,6 +15,7 @@ import type { Calendar } from "../dates.ts";
 export const SWEDISH: Calendar = {
   id: "swedish",
   label: "Swedish",
+  about: "Swedish public holidays, flag days, traditions and food days.",
   searchWord: "Sweden",
   dates: [
     {

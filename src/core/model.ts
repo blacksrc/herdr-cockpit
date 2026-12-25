@@ -13,6 +13,7 @@ import {
   formatReset,
   formatTokens,
   formatWeekday,
+  MONTHS,
   niceCeil,
   type TimeStyle,
 } from "./format.ts";
@@ -1212,21 +1213,6 @@ export function smartPick(
   if (s.context && context) return "context";
   return null;
 }
-
-const MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-] as const;
 
 /** Which tokens a day's bar counts, as the speedometer does. */
 const DAY_UNITS = {

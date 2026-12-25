@@ -19,6 +19,7 @@ import type { Calendar } from "../dates.ts";
 export const UK: Calendar = {
   id: "uk",
   label: "UK",
+  about: "Bank holidays in England and Wales, the Union Flag's designated days, and traditions.",
   searchWord: "UK",
   dates: [
     { name: "New Year's Day", when: "01-01", kind: "dayOff", substitute: true },

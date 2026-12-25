@@ -18,6 +18,7 @@ import { STEPS, type SpeedRun } from "./speedtest.ts";
 export function demoConfig(): CockpitConfig {
   const c = cloneConfig(DEFAULT_CONFIG);
   c.strip.resetTimes = true;
+  for (const id of Object.keys(c.calendars)) c.calendars[id] = true;
   return c;
 }
 

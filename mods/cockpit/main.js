@@ -1,6 +1,6 @@
 // Cockpit for Herdr, built from src/ by Rolldown. Edit the TypeScript in src/, not this file.
 
-import { Background, PathBuilder, View, div, svg } from "gpui-kit";
+import { Background, PathBuilder, View, div as div$1, svg } from "gpui-kit";
 import { agents as agents$1, appHome, checking, closeOverlay, exec, focused, home, layout, layouts, nextCommand, notify, openOverlay, props, readTextFile, run, settings, shared, theme, watchFolder, window as window$1, writeTextFile } from "herdr";
 import * as fs from "fs/promises";
 import { h_flex, v_flex } from "gpui-base";
@@ -53,6 +53,778 @@ function paths() {
 	};
 	return cached;
 }
+
+// src/core/calendars/persian.ts
+const PERSIAN = {
+	id: "persian",
+	label: "Persian",
+	about: "Persian festivals and commemoration days, in the Persian calendar: Nowruz, Yalda Night, and poets' and scientists' days.",
+	searchWord: "Persian",
+	dates: [
+		{
+			name: "Nowruz",
+			about: "Persian New Year",
+			when: "fa:01-01",
+			kind: "dayOff",
+			search: "Nowruz"
+		},
+		{
+			name: "Sizdah Bedar",
+			about: "Nature Day",
+			when: "fa:01-13",
+			kind: "dayOff",
+			search: "Sizdah Bedar"
+		},
+		{
+			name: "Attar Day",
+			about: "poet",
+			when: "fa:01-25",
+			kind: "people",
+			search: "Attar of Nishapur"
+		},
+		{
+			name: "Saadi Day",
+			about: "poet",
+			when: "fa:02-01",
+			kind: "people",
+			search: "Saadi Shirazi"
+		},
+		{
+			name: "Sheikh Bahai Day",
+			about: "scholar, architect",
+			when: "fa:02-03",
+			kind: "people",
+			search: "Sheikh Baha'i"
+		},
+		{
+			name: "Persian Gulf Day",
+			when: "fa:02-10",
+			kind: "flag",
+			search: "Persian Gulf National Day"
+		},
+		{
+			name: "Ferdowsi Day",
+			about: "Shahnameh, Persian language",
+			when: "fa:02-25",
+			kind: "people",
+			search: "Ferdowsi Shahnameh"
+		},
+		{
+			name: "Khayyam Day",
+			about: "poet, mathematician",
+			when: "fa:02-28",
+			kind: "people",
+			search: "Omar Khayyam"
+		},
+		{
+			name: "Mulla Sadra Day",
+			about: "philosopher",
+			when: "fa:03-01",
+			kind: "people",
+			search: "Mulla Sadra"
+		},
+		{
+			name: "Mohtasham Kashani Day",
+			about: "poet",
+			when: "fa:03-26",
+			kind: "people",
+			search: "Mohtasham Kashani"
+		},
+		{
+			name: "Saib Tabrizi Day",
+			about: "poet",
+			when: "fa:04-10",
+			kind: "people",
+			search: "Saib Tabrizi"
+		},
+		{
+			name: "Tirgan",
+			about: "water festival",
+			when: "fa:04-13",
+			kind: "tradition",
+			search: "Tirgan festival"
+		},
+		{
+			name: "Khwarizmi Day",
+			about: "mathematician",
+			when: "fa:04-22",
+			kind: "people",
+			search: "Muhammad ibn Musa al-Khwarizmi"
+		},
+		{
+			name: "Suhrawardi Day",
+			about: "philosopher",
+			when: "fa:05-08",
+			kind: "people",
+			search: "Shahab al-Din Suhrawardi"
+		},
+		{
+			name: "Avicenna Day",
+			about: "physician",
+			when: "fa:06-01",
+			kind: "people",
+			search: "Avicenna Ibn Sina"
+		},
+		{
+			name: "Razi Day",
+			about: "physician, chemist",
+			when: "fa:06-05",
+			kind: "people",
+			search: "Abu Bakr al-Razi"
+		},
+		{
+			name: "Biruni Day",
+			about: "scientist",
+			when: "fa:06-13",
+			kind: "people",
+			search: "Al-Biruni"
+		},
+		{
+			name: "Shahriar Day",
+			about: "poet",
+			when: "fa:06-27",
+			kind: "people",
+			search: "Shahriar poet"
+		},
+		{
+			name: "Shams Tabrizi Day",
+			about: "mystic",
+			when: "fa:07-07",
+			kind: "people",
+			search: "Shams Tabrizi"
+		},
+		{
+			name: "Rumi Day",
+			about: "poet",
+			when: "fa:07-08",
+			kind: "people",
+			search: "Rumi Molana"
+		},
+		{
+			name: "Mehregan",
+			about: "autumn festival",
+			when: "fa:07-16",
+			kind: "tradition",
+			search: "Mehregan festival"
+		},
+		{
+			name: "Hafez Day",
+			about: "poet",
+			when: "fa:07-20",
+			kind: "people",
+			search: "Hafez Shirazi"
+		},
+		{
+			name: "Beyhaqi Day",
+			about: "historian",
+			when: "fa:08-01",
+			kind: "people",
+			search: "Abolfazl Beyhaqi"
+		},
+		{
+			name: "Cyrus the Great Day",
+			when: "fa:08-07",
+			kind: "people",
+			search: "Cyrus the Great Day"
+		},
+		{
+			name: "Farabi Day",
+			about: "philosopher",
+			when: "fa:08-30",
+			kind: "people",
+			search: "Al-Farabi"
+		},
+		{
+			name: "Yalda Night",
+			about: "longest night",
+			when: "fa:09-30",
+			kind: "tradition",
+			search: "Yalda Night"
+		},
+		{
+			name: "Rudaki Day",
+			about: "poet",
+			when: "fa:10-04",
+			kind: "people",
+			search: "Rudaki"
+		},
+		{
+			name: "Khwaju Kermani Day",
+			about: "poet",
+			when: "fa:10-17",
+			kind: "people",
+			search: "Khwaju Kermani"
+		},
+		{
+			name: "Khaqani Day",
+			about: "poet",
+			when: "fa:11-01",
+			kind: "people",
+			search: "Khaqani"
+		},
+		{
+			name: "Safi al-Din Urmavi Day",
+			about: "musician",
+			when: "fa:11-06",
+			kind: "people",
+			search: "Safi al-Din al-Urmawi"
+		},
+		{
+			name: "Sadeh",
+			about: "fire festival",
+			when: "fa:11-10",
+			kind: "tradition",
+			search: "Sadeh festival"
+		},
+		{
+			name: "Sepandarmazgan",
+			about: "Persian day of love",
+			when: "fa:11-29",
+			kind: "tradition",
+			search: "Sepandarmazgan"
+		},
+		{
+			name: "Nasir al-Din Tusi Day",
+			about: "scientist",
+			when: "fa:12-05",
+			kind: "people",
+			search: "Nasir al-Din al-Tusi"
+		},
+		{
+			name: "Hadi Sabzavari Day",
+			about: "philosopher",
+			when: "fa:12-08",
+			kind: "people",
+			search: "Hadi Sabzavari"
+		},
+		{
+			name: "Nezami Day",
+			about: "poet",
+			when: "fa:12-21",
+			kind: "people",
+			search: "Nizami Ganjavi"
+		},
+		{
+			name: "Parvin E'tesami Day",
+			about: "poet",
+			when: "fa:12-25",
+			kind: "people",
+			search: "Parvin E'tesami"
+		},
+		{
+			name: "Chaharshanbe Suri",
+			about: "fire festival, Tuesday evening",
+			when: "chaharshanbe-suri",
+			kind: "tradition",
+			search: "Chaharshanbe Suri"
+		}
+	]
+};
+
+// src/core/calendars/swedish.ts
+const SWEDISH = {
+	id: "swedish",
+	label: "Swedish",
+	about: "Swedish public holidays, flag days, traditions and food days.",
+	searchWord: "Sweden",
+	dates: [
+		{
+			name: "Nyårsdagen",
+			about: "New Year's Day",
+			when: "01-01",
+			kind: "dayOff",
+			search: "Nyårsdagen Sverige"
+		},
+		{
+			name: "Trettondedag jul",
+			about: "Epiphany",
+			when: "01-06",
+			kind: "dayOff",
+			search: "Trettondedag jul"
+		},
+		{
+			name: "Tjugondedag Knut",
+			about: "end of Christmas",
+			when: "01-13",
+			kind: "tradition",
+			search: "Tjugondedag Knut"
+		},
+		{
+			name: "Kungens namnsdag",
+			about: "the King's name day",
+			when: "01-28",
+			kind: "people",
+			search: "Konungens namnsdag 28 januari"
+		},
+		{
+			name: "Samernas nationaldag",
+			about: "Sami National Day",
+			when: "02-06",
+			kind: "flag",
+			search: "Sami National Day"
+		},
+		{
+			name: "Alla hjärtans dag",
+			about: "Valentine's Day",
+			when: "02-14",
+			kind: "tradition",
+			search: "Alla hjärtans dag Sverige"
+		},
+		{
+			name: "Fettisdagen",
+			about: "Semla Day",
+			when: "easter-47",
+			kind: "tradition",
+			search: "Fettisdagen semla"
+		},
+		{
+			name: "Kronprinsessans namnsdag",
+			about: "Crown Princess's name day",
+			when: "03-12",
+			kind: "people",
+			search: "Kronprinsessan Victoria namnsdag"
+		},
+		{
+			name: "Våffeldagen",
+			about: "Waffle Day",
+			when: "03-25",
+			kind: "tradition",
+			search: "Våffeldagen"
+		},
+		{
+			name: "Långfredagen",
+			about: "Good Friday",
+			when: "easter-2",
+			kind: "dayOff",
+			search: "Långfredagen Sverige"
+		},
+		{
+			name: "Påskafton",
+			about: "Easter Eve",
+			when: "easter-1",
+			kind: "tradition",
+			search: "Påskafton Sverige"
+		},
+		{
+			name: "Påskdagen",
+			about: "Easter Sunday",
+			when: "easter+0",
+			kind: "dayOff",
+			search: "Påskdagen Sverige"
+		},
+		{
+			name: "Annandag påsk",
+			about: "Easter Monday",
+			when: "easter+1",
+			kind: "dayOff",
+			search: "Annandag påsk"
+		},
+		{
+			name: "Valborgsmässoafton",
+			about: "Walpurgis Night",
+			when: "04-30",
+			kind: "tradition",
+			search: "Valborgsmässoafton"
+		},
+		{
+			name: "Kungens födelsedag",
+			about: "the King's birthday",
+			when: "04-30",
+			kind: "people",
+			search: "Kung Carl XVI Gustaf födelsedag"
+		},
+		{
+			name: "Första maj",
+			about: "May Day",
+			when: "05-01",
+			kind: "dayOff",
+			search: "Första maj Sverige"
+		},
+		{
+			name: "Chokladbollens dag",
+			about: "Chocolate Ball Day",
+			when: "05-11",
+			kind: "tradition",
+			search: "Chokladbollens dag"
+		},
+		{
+			name: "Kristi himmelsfärdsdag",
+			about: "Ascension Day",
+			when: "easter+39",
+			kind: "dayOff",
+			search: "Kristi himmelsfärdsdag"
+		},
+		{
+			name: "Mors dag",
+			about: "Mother's Day",
+			when: "last-sun:05",
+			kind: "tradition",
+			search: "Mors dag Sverige"
+		},
+		{
+			name: "Veterandagen",
+			about: "Veterans' Day",
+			when: "05-29",
+			kind: "flag",
+			search: "Veterandagen Sverige"
+		},
+		{
+			name: "Pingstdagen",
+			about: "Whit Sunday",
+			when: "easter+49",
+			kind: "dayOff",
+			search: "Pingstdagen Sverige"
+		},
+		{
+			name: "Sveriges nationaldag",
+			about: "National Day",
+			when: "06-06",
+			kind: "dayOff",
+			search: "Sveriges nationaldag"
+		},
+		{
+			name: "Midsommarafton",
+			about: "Midsummer Eve",
+			when: "fri:06-19",
+			kind: "dayOff",
+			search: "Midsommarafton"
+		},
+		{
+			name: "Midsommardagen",
+			about: "Midsummer Day",
+			when: "sat:06-20",
+			kind: "dayOff",
+			search: "Midsommardagen"
+		},
+		{
+			name: "Kronprinsessans födelsedag",
+			about: "Crown Princess's birthday",
+			when: "07-14",
+			kind: "people",
+			search: "Kronprinsessan Victoria födelsedag"
+		},
+		{
+			name: "Drottningens namnsdag",
+			about: "the Queen's name day",
+			when: "08-08",
+			kind: "people",
+			search: "Drottning Silvia namnsdag"
+		},
+		{
+			name: "Surströmmingspremiären",
+			about: "fermented herring season",
+			when: "3-thu:08",
+			kind: "tradition",
+			search: "Surströmmingspremiären"
+		},
+		{
+			name: "Valdagen",
+			about: "general election day",
+			when: "2-sun:09@2026/4",
+			kind: "flag",
+			search: "Riksdagsval Sverige"
+		},
+		{
+			name: "Kanelbullens dag",
+			about: "Cinnamon Bun Day",
+			when: "10-04",
+			kind: "tradition",
+			search: "Kanelbullens dag"
+		},
+		{
+			name: "FN-dagen",
+			about: "UN Day",
+			when: "10-24",
+			kind: "flag",
+			search: "FN-dagen"
+		},
+		{
+			name: "Alla helgons dag",
+			about: "All Saints' Day",
+			when: "sat:10-31",
+			kind: "dayOff",
+			search: "Alla helgons dag"
+		},
+		{
+			name: "Gustav Adolfsdagen",
+			about: "Gustavus Adolphus Day",
+			when: "11-06",
+			kind: "people",
+			search: "Gustav Adolfsdagen"
+		},
+		{
+			name: "Kladdkakans dag",
+			about: "Kladdkaka Day",
+			when: "11-07",
+			kind: "tradition",
+			search: "Kladdkakans dag"
+		},
+		{
+			name: "Mårtensafton",
+			about: "St Martin's Eve",
+			when: "11-10",
+			kind: "tradition",
+			search: "Mårtensafton"
+		},
+		{
+			name: "Fars dag",
+			about: "Father's Day",
+			when: "2-sun:11",
+			kind: "tradition",
+			search: "Fars dag Sverige"
+		},
+		{
+			name: "Första advent",
+			about: "First Sunday of Advent",
+			when: "sun:11-27",
+			kind: "tradition",
+			search: "Första advent"
+		},
+		{
+			name: "Pepparkakans dag",
+			about: "Gingerbread Day",
+			when: "12-09",
+			kind: "tradition",
+			search: "Pepparkakans dag"
+		},
+		{
+			name: "Nobeldagen",
+			about: "Nobel Day",
+			when: "12-10",
+			kind: "people",
+			search: "Nobeldagen"
+		},
+		{
+			name: "Lucia",
+			when: "12-13",
+			kind: "tradition",
+			search: "Lucia Sverige"
+		},
+		{
+			name: "Drottningens födelsedag",
+			about: "the Queen's birthday",
+			when: "12-23",
+			kind: "people",
+			search: "Drottning Silvia födelsedag"
+		},
+		{
+			name: "Julafton",
+			about: "Christmas Eve",
+			when: "12-24",
+			kind: "dayOff",
+			search: "Julafton Sverige"
+		},
+		{
+			name: "Juldagen",
+			about: "Christmas Day",
+			when: "12-25",
+			kind: "dayOff",
+			search: "Juldagen Sverige"
+		},
+		{
+			name: "Annandag jul",
+			about: "Boxing Day",
+			when: "12-26",
+			kind: "dayOff",
+			search: "Annandag jul"
+		},
+		{
+			name: "Nyårsafton",
+			about: "New Year's Eve",
+			when: "12-31",
+			kind: "dayOff",
+			search: "Nyårsafton Sverige"
+		}
+	]
+};
+
+// src/core/calendars/uk.ts
+const UK = {
+	id: "uk",
+	label: "UK",
+	about: "Bank holidays in England and Wales, the Union Flag's designated days, and traditions.",
+	searchWord: "UK",
+	dates: [
+		{
+			name: "New Year's Day",
+			when: "01-01",
+			kind: "dayOff",
+			substitute: true
+		},
+		{
+			name: "Burns Night",
+			about: "Robert Burns's birthday",
+			when: "01-25",
+			kind: "people"
+		},
+		{
+			name: "Valentine's Day",
+			when: "02-14",
+			kind: "tradition"
+		},
+		{
+			name: "Pancake Day",
+			about: "Shrove Tuesday",
+			when: "easter-47",
+			kind: "tradition"
+		},
+		{
+			name: "St David's Day",
+			about: "Wales",
+			when: "03-01",
+			kind: "flag"
+		},
+		{
+			name: "Commonwealth Day",
+			when: "2-mon:03",
+			kind: "flag"
+		},
+		{
+			name: "St Patrick's Day",
+			about: "Northern Ireland",
+			when: "03-17",
+			kind: "flag"
+		},
+		{
+			name: "Mother's Day",
+			about: "Mothering Sunday",
+			when: "easter-21",
+			kind: "tradition"
+		},
+		{
+			name: "Good Friday",
+			when: "easter-2",
+			kind: "dayOff"
+		},
+		{
+			name: "Easter Monday",
+			when: "easter+1",
+			kind: "dayOff"
+		},
+		{
+			name: "The King's wedding anniversary",
+			when: "04-09",
+			kind: "flag"
+		},
+		{
+			name: "St George's Day",
+			about: "England",
+			when: "04-23",
+			kind: "flag"
+		},
+		{
+			name: "Shakespeare Day",
+			about: "his birthday, by tradition",
+			when: "04-23",
+			kind: "people",
+			search: "Shakespeare's birthday"
+		},
+		{
+			name: "Early May bank holiday",
+			when: "1-mon:05",
+			kind: "dayOff"
+		},
+		{
+			name: "Coronation Day",
+			about: "King Charles III, 2023",
+			when: "05-06",
+			kind: "flag"
+		},
+		{
+			name: "Spring bank holiday",
+			when: "last-mon:05",
+			kind: "dayOff"
+		},
+		{
+			name: "Father's Day",
+			when: "3-sun:06",
+			kind: "tradition"
+		},
+		{
+			name: "The Prince of Wales's birthday",
+			when: "06-21",
+			kind: "people"
+		},
+		{
+			name: "The Queen's birthday",
+			when: "07-17",
+			kind: "people"
+		},
+		{
+			name: "Summer bank holiday",
+			when: "last-mon:08",
+			kind: "dayOff"
+		},
+		{
+			name: "The King's accession",
+			about: "2022",
+			when: "09-08",
+			kind: "flag"
+		},
+		{
+			name: "Halloween",
+			when: "10-31",
+			kind: "tradition"
+		},
+		{
+			name: "Bonfire Night",
+			about: "Guy Fawkes Night",
+			when: "11-05",
+			kind: "tradition"
+		},
+		{
+			name: "Armistice Day",
+			about: "two minutes' silence at 11am",
+			when: "11-11",
+			kind: "flag"
+		},
+		{
+			name: "Remembrance Sunday",
+			when: "2-sun:11",
+			kind: "flag"
+		},
+		{
+			name: "The King's birthday",
+			when: "11-14",
+			kind: "people"
+		},
+		{
+			name: "St Andrew's Day",
+			about: "Scotland",
+			when: "11-30",
+			kind: "flag"
+		},
+		{
+			name: "Christmas Eve",
+			when: "12-24",
+			kind: "tradition"
+		},
+		{
+			name: "Christmas Day",
+			when: "12-25",
+			kind: "dayOff",
+			substitute: true
+		},
+		{
+			name: "Boxing Day",
+			when: "12-26",
+			kind: "dayOff",
+			substitute: true
+		},
+		{
+			name: "New Year's Eve",
+			when: "12-31",
+			kind: "tradition"
+		}
+	]
+};
+
+// src/core/calendars/index.ts
+const CALENDARS = [
+	PERSIAN,
+	SWEDISH,
+	UK
+];
 
 // src/core/config.ts
 const SWITCH = { kind: "switch" };
@@ -110,6 +882,7 @@ function numbers(path, def, range, section, label, help, choices, hint) {
 }
 const STRIP = "Status bar";
 const PANEL = "Panel";
+const KINDS = "Kinds of date";
 /** Every setting, in the order the settings screen shows them. */
 const FIELDS = [
 	bool("strip.speed", true, STRIP, "Speed tape", "Your token speed in the status bar: a small tape with the speed limit marked in red, and the number beside it."),
@@ -247,6 +1020,11 @@ const FIELDS = [
 	bool("net.ping", true, "Network", "Ping chart", "While the Network tab is open, pings your router and Cloudflare (1.1.1.1) once a second and charts the last 3 minutes. Spikes on the router's line are your Wi-Fi or cable; on the internet's alone, something past your router."),
 	bool("net.light", false, "Network", "NET light", "A light in the status bar when the internet is down or a sign-in page is in the way, and a note when it's back. It checks once a minute with a tiny request to Cloudflare (1.1.1.1), only while this is on.", "Checks once a minute while on"),
 	bool("net.hideIp", false, "Network", "Hide external IP", "Shows the address the internet sees as dots until you click it, so it doesn't end up in a screen share or a screenshot."),
+	...CALENDARS.map((c) => bool(`calendars.${c.id}`, false, "Calendars", c.label, c.about)),
+	bool("dates.dayOff", true, KINDS, "Days off", "Public holidays and the days most people have off: Juldagen, Nowruz, bank holidays."),
+	bool("dates.flag", true, KINDS, "Flag and national days", "National days and official flag days: Sveriges nationaldag, Persian Gulf Day, St George's Day."),
+	bool("dates.tradition", false, KINDS, "Traditions and food days", "Festivals, traditions and food days: Yalda Night, Kanelbullens dag, Pancake Day, Halloween."),
+	bool("dates.people", true, KINDS, "People's days", "Days for poets, scientists, royals and other famous people: Hafez Day, Burns Night, the King's birthday."),
 	bool("updates.check", true, "Updates", "Check for updates", "Once a day Cockpit asks GitHub (api.github.com) for its newest release: one small request. Off, it only looks when you click Check now."),
 	bool("updates.auto", true, "Updates", "Install updates by themselves", "A newer release is downloaded, checked against its SHA-256 sum and installed as soon as it's found, and a note says so. Off, Settings shows an Update button instead. A developer's copy (a link or a git checkout) never updates itself."),
 	{
@@ -335,6 +1113,11 @@ const SETTINGS_TABS = [
 		id: "network",
 		label: "Network",
 		sections: ["Network"]
+	},
+	{
+		id: "dates",
+		label: "Dates",
+		sections: ["Calendars", KINDS]
 	}
 ];
 /** Tokens per minute for a runaway threshold; null follows the speed limit. */
@@ -797,6 +1580,20 @@ const WEEKDAYS = [
 	"Thu",
 	"Fri",
 	"Sat"
+];
+const MONTHS = [
+	"Jan",
+	"Feb",
+	"Mar",
+	"Apr",
+	"May",
+	"Jun",
+	"Jul",
+	"Aug",
+	"Sep",
+	"Oct",
+	"Nov",
+	"Dec"
 ];
 function clamp(value, lo, hi) {
 	return Math.min(hi, Math.max(lo, value));
@@ -2188,7 +2985,7 @@ const STATUS_SUMMARY = `${STATUS_PAGE}/api/v2/summary.json`;
 function isObj$4(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
-function list(v) {
+function list$1(v) {
 	return Array.isArray(v) ? v.filter(isObj$4) : [];
 }
 function text(v) {
@@ -2229,7 +3026,7 @@ function parseStatusSummary(json, watch) {
 	const watched = (name) => watch === "all" || isClaudeCodeComponent(name);
 	let level = "none";
 	const problems = [];
-	for (const c of list(json.components)) {
+	for (const c of list$1(json.components)) {
 		const name = text(c.name);
 		const status = text(c.status);
 		if (!name || !watched(name) || c.group === true) continue;
@@ -2238,10 +3035,10 @@ function parseStatusSummary(json, watch) {
 		level = worse(level, l);
 		problems.push(`${name}: ${COMPONENT_WORDS[status] ?? status.replaceAll("_", " ")}`);
 	}
-	for (const i of list(json.incidents)) {
+	for (const i of list$1(json.incidents)) {
 		const state = text(i.status);
 		if (state === "resolved" || state === "postmortem") continue;
-		const affected = list(i.components).map((c) => text(c.name));
+		const affected = list$1(i.components).map((c) => text(c.name));
 		if (watch === "claude" && !affected.some(isClaudeCodeComponent)) continue;
 		if (watch === "claude") {
 			const impact = text(i.impact);
@@ -2955,20 +3752,6 @@ function smartPick(cfg, tapeModel, five, seven, context) {
 	if (s.context && context) return "context";
 	return null;
 }
-const MONTHS = [
-	"Jan",
-	"Feb",
-	"Mar",
-	"Apr",
-	"May",
-	"Jun",
-	"Jul",
-	"Aug",
-	"Sep",
-	"Oct",
-	"Nov",
-	"Dec"
-];
 /** Which tokens a day's bar counts, as the speedometer does. */
 const DAY_UNITS = {
 	new: ["new tokens", "New tokens (input, cache writes and output; not cache reads)"],
@@ -3310,6 +4093,7 @@ function formatBytes(bytes) {
 function demoConfig() {
 	const c = cloneConfig(DEFAULT_CONFIG);
 	c.strip.resetTimes = true;
+	for (const id of Object.keys(c.calendars)) c.calendars[id] = true;
 	return c;
 }
 /** The sample's usual window: a calmer day than this one, about 70% used by the reset. */
@@ -6983,6 +7767,9 @@ const updater = new Updater();
 
 // src/host/ui-state.ts
 const file = () => `${paths().configDir}/ui.json`;
+function tabOf(v) {
+	return v === "network" || v === "dates" ? v : "claude";
+}
 function spanOf(v) {
 	return v === "sevenDay" || v === "days" ? v : "fiveHour";
 }
@@ -6994,7 +7781,7 @@ function parseUi(text) {
 	} catch {}
 	const field = (key) => typeof v === "object" && v !== null ? Object.getOwnPropertyDescriptor(v, key)?.value : null;
 	return {
-		panelTab: field("panelTab") === "network" ? "network" : "claude",
+		panelTab: tabOf(field("panelTab")),
 		glideSpan: spanOf(field("glideSpan"))
 	};
 }
@@ -7238,13 +8025,13 @@ function control(el, onClick) {
 }
 /** A square icon button, dim until hovered, as in Herdr's own lists; `dot` marks it for attention. */
 function iconButton(id, name, tip, p, onClick, dot = null) {
-	return control(h_flex().id(id).relative().flex_none().size(SIZE.iconButton).items_center().justify_center().rounded(RADIUS.md).text_color(p.muted).hover((s) => s.bg(p.hover).text_color(p.foreground)).tooltip(tip).child(svg(`mods/cockpit/icons/${name}.svg`).size(SIZE.icon).flex_none()).when(dot !== null, (el) => el.child(div().absolute().top(3).right(3).size(7).rounded(3.5).border_1().border_color(p.popover).bg(dot ?? p.warn))), onClick);
+	return control(h_flex().id(id).relative().flex_none().size(SIZE.iconButton).items_center().justify_center().rounded(RADIUS.md).text_color(p.muted).hover((s) => s.bg(p.hover).text_color(p.foreground)).tooltip(tip).child(svg(`mods/cockpit/icons/${name}.svg`).size(SIZE.icon).flex_none()).when(dot !== null, (el) => el.child(div$1().absolute().top(3).right(3).size(7).rounded(3.5).border_1().border_color(p.popover).bg(dot ?? p.warn))), onClick);
 }
 function sectionTitle(text, p) {
-	return div().text_size(TEXT.section).font_medium().text_color(p.dim).child(text);
+	return div$1().text_size(TEXT.section).font_medium().text_color(p.dim).child(text);
 }
 function mono(text, size, color) {
-	return div().font_family(MONO).text_size(size).text_color(color).whitespace_nowrap().child(text);
+	return div$1().font_family(MONO).text_size(size).text_color(color).whitespace_nowrap().child(text);
 }
 /** A pill filling `width` × `height`: a bar's shape, round at both ends. */
 function pill(width, height) {
@@ -7257,7 +8044,7 @@ function pill(width, height) {
 * part left of `left` is cut away: the right end stays round.
 */
 function overspeed(width, height, left, p) {
-	return div().absolute().top(0).left(left).w(width - left).h(height).overflow_hidden().child(window.paint_path(pill(width, height), Background.pattern_slash(alpha(p.crit, "77"), Math.max(1, height / 4), Math.max(3, height * .75))).absolute().top(0).left(-left).w(width).h(height));
+	return div$1().absolute().top(0).left(left).w(width - left).h(height).overflow_hidden().child(window.paint_path(pill(width, height), Background.pattern_slash(alpha(p.crit, "77"), Math.max(1, height / 4), Math.max(3, height * .75))).absolute().top(0).left(-left).w(width).h(height));
 }
 /**
 * The speed tape: a bar filled to the speed, a red line at the speed limit
@@ -7265,13 +8052,13 @@ function overspeed(width, height, left, p) {
 */
 function tape({ id, width, height, fraction, limitFraction, level, p }) {
 	const r = height / 2;
-	let el = div().id(id).relative().flex_none().w(width).h(height).rounded(r).bg(p.input);
+	let el = div$1().id(id).relative().flex_none().w(width).h(height).rounded(r).bg(p.input);
 	if (limitFraction !== null) {
 		const left = Math.min(width, Math.max(0, Math.round(width * limitFraction)));
 		if (left < width) el = el.child(overspeed(width, height, left, p));
 	}
-	el = el.child(glide$1(div().absolute().top(0).left(0).h(height).w(fillWidth(width, height, fraction)).rounded(r).bg(levelColor(p, level === "idle" ? "ok" : level)), "width", p));
-	if (limitFraction !== null) el = el.child(glide$1(div().absolute().top(0).left(markLeft(width, height, limitFraction)).w(2).h(height).bg(p.crit), "left", p));
+	el = el.child(glide$1(div$1().absolute().top(0).left(0).h(height).w(fillWidth(width, height, fraction)).rounded(r).bg(levelColor(p, level === "idle" ? "ok" : level)), "width", p));
+	if (limitFraction !== null) el = el.child(glide$1(div$1().absolute().top(0).left(markLeft(width, height, limitFraction)).w(2).h(height).bg(p.crit), "left", p));
 	return el;
 }
 const TICK_LABEL = 44;
@@ -7281,18 +8068,18 @@ const TICK_LABEL = 44;
 */
 function tapeTicks(id, width, labels, p) {
 	const last = labels.length - 1;
-	let el = div().id(id).relative().flex_none().w(width).h(18);
+	let el = div$1().id(id).relative().flex_none().w(width).h(18);
 	labels.forEach((label, i) => {
 		const x = last > 0 ? Math.round(width * i / last) : 0;
-		el = el.child(div().absolute().top(0).left(Math.min(width - 1, Math.max(0, x - (i === last ? 1 : 0)))).w(1).h(4).bg(p.input));
-		const text = div().absolute().top(6).font_family(MONO).text_size(TEXT.micro).text_color(p.dim).whitespace_nowrap().child(label);
+		el = el.child(div$1().absolute().top(0).left(Math.min(width - 1, Math.max(0, x - (i === last ? 1 : 0)))).w(1).h(4).bg(p.input));
+		const text = div$1().absolute().top(6).font_family(MONO).text_size(TEXT.micro).text_color(p.dim).whitespace_nowrap().child(label);
 		el = el.child(i === 0 ? text.left(0) : i === last ? text.right(0) : text.left(x - TICK_LABEL / 2).w(TICK_LABEL).text_center());
 	});
 	return el;
 }
 /** A plain level bar for fuel and context. */
 function bar(id, width, height, fraction, color, p) {
-	return div().id(id).relative().flex_none().w(width).h(height).rounded(height / 2).bg(p.input).child(glide$1(div().absolute().top(0).left(0).h(height).w(fillWidth(width, height, fraction)).rounded(height / 2).bg(color), "width", p));
+	return div$1().id(id).relative().flex_none().w(width).h(height).rounded(height / 2).bg(p.input).child(glide$1(div$1().absolute().top(0).left(0).h(height).w(fillWidth(width, height, fraction)).rounded(height / 2).bg(color), "width", p));
 }
 /** A warning light, lit or dark; a lit one with something to do is a button. */
 function lightPill(l, p, act) {
@@ -7310,7 +8097,7 @@ function button(id, label, kind, p, onClick) {
 }
 /** An on/off switch; its knob slides natively. */
 function toggle(id, on, p, onClick) {
-	return control(div().id(id).relative().flex_none().w(30).h(18).rounded(9).bg(on ? p.accent : p.raised).border_1().border_color(on ? p.accent : p.input), onClick).child(div().absolute().top(1).left(on ? 13 : 1).size(14).rounded(7).bg(on ? p.accentForeground : p.muted).transition("left", {
+	return control(div$1().id(id).relative().flex_none().w(30).h(18).rounded(9).bg(on ? p.accent : p.raised).border_1().border_color(on ? p.accent : p.input), onClick).child(div$1().absolute().top(1).left(on ? 13 : 1).size(14).rounded(7).bg(on ? p.accentForeground : p.muted).transition("left", {
 		duration: 140,
 		easing: "ease-out"
 	}));
@@ -7328,10 +8115,10 @@ function segmented(id, choices, value, p, onPick) {
 * can be picked right now instead.
 */
 function menu(id, title, items, footer, disabled, p, onPick) {
-	return control(v_flex().id(id).w(SIZE.menuWidth).p(SPACE.xs).gap(1).rounded(RADIUS.lg).bg(p.popover).border_1().border_color(p.input).shadow_lg().child(div().px(SPACE.md).pt(SPACE.xs).pb(SPACE.xs).text_size(TEXT.meta).text_color(p.dim).child(title)).children(items.map((item) => {
-		const row = h_flex().id(`${id}-${item.value}`).h(SIZE.row - 2).px(SPACE.md).gap(SPACE.md).items_center().rounded(RADIUS.md).text_size(TEXT.body).text_color(disabled ? p.dim : p.foreground).when(item.checked, (el) => el.bg(p.selected)).child(div().flex_1().min_w(0).truncate().child(item.label)).child(div().w(12).flex_none().text_color(p.accent).child(item.checked ? "✓" : ""));
+	return control(v_flex().id(id).w(SIZE.menuWidth).p(SPACE.xs).gap(1).rounded(RADIUS.lg).bg(p.popover).border_1().border_color(p.input).shadow_lg().child(div$1().px(SPACE.md).pt(SPACE.xs).pb(SPACE.xs).text_size(TEXT.meta).text_color(p.dim).child(title)).children(items.map((item) => {
+		const row = h_flex().id(`${id}-${item.value}`).h(SIZE.row - 2).px(SPACE.md).gap(SPACE.md).items_center().rounded(RADIUS.md).text_size(TEXT.body).text_color(disabled ? p.dim : p.foreground).when(item.checked, (el) => el.bg(p.selected)).child(div$1().flex_1().min_w(0).truncate().child(item.label)).child(div$1().w(12).flex_none().text_color(p.accent).child(item.checked ? "✓" : ""));
 		return disabled ? row : control(row.hover((st) => st.bg(p.hover)), (cx) => onPick(item.value, cx));
-	})).child(div().px(SPACE.md).pt(SPACE.xs + 2).pb(SPACE.xs).mt(2).border_t(1).border_color(p.border).text_size(TEXT.micro).text_color(disabled ? p.warn : p.dim).whitespace_normal().child(disabled ?? footer)), () => void 0);
+	})).child(div$1().px(SPACE.md).pt(SPACE.xs + 2).pb(SPACE.xs).mt(2).border_t(1).border_color(p.border).text_size(TEXT.micro).text_color(disabled ? p.warn : p.dim).whitespace_normal().child(disabled ?? footer)), () => void 0);
 }
 /** A polyline through `pts`, in pixels: open, or closed down to `baseY` for a fill. */
 function line(pts, stroke, baseY) {
@@ -7364,14 +8151,14 @@ function glideChart(c) {
 	const now = [x(c.now), y(c.usedPct)];
 	if (pts.length === 0 || (pts[pts.length - 1]?.[0] ?? -1) < now[0]) pts.push(now);
 	const layer = (path, paint) => window.paint_path(path, paint).absolute().top(0).left(0).w(w).h(h);
-	let el = div().id(c.id).relative().flex_none().w(w).h(h).rounded(RADIUS.md).border_1().border_color(p.border).child(div().absolute().left(1).top(Math.round(h / 2)).w(w - 2).h(1).bg(alpha(p.border, "80")));
-	for (const t of c.days ?? []) el = el.child(div().absolute().left(x(t)).top(1).w(1).h(h - 2).bg(alpha(p.border, "80")));
+	let el = div$1().id(c.id).relative().flex_none().w(w).h(h).rounded(RADIUS.md).border_1().border_color(p.border).child(div$1().absolute().left(1).top(Math.round(h / 2)).w(w - 2).h(1).bg(alpha(p.border, "80")));
+	for (const t of c.days ?? []) el = el.child(div$1().absolute().left(x(t)).top(1).w(1).h(h - 2).bg(alpha(p.border, "80")));
 	el = el.child(layer(dashed([1, h - 1], [w - 1, 1], 1), p.dim));
 	const ghost = (c.ghost ?? []).map((q) => [x(q.t), y(q.pct)]);
 	if (ghost.length > 1) el = el.child(layer(line(ghost, 1), alpha(p.muted, "70")));
 	if (pts.length > 1) el = el.child(layer(line(pts, null, h - 1), alpha(c.color, "22"))).child(layer(line(pts, 1.5), c.color));
 	if (c.projection) el = el.child(layer(dashed(now, [x(c.projection.t), y(c.projection.pct)], 1.5), c.ahead));
-	return el.child(div().absolute().left(now[0] - 4).top(now[1] - 4).size(8).rounded(4).bg(c.color).border_2().border_color(p.popover));
+	return el.child(div$1().absolute().left(now[0] - 4).top(now[1] - 4).size(8).rounded(4).bg(c.color).border_2().border_color(p.popover));
 }
 /**
 * The ping chart: round trips to your router and to the internet, newest on
@@ -7399,32 +8186,32 @@ function pingChart(c) {
 		if (cur.length > 0) out.push(cur);
 		return out;
 	};
-	let el = div().id(c.id).relative().flex_none().w(w).h(h).rounded(RADIUS.md).border_1().border_color(p.border).child(div().absolute().left(1).top(Math.round(h / 2)).w(w - 2).h(1).bg(alpha(p.border, "80"))).child(div().absolute().top(2).left(SPACE.xs).text_size(TEXT.micro).text_color(p.dim).child(`${c.top} ms`));
+	let el = div$1().id(c.id).relative().flex_none().w(w).h(h).rounded(RADIUS.md).border_1().border_color(p.border).child(div$1().absolute().left(1).top(Math.round(h / 2)).w(w - 2).h(1).bg(alpha(p.border, "80"))).child(div$1().absolute().top(2).left(SPACE.xs).text_size(TEXT.micro).text_color(p.dim).child(`${c.top} ms`));
 	for (const [pick, color] of [[(s) => s.router, c.router], [(s) => s.internet, c.internet]]) for (const run of runs(pick)) {
 		const [first] = run;
 		if (run.length > 1) el = el.child(layer(line(run, 1.5), color));
-		else if (first) el = el.child(div().absolute().left(first[0] - 1).top(first[1] - 1).size(3).rounded(1.5).bg(color));
+		else if (first) el = el.child(div$1().absolute().left(first[0] - 1).top(first[1] - 1).size(3).rounded(1.5).bg(color));
 	}
 	c.samples.forEach((s, i) => {
-		if (s.internet === null || s.router === null) el = el.child(div().absolute().left(x(i) - 1).bottom(1).w(2).h(5).bg(p.crit));
+		if (s.internet === null || s.router === null) el = el.child(div$1().absolute().left(x(i) - 1).bottom(1).w(2).h(5).bg(p.crit));
 	});
 	return el;
 }
 
 // src/ui/network.ts
-const LABEL_W = 78;
+const LABEL_W$1 = 78;
 const CHART_H = 56;
 const BAR_H = 8;
 /** "About 60 MB": what the speed test uses, said before it runs. */
 const TEST_SIZE = "about 60 MB";
 function dot(color, size = 8) {
-	return div().flex_none().size(size).rounded(size / 2).bg(color);
+	return div$1().flex_none().size(size).rounded(size / 2).bg(color);
 }
 /** One step of the online check: ✓, ✗, or ? when it can't tell. */
 function step(label, ok, p, tip) {
 	const mark = ok === true ? "✓" : ok === false ? "✗" : "?";
 	const color = ok === true ? p.ok : ok === false ? p.crit : p.dim;
-	return h_flex().id(`net-step-${label}`).flex_none().gap(3).items_center().tooltip(tip).child(div().text_color(p.muted).child(label)).child(div().text_color(color).font_semibold().child(mark));
+	return h_flex().id(`net-step-${label}`).flex_none().gap(3).items_center().tooltip(tip).child(div$1().text_color(p.muted).child(label)).child(div$1().text_color(color).font_semibold().child(mark));
 }
 function status(info, p) {
 	const c = info.check;
@@ -7436,7 +8223,7 @@ function status(info, p) {
 		step("DNS", c.dns, p, c.dns === false ? "Names don't resolve." : "Names resolve to addresses."),
 		step("Internet", c.link ? c.internet : null, p, c.internet ? "Cloudflare (1.1.1.1) answered over HTTPS." : "Cloudflare (1.1.1.1) didn't answer.")
 	] : [];
-	return v_flex().id("net-status").gap(SPACE.sm).child(h_flex().gap(SPACE.md).items_center().tooltip(v.detail).child(dot(color)).child(div().text_size(TEXT.body).font_medium().text_color(p.foreground).child(v.text))).when(steps.length > 0, (el) => el.child(h_flex().pl(16).gap(SPACE.lg + 2).text_size(TEXT.meta).children(steps))).when(v.level === "crit" || v.level === "warn", (el) => el.child(div().pl(16).text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(v.detail)));
+	return v_flex().id("net-status").gap(SPACE.sm).child(h_flex().gap(SPACE.md).items_center().tooltip(v.detail).child(dot(color)).child(div$1().text_size(TEXT.body).font_medium().text_color(p.foreground).child(v.text))).when(steps.length > 0, (el) => el.child(h_flex().pl(16).gap(SPACE.lg + 2).text_size(TEXT.meta).children(steps))).when(v.level === "crit" || v.level === "warn", (el) => el.child(div$1().pl(16).text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(v.detail)));
 }
 /** The scale's end for the speed bars: a round number above the faster of the two. */
 function barTop(mbps) {
@@ -7456,7 +8243,7 @@ function barTop(mbps) {
 }
 function speedRow(id, arrow, label, mbps, top, width, color, p) {
 	const barW = Math.max(80, width - 24 - 76 - 88);
-	return h_flex().id(id).h(22).gap(SPACE.md).items_center().child(div().w(16).text_color(p.muted).child(arrow)).child(div().w(72).text_size(TEXT.meta).text_color(p.muted).child(label)).child(bar(`${id}-bar`, barW, BAR_H, mbps === null ? 0 : Math.min(1, mbps / top), color, p)).child(div().flex_1().min_w(0).font_family(MONO).text_size(TEXT.body).text_color(mbps === null ? p.dim : p.foreground).child(mbps === null ? "—" : formatMbps(mbps)));
+	return h_flex().id(id).h(22).gap(SPACE.md).items_center().child(div$1().w(16).text_color(p.muted).child(arrow)).child(div$1().w(72).text_size(TEXT.meta).text_color(p.muted).child(label)).child(bar(`${id}-bar`, barW, BAR_H, mbps === null ? 0 : Math.min(1, mbps / top), color, p)).child(div$1().flex_1().min_w(0).font_family(MONO).text_size(TEXT.body).text_color(mbps === null ? p.dim : p.foreground).child(mbps === null ? "—" : formatMbps(mbps)));
 }
 function speedTest(info, width, p, a) {
 	const run = info.run;
@@ -7469,16 +8256,16 @@ function speedTest(info, width, p, a) {
 		r?.busyMs != null ? `when busy ${formatMs(r.busyMs)}` : null
 	].filter(Boolean).join(" · ");
 	const note = !run ? `Download, upload and latency against Cloudflare's servers: ${TEST_SIZE}${info.connection?.metered ? ", on a metered connection" : ""}.` : run.phase === "done" ? `${formatClock(r?.at ? r.at / 1e3 : 0, info.clock)} · used ${formatBytes(r?.bytes ?? 0)} · Cloudflare` : phaseText(run);
-	const runButton = info.testing ? div().id("net-test").flex_none().px(SPACE.lg).text_size(12).text_color(p.dim).child(label) : button("net-test", label, run ? "quiet" : "solid", p, (cx) => a.runTest(cx));
-	return v_flex().id("net-speed").gap(SPACE.xs).child(h_flex().items_center().child(sectionTitle("Speed test", p)).child(div().flex_1()).child(info.noCurl ? div() : runButton)).when(run !== null, (el) => el.child(speedRow("net-down", "↓", "Download", r?.downMbps ?? null, top, width, p.accent, p)).child(speedRow("net-up", "↑", "Upload", r?.upMbps ?? null, top, width, p.done, p))).when(latency !== "", (el) => el.child(div().pl(24).text_size(TEXT.meta).text_color(p.muted).child(latency))).child(div().pl(run ? 24 : 0).text_size(TEXT.meta).text_color(run?.phase === "failed" ? p.crit : p.dim).whitespace_normal().child(info.noCurl ? "The speed test needs curl, which isn't installed." : note));
+	const runButton = info.testing ? div$1().id("net-test").flex_none().px(SPACE.lg).text_size(12).text_color(p.dim).child(label) : button("net-test", label, run ? "quiet" : "solid", p, (cx) => a.runTest(cx));
+	return v_flex().id("net-speed").gap(SPACE.xs).child(h_flex().items_center().child(sectionTitle("Speed test", p)).child(div$1().flex_1()).child(info.noCurl ? div$1() : runButton)).when(run !== null, (el) => el.child(speedRow("net-down", "↓", "Download", r?.downMbps ?? null, top, width, p.accent, p)).child(speedRow("net-up", "↑", "Upload", r?.upMbps ?? null, top, width, p.done, p))).when(latency !== "", (el) => el.child(div$1().pl(24).text_size(TEXT.meta).text_color(p.muted).child(latency))).child(div$1().pl(run ? 24 : 0).text_size(TEXT.meta).text_color(run?.phase === "failed" ? p.crit : p.dim).whitespace_normal().child(info.noCurl ? "The speed test needs curl, which isn't installed." : note));
 }
 function stats(name, s, color, p) {
 	const words = s.avg === null && s.loss === null ? "—" : `${s.avg === null ? "no answer" : formatMs(s.avg)}${s.loss ? ` · ${Math.round(s.loss * 100)}% lost` : ""}`;
-	return h_flex().flex_none().gap(SPACE.xs + 1).items_center().child(div().w(10).h(2).bg(color)).child(div().text_color(p.muted).child(name)).child(div().text_color(s.loss ? p.warn : p.foreground).child(words));
+	return h_flex().flex_none().gap(SPACE.xs + 1).items_center().child(div$1().w(10).h(2).bg(color)).child(div$1().text_color(p.muted).child(name)).child(div$1().text_color(s.loss ? p.warn : p.foreground).child(words));
 }
 function pings(info, width, p) {
 	const samples = info.ping.samples;
-	return v_flex().id("net-ping").gap(SPACE.sm).child(h_flex().items_center().gap(SPACE.lg).child(sectionTitle("Ping", p)).child(div().flex_1()).text_size(TEXT.meta).child(stats("router", info.ping.router, p.muted, p)).child(stats("internet", info.ping.internet, p.accent, p))).child(samples.length === 0 || info.ping.unavailable ? div().h(CHART_H).text_size(TEXT.meta).text_color(p.dim).whitespace_normal().child(info.ping.unavailable ? "This system doesn't let Cockpit ping: the ping command is missing or not allowed." : info.testing ? "Paused while the speed test runs." : "Starting…") : pingChart({
+	return v_flex().id("net-ping").gap(SPACE.sm).child(h_flex().items_center().gap(SPACE.lg).child(sectionTitle("Ping", p)).child(div$1().flex_1()).text_size(TEXT.meta).child(stats("router", info.ping.router, p.muted, p)).child(stats("internet", info.ping.internet, p.accent, p))).child(samples.length === 0 || info.ping.unavailable ? div$1().h(CHART_H).text_size(TEXT.meta).text_color(p.dim).whitespace_normal().child(info.ping.unavailable ? "This system doesn't let Cockpit ping: the ping command is missing or not allowed." : info.testing ? "Paused while the speed test runs." : "Starting…") : pingChart({
 		id: "net-ping-chart",
 		width,
 		height: CHART_H,
@@ -7491,11 +8278,11 @@ function pings(info, width, p) {
 	}));
 }
 /** A row of the connection's details; a value that's an address copies on click. */
-function row(id, label, value, p, opts = {}) {
-	const text = div().id(`${id}-value`).min_w(0).truncate().text_color(opts.dim ? p.dim : p.foreground).child(value);
+function row$1(id, label, value, p, opts = {}) {
+	const text = div$1().id(`${id}-value`).min_w(0).truncate().text_color(opts.dim ? p.dim : p.foreground).child(value);
 	const copy = opts.copy;
 	const a = opts.a;
-	return h_flex().id(id).h(22).gap(SPACE.md).items_center().text_size(TEXT.body).child(div().flex_none().w(LABEL_W).text_size(TEXT.meta).text_color(p.muted).child(label)).child(copy && a ? control(text.hover((s) => s.text_color(p.accent)).tooltip("Click to copy"), (cx) => a.copy(copy, cx)) : text).when(opts.extra !== void 0, (el) => el.child(opts.extra ?? div()));
+	return h_flex().id(id).h(22).gap(SPACE.md).items_center().text_size(TEXT.body).child(div$1().flex_none().w(LABEL_W$1).text_size(TEXT.meta).text_color(p.muted).child(label)).child(copy && a ? control(text.hover((s) => s.text_color(p.accent)).tooltip("Click to copy"), (cx) => a.copy(copy, cx)) : text).when(opts.extra !== void 0, (el) => el.child(opts.extra ?? div$1()));
 }
 function linkWords(c) {
 	const rate = c.rateMbps === null ? null : c.rateMbps >= 1e3 ? `${c.rateMbps / 1e3} Gbit/s` : `${Math.round(c.rateMbps)} Mbit/s`;
@@ -7509,8 +8296,8 @@ function linkWords(c) {
 }
 function external(label, t, info, p, a, id) {
 	const hidden = info.hideIp && !info.revealed;
-	const toggle = control(div().id(`${id}-reveal`).flex_none().text_size(TEXT.meta).text_color(p.dim).hover((s) => s.text_color(p.foreground)).child(hidden ? "show" : "hide"), (cx) => a.reveal(cx));
-	return row(id, label, hidden ? MASK : `${t.ip}${t.loc ? ` · ${t.loc}` : ""}`, p, {
+	const toggle = control(div$1().id(`${id}-reveal`).flex_none().text_size(TEXT.meta).text_color(p.dim).hover((s) => s.text_color(p.foreground)).child(hidden ? "show" : "hide"), (cx) => a.reveal(cx));
+	return row$1(id, label, hidden ? MASK : `${t.ip}${t.loc ? ` · ${t.loc}` : ""}`, p, {
 		...hidden ? {} : { copy: t.ip },
 		a,
 		...info.hideIp ? { extra: toggle } : {}
@@ -7520,14 +8307,14 @@ function connection(info, p, a) {
 	const c = info.connection;
 	const check = info.check;
 	const rows = [];
-	if (!c || c.device === null) rows.push(row("net-none", "Network", c ? "no connection" : "reading…", p, { dim: true }));
+	if (!c || c.device === null) rows.push(row$1("net-none", "Network", c ? "no connection" : "reading…", p, { dim: true }));
 	else {
-		rows.push(row("net-link", kindName(c.kind), linkWords(c), p));
-		if (c.ipv4) rows.push(row("net-ip4", "Internal", c.ipv4, p, {
+		rows.push(row$1("net-link", kindName(c.kind), linkWords(c), p));
+		if (c.ipv4) rows.push(row$1("net-ip4", "Internal", c.ipv4, p, {
 			copy: c.ipv4,
 			a
 		}));
-		if (c.ipv6) rows.push(row("net-ip6", "Internal v6", c.ipv6, p, {
+		if (c.ipv6) rows.push(row$1("net-ip6", "Internal v6", c.ipv6, p, {
 			copy: c.ipv6,
 			a
 		}));
@@ -7535,27 +8322,431 @@ function connection(info, p, a) {
 		if (check?.trace6) rows.push(external("External v6", check.trace6, info, p, a, "net-ext6"));
 		if (c.gateway) {
 			const ms = check?.routerMs ?? null;
-			rows.push(row("net-router", "Router", `${c.gateway}${ms === null ? "" : ` · ${formatMs(ms)}`}`, p, {
+			rows.push(row$1("net-router", "Router", `${c.gateway}${ms === null ? "" : ` · ${formatMs(ms)}`}`, p, {
 				copy: c.gateway,
 				a
 			}));
 		}
-		if (c.dns.length > 0) rows.push(row("net-dns", "DNS", c.dns.join(", "), p));
+		if (c.dns.length > 0) rows.push(row$1("net-dns", "DNS", c.dns.join(", "), p));
 		const warp = check?.trace?.warp === true;
 		const vpn = warp ? "Cloudflare WARP · carries your internet" : c.vpn ? `${c.vpn.name} · ${c.vpn.carries ? "carries your internet" : "internet goes direct"}` : "off";
-		rows.push(row("net-vpn", "VPN", vpn, p, { dim: !warp && !c.vpn }));
-		if (c.metered) rows.push(row("net-metered", "Metered", "yes: data may cost", p));
+		rows.push(row$1("net-vpn", "VPN", vpn, p, { dim: !warp && !c.vpn }));
+		if (c.metered) rows.push(row$1("net-metered", "Metered", "yes: data may cost", p));
 	}
-	return v_flex().id("net-connection").gap(2).child(div().pb(SPACE.xs).child(sectionTitle("Connection", p))).children(rows);
+	return v_flex().id("net-connection").gap(2).child(div$1().pb(SPACE.xs).child(sectionTitle("Connection", p))).children(rows);
 }
 /** The Network tab's body. */
 function renderNetwork(info, width, p, a) {
-	if (!info.supported) return div().id("net-unsupported").text_size(TEXT.body).text_color(p.muted).whitespace_normal().child("The Network tab works on Linux and macOS for now.");
+	if (!info.supported) return div$1().id("net-unsupported").text_size(TEXT.body).text_color(p.muted).whitespace_normal().child("The Network tab works on Linux and macOS for now.");
 	return v_flex().id("net-body").gap(20).child(status(info, p)).child(speedTest(info, width, p, a)).when(info.ping.on, (el) => el.child(pings(info, width, p))).child(connection(info, p, a));
 }
 /** The header's right side on the Network tab: when it last looked. */
 function checkedWords(check, clock) {
 	return check ? `checked ${formatClock(check.at / 1e3, clock)}` : null;
+}
+
+// src/core/dates.ts
+/** In the order Settings lists them. */
+const DATE_KINDS = [
+	"dayOff",
+	"flag",
+	"tradition",
+	"people"
+];
+/** One of a kind, in a sentence: "Swedish · day off". */
+const KIND_WORDS = {
+	dayOff: "day off",
+	flag: "flag or national day",
+	tradition: "tradition",
+	people: "people's day"
+};
+const DAY_MS = 864e5;
+/** The day number of a calendar date (month 1–12; days past the month's end roll over). */
+function dayOf(year, month, day) {
+	return Math.round(Date.UTC(year, month - 1, day) / DAY_MS);
+}
+/** [year, month 1–12, day of the month] of a day number. */
+function civil(day) {
+	const d = /* @__PURE__ */ new Date(day * DAY_MS);
+	return [
+		d.getUTCFullYear(),
+		d.getUTCMonth() + 1,
+		d.getUTCDate()
+	];
+}
+/** 0 for Sunday to 6 for Saturday (1 January 1970 was a Thursday). */
+function weekday(day) {
+	return mod(day + 4, 7);
+}
+/** The calendar day it is (or was) at that moment, where this computer is. */
+function localDay(epochSec) {
+	const d = /* @__PURE__ */ new Date(epochSec * 1e3);
+	return dayOf(d.getFullYear(), d.getMonth() + 1, d.getDate());
+}
+function mod(a, b) {
+	return (a % b + b) % b;
+}
+/** Easter Sunday of a year (the anonymous Gregorian algorithm). */
+function easter(year) {
+	const a = year % 19;
+	const b = Math.floor(year / 100);
+	const c = year % 100;
+	const f = Math.floor((b + 8) / 25);
+	const g = Math.floor((b - f + 1) / 3);
+	const h = (19 * a + b - Math.floor(b / 4) - g + 15) % 30;
+	const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - c % 4) % 7;
+	const m = Math.floor((a + 11 * h + 22 * l) / 451);
+	const n = h + l - 7 * m + 114;
+	return dayOf(year, Math.floor(n / 31), n % 31 + 1);
+}
+const FIRST_BREAK = -61;
+const BREAKS = [
+	9,
+	38,
+	199,
+	426,
+	686,
+	756,
+	818,
+	1111,
+	1181,
+	1210,
+	1635,
+	2060,
+	2097,
+	2192,
+	2262,
+	2324,
+	2394,
+	2456,
+	3178
+];
+/** Division and remainder that round towards zero, as in the reference code. */
+function div(a, b) {
+	return Math.trunc(a / b);
+}
+function rem(a, b) {
+	return a - div(a, b) * b;
+}
+/** Nowruz, 1 Farvardin, of a Persian year. */
+function nowruz(jy) {
+	let leapJ = -14;
+	let jp = FIRST_BREAK;
+	let jump = 0;
+	for (const jm of BREAKS) {
+		jump = jm - jp;
+		if (jy < jm) break;
+		leapJ += div(jump, 33) * 8 + div(rem(jump, 33), 4);
+		jp = jm;
+	}
+	const n = jy - jp;
+	leapJ += div(n, 33) * 8 + div(rem(n, 33) + 3, 4);
+	if (rem(jump, 33) === 4 && jump - n === 4) leapJ += 1;
+	const gy = jy + 621;
+	const leapG = div(gy, 4) - div((div(gy, 100) + 1) * 3, 4) - 150;
+	return dayOf(gy, 3, 20 + leapJ - leapG);
+}
+/** Day jd of month jm of a Persian year: months 1–6 have 31 days, 7–11 have 30, 12 has 29 or 30. */
+function persianDay(jy, jm, jd) {
+	return nowruz(jy) + (jm - 1) * 31 - Math.floor(jm / 7) * (jm - 7) + jd - 1;
+}
+/** As rules spell them, 0 for Sunday. */
+const RULE_WEEKDAYS = [
+	"sun",
+	"mon",
+	"tue",
+	"wed",
+	"thu",
+	"fri",
+	"sat"
+];
+const MONTH_DAYS = [
+	31,
+	29,
+	31,
+	30,
+	31,
+	30,
+	31,
+	31,
+	30,
+	31,
+	30,
+	31
+];
+function gregorian(month, day) {
+	return month >= 1 && month <= 12 && day >= 1 && day <= (MONTH_DAYS[month - 1] ?? 0);
+}
+function parseRule(text) {
+	if (text === "chaharshanbe-suri") return { type: "suri" };
+	let m = /^easter(?:([+-])(\d{1,3}))?$/.exec(text);
+	if (m) {
+		const offset = Number(m[2] ?? 0) * (m[1] === "-" ? -1 : 1);
+		return Math.abs(offset) <= 300 ? {
+			type: "easter",
+			offset
+		} : null;
+	}
+	m = /^(\d\d)-(\d\d)$/.exec(text);
+	if (m) {
+		const month = Number(m[1]);
+		const day = Number(m[2]);
+		return gregorian(month, day) ? {
+			type: "date",
+			month,
+			day
+		} : null;
+	}
+	m = /^fa:(\d\d)-(\d\d)$/.exec(text);
+	if (m) {
+		const month = Number(m[1]);
+		const day = Number(m[2]);
+		return month >= 1 && month <= 12 && day >= 1 && day <= (month <= 6 ? 31 : 30) ? {
+			type: "persian",
+			month,
+			day
+		} : null;
+	}
+	m = /^([a-z]{3}):(\d\d)-(\d\d)$/.exec(text);
+	if (m) {
+		const wd = RULE_WEEKDAYS.indexOf(m[1] ?? "");
+		const month = Number(m[2]);
+		const day = Number(m[3]);
+		return wd >= 0 && gregorian(month, day) ? {
+			type: "onOrAfter",
+			weekday: wd,
+			month,
+			day
+		} : null;
+	}
+	m = /^([1-5]|last)-([a-z]{3}):(\d\d)$/.exec(text);
+	if (m) {
+		const wd = RULE_WEEKDAYS.indexOf(m[2] ?? "");
+		const month = Number(m[3]);
+		const nth = m[1] === "last" ? 0 : Number(m[1]);
+		return wd >= 0 && month >= 1 && month <= 12 ? {
+			type: "nth",
+			weekday: wd,
+			month,
+			nth
+		} : null;
+	}
+	return null;
+}
+/** A rule read from its text, or null if it can't be. */
+function parseWhen(text) {
+	const [ruleText = "", everyText, ...more] = text.trim().split("@");
+	if (more.length > 0) return null;
+	const rule = parseRule(ruleText);
+	if (!rule) return null;
+	if (everyText === void 0) return {
+		rule,
+		every: null
+	};
+	const m = /^(\d{4})\/(\d{1,3})$/.exec(everyText);
+	const step = Number(m?.[2] ?? 0);
+	return m && step >= 1 ? {
+		rule,
+		every: {
+			from: Number(m[1]),
+			step
+		}
+	} : null;
+}
+const parsed = /* @__PURE__ */ new Map();
+function whenOf(text) {
+	let w = parsed.get(text);
+	if (w === void 0) {
+		w = parseWhen(text);
+		parsed.set(text, w);
+	}
+	return w;
+}
+/**
+* The day a rule falls on for a year, or null when it doesn't that year (29
+* February, a fifth Monday, an off year). For a Persian rule, the year is the
+* one that starts with Nowruz in its March; Chaharshanbe Suri is in that March.
+*/
+function dayFor(when, year) {
+	if (when.every && mod(year - when.every.from, when.every.step) !== 0) return null;
+	const r = when.rule;
+	switch (r.type) {
+		case "date": {
+			const d = dayOf(year, r.month, r.day);
+			return civil(d)[1] === r.month ? d : null;
+		}
+		case "easter": return easter(year) + r.offset;
+		case "persian": {
+			const jy = year - 621;
+			const d = persianDay(jy, r.month, r.day);
+			return d < nowruz(jy + 1) ? d : null;
+		}
+		case "onOrAfter": {
+			const d = dayOf(year, r.month, r.day);
+			return d + mod(r.weekday - weekday(d), 7);
+		}
+		case "nth": {
+			if (r.nth === 0) {
+				const last = dayOf(year, r.month + 1, 1) - 1;
+				return last - mod(weekday(last) - r.weekday, 7);
+			}
+			const first = dayOf(year, r.month, 1);
+			const d = first + mod(r.weekday - weekday(first), 7) + 7 * (r.nth - 1);
+			return civil(d)[1] === r.month ? d : null;
+		}
+	}
+	let d = nowruz(year - 621) - 1;
+	while (weekday(d) !== 3) d -= 1;
+	return d - 1;
+}
+/** Every date of these calendars from day `from` to day `to`, both included: soonest first, then in calendar order. */
+function datesBetween(calendars, from, to) {
+	const lo = from - 7;
+	const firstYear = civil(lo)[0] - 1;
+	const lastYear = civil(to)[0] + 1;
+	const out = [];
+	calendars.forEach((calendar, c) => {
+		const own = [];
+		calendar.dates.forEach((entry, e) => {
+			const when = whenOf(entry.when);
+			if (!when) return;
+			for (let y = firstYear; y <= lastYear; y++) {
+				const day = dayFor(when, y);
+				if (day !== null && day >= lo && day <= to + 7) own.push({
+					hit: {
+						day,
+						calendar,
+						entry,
+						substitute: false
+					},
+					order: c * 1e4 + e
+				});
+			}
+		});
+		const off = new Set(own.filter((x) => x.hit.entry.kind === "dayOff").map((x) => x.hit.day));
+		const moved = own.filter((x) => x.hit.entry.substitute && x.hit.entry.kind === "dayOff").filter((x) => weekday(x.hit.day) === 0 || weekday(x.hit.day) === 6).toSorted((a, b) => a.hit.day - b.hit.day || a.order - b.order);
+		for (const x of moved) {
+			let day = x.hit.day + 1;
+			while (weekday(day) === 0 || weekday(day) === 6 || off.has(day)) day += 1;
+			off.add(day);
+			own.push({
+				hit: {
+					...x.hit,
+					day,
+					substitute: true
+				},
+				order: x.order + 5e3
+			});
+		}
+		out.push(...own.filter((x) => x.hit.day >= from && x.hit.day <= to));
+	});
+	return out.toSorted((a, b) => a.hit.day - b.hit.day || a.order - b.order).map((x) => x.hit);
+}
+/** A web search for a date: its own search words, or its name and its calendar's search word. */
+function searchUrl(hit) {
+	const words = hit.entry.search ?? [hit.entry.name, hit.calendar.searchWord].filter(Boolean).join(" ");
+	return `https://www.google.com/search?q=${encodeURIComponent(words).replace(/%20/g, "+")}`;
+}
+/** How many days the chart shows, from today. */
+const CHART_DAYS = 28;
+/** How many dates the list under the chart shows. */
+const LIST_ROWS = 8;
+/** How far ahead the list looks: a year, so every date turns up. */
+const LIST_DAYS = 400;
+/** "Fri 25 Dec". */
+function dateLabel(day) {
+	const [, m, d] = civil(day);
+	return `${WEEKDAYS[weekday(day)] ?? ""} ${d} ${MONTHS[m - 1] ?? ""}`;
+}
+/** "today", "tomorrow", "in 6 days", "in 3 weeks", "in 4 months". */
+function untilLabel(days) {
+	if (days <= 0) return "today";
+	if (days === 1) return "tomorrow";
+	if (days < 14) return `in ${days} days`;
+	if (days < 60) return `in ${Math.round(days / 7)} weeks`;
+	return `in ${Math.round(days / 30)} months`;
+}
+/** What a date says about itself: a weekday off says what it stands in for. */
+function aboutOf(hit) {
+	return hit.substitute ? "substitute day" : hit.entry.about ?? null;
+}
+/** "Juldagen (Christmas Day)". */
+function titleOf(hit) {
+	const about = aboutOf(hit);
+	return about ? `${hit.entry.name} (${about})` : hit.entry.name;
+}
+function whenOn(day, today) {
+	const n = day - today;
+	return n === 0 ? "today" : n === 1 ? "tomorrow" : untilLabel(n);
+}
+/**
+* The Dates tab: the next four weeks on a lane per calendar, and the next
+* dates in a list, keeping only the kinds picked.
+*/
+function datesView(calendars, kinds, today) {
+	const wanted = new Set(kinds);
+	const picked = (h) => wanted.has(h.entry.kind);
+	const soon = calendars.length > 0 && wanted.size > 0 ? datesBetween(calendars, today, today + LIST_DAYS).filter(picked) : [];
+	const chart = soon.filter((h) => h.day < today + 28);
+	const lanes = calendars.map((calendar) => {
+		const byDay = /* @__PURE__ */ new Map();
+		for (const h of chart) if (h.calendar === calendar) byDay.set(h.day, [...byDay.get(h.day) ?? [], h]);
+		const marks = [...byDay].map(([day, hits]) => ({
+			index: day - today,
+			count: hits.length,
+			dayOff: hits.some((h) => h.entry.kind === "dayOff"),
+			tip: `${dateLabel(day)}, ${whenOn(day, today)}: ${hits.map(titleOf).join(" · ")}`
+		}));
+		const n = marks.reduce((sum, m) => sum + m.count, 0);
+		const tip = n === 0 ? `${calendar.label}: nothing in the next four weeks` : `${calendar.label}: ${n === 1 ? "one date" : `${n} dates`} in the next four weeks`;
+		return {
+			id: calendar.id,
+			label: calendar.label,
+			marks,
+			tip
+		};
+	});
+	const list = soon.slice(0, 8).map((h) => {
+		const n = h.day - today;
+		const when = whenOn(h.day, today);
+		const kind = KIND_WORDS[h.entry.kind];
+		return {
+			date: n === 0 ? "Today" : n === 1 ? "Tomorrow" : dateLabel(h.day),
+			name: h.entry.name,
+			about: aboutOf(h),
+			aside: n <= 1 ? h.calendar.label : `${h.calendar.label} · ${when}`,
+			today: n === 0,
+			dayOff: h.entry.kind === "dayOff",
+			url: searchUrl(h),
+			tip: `${dateLabel(h.day)}, ${when} · ${h.calendar.label} · ${kind}. Click to look it up on the web.`
+		};
+	});
+	const ticks = [
+		0,
+		7,
+		14,
+		21
+	].map((index) => {
+		const [, m, d] = civil(today + index);
+		return {
+			index,
+			label: index === 0 ? "today" : `${d} ${MONTHS[m - 1] ?? ""}`
+		};
+	});
+	const weekends = [];
+	for (let i = 0; i < 28; i++) {
+		const wd = weekday(today + i);
+		if (wd === 0 || wd === 6) weekends.push(i);
+	}
+	return {
+		today: dateLabel(today),
+		noCalendars: calendars.length === 0,
+		noKinds: wanted.size === 0,
+		lanes,
+		ticks,
+		weekends,
+		list
+	};
 }
 
 // src/core/place.ts
@@ -7583,6 +8774,50 @@ function topFor(viewportHeight, height, zoom, bottom, margin) {
 /** The tallest the panel can be between `margin` at the top and `bottom`, logical px. */
 function roomFor(viewportHeight, zoom, bottom, margin) {
 	return Math.max(160, Math.floor(viewportHeight / zoom - bottom - margin));
+}
+
+// src/ui/dates.ts
+/** The lanes' labels: "Persian", "Swedish". */
+const LABEL_W = 56;
+const LANE_H = 18;
+/** A date's mark; two or three on a day stack up. */
+const DOT = 5;
+/** The list's dates: "Tomorrow", "Thu 31 Dec". */
+const DATE_W = 74;
+function lane(l, cell, weekends, p) {
+	const marks = new Map(l.marks.map((m) => [m.index, m]));
+	const days = Array.from({ length: 28 }, (_, i) => {
+		const m = marks.get(i);
+		const tint = i === 0 ? alpha(p.accent, "26") : weekends.has(i) ? alpha(p.foreground, "0a") : null;
+		let col = v_flex().id(`dates-${l.id}-${i}`).flex_none().w(cell).h(LANE_H).items_center().justify_center().gap(1);
+		if (tint !== null) col = col.bg(tint);
+		if (!m) return col;
+		const color = m.dayOff ? p.accent : alpha(p.foreground, "b3");
+		return col.tooltip(m.tip).children(Array.from({ length: Math.min(3, m.count) }, () => div$1().size(DOT).rounded(DOT / 2).bg(color)));
+	});
+	return h_flex().id(`dates-lane-${l.id}`).h(LANE_H).items_center().gap(SPACE.md).child(div$1().id(`dates-label-${l.id}`).flex_none().w(LABEL_W).truncate().text_size(TEXT.meta).text_color(p.muted).tooltip(l.tip).child(l.label)).child(h_flex().relative().flex_none().w(cell * 28).h(LANE_H).child(div$1().absolute().left(0).top(LANE_H / 2).w(cell * 28).h(1).bg(p.border)).children(days));
+}
+function chart(v, width, p) {
+	const cell = Math.max(6, Math.floor((width - LABEL_W - SPACE.md) / 28));
+	const weekends = new Set(v.weekends);
+	const left = LABEL_W + SPACE.md;
+	return v_flex().id("dates-chart").gap(SPACE.sm).child(sectionTitle("Next four weeks", p)).child(v_flex().children(v.lanes.map((l) => lane(l, cell, weekends, p)))).child(div$1().relative().w(width).h(14).text_size(TEXT.micro).text_color(p.dim).children(v.ticks.map((t) => div$1().absolute().top(0).left(left + t.index * cell).whitespace_nowrap().when(t.index === 0, (el) => el.text_color(p.foreground).font_medium()).child(t.label))));
+}
+function row(r, i, p, a) {
+	return control(h_flex().id(`dates-row-${i}`).h(22).gap(SPACE.md).items_center().text_size(TEXT.body).tooltip(r.tip).hover((st) => st.opacity(.8)).child(div$1().flex_none().w(DATE_W).text_size(TEXT.meta).text_color(r.today ? p.accent : p.muted).when(r.today, (el) => el.font_medium()).child(r.date)).child(h_flex().flex_1().min_w(0).gap(SPACE.xs).items_center().child(div$1().min_w(0).truncate().text_color(p.foreground).when(r.dayOff, (el) => el.font_medium()).child(r.name)).when(r.about !== null, (el) => el.child(div$1().flex_1().min_w(0).truncate().text_color(p.muted).child(`· ${r.about ?? ""}`)))).child(div$1().flex_none().text_size(TEXT.meta).text_color(p.dim).child(r.aside)), () => a.open(r.url));
+}
+function list(v, p, a) {
+	return v_flex().id("dates-list").gap(2).child(div$1().pb(SPACE.xs).child(sectionTitle("Next dates", p))).children(v.list.map((r, i) => row(r, i, p, a)));
+}
+/** What to say, and a way to Settings, when there's nothing to show. */
+function empty(text, p, a) {
+	return v_flex().id("dates-empty").gap(SPACE.lg).items_start().child(div$1().text_size(TEXT.body).text_color(p.muted).whitespace_normal().child(text)).child(button("dates-settings", "Open Settings", "solid", p, (cx) => a.settings(cx)));
+}
+/** The Dates tab's body. */
+function renderDates(v, width, p, a) {
+	if (v.noCalendars) return empty("Pick the calendars you follow in Settings → Dates. Their days off, flag days and people's days show here, four weeks ahead.", p, a);
+	if (v.noKinds) return empty("Every kind of date is turned off in Settings → Dates.", p, a);
+	return v_flex().id("dates-body").gap(20).child(chart(v, width, p)).child(list(v, p, a));
 }
 
 // src/ui/panel.ts
@@ -7620,15 +8855,22 @@ function levelText(p, level) {
 }
 /** A word in the header that opens a dropdown, on the title's baseline. */
 function chip(id, text, open, tip, p, onClick) {
-	return control(h_flex().id(id).flex_none().px(5).py(2).gap(3).items_center().rounded(RADIUS.sm).text_size(TEXT.meta).text_color(open ? p.foreground : p.muted).when(open, (el) => el.bg(p.selected)).hover((s) => s.bg(p.hover).text_color(p.foreground)).tooltip(tip).child(text).child(div().text_size(TEXT.micro - 2).text_color(p.dim).child("▼")), onClick);
+	return control(h_flex().id(id).flex_none().px(5).py(2).gap(3).items_center().rounded(RADIUS.sm).text_size(TEXT.meta).text_color(open ? p.foreground : p.muted).when(open, (el) => el.bg(p.selected)).hover((s) => s.bg(p.hover).text_color(p.foreground)).tooltip(tip).child(text).child(div$1().text_size(TEXT.micro - 2).text_color(p.dim).child("▼")), onClick);
 }
-const TABS = [{
-	value: "claude",
-	label: "Claude"
-}, {
-	value: "network",
-	label: "Network"
-}];
+const TABS = [
+	{
+		value: "claude",
+		label: "Claude"
+	},
+	{
+		value: "network",
+		label: "Network"
+	},
+	{
+		value: "dates",
+		label: "Dates"
+	}
+];
 /** About how wide the tabs are: their labels, padding and the gaps between. */
 function tabsWidth() {
 	return TABS.reduce((w, t) => w + textWidth$1(t.label, TEXT.meta + .5) + 2 * (SPACE.md + 1), 0) + 2 * (TABS.length - 1) + 4 + 2;
@@ -7641,19 +8883,19 @@ function header(m, p, state, a) {
 	const who = t ? t.name : "";
 	const modelLeft = SIZE.pad + SIZE.icon + SPACE.md + tabsWidth() + SPACE.md;
 	const effortLeft = modelLeft + (modelText ? textWidth$1(modelText, TEXT.meta) + 10 + 3 + 6 + SPACE.xs : 0);
-	let group = h_flex().flex_1().min_w(0).items_center().gap(SPACE.md).child(segmented("panel-tabs", TABS, state.tab, p, (v, cx) => a.tab(v === "network" ? "network" : "claude", cx)));
-	const small = (text) => div().min_w(0).truncate().text_size(TEXT.meta).text_color(p.muted).child(text);
+	let group = h_flex().flex_1().min_w(0).items_center().gap(SPACE.md).child(segmented("panel-tabs", TABS, state.tab, p, (v, cx) => a.tab(v === "network" ? "network" : v === "dates" ? "dates" : "claude", cx)));
+	const small = (text) => div$1().min_w(0).truncate().text_size(TEXT.meta).text_color(p.muted).child(text);
 	const chips = claude && t !== null && (modelText !== null || effortText !== null);
 	if (chips) group = group.child(h_flex().flex_none().items_center().gap(SPACE.xs).when(modelText !== null, (el) => el.child(chip("header-model", modelText ?? "", state.menu === "model", `${who}'s model: click to change it`, p, (cx) => a.toggleMenu(state.menu === "model" ? null : "model", cx)))).when(effortText !== null, (el) => el.child(chip("header-effort", effortText ?? "", state.menu === "effort", `${who}'s effort: click to change it`, p, (cx) => a.toggleMenu(state.menu === "effort" ? null : "effort", cx)))));
 	else if (claude) {
 		const sub = [modelText, effortText].filter(Boolean).join(" · ");
 		if (sub !== "") group = group.child(small(sub));
 	}
-	group = group.child(div().flex_1());
-	const aside = claude ? m.header.updated === null || chips ? null : `updated ${m.header.updated}` : state.network?.checked ?? null;
-	if (aside !== null) group = group.child(div().min_w(0).truncate().text_size(TEXT.meta).text_color(p.dim).child(aside));
+	group = group.child(div$1().flex_1());
+	const aside = claude ? m.header.updated === null || chips ? null : `updated ${m.header.updated}` : state.tab === "network" ? state.network?.checked ?? null : state.dates?.view.today ?? null;
+	if (aside !== null) group = group.child(div$1().min_w(0).truncate().text_size(TEXT.meta).text_color(p.dim).child(aside));
 	return {
-		el: h_flex().id("panel-header").flex_none().h(SIZE.header).pl(SIZE.pad).pr(SPACE.md + 2).gap(SPACE.md).items_center().border_b(1).border_color(p.border).child(icon("gauge", SIZE.icon, p.foreground)).child(group).child(h_flex().flex_none().gap(2).when(!claude, (el) => el.child(iconButton("net-refresh", "refresh", "Check again", p, (cx) => a.refresh(cx)))).child(iconButton("open-settings", "sliders", state.updateWaiting ? "Settings: a Cockpit update is waiting" : "Settings", p, (cx) => a.settings(cx), state.updateWaiting ? p.warn : null)).when(a.close !== null, (el) => el.child(iconButton("close-panel", "close", "Close", p, () => a.close?.())))),
+		el: h_flex().id("panel-header").flex_none().h(SIZE.header).pl(SIZE.pad).pr(SPACE.md + 2).gap(SPACE.md).items_center().border_b(1).border_color(p.border).child(icon("gauge", SIZE.icon, p.foreground)).child(group).child(h_flex().flex_none().gap(2).when(state.tab === "network", (el) => el.child(iconButton("net-refresh", "refresh", "Check again", p, (cx) => a.refresh(cx)))).child(iconButton("open-settings", "sliders", state.updateWaiting ? "Settings: a Cockpit update is waiting" : "Settings", p, (cx) => a.settings(cx), state.updateWaiting ? p.warn : null)).when(a.close !== null, (el) => el.child(iconButton("close-panel", "close", "Close", p, () => a.close?.())))),
 		layout: {
 			modelLeft,
 			effortLeft
@@ -7673,27 +8915,27 @@ function headerMenu(kind, t, layout, width, p, a) {
 	}));
 	const disabled = t.status === "blocked" ? `${t.name} is waiting for you. Answer it first: Enter there would answer its question.` : null;
 	const left = Math.max(SPACE.md, Math.min(width - SIZE.menuWidth - SPACE.md, kind === "model" ? layout.modelLeft : layout.effortLeft));
-	return div().absolute().top(SIZE.header - 4).left(left).child(menu(`menu-${kind}`, kind === "model" ? `Model for ${t.name}` : `Effort for ${t.name}`, items, `Types /${kind} <choice> into ${t.name}, as if you had. It takes effect from its next reply.`, disabled, p, (value, cx) => a.pick(kind, value, t, cx)));
+	return div$1().absolute().top(SIZE.header - 4).left(left).child(menu(`menu-${kind}`, kind === "model" ? `Model for ${t.name}` : `Effort for ${t.name}`, items, `Types /${kind} <choice> into ${t.name}, as if you had. It takes effect from its next reply.`, disabled, p, (value, cx) => a.pick(kind, value, t, cx)));
 }
 function setupStep(id, done, doneText, title, hint, action, p) {
-	return h_flex().id(id).gap(SPACE.md).items_center().child(div().size(16).flex_none().rounded(8).text_size(TEXT.micro).text_center().when(done, (el) => el.bg(alpha(p.ok, "33")).text_color(p.ok).child("✓")).when(!done, (el) => el.border_1().border_color(p.input))).child(v_flex().flex_1().min_w(0).gap(1).child(div().text_size(TEXT.body).text_color(done ? p.muted : p.foreground).child(title)).child(div().text_size(TEXT.meta).text_color(p.dim).whitespace_normal().child(done ? doneText : hint))).when(!done, (el) => el.child(action));
+	return h_flex().id(id).gap(SPACE.md).items_center().child(div$1().size(16).flex_none().rounded(8).text_size(TEXT.micro).text_center().when(done, (el) => el.bg(alpha(p.ok, "33")).text_color(p.ok).child("✓")).when(!done, (el) => el.border_1().border_color(p.input))).child(v_flex().flex_1().min_w(0).gap(1).child(div$1().text_size(TEXT.body).text_color(done ? p.muted : p.foreground).child(title)).child(div$1().text_size(TEXT.meta).text_color(p.dim).whitespace_normal().child(done ? doneText : hint))).when(!done, (el) => el.child(action));
 }
 function setupCard(m, s, p, a) {
 	const connected = m.connected === true;
-	return v_flex().id("panel-setup").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().items_center().child(div().flex_1().text_size(TEXT.body).font_medium().child("Set up Cockpit")).child(iconButton("hide-setup", "close", "Hide this card (Settings → Panel → Setup card)", p, (cx) => a.hideSetup(cx)))).child(setupStep("setup-strip", s.placed, "In your status bar.", "Put Cockpit in your status bar", "At its right end, next to Herdr's own. On one of Herdr's layouts, in a copy of it.", button("setup-add", s.busy ? "Adding…" : "Add", "solid", p, (cx) => {
+	return v_flex().id("panel-setup").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().items_center().child(div$1().flex_1().text_size(TEXT.body).font_medium().child("Set up Cockpit")).child(iconButton("hide-setup", "close", "Hide this card (Settings → Panel → Setup card)", p, (cx) => a.hideSetup(cx)))).child(setupStep("setup-strip", s.placed, "In your status bar.", "Put Cockpit in your status bar", "At its right end, next to Herdr's own. On one of Herdr's layouts, in a copy of it.", button("setup-add", s.busy ? "Adding…" : "Add", "solid", p, (cx) => {
 		if (!s.busy) a.addToStatusBar(cx);
-	}), p)).child(setupStep("setup-connect", connected, "Claude Code reports to Cockpit.", "Connect Claude Code", "So Cockpit sees your limits and context. It shows the change to settings.json first.", button("setup-connect-button", "Connect…", s.placed ? "solid" : "quiet", p, (cx) => a.connect(cx)), p)).when(s.note !== null, (el) => el.child(div().text_size(TEXT.meta).text_color(s.note?.ok ? p.muted : p.crit).whitespace_normal().child(s.note?.text ?? "")));
+	}), p)).child(setupStep("setup-connect", connected, "Claude Code reports to Cockpit.", "Connect Claude Code", "So Cockpit sees your limits and context. It shows the change to settings.json first.", button("setup-connect-button", "Connect…", s.placed ? "solid" : "quiet", p, (cx) => a.connect(cx)), p)).when(s.note !== null, (el) => el.child(div$1().text_size(TEXT.meta).text_color(s.note?.ok ? p.muted : p.crit).whitespace_normal().child(s.note?.text ?? "")));
 }
 function rangeRow(m, p) {
 	if (!m.range) return null;
-	return div().id("panel-range").text_size(TEXT.meta).text_color(levelText(p, m.range.level)).tooltip("Range: how long what's left of the 5-hour limit lasts at your current speed. Amber when that's before the reset, red under 30 minutes.").child(m.range.text);
+	return div$1().id("panel-range").text_size(TEXT.meta).text_color(levelText(p, m.range.level)).tooltip("Range: how long what's left of the 5-hour limit lasts at your current speed. Amber when that's before the reset, red under 30 minutes.").child(m.range.text);
 }
 function speed(m, cfg, p, width) {
 	const t = m.tape;
 	const color = t.level === "crit" ? p.crit : t.level === "warn" ? p.warn : p.foreground;
-	const note = t.perMin === null ? div().text_color(p.dim).child("waiting for transcripts") : t.limitLabel ? div().text_color(p.crit).tooltip("The speed that would use exactly what's left of the 5-hour limit by its reset.").child(`speed limit ≈ ${t.limitLabel}`) : t.learning ? div().text_color(p.dim).tooltip("It shows once the transcripts are read back to the start of the 5-hour window.").child("learning the speed limit") : null;
+	const note = t.perMin === null ? div$1().text_color(p.dim).child("waiting for transcripts") : t.limitLabel ? div$1().text_color(p.crit).tooltip("The speed that would use exactly what's left of the 5-hour limit by its reset.").child(`speed limit ≈ ${t.limitLabel}`) : t.learning ? div$1().text_color(p.dim).tooltip("It shows once the transcripts are read back to the start of the 5-hour window.").child("learning the speed limit") : null;
 	const range = cfg.panel.range ? rangeRow(m, p) : null;
-	return v_flex().id("panel-speed").gap(SPACE.md).child(h_flex().items_end().gap(SPACE.sm).child(div().text_size(TEXT.hero).font_semibold().text_color(color).child(t.label)).child(div().pb(HERO_LIFT).text_size(TEXT.meta).text_color(p.muted).when(t.unitPending, (el) => el.tooltip("The speed shows as a share of the 5-hour limit once the speed limit is learned.")).child(t.unit)).child(div().flex_1()).when(note !== null, (el) => el.child((note ?? div()).flex_none().pb(HERO_LIFT).text_size(TEXT.meta)))).child(v_flex().gap(SPACE.xs).child(tape({
+	return v_flex().id("panel-speed").gap(SPACE.md).child(h_flex().items_end().gap(SPACE.sm).child(div$1().text_size(TEXT.hero).font_semibold().text_color(color).child(t.label)).child(div$1().pb(HERO_LIFT).text_size(TEXT.meta).text_color(p.muted).when(t.unitPending, (el) => el.tooltip("The speed shows as a share of the 5-hour limit once the speed limit is learned.")).child(t.unit)).child(div$1().flex_1()).when(note !== null, (el) => el.child((note ?? div$1()).flex_none().pb(HERO_LIFT).text_size(TEXT.meta)))).child(v_flex().gap(SPACE.xs).child(tape({
 		id: "panel-tape",
 		width,
 		height: 10,
@@ -7701,11 +8943,11 @@ function speed(m, cfg, p, width) {
 		limitFraction: t.limitFraction,
 		level: t.level,
 		p
-	})).child(tapeTicks("panel-ticks", width, t.ticks, p))).when(range !== null, (el) => el.child(range ?? div()));
+	})).child(tapeTicks("panel-ticks", width, t.ticks, p))).when(range !== null, (el) => el.child(range ?? div$1()));
 }
 function fuelColumn(f, p, width) {
 	const color = levelColor(p, f.level);
-	return v_flex().id(`panel-${f.id}`).flex_1().min_w(0).gap(SPACE.sm).child(h_flex().items_end().justify_between().child(div().text_size(TEXT.body).font_medium().child(f.title)).child(mono(f.value, TEXT.body, color))).child(bar(`panel-${f.id}-bar`, width, 6, f.fraction, color, p)).child(v_flex().gap(2).child(div().text_size(TEXT.meta).text_color(p.muted).truncate().child(f.reset ?? "")).when(f.note !== null, (el) => el.child(div().text_size(TEXT.meta).text_color(f.noteLevel === "idle" ? p.dim : levelColor(p, f.noteLevel)).truncate().child(f.note ?? ""))));
+	return v_flex().id(`panel-${f.id}`).flex_1().min_w(0).gap(SPACE.sm).child(h_flex().items_end().justify_between().child(div$1().text_size(TEXT.body).font_medium().child(f.title)).child(mono(f.value, TEXT.body, color))).child(bar(`panel-${f.id}-bar`, width, 6, f.fraction, color, p)).child(v_flex().gap(2).child(div$1().text_size(TEXT.meta).text_color(p.muted).truncate().child(f.reset ?? "")).when(f.note !== null, (el) => el.child(div$1().text_size(TEXT.meta).text_color(f.noteLevel === "idle" ? p.dim : levelColor(p, f.noteLevel)).truncate().child(f.note ?? ""))));
 }
 function fuel(m, p, width, a) {
 	const cols = [m.fiveHour, m.sevenDay].filter((f) => f !== null);
@@ -7714,8 +8956,8 @@ function fuel(m, p, width, a) {
 		const colWidth = Math.floor((width - gap * (cols.length - 1)) / cols.length);
 		return h_flex().id("panel-fuel").items_start().gap(gap).children(cols.map((f) => fuelColumn(f, p, colWidth)));
 	}
-	if (m.connected === false) return h_flex().id("panel-fuel").gap(SPACE.lg).items_center().p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(icon("plug", SIZE.icon, p.accent)).child(div().flex_1().min_w(0).text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child("Your 5-hour and 7-day limits come from Claude Code's status line.")).child(button("panel-connect", "Connect…", "solid", p, (cx) => a.settings(cx)));
-	return div().id("panel-fuel").text_size(TEXT.meta).text_color(p.dim).child(m.connected === null ? "Looking for Claude Code…" : "Your limits show after Claude Code's next reply (Pro, Max and Ultra plans).");
+	if (m.connected === false) return h_flex().id("panel-fuel").gap(SPACE.lg).items_center().p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(icon("plug", SIZE.icon, p.accent)).child(div$1().flex_1().min_w(0).text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child("Your 5-hour and 7-day limits come from Claude Code's status line.")).child(button("panel-connect", "Connect…", "solid", p, (cx) => a.settings(cx)));
+	return div$1().id("panel-fuel").text_size(TEXT.meta).text_color(p.dim).child(m.connected === null ? "Looking for Claude Code…" : "Your limits show after Claude Code's next reply (Pro, Max and Ultra plans).");
 }
 /** The chart's choices, picked with the switch beside its title. */
 const SPANS = [
@@ -7750,19 +8992,19 @@ const DAY_LABEL_MIN = 26;
 */
 function saverRow(s, p, a) {
 	const { model, effort, target } = s;
-	return h_flex().id("panel-saver").items_center().gap(SPACE.md).pl(SPACE.lg).pr(SPACE.sm).py(SPACE.sm).rounded(RADIUS.lg).bg(alpha(p.warn, "14")).border_1().border_color(alpha(p.warn, "40")).child(h_flex().id("saver-why").flex_1().min_w(0).gap(SPACE.sm).text_size(TEXT.meta).tooltip(s.why).child(div().flex_none().text_color(p.warn).child("Make it last:")).child(div().min_w(0).truncate().text_color(p.foreground).child(target.name))).when(model !== null, (el) => el.child(button("saver-model", model?.label ?? "", "quiet", p, (cx) => a.pick("model", model?.value ?? "", target, cx)).tooltip(`Types /model ${model?.value ?? ""} into ${target.name}. ${model?.label ?? ""} costs less per token than ${model?.from ?? ""}, so your limit lasts longer. A new model starts its own prompt cache, so its next reply re-reads the whole context once.`))).when(effort !== null, (el) => el.child(button("saver-effort", `Effort ${effort?.value ?? ""}`, "quiet", p, (cx) => a.pick("effort", effort?.value ?? "", target, cx)).tooltip(`Types /effort ${effort?.value ?? ""} into ${target.name} (now ${effort?.from ?? ""}): less thinking in each reply, so fewer tokens. Its next reply may re-read the whole context once.`))).child(iconButton("saver-hide", "close", `Hide until the ${s.limit} limit resets`, p, (cx) => a.hideSaver(s.key, cx)));
+	return h_flex().id("panel-saver").items_center().gap(SPACE.md).pl(SPACE.lg).pr(SPACE.sm).py(SPACE.sm).rounded(RADIUS.lg).bg(alpha(p.warn, "14")).border_1().border_color(alpha(p.warn, "40")).child(h_flex().id("saver-why").flex_1().min_w(0).gap(SPACE.sm).text_size(TEXT.meta).tooltip(s.why).child(div$1().flex_none().text_color(p.warn).child("Make it last:")).child(div$1().min_w(0).truncate().text_color(p.foreground).child(target.name))).when(model !== null, (el) => el.child(button("saver-model", model?.label ?? "", "quiet", p, (cx) => a.pick("model", model?.value ?? "", target, cx)).tooltip(`Types /model ${model?.value ?? ""} into ${target.name}. ${model?.label ?? ""} costs less per token than ${model?.from ?? ""}, so your limit lasts longer. A new model starts its own prompt cache, so its next reply re-reads the whole context once.`))).when(effort !== null, (el) => el.child(button("saver-effort", `Effort ${effort?.value ?? ""}`, "quiet", p, (cx) => a.pick("effort", effort?.value ?? "", target, cx)).tooltip(`Types /effort ${effort?.value ?? ""} into ${target.name} (now ${effort?.from ?? ""}): less thinking in each reply, so fewer tokens. Its next reply may re-read the whole context once.`))).child(iconButton("saver-hide", "close", `Hide until the ${s.limit} limit resets`, p, (cx) => a.hideSaver(s.key, cx)));
 }
 /** The chart's title row: the title, the switch (or the lone choice's name), and its mark on the right. */
 function spanHead(title, spans, span, p, a, after, mark) {
 	const many = spans.length > 1;
-	return h_flex().when(many, (el) => el.items_center()).when(!many, (el) => el.items_end()).justify_between().gap(SPACE.sm).child(h_flex().flex_1().min_w(0).when(many, (el) => el.items_center()).when(!many, (el) => el.items_end()).gap(SPACE.sm).child(div().flex_none().when(many, (el) => el.min_w(TITLE_W)).child(sectionTitle(title, p))).when(many, (el) => el.child(segmented("glide-span", spans, span, p, (v, cx) => a.glideSpan(v === "sevenDay" || v === "days" ? v : "fiveHour", cx)))).when(!many, (el) => el.child(div().flex_none().text_size(TEXT.meta).text_color(p.dim).child(SPAN_NAMES[span]))).when(after !== null, (el) => el.child(after ?? div()))).child(mark);
+	return h_flex().when(many, (el) => el.items_center()).when(!many, (el) => el.items_end()).justify_between().gap(SPACE.sm).child(h_flex().flex_1().min_w(0).when(many, (el) => el.items_center()).when(!many, (el) => el.items_end()).gap(SPACE.sm).child(div$1().flex_none().when(many, (el) => el.min_w(TITLE_W)).child(sectionTitle(title, p))).when(many, (el) => el.child(segmented("glide-span", spans, span, p, (v, cx) => a.glideSpan(v === "sevenDay" || v === "days" ? v : "fiveHour", cx)))).when(!many, (el) => el.child(div$1().flex_none().text_size(TEXT.meta).text_color(p.dim).child(SPAN_NAMES[span]))).when(after !== null, (el) => el.child(after ?? div$1()))).child(mark);
 }
 /** Daily use: a bar a day for the last two weeks, today's brightest, each day's numbers on hover. */
 function daily(d, p, width, spans, a) {
 	const n = Math.max(1, d.bars.length);
 	const barW = Math.max(2, Math.floor((width - BAR_GAP * (n - 1)) / n));
 	const pad = Math.max(0, Math.floor((width - n * barW - (n - 1) * BAR_GAP) / 2));
-	return v_flex().id("panel-glide").gap(SPACE.sm).child(spanHead("Daily use", spans, "days", p, a, null, div().id("daily-mark").flex_none().text_size(TEXT.meta).text_color(p.muted).tooltip(d.detail).child(d.label))).child(h_flex().id("daily-chart").w(width).h(CHART_HEIGHT).pl(pad).items_end().gap(BAR_GAP).children(d.bars.map((b, i) => v_flex().id(`daily-bar-${i}`).flex_none().w(barW).h(CHART_HEIGHT).justify_end().tooltip(b.tip).child(div().w(barW).h(b.tokens > 0 ? Math.max(2, Math.round(b.tokens / d.max * CHART_HEIGHT)) : 1).rounded_t(2).bg(b.today ? p.accent : b.tokens > 0 ? alpha(p.accent, "73") : p.border))))).child(h_flex().w(width).h(14).pl(pad).gap(BAR_GAP).text_size(TEXT.micro).text_color(p.dim).children(d.bars.map((b) => div().flex_none().w(barW).text_center().when(b.today, (el) => el.text_color(p.foreground).font_medium()).child(b.label))));
+	return v_flex().id("panel-glide").gap(SPACE.sm).child(spanHead("Daily use", spans, "days", p, a, null, div$1().id("daily-mark").flex_none().text_size(TEXT.meta).text_color(p.muted).tooltip(d.detail).child(d.label))).child(h_flex().id("daily-chart").w(width).h(CHART_HEIGHT).pl(pad).items_end().gap(BAR_GAP).children(d.bars.map((b, i) => v_flex().id(`daily-bar-${i}`).flex_none().w(barW).h(CHART_HEIGHT).justify_end().tooltip(b.tip).child(div$1().w(barW).h(b.tokens > 0 ? Math.max(2, Math.round(b.tokens / d.max * CHART_HEIGHT)) : 1).rounded_t(2).bg(b.today ? p.accent : b.tokens > 0 ? alpha(p.accent, "73") : p.border))))).child(h_flex().w(width).h(14).pl(pad).gap(BAR_GAP).text_size(TEXT.micro).text_color(p.dim).children(d.bars.map((b) => div$1().flex_none().w(barW).text_center().when(b.today, (el) => el.text_color(p.foreground).font_medium()).child(b.label))));
 }
 function glide(m, p, width, pick, a, cfg) {
 	const has = (v) => v === "days" ? m.daily !== null : cfg.panel.glide && (v === "sevenDay" ? m.weekGlide : m.glide) !== null;
@@ -7781,7 +9023,7 @@ function glide(m, p, width, pick, a, cfg) {
 	const showNow = nowX > 56 && nowX < width - 56;
 	const explain = weekly ? [`The weekly glide path runs straight from nothing used when the week opens (${g.openedLabel}) to everything used at its reset (${g.resetLabel}). Above it you burn too fast to last the week; below it you have fuel to spare. The dashed line ahead is where the average pace since the week opened takes you.`, g.curveNote].filter(Boolean).join(" ") : "The glide path runs straight from nothing used when the window opens to everything used at its reset. Above it you burn too fast to last; below it you have fuel to spare.";
 	const days = g.days ?? [];
-	return v_flex().id("panel-glide").gap(SPACE.sm).child(spanHead("Glide path", spans, g.span, p, a, g.usual === null ? null : div().id("glide-usual").min_w(0).truncate().text_size(TEXT.meta).text_color(p.muted).tooltip(g.usual.detail).child(`· ${g.usual.text}`), div().id("glide-mark").flex_none().text_size(TEXT.meta).text_color(gl.level === "idle" ? p.muted : color).tooltip(explain).child(gl.label))).child(glideChart({
+	return v_flex().id("panel-glide").gap(SPACE.sm).child(spanHead("Glide path", spans, g.span, p, a, g.usual === null ? null : div$1().id("glide-usual").min_w(0).truncate().text_size(TEXT.meta).text_color(p.muted).tooltip(g.usual.detail).child(`· ${g.usual.text}`), div$1().id("glide-mark").flex_none().text_size(TEXT.meta).text_color(gl.level === "idle" ? p.muted : color).tooltip(explain).child(gl.label))).child(glideChart({
 		id: weekly ? "glide-chart-week" : "glide-chart",
 		width,
 		height: CHART_HEIGHT,
@@ -7796,7 +9038,7 @@ function glide(m, p, width, pick, a, cfg) {
 		color,
 		ahead: g.projectionLevel === "crit" ? p.crit : p.muted,
 		p
-	})).child(weekly ? div().relative().w(width).h(14).text_size(TEXT.micro).text_color(p.dim).children(days.filter((d) => xOf(d.to) - xOf(d.from) >= DAY_LABEL_MIN).map((d) => div().absolute().top(0).left(xOf(d.from)).w(xOf(d.to) - xOf(d.from)).text_center().when(d.today, (el) => el.text_color(p.foreground).font_medium()).child(d.label))) : div().relative().w(width).h(14).text_size(TEXT.micro).text_color(p.dim).child(div().absolute().left(0).top(0).child(g.openedLabel)).when(showNow, (el) => el.child(div().absolute().left(nowX - 30).w(60).top(0).text_center().child("now"))).child(div().absolute().right(0).top(0).child(g.resetLabel)));
+	})).child(weekly ? div$1().relative().w(width).h(14).text_size(TEXT.micro).text_color(p.dim).children(days.filter((d) => xOf(d.to) - xOf(d.from) >= DAY_LABEL_MIN).map((d) => div$1().absolute().top(0).left(xOf(d.from)).w(xOf(d.to) - xOf(d.from)).text_center().when(d.today, (el) => el.text_color(p.foreground).font_medium()).child(d.label))) : div$1().relative().w(width).h(14).text_size(TEXT.micro).text_color(p.dim).child(div$1().absolute().left(0).top(0).child(g.openedLabel)).when(showNow, (el) => el.child(div$1().absolute().left(nowX - 30).w(60).top(0).text_center().child("now"))).child(div$1().absolute().right(0).top(0).child(g.resetLabel)));
 }
 const CTX_BAR = 48;
 const PCT_W = 34;
@@ -7806,7 +9048,7 @@ function count(n) {
 }
 /** A right-aligned cell `w` wide. */
 function right(w) {
-	return div().w(w).flex_none().text_right().text_size(TEXT.meta);
+	return div$1().w(w).flex_none().text_right().text_size(TEXT.meta);
 }
 function columns(cfg, p) {
 	const c = cfg.agents;
@@ -7847,7 +9089,7 @@ function columns(cfg, p) {
 		head: "lines",
 		tip: "Lines each session added and removed.",
 		width: 80,
-		cell: (r) => r.linesAdded === null && r.linesRemoved === null ? right(80).text_color(p.dim).child("–") : h_flex().w(80).flex_none().justify_end().gap(4).font_family(MONO).text_size(TEXT.meta).child(div().text_color(p.ok).child(`+${count(r.linesAdded ?? 0)}`)).child(div().text_color(p.crit).child(`−${count(r.linesRemoved ?? 0)}`))
+		cell: (r) => r.linesAdded === null && r.linesRemoved === null ? right(80).text_color(p.dim).child("–") : h_flex().w(80).flex_none().justify_end().gap(4).font_family(MONO).text_size(TEXT.meta).child(div$1().text_color(p.ok).child(`+${count(r.linesAdded ?? 0)}`)).child(div$1().text_color(p.crit).child(`−${count(r.linesRemoved ?? 0)}`))
 	});
 	if (c.time) out.push({
 		key: "time",
@@ -7869,7 +9111,7 @@ function columns(cfg, p) {
 	return out;
 }
 function statusDot(status, p) {
-	const dot = div().size(7).flex_none().rounded(4);
+	const dot = div$1().size(7).flex_none().rounded(4);
 	if (status === "idle") return dot.border(1.5).border_color(p.idle);
 	if (status === "working") return dot.bg(p.working).loop("opacity", {
 		from: .45,
@@ -7881,20 +9123,20 @@ function statusDot(status, p) {
 function agentRow(r, cols, connected, p, a) {
 	const quiet = r.status === "idle" && !r.focused;
 	const doing = r.doing;
-	const name = div().min_w(0).truncate().text_size(TEXT.body).text_color(quiet ? p.muted : p.foreground).child(r.name);
+	const name = div$1().min_w(0).truncate().text_size(TEXT.body).text_color(quiet ? p.muted : p.foreground).child(r.name);
 	const tip = [
 		r.space,
 		r.name,
 		r.model,
 		r.hold ? `stopped at the ${r.hold.limit} limit: ${r.hold.label}` : null
 	].filter(Boolean).join(" · ");
-	return control(h_flex().id(`agent-${r.address}`).flex_none().h(doing ? SIZE.row2 : SIZE.row).px(SPACE.md).gap(SPACE.md).items_center().rounded(RADIUS.lg).when(r.focused, (el) => el.bg(p.selected)).hover((s) => s.bg(p.hover)).tooltip(connected || r.reporting ? tip : `${tip} · not reporting yet`).child(statusDot(r.status, p)).child(doing ? v_flex().flex_1().min_w(0).child(name).child(div().min_w(0).truncate().text_size(TEXT.meta).text_color(doing.level === "idle" ? p.muted : levelColor(p, doing.level)).child(doing.text)) : name.flex_1()).when(!doing && r.hold !== null, (el) => el.child(div().flex_none().text_size(TEXT.meta).text_color(p.warn).child(r.hold?.label ?? ""))).children(cols.map((c) => c.cell(r))), () => a.focusAgent(r.pane));
+	return control(h_flex().id(`agent-${r.address}`).flex_none().h(doing ? SIZE.row2 : SIZE.row).px(SPACE.md).gap(SPACE.md).items_center().rounded(RADIUS.lg).when(r.focused, (el) => el.bg(p.selected)).hover((s) => s.bg(p.hover)).tooltip(connected || r.reporting ? tip : `${tip} · not reporting yet`).child(statusDot(r.status, p)).child(doing ? v_flex().flex_1().min_w(0).child(name).child(div$1().min_w(0).truncate().text_size(TEXT.meta).text_color(doing.level === "idle" ? p.muted : levelColor(p, doing.level)).child(doing.text)) : name.flex_1()).when(!doing && r.hold !== null, (el) => el.child(div$1().flex_none().text_size(TEXT.meta).text_color(p.warn).child(r.hold?.label ?? ""))).children(cols.map((c) => c.cell(r))), () => a.focusAgent(r.pane));
 }
 function agents(m, cfg, p, a) {
 	const rows = m.agents;
 	const cols = columns(cfg, p);
-	const head = (c) => div().w(c.width).flex_none().text_right().text_size(TEXT.meta).text_color(p.dim).tooltip(c.tip).child(c.head);
-	return v_flex().id("panel-agents").flex_initial().min_h(0).mx(-SPACE.md).gap(SPACE.xs).child(h_flex().px(SPACE.md).gap(SPACE.md).items_end().child(h_flex().flex_1().min_w(0).items_end().gap(SPACE.sm).child(sectionTitle("Agents", p)).when(rows.length > 0, (el) => el.child(div().text_size(TEXT.meta).text_color(p.dim).child(String(rows.length))))).when(rows.length > 0, (el) => el.children(cols.map(head)))).when(rows.length === 0, (el) => el.child(h_flex().flex_none().h(SIZE.row).px(SPACE.md).items_center().text_size(TEXT.body).text_color(p.dim).child("No Claude Code agent is running in Herdr."))).when(rows.length > 0, (el) => el.child(v_flex().id("agents-rows").flex_initial().min_h(0).h(Math.min(rows.length, 6) * (cfg.agents.doing ? SIZE.row2 : SIZE.row)).overflow_y_scrollbar().children(rows.map((r) => agentRow(r, cols, m.connected === true, p, a)))));
+	const head = (c) => div$1().w(c.width).flex_none().text_right().text_size(TEXT.meta).text_color(p.dim).tooltip(c.tip).child(c.head);
+	return v_flex().id("panel-agents").flex_initial().min_h(0).mx(-SPACE.md).gap(SPACE.xs).child(h_flex().px(SPACE.md).gap(SPACE.md).items_end().child(h_flex().flex_1().min_w(0).items_end().gap(SPACE.sm).child(sectionTitle("Agents", p)).when(rows.length > 0, (el) => el.child(div$1().text_size(TEXT.meta).text_color(p.dim).child(String(rows.length))))).when(rows.length > 0, (el) => el.children(cols.map(head)))).when(rows.length === 0, (el) => el.child(h_flex().flex_none().h(SIZE.row).px(SPACE.md).items_center().text_size(TEXT.body).text_color(p.dim).child("No Claude Code agent is running in Herdr."))).when(rows.length > 0, (el) => el.child(v_flex().id("agents-rows").flex_initial().min_h(0).h(Math.min(rows.length, 6) * (cfg.agents.doing ? SIZE.row2 : SIZE.row)).overflow_y_scrollbar().children(rows.map((r) => agentRow(r, cols, m.connected === true, p, a)))));
 }
 /**
 * For a few seconds after typing into an agent: what was typed, or why it
@@ -7902,7 +9144,7 @@ function agents(m, cfg, p, a) {
 * height; only the toast itself takes clicks.
 */
 function noteToast(note, p) {
-	return h_flex().absolute().left(0).bottom(SPACE.md).w_full().px(SIZE.pad).justify_center().child(h_flex().id("agent-note").min_w(0).h(NOTE_HEIGHT).px(SPACE.lg).items_center().rounded(RADIUS.lg).bg(p.popover).border_1().border_color(note.error ? alpha(p.crit, "99") : p.border).shadow_lg().tooltip(note.text).child(div().min_w(0).truncate().text_size(TEXT.meta).text_color(note.error ? p.crit : p.foreground).child(note.text)));
+	return h_flex().absolute().left(0).bottom(SPACE.md).w_full().px(SIZE.pad).justify_center().child(h_flex().id("agent-note").min_w(0).h(NOTE_HEIGHT).px(SPACE.lg).items_center().rounded(RADIUS.lg).bg(p.popover).border_1().border_color(note.error ? alpha(p.crit, "99") : p.border).shadow_lg().tooltip(note.text).child(div$1().min_w(0).truncate().text_size(TEXT.meta).text_color(note.error ? p.crit : p.foreground).child(note.text)));
 }
 function lightsFooter(lights, p, a) {
 	return h_flex().id("panel-lights").flex_none().flex_wrap().gap(SPACE.xs).px(SIZE.pad).py(SPACE.md + 2).border_t(1).border_color(p.border).children(lights.map((l) => {
@@ -7913,21 +9155,23 @@ function lightsFooter(lights, p, a) {
 function renderPanel(m, cfg, warnings, p, state, a) {
 	const width = state.width || SIZE.panelWidth;
 	const inner = Math.max(240, width - SIZE.pad * 2);
+	const claudeTab = state.tab === "claude";
 	const net = state.tab === "network" ? state.network : null;
-	const lights = cfg.panel.lights && net === null ? m.lights : [];
+	const dates = state.tab === "dates" ? state.dates : null;
+	const lights = cfg.panel.lights && claudeTab ? m.lights : [];
 	const top = header(m, p, state, a);
 	const target = m.header.target;
 	const glideSection = glide(m, p, inner, state.glideSpan, a, cfg);
 	const saver = m.saver !== null && m.saver.key !== state.hiddenSaver ? m.saver : null;
 	const rangeAlone = !cfg.panel.speed && cfg.panel.range ? rangeRow(m, p) : null;
-	return v_flex().id("cockpit-panel").relative().w_full().max_h(state.maxHeight).when(state.menu !== null, (el) => el.min_h(Math.min(MENU_ROOM, state.maxHeight))).bg(p.popover).text_color(p.foreground).child(top.el).child(v_flex().id("panel-body").flex_initial().min_h(0).overflow_hidden().px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).when(net !== null, (el) => el.child(net ? renderNetwork(net.info, inner, p, net.actions) : div())).when(net === null && state.setup !== null, (el) => el.child(setupCard(m, state.setup ?? {
+	return v_flex().id("cockpit-panel").relative().w_full().max_h(state.maxHeight).when(state.menu !== null, (el) => el.min_h(Math.min(MENU_ROOM, state.maxHeight))).bg(p.popover).text_color(p.foreground).child(top.el).child(v_flex().id("panel-body").flex_initial().min_h(0).overflow_hidden().px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).when(net !== null, (el) => el.child(net ? renderNetwork(net.info, inner, p, net.actions) : div$1())).when(dates !== null, (el) => el.child(dates ? renderDates(dates.view, inner, p, dates.actions) : div$1())).when(claudeTab && state.setup !== null, (el) => el.child(setupCard(m, state.setup ?? {
 		placed: true,
 		note: null,
 		busy: false
-	}, p, a))).when(net === null && cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner))).when(net === null && rangeAlone !== null, (el) => el.child(rangeAlone ?? div())).when(net === null && cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a))).when(net === null && saver !== null, (el) => el.child(saver ? saverRow(saver, p, a) : div())).when(net === null && glideSection !== null, (el) => el.child(glideSection ?? div())).when(net === null && cfg.panel.agents, (el) => el.child(agents(m, cfg, p, a))).when(net === null && warnings.length > 0, (el) => el.child(control(div().id("panel-warnings").self_start().text_size(TEXT.meta).text_color(p.warn).hover((s) => s.opacity(.8)).child(`config.json has ${warnings.length === 1 ? "a problem" : `${warnings.length} problems`}: see Settings`), (cx) => a.settings(cx))))).when(lights.length > 0, (el) => el.child(lightsFooter(lights, p, a))).when(state.note !== null, (el) => el.child(noteToast(state.note ?? {
+	}, p, a))).when(claudeTab && cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner))).when(claudeTab && rangeAlone !== null, (el) => el.child(rangeAlone ?? div$1())).when(claudeTab && cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a))).when(claudeTab && saver !== null, (el) => el.child(saver ? saverRow(saver, p, a) : div$1())).when(claudeTab && glideSection !== null, (el) => el.child(glideSection ?? div$1())).when(claudeTab && cfg.panel.agents, (el) => el.child(agents(m, cfg, p, a))).when(claudeTab && warnings.length > 0, (el) => el.child(control(div$1().id("panel-warnings").self_start().text_size(TEXT.meta).text_color(p.warn).hover((s) => s.opacity(.8)).child(`config.json has ${warnings.length === 1 ? "a problem" : `${warnings.length} problems`}: see Settings`), (cx) => a.settings(cx))))).when(lights.length > 0, (el) => el.child(lightsFooter(lights, p, a))).when(state.note !== null, (el) => el.child(noteToast(state.note ?? {
 		text: "",
 		error: false
-	}, p))).when(net === null && state.menu !== null && target !== null, (el) => el.child(control(div().id("menu-backdrop").absolute().top(0).left(0).size_full(), (cx) => a.toggleMenu(null, cx))).child(headerMenu(state.menu ?? "model", target ?? NO_TARGET, top.layout, width, p, a)));
+	}, p))).when(claudeTab && state.menu !== null && target !== null, (el) => el.child(control(div$1().id("menu-backdrop").absolute().top(0).left(0).size_full(), (cx) => a.toggleMenu(null, cx))).child(headerMenu(state.menu ?? "model", target ?? NO_TARGET, top.layout, width, p, a)));
 }
 const NO_TARGET = {
 	terminal: "",
@@ -7987,7 +9231,7 @@ function fitWithRepeats(full, compact, available, o) {
 
 // src/ui/settings.ts
 function label(f, p) {
-	return v_flex().flex_1().min_w(0).gap(2).child(div().text_size(TEXT.body).text_color(p.foreground).child(f.label)).when(f.hint !== void 0, (el) => el.child(div().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(f.hint ?? "")));
+	return v_flex().flex_1().min_w(0).gap(2).child(div$1().text_size(TEXT.body).text_color(p.foreground).child(f.label)).when(f.hint !== void 0, (el) => el.child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(f.hint ?? "")));
 }
 function fieldRow(f, cfg, p, a) {
 	const value = getAt(cfg, f.path);
@@ -8006,13 +9250,13 @@ function claudeCard(info, p, a) {
 	const status = connected === true ? "Claude Code is connected" : connected === false ? "Claude Code isn't connected" : "Looking for Claude Code…";
 	const explain = connected === true ? "Each session's status line passes through cockpit-tap, which saves its usage numbers for Cockpit and prints exactly what your own status line prints." : "Cockpit reads your 5-hour and 7-day limits from Claude Code's status line. Connecting puts a small pass-through in front of yours in settings.json; it looks the same, and a backup is kept.";
 	const pending = c.pending;
-	const line = (tag, text, none) => h_flex().gap(SPACE.md).items_end().child(div().w(36).flex_none().text_size(TEXT.meta).text_color(p.dim).child(tag)).child(mono(text ?? none, TEXT.meta, text ? p.foreground : p.dim).flex_1().min_w(0).truncate().tooltip(text ?? none));
-	return v_flex().id("claude-card").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().gap(SPACE.md).items_center().child(div().size(8).flex_none().rounded(4).bg(connected === true ? p.ok : p.dim)).child(div().flex_1().min_w(0).text_size(TEXT.body).font_medium().child(status)).when(!pending && !c.busy && connected !== null, (el) => el.child(connected ? button("disconnect", "Disconnect…", "quiet", p, (cx) => a.prepare(cx, "disconnect")) : button("connect", "Connect…", "solid", p, (cx) => a.prepare(cx, "connect"))))).child(div().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(explain)).when(pending !== null, (el) => el.child(v_flex().id("connect-preview").gap(SPACE.sm).p(SPACE.md + 2).rounded(RADIUS.md).bg(p.popover).child(div().text_size(TEXT.meta).text_color(p.muted).truncate().tooltip(pending?.path ?? "").child(`statusLine in ${pending?.path ?? ""}`)).child(line("now", pending?.before ?? null, "no status line")).child(line("after", pending?.after ?? null, "no status line")).child(h_flex().gap(SPACE.md).justify_end().pt(SPACE.xs).child(button("cancel", "Cancel", "quiet", p, (cx) => a.cancel(cx))).child(button("apply", pending?.action === "disconnect" ? "Disconnect" : "Connect", pending?.action === "disconnect" ? "danger" : "solid", p, (cx) => a.apply(cx)))))).when(c.message !== null, (el) => el.child(div().text_size(TEXT.meta).text_color(c.error ? p.crit : p.ok).whitespace_normal().child(c.message ?? "")));
+	const line = (tag, text, none) => h_flex().gap(SPACE.md).items_end().child(div$1().w(36).flex_none().text_size(TEXT.meta).text_color(p.dim).child(tag)).child(mono(text ?? none, TEXT.meta, text ? p.foreground : p.dim).flex_1().min_w(0).truncate().tooltip(text ?? none));
+	return v_flex().id("claude-card").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().gap(SPACE.md).items_center().child(div$1().size(8).flex_none().rounded(4).bg(connected === true ? p.ok : p.dim)).child(div$1().flex_1().min_w(0).text_size(TEXT.body).font_medium().child(status)).when(!pending && !c.busy && connected !== null, (el) => el.child(connected ? button("disconnect", "Disconnect…", "quiet", p, (cx) => a.prepare(cx, "disconnect")) : button("connect", "Connect…", "solid", p, (cx) => a.prepare(cx, "connect"))))).child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(explain)).when(pending !== null, (el) => el.child(v_flex().id("connect-preview").gap(SPACE.sm).p(SPACE.md + 2).rounded(RADIUS.md).bg(p.popover).child(div$1().text_size(TEXT.meta).text_color(p.muted).truncate().tooltip(pending?.path ?? "").child(`statusLine in ${pending?.path ?? ""}`)).child(line("now", pending?.before ?? null, "no status line")).child(line("after", pending?.after ?? null, "no status line")).child(h_flex().gap(SPACE.md).justify_end().pt(SPACE.xs).child(button("cancel", "Cancel", "quiet", p, (cx) => a.cancel(cx))).child(button("apply", pending?.action === "disconnect" ? "Disconnect" : "Connect", pending?.action === "disconnect" ? "danger" : "solid", p, (cx) => a.apply(cx)))))).when(c.message !== null, (el) => el.child(div$1().text_size(TEXT.meta).text_color(c.error ? p.crit : p.ok).whitespace_normal().child(c.message ?? "")));
 }
 function statusBarCard(s, p, a) {
-	return v_flex().id("status-bar-card").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().gap(SPACE.md).items_center().child(div().size(8).flex_none().rounded(4).bg(s.placed ? p.ok : p.dim)).child(div().flex_1().min_w(0).text_size(TEXT.body).font_medium().child(s.placed ? "Cockpit is in your status bar" : "Cockpit isn't in your status bar")).child(s.placed ? button("remove-strip", "Remove", "quiet", p, (cx) => a.removeFromStatusBar(cx)) : button("add-strip", s.busy ? "Adding…" : "Add to status bar", "solid", p, (cx) => {
+	return v_flex().id("status-bar-card").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().gap(SPACE.md).items_center().child(div$1().size(8).flex_none().rounded(4).bg(s.placed ? p.ok : p.dim)).child(div$1().flex_1().min_w(0).text_size(TEXT.body).font_medium().child(s.placed ? "Cockpit is in your status bar" : "Cockpit isn't in your status bar")).child(s.placed ? button("remove-strip", "Remove", "quiet", p, (cx) => a.removeFromStatusBar(cx)) : button("add-strip", s.busy ? "Adding…" : "Add to status bar", "solid", p, (cx) => {
 		if (!s.busy) a.addToStatusBar(cx);
-	}))).child(div().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(s.placed ? `In the layout "${s.layout}". Remove puts its status bar back as it was; the panel still opens from the palette.` : "At its right end, next to Herdr's own status. On one of Herdr's own layouts, Cockpit goes into a copy of it.")).when(s.note !== null, (el) => el.child(div().text_size(TEXT.meta).text_color(s.note?.ok ? p.ok : p.crit).whitespace_normal().child(s.note?.text ?? "")));
+	}))).child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(s.placed ? `In the layout "${s.layout}". Remove puts its status bar back as it was; the panel still opens from the palette.` : "At its right end, next to Herdr's own status. On one of Herdr's own layouts, Cockpit goes into a copy of it.")).when(s.note !== null, (el) => el.child(div$1().text_size(TEXT.meta).text_color(s.note?.ok ? p.ok : p.crit).whitespace_normal().child(s.note?.text ?? "")));
 }
 /** What the update card says, and its dot, for the updater's state. */
 function updateWords(u, cfg) {
@@ -8079,7 +9323,7 @@ function updateCard(u, cfg, p, a) {
 	const install = !u.dev && (u.status === "available" || u.status === "failed");
 	const notes = u.notesUrl !== null || u.latest !== null;
 	const dot = words.level === "ok" ? p.ok : words.level === "warn" ? p.warn : words.level === "crit" ? p.crit : p.dim;
-	return v_flex().id("update-card").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().gap(SPACE.md).items_center().child(div().size(8).flex_none().rounded(4).bg(dot)).child(div().flex_1().min_w(0).text_size(TEXT.body).font_medium().child(words.title)).when(notes && !busy, (el) => el.child(button("whats-new", "What's new", "quiet", p, (cx) => a.whatsNew(cx)))).when(!busy, (el) => el.child(install ? button("update-now", u.status === "failed" ? "Try again" : "Update now", "solid", p, (cx) => a.checkUpdates(cx, true)) : button("check-updates", "Check now", "quiet", p, (cx) => a.checkUpdates(cx, false))))).child(div().text_size(TEXT.meta).text_color(words.level === "crit" ? p.crit : p.muted).whitespace_normal().child(words.line));
+	return v_flex().id("update-card").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().gap(SPACE.md).items_center().child(div$1().size(8).flex_none().rounded(4).bg(dot)).child(div$1().flex_1().min_w(0).text_size(TEXT.body).font_medium().child(words.title)).when(notes && !busy, (el) => el.child(button("whats-new", "What's new", "quiet", p, (cx) => a.whatsNew(cx)))).when(!busy, (el) => el.child(install ? button("update-now", u.status === "failed" ? "Try again" : "Update now", "solid", p, (cx) => a.checkUpdates(cx, true)) : button("check-updates", "Check now", "quiet", p, (cx) => a.checkUpdates(cx, false))))).child(div$1().text_size(TEXT.meta).text_color(words.level === "crit" ? p.crit : p.muted).whitespace_normal().child(words.line));
 }
 /** Settings, `height` tall (the panel's own height, so the window keeps its size); the list scrolls. */
 function renderSettings(info, p, a, height) {
@@ -8091,13 +9335,13 @@ function renderSettings(info, p, a, height) {
 		title: s.title,
 		rows: s.fields.map((f) => fieldRow(f, info.config, p, a)).filter((r) => r !== null)
 	})).filter((g) => g.rows.length > 0);
-	return v_flex().id("cockpit-settings").w_full().h(height).bg(p.popover).text_color(p.foreground).child(h_flex().id("settings-header").flex_none().h(SIZE.header).pl(SPACE.md + 2).pr(SPACE.md + 2).gap(SPACE.xs).items_center().border_b(1).border_color(p.border).child(iconButton("back", "back", "Back to the instruments", p, (cx) => a.back(cx))).child(div().text_size(TEXT.title).font_semibold().child("Settings")).child(div().flex_1()).when(a.close !== null, (el) => el.child(iconButton("close-settings", "close", "Close", p, () => a.close?.())))).child(h_flex().id("settings-tabs").flex_none().px(SIZE.pad).py(SPACE.md).border_b(1).border_color(p.border).child(segmented("settings-tab", SETTINGS_TABS.map((t) => ({
+	return v_flex().id("cockpit-settings").w_full().h(height).bg(p.popover).text_color(p.foreground).child(h_flex().id("settings-header").flex_none().h(SIZE.header).pl(SPACE.md + 2).pr(SPACE.md + 2).gap(SPACE.xs).items_center().border_b(1).border_color(p.border).child(iconButton("back", "back", "Back to the instruments", p, (cx) => a.back(cx))).child(div$1().text_size(TEXT.title).font_semibold().child("Settings")).child(div$1().flex_1()).when(a.close !== null, (el) => el.child(iconButton("close-settings", "close", "Close", p, () => a.close?.())))).child(h_flex().id("settings-tabs").flex_none().px(SIZE.pad).py(SPACE.md).border_b(1).border_color(p.border).child(segmented("settings-tab", SETTINGS_TABS.map((t) => ({
 		value: t.id,
 		label: t.label
 	})), info.tab, p, (v, cx) => {
 		const next = SETTINGS_TABS.find((t) => t.id === v);
 		if (next) a.tab(next.id, cx);
-	}))).child(v_flex().id("settings-body").flex_1().min_h(0).overflow_y_scrollbar().px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).when(general, (el) => el.child(claudeCard(info, p, a)).child(statusBarCard(info.placement, p, a))).children(groups.map((g) => v_flex().id(`group-${g.title}`).gap(2).child(sectionTitle(g.title, p)).when(g.title === "Updates", (el) => el.child(div().pt(SPACE.xs).pb(SPACE.sm).child(updateCard(info.update, info.config, p, a)))).children(g.rows))).when(info.warnings.length > 0, (el) => el.child(v_flex().id("warnings").gap(SPACE.xs).child(div().text_size(TEXT.section).font_medium().text_color(p.warn).child("Problems in config.json")).children(info.warnings.map((w, i) => div().id(`warning-${i}`).text_size(TEXT.meta).text_color(p.warn).whitespace_normal().child(w))))).when(general, (el) => el.child(v_flex().id("file-note").gap(SPACE.md).pt(SPACE.md).border_t(1).border_color(p.border).child(div().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child("More settings, such as the tape scale, the color thresholds and the Claude Code folder, are in config.json. Edits there apply at once.")).child(mono(info.configFile, TEXT.meta, p.dim).truncate().tooltip(info.configFile)).child(h_flex().child(button("reset", "Reset to defaults", "quiet", p, (cx) => a.reset(cx)))))));
+	}))).child(v_flex().id("settings-body").flex_1().min_h(0).overflow_y_scrollbar().px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).when(general, (el) => el.child(claudeCard(info, p, a)).child(statusBarCard(info.placement, p, a))).children(groups.map((g) => v_flex().id(`group-${g.title}`).gap(2).child(sectionTitle(g.title, p)).when(g.title === "Updates", (el) => el.child(div$1().pt(SPACE.xs).pb(SPACE.sm).child(updateCard(info.update, info.config, p, a)))).children(g.rows))).when(info.warnings.length > 0, (el) => el.child(v_flex().id("warnings").gap(SPACE.xs).child(div$1().text_size(TEXT.section).font_medium().text_color(p.warn).child("Problems in config.json")).children(info.warnings.map((w, i) => div$1().id(`warning-${i}`).text_size(TEXT.meta).text_color(p.warn).whitespace_normal().child(w))))).when(general, (el) => el.child(v_flex().id("file-note").gap(SPACE.md).pt(SPACE.md).border_t(1).border_color(p.border).child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child("More settings, such as the tape scale, the color thresholds and the Claude Code folder, are in config.json. Edits there apply at once.")).child(mono(info.configFile, TEXT.meta, p.dim).truncate().tooltip(info.configFile)).child(h_flex().child(button("reset", "Reset to defaults", "quiet", p, (cx) => a.reset(cx)))))));
 }
 
 // src/ui/strip.ts
@@ -8137,7 +9381,7 @@ function fuelItem(f, p, cfg, withReset) {
 		key: f.id,
 		priority: f.id === "fiveHour" ? PRIORITY.fiveHour : PRIORITY.sevenDay,
 		width: textWidth(f.short) + INNER + 34 + INNER + textWidth(pct, true) + (glide ? 4 + textWidth("▲") : 0) + (range ? INNER + textWidth(range.label, true) : 0) + (reset ? INNER + textWidth(reset) : 0),
-		el: h_flex().id(`strip-${f.id}`).flex_none().gap(INNER).items_center().tooltip(tip).child(div().child(f.short)).child(bar(`strip-${f.id}-bar`, 34, 4, f.fraction, color, p)).child(h_flex().gap(4).items_center().child(mono(pct, TEXT.strip, f.level === "ok" ? p.foreground : color)).when(glide !== null, (el) => el.child(div().text_size(TEXT.strip - 2).text_color(glide?.mark === "on" ? p.ok : quietColor(p, glide?.level ?? "idle")).child(glide?.symbol ?? "")))).when(range !== null, (el) => el.child(mono(range?.label ?? "", TEXT.strip, quietColor(p, range?.level ?? "ok")))).when(reset !== null, (el) => el.child(div().text_color(p.dim).child(reset ?? "")))
+		el: h_flex().id(`strip-${f.id}`).flex_none().gap(INNER).items_center().tooltip(tip).child(div$1().child(f.short)).child(bar(`strip-${f.id}-bar`, 34, 4, f.fraction, color, p)).child(h_flex().gap(4).items_center().child(mono(pct, TEXT.strip, f.level === "ok" ? p.foreground : color)).when(glide !== null, (el) => el.child(div$1().text_size(TEXT.strip - 2).text_color(glide?.mark === "on" ? p.ok : quietColor(p, glide?.level ?? "idle")).child(glide?.symbol ?? "")))).when(range !== null, (el) => el.child(mono(range?.label ?? "", TEXT.strip, quietColor(p, range?.level ?? "ok")))).when(reset !== null, (el) => el.child(div$1().text_color(p.dim).child(reset ?? "")))
 	};
 }
 function items(m, cfg, p, withResets, a, net) {
@@ -8160,7 +9404,7 @@ function items(m, cfg, p, withResets, a, net) {
 				limitFraction: t.limitFraction,
 				level: t.level,
 				p
-			})).child(h_flex().items_center().child(mono(t.label, TEXT.strip, color)).child(div().child(t.shortUnit)))
+			})).child(h_flex().items_center().child(mono(t.label, TEXT.strip, color)).child(div$1().child(t.shortUnit)))
 		});
 	}
 	if (s.fiveHour && m.fiveHour) out.push(fuelItem(m.fiveHour, p, cfg, withResets && s.resetTimes));
@@ -8178,7 +9422,7 @@ function items(m, cfg, p, withResets, a, net) {
 			key: "context",
 			priority: PRIORITY.context,
 			width: textWidth("ctx") + 5 + textWidth(pct, true),
-			el: h_flex().id("strip-context").flex_none().gap(5).items_center().tooltip(`Context${c.of ? ` of ${c.of}` : ""}: ${pct} full`).child(div().child("ctx")).child(mono(pct, TEXT.strip, c.level === "ok" ? p.foreground : levelColor(p, c.level)))
+			el: h_flex().id("strip-context").flex_none().gap(5).items_center().tooltip(`Context${c.of ? ` of ${c.of}` : ""}: ${pct} full`).child(div$1().child("ctx")).child(mono(pct, TEXT.strip, c.level === "ok" ? p.foreground : levelColor(p, c.level)))
 		});
 	}
 	if (m.spare) {
@@ -8187,7 +9431,7 @@ function items(m, cfg, p, withResets, a, net) {
 			key: "light-spare",
 			priority: PRIORITY.light,
 			width: 11 + textWidth(word),
-			el: h_flex().id("strip-spare").flex_none().gap(5).items_center().tooltip(m.spare.detail).child(div().size(6).rounded(3).bg(p.ok)).child(div().text_color(p.ok).child(word))
+			el: h_flex().id("strip-spare").flex_none().gap(5).items_center().tooltip(m.spare.detail).child(div$1().size(6).rounded(3).bg(p.ok)).child(div$1().text_color(p.ok).child(word))
 		});
 	}
 	if (net) {
@@ -8197,13 +9441,13 @@ function items(m, cfg, p, withResets, a, net) {
 			key: "light-net",
 			priority: PRIORITY.light,
 			width: 11 + textWidth(word),
-			el: control(h_flex().id("strip-light-net").flex_none().gap(5).items_center().tooltip(`${net.detail} Click for the Network tab.`).hover((st) => st.opacity(.8)).child(div().size(6).rounded(3).bg(color)).child(div().text_color(color).child(word)), (cx) => a.network(cx))
+			el: control(h_flex().id("strip-light-net").flex_none().gap(5).items_center().tooltip(`${net.detail} Click for the Network tab.`).hover((st) => st.opacity(.8)).child(div$1().size(6).rounded(3).bg(color)).child(div$1().text_color(color).child(word)), (cx) => a.network(cx))
 		});
 	}
 	if (s.lights) for (const l of m.lights.filter((x) => x.on)) {
 		const color = levelColor(p, l.level);
 		const word = l.value ? `${l.label.toLowerCase()} ${l.value}` : l.label.toLowerCase();
-		const pill = h_flex().id(`strip-light-${l.id}`).flex_none().gap(5).items_center().tooltip(l.action ? `${l.detail} Click to ${l.action.kind === "open" ? "open the page" : "go there"}.` : l.detail).child(div().size(6).rounded(3).bg(color)).child(div().text_color(color).child(word));
+		const pill = h_flex().id(`strip-light-${l.id}`).flex_none().gap(5).items_center().tooltip(l.action ? `${l.detail} Click to ${l.action.kind === "open" ? "open the page" : "go there"}.` : l.detail).child(div$1().size(6).rounded(3).bg(color)).child(div$1().text_color(color).child(word));
 		const action = l.action;
 		out.push({
 			key: `light-${l.id}`,
@@ -8229,7 +9473,7 @@ function renderStrip(m, cfg, p, width, a, net = null) {
 	});
 	const content = [
 		...shown.length === 0 || m.quiet ? [icon("gauge", 13, p.muted)] : [],
-		...shown.length === 0 && !m.quiet ? [div().child("Cockpit")] : [],
+		...shown.length === 0 && !m.quiet ? [div$1().child("Cockpit")] : [],
 		...shown.map((i) => i.el)
 	];
 	return h_flex().id("cockpit-strip").size_full().justify_end().items_center().overflow_hidden().bg(p.chrome).border_t(1).border_color(p.border).text_size(TEXT.strip).text_color(p.muted).child(h_flex().id("cockpit-instruments").h_full().flex_none().pl(PAD).pr(PAD).gap(GAP).items_center().border_l(1).border_color(p.border).cursor_pointer().hover((st) => st.bg(p.hover)).on_click((_e, cx) => a.open(cx, "main")).children(content));
@@ -8260,6 +9504,8 @@ const SETUP_NOTE_MS = 6e4;
 const FLASH_MS = 2500;
 /** The Network tab's height before it has been measured (measured). */
 const NET_GUESS = 560;
+/** The Dates tab's height before it has been measured, with three calendars (measured). */
+const DATES_GUESS = 400;
 /**
 * The panel's tab, the limit its glide chart shows and Settings' tab, shared
 * by every copy; the panel's two are kept across restarts (ui.json).
@@ -8272,6 +9518,10 @@ let tabRead = false;
 let settingsTab = "general";
 /** The Network tab's height as last measured, to open it in the right place. */
 let netFit = null;
+/** The same for the Dates tab. */
+let datesFit = null;
+/** The Dates tab's view, worked out again when the day or its settings change. */
+let datesMemo = null;
 /** Reads what the panel showed last, once per start; meanwhile tidies what the old way left. */
 function readTab(cx) {
 	if (tabRead) return;
@@ -8390,10 +9640,11 @@ var Cockpit = class extends View {
 				this.page = "settings";
 				return;
 			}
-			if ((c === "network" || c === "speedtest" || c === "claude") && hub.strips.size > 0) return;
+			if ((c === "network" || c === "speedtest" || c === "claude" || c === "dates") && hub.strips.size > 0) return;
 			if (hub.strips.size > 0 || c === "panel") return;
 		}
 		if (c === "network") this.openNetwork();
+		else if (c === "dates") this.openDates();
 		else if (c === "claude") {
 			useTab("claude");
 			this.open("main", true);
@@ -8423,7 +9674,7 @@ var Cockpit = class extends View {
 			hub.panelOverlay = null;
 			if (page === "main" && !keepOpen) return;
 		}
-		this.place(page, this.expectedHeight());
+		this.place(page, page === "settings" ? this.settingsHeight() : this.expectedHeight());
 	}
 	/**
 	* Opens the panel window on `page`, placed for `height`: Herdr makes the
@@ -8469,11 +9720,48 @@ var Cockpit = class extends View {
 		useTab("network");
 		this.open("main", true);
 	}
+	/** Opens the panel on its Dates tab (`cockpit.dates`). */
+	openDates() {
+		useTab("dates");
+		this.open("main", true);
+	}
 	/** How tall the panel's main page will be, from its last measured height. */
 	expectedHeight() {
 		if (panelTab === "network") return Math.min(this.room(), netFit ?? NET_GUESS);
+		if (panelTab === "dates") return Math.min(this.room(), datesFit ?? DATES_GUESS);
+		return this.instrumentsHeight();
+	}
+	/** How tall the Claude tab will be. */
+	instrumentsHeight() {
 		const rowPx = hub.shownConfig().agents.doing ? SIZE.row2 : SIZE.row;
 		return Math.min(this.room(), expectedHeight(hub.panelFit, this.rowSlots(), rowPx, FIRST_GUESS));
+	}
+	/**
+	* How tall Settings opens: as tall as the tab it opens from, so the window
+	* keeps its size, but never shorter than the Claude tab. The Dates tab
+	* before a calendar is picked would squeeze it.
+	*/
+	settingsHeight() {
+		return Math.max(this.expectedHeight(), this.instrumentsHeight());
+	}
+	/**
+	* Turns this panel to Settings. A window placed for a shorter tab opens
+	* again as tall as Settings: Herdr keeps a window's top edge, so it can't
+	* grow upward by itself.
+	*/
+	toSettings(cx) {
+		this.page = "settings";
+		this.menu = null;
+		cx.notify();
+		if (!this.inWindow || this.placedFor === null || this.dragged) return;
+		const height = this.settingsHeight();
+		if (height - this.placedFor <= REFIT_PX) return;
+		cx.spawn(async () => {
+			if (this.overlay === null || hub.panelOverlay !== this.overlay) return;
+			closeOverlay(this.overlay);
+			hub.panelOverlay = null;
+			this.place("settings", height);
+		});
 	}
 	/**
 	* The main page measured `height` tall. Keeps it for the next panel and,
@@ -8483,6 +9771,7 @@ var Cockpit = class extends View {
 	measured(height, cx) {
 		if (this.menu !== null) return;
 		if (panelTab === "network") netFit = height;
+		else if (panelTab === "dates") datesFit = height;
 		else hub.panelFit = {
 			height,
 			rows: this.rowSlots()
@@ -8518,11 +9807,10 @@ var Cockpit = class extends View {
 	panelActions() {
 		return {
 			settings: (cx) => {
-				this.page = "settings";
 				if (updater.waiting) settingsTab = "general";
 				else if (panelTab === "network") settingsTab = "network";
-				this.menu = null;
-				cx.notify();
+				else if (panelTab === "dates") settingsTab = "dates";
+				this.toSettings(cx);
 			},
 			tab: (tab, cx) => {
 				if (tab === panelTab) return;
@@ -8671,6 +9959,29 @@ var Cockpit = class extends View {
 			checked: checkedWords(check, cfg.display.clock)
 		};
 	}
+	/** The Dates tab: the calendars and kinds picked in Settings (every calendar in demo mode). */
+	dates(cfg) {
+		const today = localDay(Date.now() / 1e3);
+		const calendars = CALENDARS.filter((c) => cfg.calendars[c.id] === true);
+		const kinds = DATE_KINDS.filter((k) => cfg.dates[k]);
+		const key = `${today} ${calendars.map((c) => c.id).join(",")} ${kinds.join(",")}`;
+		if (datesMemo?.key !== key) datesMemo = {
+			key,
+			view: datesView(calendars, kinds, today)
+		};
+		return {
+			view: datesMemo.view,
+			actions: {
+				open: (url) => {
+					if (!hub.demo) hub.openUrl(url);
+				},
+				settings: (cx) => {
+					settingsTab = "dates";
+					this.toSettings(cx);
+				}
+			}
+		};
+	}
 	settingsActions() {
 		return {
 			close: this.inWindow ? () => this.closeSelf() : null,
@@ -8741,7 +10052,7 @@ var Cockpit = class extends View {
 			},
 			tab: settingsTab,
 			update: updater.state
-		}, p, this.settingsActions(), Math.min(this.room(), this.placedFor ?? hub.panelFit?.height ?? this.expectedHeight())).on_size_change(onSize);
+		}, p, this.settingsActions(), Math.min(this.room(), this.placedFor ?? this.settingsHeight())).on_size_change(onSize);
 		return renderPanel(hub.model(), cfg, hub.warnings, p, {
 			width: this.width,
 			maxHeight: this.room(),
@@ -8752,6 +10063,7 @@ var Cockpit = class extends View {
 			glideSpan,
 			hiddenSaver,
 			network: panelTab === "network" ? this.network(cfg) : null,
+			dates: panelTab === "dates" ? this.dates(cfg) : null,
 			updateWaiting: updater.waiting
 		}, this.panelActions()).on_mouse_down("left", (e) => {
 			this.pressedAt = e.position;

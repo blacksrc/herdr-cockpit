@@ -14,6 +14,8 @@
 // Weekdays are mon, tue, wed, thu, fri, sat and sun. A date whose rule can't be
 // read is skipped; checkCalendar() names it.
 
+import { MONTHS, WEEKDAYS } from "./format.ts";
+
 export type DateKind = "dayOff" | "flag" | "tradition" | "people";
 
 /** In the order Settings lists them. */
@@ -24,6 +26,14 @@ export const KIND_LABELS: Readonly<Record<DateKind, string>> = {
   flag: "Flag and national days",
   tradition: "Traditions and food days",
   people: "People's days",
+};
+
+/** One of a kind, in a sentence: "Swedish · day off". */
+const KIND_WORDS: Readonly<Record<DateKind, string>> = {
+  dayOff: "day off",
+  flag: "flag or national day",
+  tradition: "tradition",
+  people: "people's day",
 };
 
 export interface DateEntry {
@@ -44,6 +54,8 @@ export interface Calendar {
   id: string;
   /** Its lane's label and its checkbox in Settings: "Swedish". */
   label: string;
+  /** What it holds, for its checkbox in Settings. */
+  about: string;
   /** Added to a date's name for a web search: "Sweden". */
   searchWord: string;
   dates: readonly DateEntry[];
@@ -157,7 +169,8 @@ export interface When {
   every: { from: number; step: number } | null;
 }
 
-const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+/** As rules spell them, 0 for Sunday. */
+const RULE_WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 const MONTH_DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function gregorian(month: number, day: number): boolean {
@@ -186,14 +199,14 @@ function parseRule(text: string): Rule | null {
   }
   m = /^([a-z]{3}):(\d\d)-(\d\d)$/.exec(text);
   if (m) {
-    const wd = WEEKDAYS.indexOf(m[1] ?? "");
+    const wd = RULE_WEEKDAYS.indexOf(m[1] ?? "");
     const month = Number(m[2]);
     const day = Number(m[3]);
     return wd >= 0 && gregorian(month, day) ? { type: "onOrAfter", weekday: wd, month, day } : null;
   }
   m = /^([1-5]|last)-([a-z]{3}):(\d\d)$/.exec(text);
   if (m) {
-    const wd = WEEKDAYS.indexOf(m[2] ?? "");
+    const wd = RULE_WEEKDAYS.indexOf(m[2] ?? "");
     const month = Number(m[3]);
     const nth = m[1] === "last" ? 0 : Number(m[1]);
     return wd >= 0 && month >= 1 && month <= 12 ? { type: "nth", weekday: wd, month, nth } : null;
@@ -319,4 +332,166 @@ export function checkCalendar(calendar: Calendar): string[] {
     }
   }
   return out;
+}
+
+// ---- the Dates tab -------------------------------------------------------------
+
+/** How many days the chart shows, from today. */
+export const CHART_DAYS = 28;
+/** How many dates the list under the chart shows. */
+export const LIST_ROWS = 8;
+/** How far ahead the list looks: a year, so every date turns up. */
+const LIST_DAYS = 400;
+
+/** A day with dates on a calendar's lane. */
+export interface DatesMark {
+  /** Days from today, 0 to CHART_DAYS - 1. */
+  index: number;
+  /** How many dates fall that day. */
+  count: number;
+  /** One of them is a day off. */
+  dayOff: boolean;
+  tip: string;
+}
+
+export interface DatesLane {
+  id: string;
+  label: string;
+  marks: DatesMark[];
+  /** Its label's tooltip. */
+  tip: string;
+}
+
+export interface DatesRow {
+  /** "Today", "Tomorrow" or "Thu 31 Dec". */
+  date: string;
+  name: string;
+  about: string | null;
+  /** On the right: "Swedish", or "Swedish · in 6 days" after tomorrow. */
+  aside: string;
+  today: boolean;
+  dayOff: boolean;
+  /** Its web search. */
+  url: string;
+  tip: string;
+}
+
+export interface DatesView {
+  /** The header's "Fri 25 Dec". */
+  today: string;
+  /** No calendar is picked in Settings. */
+  noCalendars: boolean;
+  /** Every kind of date is turned off in Settings. */
+  noKinds: boolean;
+  /** One per calendar picked, in Settings' order. */
+  lanes: DatesLane[];
+  /** Under the chart, a label each week: days from today. */
+  ticks: Array<{ index: number; label: string }>;
+  /** The chart's Saturdays and Sundays: days from today. */
+  weekends: number[];
+  /** The next dates, soonest first: some past the chart's four weeks. */
+  list: DatesRow[];
+}
+
+/** "Fri 25 Dec". */
+export function dateLabel(day: number): string {
+  const [, m, d] = civil(day);
+  return `${WEEKDAYS[weekday(day)] ?? ""} ${d} ${MONTHS[m - 1] ?? ""}`;
+}
+
+/** "today", "tomorrow", "in 6 days", "in 3 weeks", "in 4 months". */
+export function untilLabel(days: number): string {
+  if (days <= 0) return "today";
+  if (days === 1) return "tomorrow";
+  if (days < 14) return `in ${days} days`;
+  if (days < 60) return `in ${Math.round(days / 7)} weeks`;
+  return `in ${Math.round(days / 30)} months`;
+}
+
+/** What a date says about itself: a weekday off says what it stands in for. */
+function aboutOf(hit: DateHit): string | null {
+  return hit.substitute ? "substitute day" : (hit.entry.about ?? null);
+}
+
+/** "Juldagen (Christmas Day)". */
+function titleOf(hit: DateHit): string {
+  const about = aboutOf(hit);
+  return about ? `${hit.entry.name} (${about})` : hit.entry.name;
+}
+
+function whenOn(day: number, today: number): string {
+  const n = day - today;
+  return n === 0 ? "today" : n === 1 ? "tomorrow" : untilLabel(n);
+}
+
+/**
+ * The Dates tab: the next four weeks on a lane per calendar, and the next
+ * dates in a list, keeping only the kinds picked.
+ */
+export function datesView(
+  calendars: readonly Calendar[],
+  kinds: readonly DateKind[],
+  today: number,
+): DatesView {
+  const wanted = new Set(kinds);
+  const picked = (h: DateHit) => wanted.has(h.entry.kind);
+  const soon =
+    calendars.length > 0 && wanted.size > 0
+      ? datesBetween(calendars, today, today + LIST_DAYS).filter(picked)
+      : [];
+  const chart = soon.filter((h) => h.day < today + CHART_DAYS);
+
+  const lanes = calendars.map((calendar): DatesLane => {
+    const byDay = new Map<number, DateHit[]>();
+    for (const h of chart) {
+      if (h.calendar === calendar) byDay.set(h.day, [...(byDay.get(h.day) ?? []), h]);
+    }
+    const marks = [...byDay].map(([day, hits]): DatesMark => ({
+      index: day - today,
+      count: hits.length,
+      dayOff: hits.some((h) => h.entry.kind === "dayOff"),
+      tip: `${dateLabel(day)}, ${whenOn(day, today)}: ${hits.map(titleOf).join(" · ")}`,
+    }));
+    const n = marks.reduce((sum, m) => sum + m.count, 0);
+    const tip =
+      n === 0
+        ? `${calendar.label}: nothing in the next four weeks`
+        : `${calendar.label}: ${n === 1 ? "one date" : `${n} dates`} in the next four weeks`;
+    return { id: calendar.id, label: calendar.label, marks, tip };
+  });
+
+  const list = soon.slice(0, LIST_ROWS).map((h): DatesRow => {
+    const n = h.day - today;
+    const when = whenOn(h.day, today);
+    const kind = KIND_WORDS[h.entry.kind];
+    return {
+      date: n === 0 ? "Today" : n === 1 ? "Tomorrow" : dateLabel(h.day),
+      name: h.entry.name,
+      about: aboutOf(h),
+      aside: n <= 1 ? h.calendar.label : `${h.calendar.label} · ${when}`,
+      today: n === 0,
+      dayOff: h.entry.kind === "dayOff",
+      url: searchUrl(h),
+      tip: `${dateLabel(h.day)}, ${when} · ${h.calendar.label} · ${kind}. Click to look it up on the web.`,
+    };
+  });
+
+  const ticks = [0, 7, 14, 21].map((index) => {
+    const [, m, d] = civil(today + index);
+    return { index, label: index === 0 ? "today" : `${d} ${MONTHS[m - 1] ?? ""}` };
+  });
+  const weekends: number[] = [];
+  for (let i = 0; i < CHART_DAYS; i++) {
+    const wd = weekday(today + i);
+    if (wd === 0 || wd === 6) weekends.push(i);
+  }
+  return {
+    today: dateLabel(today),
+    noCalendars: calendars.length === 0,
+    noKinds: wanted.size === 0,
+    lanes,
+    ticks,
+    weekends,
+    list,
+  };
 }

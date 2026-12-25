@@ -36,6 +36,8 @@ import {
   tapeTicks,
   type MenuItem,
 } from "./parts.ts";
+import type { DatesView } from "../core/dates.ts";
+import { renderDates, type DatesActions } from "./dates.ts";
 import { renderNetwork, type NetworkActions, type NetworkInfo } from "./network.ts";
 import { alpha, levelColor, MONO, type Palette } from "./theme.ts";
 import { baselineLift, RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
@@ -54,8 +56,8 @@ const CHART_HEIGHT = 64;
 const NOTE_HEIGHT = 30;
 
 export type MenuKind = "model" | "effort";
-/** The panel's tabs: Claude's instruments, and the network tool. */
-export type PanelTab = "claude" | "network";
+/** The panel's tabs: Claude's instruments, the network tool, and the calendars' dates. */
+export type PanelTab = "claude" | "network" | "dates";
 /** What the chart under the fuel gauges shows: a limit's glide path, or daily use. */
 export type GlideSpan = "fiveHour" | "sevenDay" | "days";
 
@@ -107,8 +109,10 @@ export interface PanelState {
   hiddenSaver: string | null;
   /** A Cockpit update waits for a click, or failed: a dot on the Settings icon. */
   updateWaiting: boolean;
-  /** The Network tab's facts and controls, and when it last checked; null on the Claude tab. */
+  /** The Network tab's facts and controls, and when it last checked; null on the other tabs. */
   network: { info: NetworkInfo; actions: NetworkActions; checked: string | null } | null;
+  /** The Dates tab's view and controls; null on the other tabs. */
+  dates: { view: DatesView; actions: DatesActions } | null;
 }
 
 /** Claude Code's model aliases: each picks that family's latest model. */
@@ -173,6 +177,7 @@ interface HeaderLayout {
 const TABS: readonly Choice[] = [
   { value: "claude", label: "Claude" },
   { value: "network", label: "Network" },
+  { value: "dates", label: "Dates" },
 ];
 
 /** About how wide the tabs are: their labels, padding and the gaps between. */
@@ -206,7 +211,7 @@ function header(
     .gap(SPACE.md)
     .child(
       segmented("panel-tabs", TABS, state.tab, p, (v, cx) =>
-        a.tab(v === "network" ? "network" : "claude", cx),
+        a.tab(v === "network" ? "network" : v === "dates" ? "dates" : "claude", cx),
       ),
     );
   const small = (text: string) =>
@@ -254,7 +259,9 @@ function header(
     ? m.header.updated === null || chips
       ? null
       : `updated ${m.header.updated}`
-    : (state.network?.checked ?? null);
+    : state.tab === "network"
+      ? (state.network?.checked ?? null)
+      : (state.dates?.view.today ?? null);
   if (aside !== null) {
     group = group.child(
       div().min_w(0).truncate().text_size(TEXT.meta).text_color(p.dim).child(aside),
@@ -277,7 +284,7 @@ function header(
       h_flex()
         .flex_none()
         .gap(2)
-        .when(!claude, (el) =>
+        .when(state.tab === "network", (el) =>
           el.child(iconButton("net-refresh", "refresh", "Check again", p, (cx) => a.refresh(cx))),
         )
         .child(
@@ -1312,8 +1319,10 @@ export function renderPanel(
 ): NativeElement {
   const width = state.width || SIZE.panelWidth;
   const inner = Math.max(240, width - SIZE.pad * 2);
+  const claudeTab = state.tab === "claude";
   const net = state.tab === "network" ? state.network : null;
-  const lights = cfg.panel.lights && net === null ? m.lights : [];
+  const dates = state.tab === "dates" ? state.dates : null;
+  const lights = cfg.panel.lights && claudeTab ? m.lights : [];
   const top = header(m, p, state, a);
   const target = m.header.target;
   const glideSection = glide(m, p, inner, state.glideSpan, a, cfg);
@@ -1344,18 +1353,19 @@ export function renderPanel(
         .when(net !== null, (el) =>
           el.child(net ? renderNetwork(net.info, inner, p, net.actions) : div()),
         )
-        .when(net === null && state.setup !== null, (el) =>
+        .when(dates !== null, (el) =>
+          el.child(dates ? renderDates(dates.view, inner, p, dates.actions) : div()),
+        )
+        .when(claudeTab && state.setup !== null, (el) =>
           el.child(setupCard(m, state.setup ?? { placed: true, note: null, busy: false }, p, a)),
         )
-        .when(net === null && cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner)))
-        .when(net === null && rangeAlone !== null, (el) => el.child(rangeAlone ?? div()))
-        .when(net === null && cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a)))
-        .when(net === null && saver !== null, (el) =>
-          el.child(saver ? saverRow(saver, p, a) : div()),
-        )
-        .when(net === null && glideSection !== null, (el) => el.child(glideSection ?? div()))
-        .when(net === null && cfg.panel.agents, (el) => el.child(agents(m, cfg, p, a)))
-        .when(net === null && warnings.length > 0, (el) =>
+        .when(claudeTab && cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner)))
+        .when(claudeTab && rangeAlone !== null, (el) => el.child(rangeAlone ?? div()))
+        .when(claudeTab && cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a)))
+        .when(claudeTab && saver !== null, (el) => el.child(saver ? saverRow(saver, p, a) : div()))
+        .when(claudeTab && glideSection !== null, (el) => el.child(glideSection ?? div()))
+        .when(claudeTab && cfg.panel.agents, (el) => el.child(agents(m, cfg, p, a)))
+        .when(claudeTab && warnings.length > 0, (el) =>
           el.child(
             control(
               div()
@@ -1376,7 +1386,7 @@ export function renderPanel(
     .when(state.note !== null, (el) =>
       el.child(noteToast(state.note ?? { text: "", error: false }, p)),
     )
-    .when(net === null && state.menu !== null && target !== null, (el) =>
+    .when(claudeTab && state.menu !== null && target !== null, (el) =>
       el
         // A click anywhere else closes the dropdown.
         .child(

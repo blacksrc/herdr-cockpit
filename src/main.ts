@@ -19,6 +19,9 @@ import { demoNetwork } from "./core/demo.ts";
 import { verdict } from "./core/net.ts";
 import { PingSeries } from "./core/ping.ts";
 import { checkedWords, type NetworkActions, type NetworkInfo } from "./ui/network.ts";
+import { CALENDARS } from "./core/calendars/index.ts";
+import { DATE_KINDS, datesView, localDay, type DatesView } from "./core/dates.ts";
+import type { DatesActions } from "./ui/dates.ts";
 import {
   renderPanel,
   type GlideSpan,
@@ -56,6 +59,8 @@ const SETUP_NOTE_MS = 60_000;
 const FLASH_MS = 2500;
 /** The Network tab's height before it has been measured (measured). */
 const NET_GUESS = 560;
+/** The Dates tab's height before it has been measured, with three calendars (measured). */
+const DATES_GUESS = 400;
 /**
  * The panel's tab, the limit its glide chart shows and Settings' tab, shared
  * by every copy; the panel's two are kept across restarts (ui.json).
@@ -68,6 +73,10 @@ let tabRead = false;
 let settingsTab: SettingsTab = "general";
 /** The Network tab's height as last measured, to open it in the right place. */
 let netFit: number | null = null;
+/** The same for the Dates tab. */
+let datesFit: number | null = null;
+/** The Dates tab's view, worked out again when the day or its settings change. */
+let datesMemo: { key: string; view: DatesView } | null = null;
 
 /** Reads what the panel showed last, once per start; meanwhile tidies what the old way left. */
 function readTab(cx: AsyncContext): void {
@@ -202,12 +211,14 @@ export default class Cockpit extends View implements HubView {
         this.page = "settings";
         return;
       }
-      if ((c === "network" || c === "speedtest" || c === "claude") && hub.strips.size > 0) return;
+      const tab = c === "network" || c === "speedtest" || c === "claude" || c === "dates";
+      if (tab && hub.strips.size > 0) return;
       // With a strip showing, it answers the rest; without one, the panel does
       // (except opening a panel, which it is).
       if (hub.strips.size > 0 || c === "panel") return;
     }
     if (c === "network") this.openNetwork();
+    else if (c === "dates") this.openDates();
     else if (c === "claude") {
       useTab("claude");
       this.open("main", true);
@@ -246,7 +257,7 @@ export default class Cockpit extends View implements HubView {
       hub.panelOverlay = null;
       if (page === "main" && !keepOpen) return;
     }
-    this.place(page, this.expectedHeight());
+    this.place(page, page === "settings" ? this.settingsHeight() : this.expectedHeight());
   }
 
   /**
@@ -300,11 +311,52 @@ export default class Cockpit extends View implements HubView {
     this.open("main", true);
   }
 
+  /** Opens the panel on its Dates tab (`cockpit.dates`). */
+  private openDates(): void {
+    useTab("dates");
+    this.open("main", true);
+  }
+
   /** How tall the panel's main page will be, from its last measured height. */
   private expectedHeight(): number {
     if (panelTab === "network") return Math.min(this.room(), netFit ?? NET_GUESS);
+    if (panelTab === "dates") return Math.min(this.room(), datesFit ?? DATES_GUESS);
+    return this.instrumentsHeight();
+  }
+
+  /** How tall the Claude tab will be. */
+  private instrumentsHeight(): number {
     const rowPx = hub.shownConfig().agents.doing ? SIZE.row2 : SIZE.row;
     return Math.min(this.room(), expectedHeight(hub.panelFit, this.rowSlots(), rowPx, FIRST_GUESS));
+  }
+
+  /**
+   * How tall Settings opens: as tall as the tab it opens from, so the window
+   * keeps its size, but never shorter than the Claude tab. The Dates tab
+   * before a calendar is picked would squeeze it.
+   */
+  private settingsHeight(): number {
+    return Math.max(this.expectedHeight(), this.instrumentsHeight());
+  }
+
+  /**
+   * Turns this panel to Settings. A window placed for a shorter tab opens
+   * again as tall as Settings: Herdr keeps a window's top edge, so it can't
+   * grow upward by itself.
+   */
+  private toSettings(cx: Context): void {
+    this.page = "settings";
+    this.menu = null;
+    cx.notify();
+    if (!this.inWindow || this.placedFor === null || this.dragged) return;
+    const height = this.settingsHeight();
+    if (height - this.placedFor <= REFIT_PX) return;
+    cx.spawn(async () => {
+      if (this.overlay === null || hub.panelOverlay !== this.overlay) return;
+      closeOverlay(this.overlay);
+      hub.panelOverlay = null;
+      this.place("settings", height);
+    });
   }
 
   /**
@@ -315,6 +367,7 @@ export default class Cockpit extends View implements HubView {
   private measured(height: number, cx: Context): void {
     if (this.menu !== null) return; // An open dropdown stretches a short panel for a moment.
     if (panelTab === "network") netFit = height;
+    else if (panelTab === "dates") datesFit = height;
     else hub.panelFit = { height, rows: this.rowSlots() };
     // Once dragged, the window stays where it was put.
     if (!this.inWindow || this.placedFor === null || this.dragged) return;
@@ -352,12 +405,11 @@ export default class Cockpit extends View implements HubView {
   private panelActions(): PanelActions {
     return {
       settings: (cx) => {
-        this.page = "settings";
         // The dot on the icon is about an update: its card is on General.
         if (updater.waiting) settingsTab = "general";
         else if (panelTab === "network") settingsTab = "network";
-        this.menu = null;
-        cx.notify();
+        else if (panelTab === "dates") settingsTab = "dates";
+        this.toSettings(cx);
       },
       tab: (tab, cx) => {
         if (tab === panelTab) return;
@@ -509,6 +561,25 @@ export default class Cockpit extends View implements HubView {
     return { info, actions, checked: checkedWords(check, cfg.display.clock) };
   }
 
+  /** The Dates tab: the calendars and kinds picked in Settings (every calendar in demo mode). */
+  private dates(cfg: CockpitConfig): { view: DatesView; actions: DatesActions } {
+    const today = localDay(Date.now() / 1000);
+    const calendars = CALENDARS.filter((c) => cfg.calendars[c.id] === true);
+    const kinds = DATE_KINDS.filter((k) => cfg.dates[k]);
+    const key = `${today} ${calendars.map((c) => c.id).join(",")} ${kinds.join(",")}`;
+    if (datesMemo?.key !== key) datesMemo = { key, view: datesView(calendars, kinds, today) };
+    const actions: DatesActions = {
+      open: (url) => {
+        if (!hub.demo) void hub.openUrl(url);
+      },
+      settings: (cx) => {
+        settingsTab = "dates";
+        this.toSettings(cx);
+      },
+    };
+    return { view: datesMemo.view, actions };
+  }
+
   private settingsActions(): SettingsActions {
     return {
       close: this.inWindow ? () => this.closeSelf() : null,
@@ -605,8 +676,8 @@ export default class Cockpit extends View implements HubView {
         },
         p,
         this.settingsActions(),
-        // As tall as the instruments, so switching pages keeps the window's size.
-        Math.min(this.room(), this.placedFor ?? hub.panelFit?.height ?? this.expectedHeight()),
+        // As tall as the window, so switching pages keeps its size (a dialog has no placed height).
+        Math.min(this.room(), this.placedFor ?? this.settingsHeight()),
       ).on_size_change(onSize);
     }
     return renderPanel(
@@ -624,6 +695,7 @@ export default class Cockpit extends View implements HubView {
         glideSpan,
         hiddenSaver,
         network: panelTab === "network" ? this.network(cfg) : null,
+        dates: panelTab === "dates" ? this.dates(cfg) : null,
         updateWaiting: updater.waiting,
       },
       this.panelActions(),

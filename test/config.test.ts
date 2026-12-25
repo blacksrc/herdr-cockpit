@@ -199,6 +199,8 @@ describe("sections", () => {
       "Display",
       "Refresh",
       "Network",
+      "Calendars",
+      "Kinds of date",
       "Updates",
       "Advanced",
     ]);
@@ -224,6 +226,42 @@ describe("update settings", () => {
 describe("network settings", () => {
   it("charts pings, shows the external IP and leaves the NET light off by default", () => {
     expect(DEFAULT_CONFIG.net).toEqual({ ping: true, light: false, hideIp: false });
+  });
+});
+
+describe("dates settings", () => {
+  it("picks no calendar, and every kind of date but traditions, by default", () => {
+    expect(DEFAULT_CONFIG.calendars).toEqual({ persian: false, swedish: false, uk: false });
+    expect(DEFAULT_CONFIG.dates).toEqual({
+      dayOff: true,
+      flag: true,
+      tradition: false,
+      people: true,
+    });
+  });
+
+  it("has a switch for each calendar, named and explained by the calendar", () => {
+    const f = FIELDS.find((x) => x.path === "calendars.swedish");
+    expect(f).toMatchObject({ type: "bool", label: "Swedish", section: "Calendars" });
+    expect(f?.help).toContain("flag days");
+  });
+
+  it("reads calendars and kinds from config.json, and warns about one it doesn't know", () => {
+    const { config, warnings } = resolveConfig({
+      calendars: { persian: true, klingon: true },
+      dates: { tradition: true },
+    });
+    expect(config.calendars).toEqual({ persian: true, swedish: false, uk: false });
+    expect(config.dates.tradition).toBe(true);
+    expect(warnings).toEqual(["calendars.klingon: not a Cockpit setting (ignored)"]);
+  });
+
+  it("puts both on the Dates tab", () => {
+    expect(SETTINGS_TABS.find((t) => t.id === "dates")).toEqual({
+      id: "dates",
+      label: "Dates",
+      sections: ["Calendars", "Kinds of date"],
+    });
   });
 });
 

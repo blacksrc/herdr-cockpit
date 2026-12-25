@@ -3,6 +3,9 @@
 // defaults, the validation of config.json and the settings screen, where each
 // row explains itself on hover (`help`).
 
+import { CALENDARS } from "./calendars/index.ts";
+import type { DateKind } from "./dates.ts";
+
 export type CountMode = "new" | "all" | "output";
 export type SpeedUnit = "tokens" | "pctPerHour";
 export type ScaleMode = "15m" | "1h" | "25k" | "50k" | "100k";
@@ -90,6 +93,10 @@ export interface CockpitConfig {
   pollSec: number;
   animation: Animation;
   net: { ping: boolean; light: boolean; hideIp: boolean };
+  /** The kinds of date the Dates tab shows. */
+  dates: Record<DateKind, boolean>;
+  /** The calendars it shows, by id (see calendars/index.ts). */
+  calendars: Record<string, boolean>;
   updates: { check: boolean; auto: boolean };
 }
 
@@ -191,6 +198,7 @@ function numbers(
 
 const STRIP = "Status bar";
 const PANEL = "Panel";
+const KINDS = "Kinds of date";
 
 /** Every setting, in the order the settings screen shows them. */
 export const FIELDS: readonly Field[] = [
@@ -794,6 +802,37 @@ export const FIELDS: readonly Field[] = [
     "Shows the address the internet sees as dots until you click it, so it doesn't end up in a screen share or a screenshot.",
   ),
 
+  // One switch per calendar, so adding a calendar needs no setting of its own.
+  ...CALENDARS.map((c) => bool(`calendars.${c.id}`, false, "Calendars", c.label, c.about)),
+  bool(
+    "dates.dayOff",
+    true,
+    KINDS,
+    "Days off",
+    "Public holidays and the days most people have off: Juldagen, Nowruz, bank holidays.",
+  ),
+  bool(
+    "dates.flag",
+    true,
+    KINDS,
+    "Flag and national days",
+    "National days and official flag days: Sveriges nationaldag, Persian Gulf Day, St George's Day.",
+  ),
+  bool(
+    "dates.tradition",
+    false,
+    KINDS,
+    "Traditions and food days",
+    "Festivals, traditions and food days: Yalda Night, Kanelbullens dag, Pancake Day, Halloween.",
+  ),
+  bool(
+    "dates.people",
+    true,
+    KINDS,
+    "People's days",
+    "Days for poets, scientists, royals and other famous people: Hafez Day, Burns Night, the King's birthday.",
+  ),
+
   bool(
     "updates.check",
     true,
@@ -857,7 +896,7 @@ export const FIELDS: readonly Field[] = [
   },
 ];
 
-export type SettingsTab = "general" | "strip" | "panel" | "gauges" | "lights" | "network";
+export type SettingsTab = "general" | "strip" | "panel" | "gauges" | "lights" | "network" | "dates";
 
 /** Settings' tabs, and the sections on each in the order shown. Sections with nothing on screen (Advanced) are on none. */
 export const SETTINGS_TABS: ReadonlyArray<{
@@ -871,6 +910,7 @@ export const SETTINGS_TABS: ReadonlyArray<{
   { id: "gauges", label: "Gauges", sections: ["Speed", "Fuel", "Context"] },
   { id: "lights", label: "Lights", sections: ["Warning lights", "Runaway, wait and status"] },
   { id: "network", label: "Network", sections: ["Network"] },
+  { id: "dates", label: "Dates", sections: ["Calendars", KINDS] },
 ];
 
 /** Tokens per minute for a runaway threshold; null follows the speed limit. */

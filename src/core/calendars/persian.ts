@@ -16,6 +16,8 @@ import type { Calendar } from "../dates.ts";
 export const PERSIAN: Calendar = {
   id: "persian",
   label: "Persian",
+  about:
+    "Persian festivals and commemoration days, in the Persian calendar: Nowruz, Yalda Night, and poets' and scientists' days.",
   searchWord: "Persian",
   dates: [
     {
