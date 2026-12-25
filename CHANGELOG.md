@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.5.0](https://github.com/blacksrc/herdr-cockpit/compare/v0.4.0...v0.5.0) (2026-12-25)
+
+
+### Features
+
+* a dates dot in the status bar for today's or tomorrow's dates ([64fbdf5](https://github.com/blacksrc/herdr-cockpit/commit/64fbdf5c0bcb15caff4ec77ab8adc4e006aee22f))
+* a Dates tab with a lane per calendar and the next dates, set up in Settings ([4d3bde2](https://github.com/blacksrc/herdr-cockpit/commit/4d3bde2520c1e828e4a3c7cfa92e47a155720bcc))
+* date rules and the Persian, Swedish and UK calendars, for a Dates tab ([b8d396c](https://github.com/blacksrc/herdr-cockpit/commit/b8d396c94fb08d92a08a10f4415c41ef93fa1da1))
+* your own dates from dates.json as a Mine lane, with a Create button in Settings ([f2a4341](https://github.com/blacksrc/herdr-cockpit/commit/f2a4341536a436d8a860bf1b2094a0948fdcc939))
+
 ## [0.4.0](https://github.com/blacksrc/herdr-cockpit/compare/v0.3.0...v0.4.0) (2026-12-24)
 
 
