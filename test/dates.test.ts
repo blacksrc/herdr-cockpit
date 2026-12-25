@@ -1,0 +1,412 @@
+import { describe, expect, it } from "vitest";
+import { CALENDARS } from "../src/core/calendars/index.ts";
+import { PERSIAN } from "../src/core/calendars/persian.ts";
+import { SWEDISH } from "../src/core/calendars/swedish.ts";
+import { UK } from "../src/core/calendars/uk.ts";
+import {
+  checkCalendar,
+  civil,
+  DATE_KINDS,
+  dayFor,
+  dayOf,
+  datesBetween,
+  easter,
+  KIND_LABELS,
+  localDay,
+  nowruz,
+  parseWhen,
+  persianDay,
+  searchUrl,
+  weekday,
+  type Calendar,
+  type DateEntry,
+  type DateHit,
+} from "../src/core/dates.ts";
+
+/** "2026-12-25" for a day number. */
+function iso(n: number): string {
+  const [y, m, d] = civil(n);
+  return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+
+/** The day number of "2026-12-25". */
+function day(text: string): number {
+  const [y = 0, m = 0, d = 0] = text.split("-").map(Number);
+  return dayOf(y, m, d);
+}
+
+/** The day a rule gives for a year, as "YYYY-MM-DD", or null. */
+function on(when: string, year: number): string | null {
+  const w = parseWhen(when);
+  if (!w) throw new Error(`can't read ${when}`);
+  const d = dayFor(w, year);
+  return d === null ? null : iso(d);
+}
+
+function lines(hits: DateHit[]): string[] {
+  return hits.map(
+    (h) => `${iso(h.day)} ${h.calendar.id} ${h.entry.name}${h.substitute ? " (substitute)" : ""}`,
+  );
+}
+
+function calendar(dates: readonly DateEntry[], id = "test"): Calendar {
+  return { id, label: id, searchWord: "", dates };
+}
+
+function weekend(d: number): boolean {
+  return weekday(d) === 0 || weekday(d) === 6;
+}
+
+/** The UK's days off from one day to another. */
+function ukDaysOff(from: string, to: string): string[] {
+  return lines(datesBetween([UK], day(from), day(to)).filter((h) => h.entry.kind === "dayOff"));
+}
+
+/** How often a date falls in 2027, not counting a weekday off it moves to. */
+function timesIn2027(entry: DateEntry): number {
+  const hits = datesBetween([calendar([entry])], day("2027-01-01"), day("2027-12-31"));
+  return hits.filter((h) => !h.substitute).length;
+}
+
+function hitOf(entry: DateEntry, cal: Calendar): DateHit {
+  return { day: 0, calendar: cal, entry, substitute: false };
+}
+
+describe("days", () => {
+  it("counts days from 1 January 1970 and back", () => {
+    expect(dayOf(1970, 1, 1)).toBe(0);
+    expect(iso(dayOf(2026, 12, 25))).toBe("2026-12-25");
+    expect(iso(dayOf(2024, 2, 29))).toBe("2024-02-29");
+    expect(iso(dayOf(2026, 13, 1))).toBe("2027-01-01");
+    expect(iso(dayOf(2026, 3, 0))).toBe("2026-02-28");
+  });
+
+  it("knows the weekday, 0 for Sunday", () => {
+    expect(weekday(dayOf(1970, 1, 1))).toBe(4);
+    expect(weekday(dayOf(2026, 12, 25))).toBe(5);
+    expect(weekday(dayOf(1969, 12, 28))).toBe(0);
+  });
+
+  it("takes the local calendar day of a moment", () => {
+    expect(localDay(new Date(2026, 11, 25, 0, 5).getTime() / 1000)).toBe(dayOf(2026, 12, 25));
+    expect(localDay(new Date(2026, 11, 25, 23, 55).getTime() / 1000)).toBe(dayOf(2026, 12, 25));
+  });
+});
+
+describe("easter", () => {
+  it.each([
+    [1943, "1943-04-25"],
+    [2000, "2000-04-23"],
+    [2019, "2019-04-21"],
+    [2024, "2024-03-31"],
+    [2025, "2025-04-20"],
+    [2026, "2026-04-05"],
+    [2027, "2027-03-28"],
+    [2038, "2038-04-25"],
+    [2285, "2285-03-22"],
+  ])("finds Easter Sunday %i", (year, date) => {
+    expect(iso(easter(year))).toBe(date);
+  });
+});
+
+describe("the Persian calendar", () => {
+  it("finds Nowruz", () => {
+    expect(iso(nowruz(1399))).toBe("2020-03-20");
+    expect(iso(nowruz(1400))).toBe("2021-03-21");
+    expect(iso(nowruz(1403))).toBe("2024-03-20");
+    expect(iso(nowruz(1404))).toBe("2025-03-21");
+    expect(iso(nowruz(1405))).toBe("2026-03-21");
+    expect(iso(nowruz(1406))).toBe("2027-03-21");
+  });
+
+  it("finds a day of a Persian month", () => {
+    expect(iso(persianDay(1405, 9, 30))).toBe("2026-12-21"); // Yalda Night
+    expect(iso(persianDay(1405, 10, 4))).toBe("2026-12-25");
+    expect(iso(persianDay(1405, 7, 1))).toBe(iso(persianDay(1405, 6, 31) + 1));
+  });
+
+  it("has 30 Esfand only in a leap year", () => {
+    expect(on("fa:12-30", 2024)).toBe("2025-03-20"); // 1403 is a leap year
+    expect(on("fa:12-30", 2025)).toBeNull();
+    expect(on("fa:12-29", 2025)).toBe("2026-03-20");
+  });
+
+  it("puts Chaharshanbe Suri on the Tuesday before the year's last Wednesday", () => {
+    expect(on("chaharshanbe-suri", 2022)).toBe("2022-03-15");
+    expect(on("chaharshanbe-suri", 2025)).toBe("2025-03-18");
+    expect(on("chaharshanbe-suri", 2026)).toBe("2026-03-17");
+    expect(on("chaharshanbe-suri", 2027)).toBe("2027-03-16");
+  });
+});
+
+describe("rules", () => {
+  it.each([
+    "12-25",
+    "02-29",
+    "easter",
+    "easter+1",
+    "easter-47",
+    "easter+0",
+    "fa:07-20",
+    "fa:12-30",
+    "fri:06-19",
+    "2-sun:11",
+    "5-mon:02",
+    "last-sun:05",
+    "chaharshanbe-suri",
+    "2-sun:09@2026/4",
+    " 12-25 ",
+  ])("reads %j", (when) => {
+    expect(parseWhen(when)).not.toBeNull();
+  });
+
+  it.each([
+    "",
+    "12/25",
+    "13-01",
+    "00-10",
+    "02-30",
+    "04-31",
+    "easter+301",
+    "easter*2",
+    "fa:07-31",
+    "fa:13-01",
+    "fri:06-31",
+    "fry:06-19",
+    "6-sun:11",
+    "0-sun:11",
+    "first-sun:11",
+    "2-sun:13",
+    "12-25@26/4",
+    "12-25@2026/0",
+    "12-25@2026/4@1",
+    "chaharshanbe",
+  ])("refuses %j", (when) => {
+    expect(parseWhen(when)).toBeNull();
+  });
+
+  it("works out fixed dates and 29 February", () => {
+    expect(on("12-25", 2026)).toBe("2026-12-25");
+    expect(on("02-29", 2028)).toBe("2028-02-29");
+    expect(on("02-29", 2027)).toBeNull();
+  });
+
+  it("counts from Easter", () => {
+    expect(on("easter-2", 2026)).toBe("2026-04-03");
+    expect(on("easter+39", 2026)).toBe("2026-05-14");
+    expect(on("easter-47", 2026)).toBe("2026-02-17");
+  });
+
+  it("finds the first such weekday on or after a date", () => {
+    expect(on("fri:06-19", 2026)).toBe("2026-06-19"); // already a Friday
+    expect(on("fri:06-19", 2027)).toBe("2027-06-25");
+    expect(on("sat:10-31", 2026)).toBe("2026-10-31");
+    expect(on("sat:10-31", 2027)).toBe("2027-11-06"); // into the next month
+  });
+
+  it("finds the Nth and the last such weekday of a month", () => {
+    expect(on("2-sun:11", 2026)).toBe("2026-11-08");
+    expect(on("3-thu:08", 2026)).toBe("2026-08-20");
+    expect(on("last-sun:05", 2026)).toBe("2026-05-31");
+    expect(on("last-mon:12", 2026)).toBe("2026-12-28");
+    expect(on("5-mon:02", 2016)).toBe("2016-02-29");
+    expect(on("5-mon:02", 2027)).toBeNull(); // February 2027 has four Mondays
+  });
+
+  it("keeps a rule to every Nth year", () => {
+    expect(on("2-sun:09@2026/4", 2026)).toBe("2026-09-13");
+    expect(on("2-sun:09@2026/4", 2022)).toBe("2022-09-11");
+    expect(on("2-sun:09@2026/4", 2030)).toBe("2030-09-08");
+    expect(on("2-sun:09@2026/4", 2027)).toBeNull();
+    expect(on("2-sun:09@2026/4", 2025)).toBeNull();
+  });
+});
+
+describe("datesBetween", () => {
+  it("lists dates soonest first, then in calendar order", () => {
+    const hits = datesBetween([PERSIAN, SWEDISH], day("2026-12-25"), day("2026-12-31"));
+    expect(lines(hits)).toEqual([
+      "2026-12-25 persian Rudaki Day",
+      "2026-12-25 swedish Juldagen",
+      "2026-12-26 swedish Annandag jul",
+      "2026-12-31 swedish Nyårsafton",
+    ]);
+  });
+
+  it("includes both ends and crosses into the next year", () => {
+    const hits = datesBetween([SWEDISH], day("2026-12-31"), day("2027-01-01"));
+    expect(lines(hits)).toEqual(["2026-12-31 swedish Nyårsafton", "2027-01-01 swedish Nyårsdagen"]);
+  });
+
+  it("finds a Persian date in either Persian year", () => {
+    const hits = datesBetween([PERSIAN], day("2026-03-15"), day("2026-03-22"));
+    expect(lines(hits)).toEqual([
+      "2026-03-16 persian Parvin E'tesami Day", // 25 Esfand 1404
+      "2026-03-17 persian Chaharshanbe Suri",
+      "2026-03-21 persian Nowruz", // 1 Farvardin 1405
+    ]);
+  });
+
+  it("keeps entries in their calendar's order on the same day", () => {
+    const hits = datesBetween([SWEDISH], day("2026-04-30"), day("2026-04-30"));
+    expect(lines(hits)).toEqual([
+      "2026-04-30 swedish Valborgsmässoafton",
+      "2026-04-30 swedish Kungens födelsedag",
+    ]);
+  });
+
+  it("skips a date whose rule can't be read", () => {
+    const cal = calendar([
+      { name: "Broken", when: "13-45", kind: "people" },
+      { name: "Fine", when: "06-01", kind: "people" },
+    ]);
+    expect(lines(datesBetween([cal], day("2026-01-01"), day("2026-12-31")))).toEqual([
+      "2026-06-01 test Fine",
+    ]);
+  });
+
+  it("returns nothing for an empty range", () => {
+    expect(datesBetween([SWEDISH], day("2026-12-31"), day("2026-12-30"))).toEqual([]);
+  });
+});
+
+describe("substitute days", () => {
+  it("moves Christmas on a Saturday and Boxing Day on a Sunday to Monday and Tuesday", () => {
+    expect(ukDaysOff("2021-12-24", "2022-01-04")).toEqual([
+      "2021-12-25 uk Christmas Day",
+      "2021-12-26 uk Boxing Day",
+      "2021-12-27 uk Christmas Day (substitute)",
+      "2021-12-28 uk Boxing Day (substitute)",
+      "2022-01-01 uk New Year's Day",
+      "2022-01-03 uk New Year's Day (substitute)",
+    ]);
+  });
+
+  it("moves Christmas on a Sunday past Boxing Day on Monday", () => {
+    expect(ukDaysOff("2022-12-24", "2023-01-03")).toEqual([
+      "2022-12-25 uk Christmas Day",
+      "2022-12-26 uk Boxing Day",
+      "2022-12-27 uk Christmas Day (substitute)",
+      "2023-01-01 uk New Year's Day",
+      "2023-01-02 uk New Year's Day (substitute)",
+    ]);
+  });
+
+  it("moves Boxing Day on a Saturday to Monday", () => {
+    expect(ukDaysOff("2026-12-24", "2026-12-31")).toEqual([
+      "2026-12-25 uk Christmas Day",
+      "2026-12-26 uk Boxing Day",
+      "2026-12-28 uk Boxing Day (substitute)",
+    ]);
+  });
+
+  it("finds a weekday off whose day off fell before the range", () => {
+    expect(ukDaysOff("2021-12-27", "2021-12-28")).toEqual([
+      "2021-12-27 uk Christmas Day (substitute)",
+      "2021-12-28 uk Boxing Day (substitute)",
+    ]);
+  });
+
+  it.each([
+    ["2026", ["01-01", "04-03", "04-06", "05-04", "05-25", "08-31", "12-25", "12-28"]],
+    ["2027", ["01-01", "03-26", "03-29", "05-03", "05-31", "08-30", "12-27", "12-28"]],
+    ["2028", ["01-03", "04-14", "04-17", "05-01", "05-29", "08-28", "12-25", "12-26"]],
+    ["2029", ["01-01", "03-30", "04-02", "05-07", "05-28", "08-27", "12-25", "12-26"]],
+  ])("matches gov.uk's bank holidays for England and Wales in %s", (year, dates) => {
+    // gov.uk lists the weekday off, not the weekend day it stands in for
+    const off = datesBetween([UK], day(`${year}-01-01`), day(`${year}-12-31`)).filter(
+      (h) => h.entry.kind === "dayOff" && !(h.entry.substitute && !h.substitute && weekend(h.day)),
+    );
+    expect(off.map((h) => iso(h.day).slice(5))).toEqual(dates);
+  });
+
+  it("only moves days off that ask to", () => {
+    const cal = calendar([{ name: "Saturday thing", when: "12-26", kind: "dayOff" }]);
+    expect(lines(datesBetween([cal], day("2026-12-26"), day("2026-12-31")))).toEqual([
+      "2026-12-26 test Saturday thing",
+    ]);
+  });
+});
+
+describe("searchUrl", () => {
+  it("searches for a date's own words", () => {
+    const entry = SWEDISH.dates.find((e) => e.name === "Nyårsdagen");
+    expect(entry && searchUrl(hitOf(entry, SWEDISH))).toBe(
+      "https://www.google.com/search?q=Ny%C3%A5rsdagen+Sverige",
+    );
+  });
+
+  it("searches for its name and its calendar's word otherwise", () => {
+    const entry: DateEntry = { name: "Bonfire Night", when: "11-05", kind: "tradition" };
+    expect(searchUrl(hitOf(entry, UK))).toBe("https://www.google.com/search?q=Bonfire+Night+UK");
+    expect(searchUrl(hitOf(entry, calendar([])))).toBe(
+      "https://www.google.com/search?q=Bonfire+Night",
+    );
+  });
+
+  it("encodes what a URL can't carry", () => {
+    const entry: DateEntry = { name: "Rock & Roll Day?", when: "04-13", kind: "people" };
+    expect(searchUrl(hitOf(entry, calendar([])))).toBe(
+      "https://www.google.com/search?q=Rock+%26+Roll+Day%3F",
+    );
+  });
+});
+
+describe("the shipped calendars", () => {
+  it("are listed once each, in alphabetical order", () => {
+    expect(CALENDARS.map((c) => c.id)).toEqual(["persian", "swedish", "uk"]);
+    const labels = CALENDARS.map((c) => c.label);
+    expect(labels).toEqual(labels.toSorted((a, b) => a.localeCompare(b)));
+  });
+
+  it("hold the expected dates", () => {
+    expect(PERSIAN.dates).toHaveLength(37);
+    expect(SWEDISH.dates).toHaveLength(44);
+    expect(UK.dates).toHaveLength(31);
+  });
+
+  it("label every kind", () => {
+    expect(Object.keys(KIND_LABELS).toSorted()).toEqual([...DATE_KINDS].toSorted());
+  });
+
+  describe.each(CALENDARS.map((c) => [c.id, c] as const))("%s", (_id, cal) => {
+    it("has no problems", () => {
+      expect(checkCalendar(cal)).toEqual([]);
+    });
+
+    it("names each date once, without brackets, and explains it in words when it does", () => {
+      const names = cal.dates.map((e) => e.name);
+      expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual([]);
+      expect(names.filter((n) => n !== n.trim() || /[()]/.test(n))).toEqual([]);
+      expect(cal.dates.filter((e) => e.about?.trim() === "").map((e) => e.name)).toEqual([]);
+    });
+
+    it("has a date of every kind", () => {
+      const kinds = new Set(cal.dates.map((e) => e.kind));
+      expect([...kinds].toSorted()).toEqual([...DATE_KINDS].toSorted());
+    });
+
+    it("gives every yearly date once in a year", () => {
+      const yearly = cal.dates.filter((e) => !e.when.includes("@"));
+      expect(yearly.filter((e) => timesIn2027(e) !== 1).map((e) => e.name)).toEqual([]);
+    });
+  });
+});
+
+describe("checkCalendar", () => {
+  it("names each problem", () => {
+    // Read as dates.json would be, where a kind that isn't one can turn up.
+    const dates: DateEntry[] = JSON.parse(`[
+      { "name": "", "when": "06-01", "kind": "people" },
+      { "name": "Bad rule", "when": "06-31", "kind": "people" },
+      { "name": "Bad kind", "when": "06-01", "kind": "party" },
+      { "name": "Moving flag", "when": "06-06", "kind": "flag", "substitute": true }
+    ]`);
+    expect(checkCalendar(calendar(dates))).toEqual([
+      "test: a date has no name",
+      'test: Bad rule: can\'t read "06-31"',
+      'test: Bad kind: no kind "party"',
+      "test: Moving flag: only a day off can move to a weekday",
+    ]);
+  });
+});
