@@ -1,15 +1,17 @@
 // The strip: Cockpit's instruments in Herdr's status bar. It matches the
 // shipped status bar (chrome background, top border, 11.8px muted text). When
-// the block is narrow it drops reset times first, then whole items: the 7-day
-// gauge, then context, while warning lights stay as long as they can.
+// the block is narrow it drops reset times first (shortening the dates dot),
+// then whole items: the 7-day gauge, the dates dot (after it's down to a
+// name), then context, while warning lights stay as long as they can.
 
 import { div, type Color, type Context, type NativeElement } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import type { CockpitConfig } from "../core/config.ts";
-import { fitWithRepeats } from "../core/fit.ts";
+import { fitWithRepeats, overflow } from "../core/fit.ts";
 import { formatPercent } from "../core/format.ts";
 import type { FuelModel, Level, LightAction, Model } from "../core/model.ts";
 import type { NetLight } from "../host/net.ts";
+import type { DatesDot } from "../core/dates.ts";
 import { bar, control, icon, mono, tape } from "./parts.ts";
 import { levelColor, type Palette } from "./theme.ts";
 import { TEXT } from "./tokens.ts";
@@ -21,6 +23,9 @@ interface Item {
   width: number;
   /** A light that repeats a gauge: shown only when that gauge isn't. */
   repeats?: string;
+  /** What it can shrink to, and itself drawn that narrow. */
+  minWidth?: number;
+  shrink?: (width: number) => NativeElement;
   el: NativeElement;
 }
 
@@ -28,6 +33,8 @@ export interface StripActions {
   open(cx: Context, page: "main" | "settings"): void;
   /** Opens the panel on its Network tab, for the NET light. */
   network(cx: Context): void;
+  /** Opens the panel on its Dates tab, for the dates dot. */
+  dates(cx: Context): void;
   /** What a lit light does when clicked: jump to an agent, or open a page. */
   act(action: LightAction): void;
 }
@@ -35,11 +42,64 @@ export interface StripActions {
 const GAP = 14;
 const PAD = 12;
 const INNER = 6;
-const PRIORITY = { speed: 0, fiveHour: 1, connect: 1, light: 2, context: 3, sevenDay: 4 } as const;
+const PRIORITY = {
+  speed: 0,
+  fiveHour: 1,
+  connect: 1,
+  light: 2,
+  context: 3,
+  dates: 3.5,
+  sevenDay: 4,
+} as const;
 
 /** About how wide text is at the strip's size: Geist Mono is 0.6em a glyph, Geist about 0.56em. */
 function textWidth(text: string, isMono = false): number {
   return Math.ceil(text.length * TEXT.strip * (isMono ? 0.6 : 0.56));
+}
+
+/**
+ * The calendars' dot: today's dates bright, tomorrow's dim. In a full strip it
+ * gives one name and the rest ("Juldagen +2 today"); squeezed into less, the
+ * name alone, cut short if need be.
+ */
+function dotItem(dot: DatesDot, full: boolean, p: Palette, a: StripActions): Item {
+  const color = dot.today ? p.accent : p.dim;
+  const draw = (text: NativeElement, width: number | null): NativeElement => {
+    let el = h_flex()
+      .id("strip-dates")
+      .flex_none()
+      .gap(5)
+      .items_center()
+      .text_color(color)
+      .tooltip(dot.tip)
+      .hover((st) => st.opacity(0.8))
+      .child(div().flex_none().size(6).rounded(3).bg(color))
+      .child(text);
+    if (width !== null) el = el.w(width);
+    return control(el, (cx) => a.dates(cx));
+  };
+  const key = "light-dates";
+  const priority = PRIORITY.dates;
+  if (full)
+    return {
+      key,
+      priority,
+      width: 6 + 5 + textWidth(dot.word),
+      el: draw(div().child(dot.word), null),
+    };
+  const { name, rest } = dot.short;
+  // Six letters and an ellipsis still say which day it is.
+  const least = 6 + 5 + textWidth(name.length > 7 ? `${name.slice(0, 6)}…` : name);
+  return {
+    key,
+    priority,
+    width: 6 + 5 + textWidth(`${name} ${rest}`),
+    minWidth: least,
+    el: draw(div().child(`${name} ${rest}`), null),
+    // No wider than the name needs: room left over stays plain status bar.
+    shrink: (w) =>
+      draw(div().min_w(0).truncate().child(name), Math.min(w, 6 + 5 + textWidth(name))),
+  };
 }
 
 /** Dim when all is well, the level's color otherwise. */
@@ -116,6 +176,7 @@ function items(
   withResets: boolean,
   a: StripActions,
   net: NetLight | null,
+  dot: DatesDot | null,
 ): Item[] {
   const out: Item[] = [];
   const s = cfg.strip;
@@ -252,6 +313,10 @@ function items(
     });
   }
 
+  // The calendars' dot shortens with the reset times, outlasts the 7-day
+  // gauge, then shows its name alone, cut short if need be, before it goes.
+  if (dot) out.push(dotItem(dot, withResets, p, a));
+
   if (s.lights) {
     for (const l of m.lights.filter((x) => x.on)) {
       const color = levelColor(p, l.level);
@@ -301,17 +366,23 @@ export function renderStrip(
   width: number,
   a: StripActions,
   net: NetLight | null = null,
+  dot: DatesDot | null = null,
 ): NativeElement {
+  const fit = { gap: GAP, padding: PAD };
   const shown = fitWithRepeats(
-    pickItems(items(m, cfg, p, true, a, net), m, cfg),
-    pickItems(items(m, cfg, p, false, a, net), m, cfg),
+    pickItems(items(m, cfg, p, true, a, net, dot), m, cfg),
+    pickItems(items(m, cfg, p, false, a, net, dot), m, cfg),
     width,
-    { gap: GAP, padding: PAD },
+    fit,
   );
+  // What's too wide comes off the one item that can shrink (the dates dot).
+  const over = overflow(shown, width, fit);
   const content = [
     ...(shown.length === 0 || m.quiet ? [icon("gauge", 13, p.muted)] : []),
     ...(shown.length === 0 && !m.quiet ? [div().child("Cockpit")] : []),
-    ...shown.map((i) => i.el),
+    ...shown.map((i) =>
+      over > 0 && i.shrink ? i.shrink(Math.max(i.minWidth ?? 0, i.width - over)) : i.el,
+    ),
   ];
 
   // The instruments sit at the block's right end, a divider just before them;

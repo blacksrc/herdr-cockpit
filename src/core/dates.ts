@@ -495,3 +495,72 @@ export function datesView(
     list,
   };
 }
+
+// ---- the status bar's dot ----------------------------------------------------
+
+/** The status bar's dot: today's dates, or else tomorrow's. */
+export interface DatesDot {
+  /** "Juldagen & Christmas Day +1 today". */
+  word: string;
+  /**
+   * For a full status bar, one name and the rest, "Juldagen" and "+2 today";
+   * squeezed further, the name alone, cut short to fit.
+   */
+  short: { name: string; rest: string };
+  /** Today's dates (bright) rather than tomorrow's (dim). */
+  today: boolean;
+  tip: string;
+}
+
+/** How many names the dot shows before a count. */
+const DOT_NAMES = 2;
+
+/** Days off first, then the rest, each in calendar order. */
+function dayOffFirst(hits: readonly DateHit[]): DateHit[] {
+  const rank = (h: DateHit) => (h.entry.kind === "dayOff" ? 0 : 1);
+  return hits.toSorted((a, b) => rank(a) - rank(b));
+}
+
+/** "Juldagen (Christmas Day, Swedish), Rudaki Day (poet, Persian)". */
+function hitList(hits: readonly DateHit[]): string {
+  return hits
+    .map((h) => {
+      const about = aboutOf(h);
+      return `${h.entry.name} (${about === null ? "" : `${about}, `}${h.calendar.label})`;
+    })
+    .join(", ");
+}
+
+/**
+ * The status bar's dot: the dates of the kinds picked today or, when today
+ * has none, tomorrow, days off first. Null when neither day has one.
+ */
+export function datesDot(
+  calendars: readonly Calendar[],
+  kinds: readonly DateKind[],
+  today: number,
+): DatesDot | null {
+  const wanted = new Set(kinds);
+  if (calendars.length === 0 || wanted.size === 0) return null;
+  const hits = datesBetween(calendars, today, today + 1).filter((h) => wanted.has(h.entry.kind));
+  const now = dayOffFirst(hits.filter((h) => h.day === today));
+  const next = dayOffFirst(hits.filter((h) => h.day === today + 1));
+  const shown = now.length > 0 ? now : next;
+  if (shown.length === 0) return null;
+  // One name per day, though two calendars may both have it.
+  const names = [...new Set(shown.map((h) => h.entry.name))];
+  const more = (named: number) => (names.length > named ? ` +${names.length - named}` : "");
+  const isToday = now.length > 0;
+  const when = isToday ? "today" : "tomorrow";
+  const tip = [
+    now.length > 0 ? `Today: ${hitList(now)}.` : null,
+    next.length > 0 ? `Tomorrow: ${hitList(next)}.` : null,
+    "Click for the Dates tab.",
+  ];
+  return {
+    word: `${names.slice(0, DOT_NAMES).join(" & ")}${more(DOT_NAMES)} ${when}`,
+    short: { name: names[0] ?? "", rest: `${more(1)} ${when}`.trim() },
+    today: isToday,
+    tip: tip.filter((t) => t !== null).join(" "),
+  };
+}

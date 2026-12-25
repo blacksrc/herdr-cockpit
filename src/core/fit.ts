@@ -1,10 +1,13 @@
 // Which strip items fit a block of a given width. Warnings outrank context and
-// the 7-day gauge; reset times go before any whole item does.
+// the 7-day gauge; reset times go before any whole item does, and an item
+// dropped comes back if a later drop left it room.
 
 export interface Sized {
   /** Lower stays longer when space runs out. */
   priority: number;
   width: number;
+  /** What it can shrink to, cutting its text short, before it's dropped. */
+  minWidth?: number;
 }
 
 export interface FitOptions {
@@ -18,7 +21,14 @@ export function totalWidth(items: readonly Sized[], o: FitOptions): number {
   );
 }
 
-/** The items that fit in `available`, dropping the highest priority numbers first; at least one stays. */
+/**
+ * The items that fit in `available`, dropping the highest priority numbers
+ * first; at least one stays. One with a `minWidth` shrinks to it before it's
+ * dropped (`overflow` then says by how much the shown items are too wide).
+ * Then the dropped ones come back, most important first, if they fit after
+ * all: dropping a wide item (the dates dot) can leave room for a narrower one
+ * dropped before it (the 7-day gauge).
+ */
 export function fitByPriority<T extends Sized>(
   items: readonly T[],
   available: number,
@@ -27,11 +37,34 @@ export function fitByPriority<T extends Sized>(
   if (available <= 0) return [...items];
   let shown = [...items];
   const order = items.toSorted((a, b) => b.priority - a.priority);
-  while (shown.length > 1 && totalWidth(shown, o) > available) {
-    const drop = order.shift();
-    shown = shown.filter((i) => i !== drop);
+  const shrunk = new Set<T>();
+  const least = (list: readonly T[]) =>
+    totalWidth(
+      list.map((i) => (shrunk.has(i) ? { ...i, width: i.minWidth ?? i.width } : i)),
+      o,
+    );
+  const dropped: T[] = [];
+  while (shown.length > 1 && least(shown) > available) {
+    const next = order[0];
+    if (next === undefined) break;
+    if (next.minWidth !== undefined && next.minWidth < next.width && !shrunk.has(next)) {
+      shrunk.add(next);
+      continue;
+    }
+    order.shift();
+    dropped.unshift(next);
+    shown = shown.filter((i) => i !== next);
+  }
+  for (const back of dropped) {
+    const tried = items.filter((i) => i === back || shown.includes(i));
+    if (least(tried) <= available) shown = tried;
   }
   return shown;
+}
+
+/** How much wider than `available` the items are: what one that shrinks has to give. */
+export function overflow(items: readonly Sized[], available: number, o: FitOptions): number {
+  return available <= 0 ? 0 : Math.max(0, totalWidth(items, o) - available);
 }
 
 /** Tries the full layout, then the compact one (no reset times), then drops items. */

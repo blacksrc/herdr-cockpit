@@ -3,6 +3,7 @@ import {
   fitByPriority,
   fitStrip,
   fitWithRepeats,
+  overflow,
   stackChoices,
   totalWidth,
 } from "../src/core/fit.ts";
@@ -39,6 +40,33 @@ describe("fitByPriority", () => {
 
   it("always keeps at least one item", () => {
     expect(keys(fitByPriority(items, 10, o))).toEqual(["speed"]);
+  });
+
+  it("brings back an item a later drop left room for", () => {
+    // Dropping the 7-day gauge isn't enough for the wide dates dot; once the
+    // dot goes too, the gauge fits again: 100 + 80 + 80, 2 gaps, padding = 290.
+    const busy = [
+      item("speed", 0, 100),
+      item("5h", 1, 80),
+      item("dates", 3.5, 120),
+      item("7d", 4, 80),
+    ];
+    expect(keys(fitByPriority(busy, 300, o))).toEqual(["speed", "5h", "7d"]);
+    // With room for the dot alone, the gauge stays out.
+    expect(keys(fitByPriority(busy, 330, o))).toEqual(["speed", "5h", "dates"]);
+  });
+
+  it("shrinks an item that can before dropping it, after the ones ahead of it go", () => {
+    const dot = { ...item("dates", 3.5, 120), minWidth: 90 };
+    const busy = [item("speed", 0, 100), item("5h", 1, 80), dot, item("7d", 4, 80)];
+    // Without the gauge the dot needs 330 at full width, 300 shrunk.
+    const shown = fitByPriority(busy, 310, o);
+    expect(keys(shown)).toEqual(["speed", "5h", "dates"]);
+    expect(overflow(shown, 310, o)).toBe(20);
+    // Too narrow even shrunk: the dot goes and the gauge comes back.
+    expect(keys(fitByPriority(busy, 295, o))).toEqual(["speed", "5h", "7d"]);
+    expect(overflow(busy, 1000, o)).toBe(0);
+    expect(overflow(busy, 0, o)).toBe(0);
   });
 
   it("keeps everything before the width is known", () => {

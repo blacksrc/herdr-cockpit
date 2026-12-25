@@ -201,6 +201,7 @@ describe("sections", () => {
       "Network",
       "Calendars",
       "Kinds of date",
+      "In the status bar",
       "Updates",
       "Advanced",
     ]);
@@ -230,13 +231,14 @@ describe("network settings", () => {
 });
 
 describe("dates settings", () => {
-  it("picks no calendar, and every kind of date but traditions, by default", () => {
+  it("picks no calendar, every kind of date but traditions, and the dot, by default", () => {
     expect(DEFAULT_CONFIG.calendars).toEqual({ persian: false, swedish: false, uk: false });
     expect(DEFAULT_CONFIG.dates).toEqual({
       dayOff: true,
       flag: true,
       tradition: false,
       people: true,
+      dot: true,
     });
   });
 
@@ -256,11 +258,11 @@ describe("dates settings", () => {
     expect(warnings).toEqual(["calendars.klingon: not a Cockpit setting (ignored)"]);
   });
 
-  it("puts both on the Dates tab", () => {
+  it("puts them and the dot's switch on the Dates tab", () => {
     expect(SETTINGS_TABS.find((t) => t.id === "dates")).toEqual({
       id: "dates",
       label: "Dates",
-      sections: ["Calendars", "Kinds of date"],
+      sections: ["Calendars", "Kinds of date", "In the status bar"],
     });
   });
 });

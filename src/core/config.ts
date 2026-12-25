@@ -93,8 +93,8 @@ export interface CockpitConfig {
   pollSec: number;
   animation: Animation;
   net: { ping: boolean; light: boolean; hideIp: boolean };
-  /** The kinds of date the Dates tab shows. */
-  dates: Record<DateKind, boolean>;
+  /** The kinds of date the Dates tab shows, and its dot in the status bar. */
+  dates: Record<DateKind, boolean> & { dot: boolean };
   /** The calendars it shows, by id (see calendars/index.ts). */
   calendars: Record<string, boolean>;
   updates: { check: boolean; auto: boolean };
@@ -199,6 +199,7 @@ function numbers(
 const STRIP = "Status bar";
 const PANEL = "Panel";
 const KINDS = "Kinds of date";
+const DATES_DOT = "In the status bar";
 
 /** Every setting, in the order the settings screen shows them. */
 export const FIELDS: readonly Field[] = [
@@ -832,6 +833,13 @@ export const FIELDS: readonly Field[] = [
     "People's days",
     "Days for poets, scientists, royals and other famous people: Hafez Day, Burns Night, the King's birthday.",
   ),
+  bool(
+    "dates.dot",
+    true,
+    DATES_DOT,
+    "Dot for today and tomorrow",
+    'A dot in the status bar on the day of a date and the day before: "● Juldagen & Rudaki Day today". Hover for every date; click for the Dates tab.',
+  ),
 
   bool(
     "updates.check",
@@ -910,7 +918,7 @@ export const SETTINGS_TABS: ReadonlyArray<{
   { id: "gauges", label: "Gauges", sections: ["Speed", "Fuel", "Context"] },
   { id: "lights", label: "Lights", sections: ["Warning lights", "Runaway, wait and status"] },
   { id: "network", label: "Network", sections: ["Network"] },
-  { id: "dates", label: "Dates", sections: ["Calendars", KINDS] },
+  { id: "dates", label: "Dates", sections: ["Calendars", KINDS, DATES_DOT] },
 ];
 
 /** Tokens per minute for a runaway threshold; null follows the speed limit. */

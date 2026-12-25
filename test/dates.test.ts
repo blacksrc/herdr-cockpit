@@ -19,6 +19,7 @@ import {
   searchUrl,
   weekday,
   dateLabel,
+  datesDot,
   datesView,
   untilLabel,
   type Calendar,
@@ -520,5 +521,54 @@ describe("the Dates tab", () => {
     expect([off.noCalendars, off.noKinds, off.list]).toEqual([false, true, []]);
     expect(off.lanes[0]?.marks).toEqual([]);
     expect(off.lanes[0]?.tip).toBe("Swedish: nothing in the next four weeks");
+  });
+});
+
+describe("the status bar's dot", () => {
+  const picked: DateKind[] = ["dayOff", "flag", "people"];
+  const christmas = day("2026-12-25");
+
+  it("names today's dates, days off first", () => {
+    expect(datesDot([PERSIAN, SWEDISH], picked, christmas)).toEqual({
+      word: "Juldagen & Rudaki Day today",
+      short: { name: "Juldagen", rest: "+1 today" },
+      today: true,
+      tip: "Today: Juldagen (Christmas Day, Swedish), Rudaki Day (poet, Persian). Tomorrow: Annandag jul (Boxing Day, Swedish). Click for the Dates tab.",
+    });
+  });
+
+  it("names two and counts the rest, or one for a full status bar", () => {
+    const dot = datesDot([PERSIAN, SWEDISH, UK], picked, christmas);
+    expect([dot?.word, dot?.short]).toEqual([
+      "Juldagen & Christmas Day +1 today",
+      { name: "Juldagen", rest: "+2 today" },
+    ]);
+  });
+
+  it("names tomorrow's dates the day before, dim", () => {
+    expect(datesDot([SWEDISH], picked, day("2026-12-30"))).toEqual({
+      word: "Nyårsafton tomorrow",
+      short: { name: "Nyårsafton", rest: "tomorrow" },
+      today: false,
+      tip: "Tomorrow: Nyårsafton (New Year's Eve, Swedish). Click for the Dates tab.",
+    });
+    expect(datesDot([UK], picked, day("2026-12-27"))?.tip).toBe(
+      "Tomorrow: Boxing Day (substitute day, UK). Click for the Dates tab.",
+    );
+  });
+
+  it("shows nothing on other days, or for the kinds not picked", () => {
+    expect(datesDot([SWEDISH], picked, day("2026-12-05"))).toBeNull();
+    expect(datesDot([SWEDISH], picked, day("2026-12-08"))).toBeNull();
+    expect(datesDot([SWEDISH], DATE_KINDS, day("2026-12-08"))?.word).toBe(
+      "Pepparkakans dag tomorrow",
+    );
+    expect(datesDot([], DATE_KINDS, christmas)).toBeNull();
+    expect(datesDot([SWEDISH], [], christmas)).toBeNull();
+  });
+
+  it("names a date two calendars share once", () => {
+    const mine = calendar([{ name: "Christmas Day", when: "12-25", kind: "dayOff" }], "mine");
+    expect(datesDot([UK, mine], picked, christmas)?.word).toBe("Christmas Day today");
   });
 });

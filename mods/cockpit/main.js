@@ -883,6 +883,7 @@ function numbers(path, def, range, section, label, help, choices, hint) {
 const STRIP = "Status bar";
 const PANEL = "Panel";
 const KINDS = "Kinds of date";
+const DATES_DOT = "In the status bar";
 /** Every setting, in the order the settings screen shows them. */
 const FIELDS = [
 	bool("strip.speed", true, STRIP, "Speed tape", "Your token speed in the status bar: a small tape with the speed limit marked in red, and the number beside it."),
@@ -1025,6 +1026,7 @@ const FIELDS = [
 	bool("dates.flag", true, KINDS, "Flag and national days", "National days and official flag days: Sveriges nationaldag, Persian Gulf Day, St George's Day."),
 	bool("dates.tradition", false, KINDS, "Traditions and food days", "Festivals, traditions and food days: Yalda Night, Kanelbullens dag, Pancake Day, Halloween."),
 	bool("dates.people", true, KINDS, "People's days", "Days for poets, scientists, royals and other famous people: Hafez Day, Burns Night, the King's birthday."),
+	bool("dates.dot", true, DATES_DOT, "Dot for today and tomorrow", "A dot in the status bar on the day of a date and the day before: \"● Juldagen & Rudaki Day today\". Hover for every date; click for the Dates tab."),
 	bool("updates.check", true, "Updates", "Check for updates", "Once a day Cockpit asks GitHub (api.github.com) for its newest release: one small request. Off, it only looks when you click Check now."),
 	bool("updates.auto", true, "Updates", "Install updates by themselves", "A newer release is downloaded, checked against its SHA-256 sum and installed as soon as it's found, and a note says so. Off, Settings shows an Update button instead. A developer's copy (a link or a git checkout) never updates itself."),
 	{
@@ -1117,7 +1119,11 @@ const SETTINGS_TABS = [
 	{
 		id: "dates",
 		label: "Dates",
-		sections: ["Calendars", KINDS]
+		sections: [
+			"Calendars",
+			KINDS,
+			DATES_DOT
+		]
 	}
 ];
 /** Tokens per minute for a runaway threshold; null follows the speed limit. */
@@ -8748,6 +8754,51 @@ function datesView(calendars, kinds, today) {
 		list
 	};
 }
+/** How many names the dot shows before a count. */
+const DOT_NAMES = 2;
+/** Days off first, then the rest, each in calendar order. */
+function dayOffFirst(hits) {
+	const rank = (h) => h.entry.kind === "dayOff" ? 0 : 1;
+	return hits.toSorted((a, b) => rank(a) - rank(b));
+}
+/** "Juldagen (Christmas Day, Swedish), Rudaki Day (poet, Persian)". */
+function hitList(hits) {
+	return hits.map((h) => {
+		const about = aboutOf(h);
+		return `${h.entry.name} (${about === null ? "" : `${about}, `}${h.calendar.label})`;
+	}).join(", ");
+}
+/**
+* The status bar's dot: the dates of the kinds picked today or, when today
+* has none, tomorrow, days off first. Null when neither day has one.
+*/
+function datesDot(calendars, kinds, today) {
+	const wanted = new Set(kinds);
+	if (calendars.length === 0 || wanted.size === 0) return null;
+	const hits = datesBetween(calendars, today, today + 1).filter((h) => wanted.has(h.entry.kind));
+	const now = dayOffFirst(hits.filter((h) => h.day === today));
+	const next = dayOffFirst(hits.filter((h) => h.day === today + 1));
+	const shown = now.length > 0 ? now : next;
+	if (shown.length === 0) return null;
+	const names = [...new Set(shown.map((h) => h.entry.name))];
+	const more = (named) => names.length > named ? ` +${names.length - named}` : "";
+	const isToday = now.length > 0;
+	const when = isToday ? "today" : "tomorrow";
+	const tip = [
+		now.length > 0 ? `Today: ${hitList(now)}.` : null,
+		next.length > 0 ? `Tomorrow: ${hitList(next)}.` : null,
+		"Click for the Dates tab."
+	];
+	return {
+		word: `${names.slice(0, DOT_NAMES).join(" & ")}${more(DOT_NAMES)} ${when}`,
+		short: {
+			name: names[0] ?? "",
+			rest: `${more(1)} ${when}`.trim()
+		},
+		today: isToday,
+		tip: tip.filter((t) => t !== null).join(" ")
+	};
+}
 
 // src/core/place.ts
 /** Agent rows the panel shows; with more, the list scrolls. */
@@ -9185,16 +9236,44 @@ const NO_TARGET = {
 function totalWidth(items, o) {
 	return items.reduce((w, i) => w + i.width, 0) + o.gap * Math.max(0, items.length - 1) + o.padding * 2;
 }
-/** The items that fit in `available`, dropping the highest priority numbers first; at least one stays. */
+/**
+* The items that fit in `available`, dropping the highest priority numbers
+* first; at least one stays. One with a `minWidth` shrinks to it before it's
+* dropped (`overflow` then says by how much the shown items are too wide).
+* Then the dropped ones come back, most important first, if they fit after
+* all: dropping a wide item (the dates dot) can leave room for a narrower one
+* dropped before it (the 7-day gauge).
+*/
 function fitByPriority(items, available, o) {
 	if (available <= 0) return [...items];
 	let shown = [...items];
 	const order = items.toSorted((a, b) => b.priority - a.priority);
-	while (shown.length > 1 && totalWidth(shown, o) > available) {
-		const drop = order.shift();
-		shown = shown.filter((i) => i !== drop);
+	const shrunk = /* @__PURE__ */ new Set();
+	const least = (list) => totalWidth(list.map((i) => shrunk.has(i) ? {
+		...i,
+		width: i.minWidth ?? i.width
+	} : i), o);
+	const dropped = [];
+	while (shown.length > 1 && least(shown) > available) {
+		const next = order[0];
+		if (next === void 0) break;
+		if (next.minWidth !== void 0 && next.minWidth < next.width && !shrunk.has(next)) {
+			shrunk.add(next);
+			continue;
+		}
+		order.shift();
+		dropped.unshift(next);
+		shown = shown.filter((i) => i !== next);
+	}
+	for (const back of dropped) {
+		const tried = items.filter((i) => i === back || shown.includes(i));
+		if (least(tried) <= available) shown = tried;
 	}
 	return shown;
+}
+/** How much wider than `available` the items are: what one that shrinks has to give. */
+function overflow(items, available, o) {
+	return available <= 0 ? 0 : Math.max(0, totalWidth(items, o) - available);
 }
 /** Tries the full layout, then the compact one (no reset times), then drops items. */
 function fitStrip(full, compact, available, o) {
@@ -9354,11 +9433,43 @@ const PRIORITY = {
 	connect: 1,
 	light: 2,
 	context: 3,
+	dates: 3.5,
 	sevenDay: 4
 };
 /** About how wide text is at the strip's size: Geist Mono is 0.6em a glyph, Geist about 0.56em. */
 function textWidth(text, isMono = false) {
 	return Math.ceil(text.length * TEXT.strip * (isMono ? .6 : .56));
+}
+/**
+* The calendars' dot: today's dates bright, tomorrow's dim. In a full strip it
+* gives one name and the rest ("Juldagen +2 today"); squeezed into less, the
+* name alone, cut short if need be.
+*/
+function dotItem(dot, full, p, a) {
+	const color = dot.today ? p.accent : p.dim;
+	const draw = (text, width) => {
+		let el = h_flex().id("strip-dates").flex_none().gap(5).items_center().text_color(color).tooltip(dot.tip).hover((st) => st.opacity(.8)).child(div$1().flex_none().size(6).rounded(3).bg(color)).child(text);
+		if (width !== null) el = el.w(width);
+		return control(el, (cx) => a.dates(cx));
+	};
+	const key = "light-dates";
+	const priority = PRIORITY.dates;
+	if (full) return {
+		key,
+		priority,
+		width: 11 + textWidth(dot.word),
+		el: draw(div$1().child(dot.word), null)
+	};
+	const { name, rest } = dot.short;
+	const least = 11 + textWidth(name.length > 7 ? `${name.slice(0, 6)}…` : name);
+	return {
+		key,
+		priority,
+		width: 11 + textWidth(`${name} ${rest}`),
+		minWidth: least,
+		el: draw(div$1().child(`${name} ${rest}`), null),
+		shrink: (w) => draw(div$1().min_w(0).truncate().child(name), Math.min(w, 11 + textWidth(name)))
+	};
 }
 /** Dim when all is well, the level's color otherwise. */
 function quietColor(p, level) {
@@ -9384,7 +9495,7 @@ function fuelItem(f, p, cfg, withReset) {
 		el: h_flex().id(`strip-${f.id}`).flex_none().gap(INNER).items_center().tooltip(tip).child(div$1().child(f.short)).child(bar(`strip-${f.id}-bar`, 34, 4, f.fraction, color, p)).child(h_flex().gap(4).items_center().child(mono(pct, TEXT.strip, f.level === "ok" ? p.foreground : color)).when(glide !== null, (el) => el.child(div$1().text_size(TEXT.strip - 2).text_color(glide?.mark === "on" ? p.ok : quietColor(p, glide?.level ?? "idle")).child(glide?.symbol ?? "")))).when(range !== null, (el) => el.child(mono(range?.label ?? "", TEXT.strip, quietColor(p, range?.level ?? "ok")))).when(reset !== null, (el) => el.child(div$1().text_color(p.dim).child(reset ?? "")))
 	};
 }
-function items(m, cfg, p, withResets, a, net) {
+function items(m, cfg, p, withResets, a, net, dot) {
 	const out = [];
 	const s = cfg.strip;
 	if (s.speed) {
@@ -9444,6 +9555,7 @@ function items(m, cfg, p, withResets, a, net) {
 			el: control(h_flex().id("strip-light-net").flex_none().gap(5).items_center().tooltip(`${net.detail} Click for the Network tab.`).hover((st) => st.opacity(.8)).child(div$1().size(6).rounded(3).bg(color)).child(div$1().text_color(color).child(word)), (cx) => a.network(cx))
 		});
 	}
+	if (dot) out.push(dotItem(dot, withResets, p, a));
 	if (s.lights) for (const l of m.lights.filter((x) => x.on)) {
 		const color = levelColor(p, l.level);
 		const word = l.value ? `${l.label.toLowerCase()} ${l.value}` : l.label.toLowerCase();
@@ -9466,15 +9578,17 @@ function pickItems(all, m, cfg) {
 	if (cfg.strip.smart) return all.filter((i) => isLight(i) || i.key === m.smart);
 	return all;
 }
-function renderStrip(m, cfg, p, width, a, net = null) {
-	const shown = fitWithRepeats(pickItems(items(m, cfg, p, true, a, net), m, cfg), pickItems(items(m, cfg, p, false, a, net), m, cfg), width, {
+function renderStrip(m, cfg, p, width, a, net = null, dot = null) {
+	const fit = {
 		gap: GAP,
 		padding: PAD
-	});
+	};
+	const shown = fitWithRepeats(pickItems(items(m, cfg, p, true, a, net, dot), m, cfg), pickItems(items(m, cfg, p, false, a, net, dot), m, cfg), width, fit);
+	const over = overflow(shown, width, fit);
 	const content = [
 		...shown.length === 0 || m.quiet ? [icon("gauge", 13, p.muted)] : [],
 		...shown.length === 0 && !m.quiet ? [div$1().child("Cockpit")] : [],
-		...shown.map((i) => i.el)
+		...shown.map((i) => over > 0 && i.shrink ? i.shrink(Math.max(i.minWidth ?? 0, i.width - over)) : i.el)
 	];
 	return h_flex().id("cockpit-strip").size_full().justify_end().items_center().overflow_hidden().bg(p.chrome).border_t(1).border_color(p.border).text_size(TEXT.strip).text_color(p.muted).child(h_flex().id("cockpit-instruments").h_full().flex_none().pl(PAD).pr(PAD).gap(GAP).items_center().border_l(1).border_color(p.border).cursor_pointer().hover((st) => st.bg(p.hover)).on_click((_e, cx) => a.open(cx, "main")).children(content));
 }
@@ -9522,6 +9636,8 @@ let netFit = null;
 let datesFit = null;
 /** The Dates tab's view, worked out again when the day or its settings change. */
 let datesMemo = null;
+/** The same for the status bar's dot. */
+let dotMemo = null;
 /** Reads what the panel showed last, once per start; meanwhile tidies what the old way left. */
 function readTab(cx) {
 	if (tabRead) return;
@@ -9531,6 +9647,28 @@ function readTab(cx) {
 		cx.notify();
 		await removeOldTabStores();
 	});
+}
+/** Today, and the calendars and kinds of date picked in Settings (every calendar in demo mode). */
+function datePicks(cfg) {
+	const today = localDay(Date.now() / 1e3);
+	const calendars = CALENDARS.filter((c) => cfg.calendars[c.id] === true);
+	const kinds = DATE_KINDS.filter((k) => cfg.dates[k]);
+	return {
+		today,
+		calendars,
+		kinds,
+		key: `${today} ${calendars.map((c) => c.id).join(",")} ${kinds.join(",")}`
+	};
+}
+/** The status bar's dot, when it's on and today or tomorrow has a date. */
+function dotFor(cfg) {
+	if (!cfg.dates.dot) return null;
+	const { today, calendars, kinds, key } = datePicks(cfg);
+	if (dotMemo?.key !== key) dotMemo = {
+		key,
+		dot: datesDot(calendars, kinds, today)
+	};
+	return dotMemo.dot;
 }
 function useTab(tab) {
 	if (tab === panelTab) return;
@@ -9959,12 +10097,9 @@ var Cockpit = class extends View {
 			checked: checkedWords(check, cfg.display.clock)
 		};
 	}
-	/** The Dates tab: the calendars and kinds picked in Settings (every calendar in demo mode). */
+	/** The Dates tab: the calendars and kinds picked in Settings. */
 	dates(cfg) {
-		const today = localDay(Date.now() / 1e3);
-		const calendars = CALENDARS.filter((c) => cfg.calendars[c.id] === true);
-		const kinds = DATE_KINDS.filter((k) => cfg.dates[k]);
-		const key = `${today} ${calendars.map((c) => c.id).join(",")} ${kinds.join(",")}`;
+		const { today, calendars, kinds, key } = datePicks(cfg);
 		if (datesMemo?.key !== key) datesMemo = {
 			key,
 			view: datesView(calendars, kinds, today)
@@ -10033,8 +10168,9 @@ var Cockpit = class extends View {
 		if (this.role === "strip") return renderStrip(hub.model(), cfg, p, this.width, {
 			open: (_cx, page) => this.open(page),
 			act: (action) => this.act(action),
-			network: () => this.openNetwork()
-		}, net.light(hub.config.net.light)).on_size_change(onSize);
+			network: () => this.openNetwork(),
+			dates: () => this.openDates()
+		}, net.light(hub.config.net.light), dotFor(cfg)).on_size_change(onSize);
 		if (this.page === "settings") return renderSettings({
 			config: hub.config,
 			warnings: hub.warnings,

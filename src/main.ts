@@ -20,7 +20,16 @@ import { verdict } from "./core/net.ts";
 import { PingSeries } from "./core/ping.ts";
 import { checkedWords, type NetworkActions, type NetworkInfo } from "./ui/network.ts";
 import { CALENDARS } from "./core/calendars/index.ts";
-import { DATE_KINDS, datesView, localDay, type DatesView } from "./core/dates.ts";
+import {
+  DATE_KINDS,
+  datesDot,
+  datesView,
+  localDay,
+  type Calendar,
+  type DateKind,
+  type DatesDot,
+  type DatesView,
+} from "./core/dates.ts";
 import type { DatesActions } from "./ui/dates.ts";
 import {
   renderPanel,
@@ -77,6 +86,8 @@ let netFit: number | null = null;
 let datesFit: number | null = null;
 /** The Dates tab's view, worked out again when the day or its settings change. */
 let datesMemo: { key: string; view: DatesView } | null = null;
+/** The same for the status bar's dot. */
+let dotMemo: { key: string; dot: DatesDot | null } | null = null;
 
 /** Reads what the panel showed last, once per start; meanwhile tidies what the old way left. */
 function readTab(cx: AsyncContext): void {
@@ -87,6 +98,32 @@ function readTab(cx: AsyncContext): void {
     cx.notify();
     await removeOldTabStores();
   });
+}
+
+/** Today, and the calendars and kinds of date picked in Settings (every calendar in demo mode). */
+function datePicks(cfg: CockpitConfig): {
+  today: number;
+  calendars: Calendar[];
+  kinds: DateKind[];
+  key: string;
+} {
+  const today = localDay(Date.now() / 1000);
+  const calendars = CALENDARS.filter((c) => cfg.calendars[c.id] === true);
+  const kinds = DATE_KINDS.filter((k) => cfg.dates[k]);
+  return {
+    today,
+    calendars,
+    kinds,
+    key: `${today} ${calendars.map((c) => c.id).join(",")} ${kinds.join(",")}`,
+  };
+}
+
+/** The status bar's dot, when it's on and today or tomorrow has a date. */
+function dotFor(cfg: CockpitConfig): DatesDot | null {
+  if (!cfg.dates.dot) return null;
+  const { today, calendars, kinds, key } = datePicks(cfg);
+  if (dotMemo?.key !== key) dotMemo = { key, dot: datesDot(calendars, kinds, today) };
+  return dotMemo.dot;
 }
 
 function useTab(tab: PanelTab): void {
@@ -561,12 +598,9 @@ export default class Cockpit extends View implements HubView {
     return { info, actions, checked: checkedWords(check, cfg.display.clock) };
   }
 
-  /** The Dates tab: the calendars and kinds picked in Settings (every calendar in demo mode). */
+  /** The Dates tab: the calendars and kinds picked in Settings. */
   private dates(cfg: CockpitConfig): { view: DatesView; actions: DatesActions } {
-    const today = localDay(Date.now() / 1000);
-    const calendars = CALENDARS.filter((c) => cfg.calendars[c.id] === true);
-    const kinds = DATE_KINDS.filter((k) => cfg.dates[k]);
-    const key = `${today} ${calendars.map((c) => c.id).join(",")} ${kinds.join(",")}`;
+    const { today, calendars, kinds, key } = datePicks(cfg);
     if (datesMemo?.key !== key) datesMemo = { key, view: datesView(calendars, kinds, today) };
     const actions: DatesActions = {
       open: (url) => {
@@ -650,8 +684,10 @@ export default class Cockpit extends View implements HubView {
           open: (_cx, page) => this.open(page),
           act: (action) => this.act(action),
           network: () => this.openNetwork(),
+          dates: () => this.openDates(),
         },
         net.light(hub.config.net.light),
+        dotFor(cfg),
       ).on_size_change(onSize);
     }
     if (this.page === "settings") {
