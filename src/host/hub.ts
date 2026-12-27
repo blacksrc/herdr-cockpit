@@ -285,6 +285,11 @@ class Hub {
     this.jobs.run(view, cx, body, end);
   }
 
+  /** The CO₂ page is open: keep today's count fresh. */
+  watchingUse(): void {
+    this.daily.looking();
+  }
+
   /** Called by every copy every few seconds; only the owner works. */
   tick(view: HubView, cx: AsyncContext): void {
     if (checking()) return;
@@ -1460,7 +1465,7 @@ class Hub {
       service: this.service(),
       usual: this.usual,
       weeks: this.weeks.windows,
-      daily: this.config.panel.days ? (this.daily.history ?? emptyHistory(now)) : null,
+      daily: this.daily.history ?? emptyHistory(now),
       agents: list,
       focusedTerminal: focused()?.terminal ?? null,
       connected: this.connected,

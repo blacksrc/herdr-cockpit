@@ -877,8 +877,9 @@ export default class Cockpit extends View implements HubView {
     );
   }
 
-  /** Claude's page, Network or Dates. */
+  /** Claude's page, Network, Dates or CO₂. */
   private homePage(page: HomePage, cfg: CockpitConfig, p: Palette): NativeElement {
+    if (page === "co2") hub.watchingUse();
     return renderPanel(
       hub.model(),
       cfg,

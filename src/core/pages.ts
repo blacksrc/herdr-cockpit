@@ -1,11 +1,10 @@
-// The panel's pages. Its menu lists four; Settings has a page for each of its
-// groups besides.
+// The panel's pages: those its menu lists, and one for each group of Settings.
 
 import { SETTINGS_GROUPS, type SettingsGroup } from "./config.ts";
 
-export const MENU = ["claude", "network", "dates", "settings"] as const;
+export const MENU = ["claude", "network", "dates", "co2", "settings"] as const;
 
-/** Claude's instruments, the network tool, the calendars' dates, and Settings. */
+/** Claude's instruments, the network tool, the calendars' dates, the CO₂ estimate, and Settings. */
 export type MenuPage = (typeof MENU)[number];
 
 /** Every page: "settings" is the list of its groups, "settings/speed" one of them. */
@@ -18,6 +17,7 @@ export const PAGE_NAMES: Readonly<Record<MenuPage, string>> = {
   claude: "Claude",
   network: "Network",
   dates: "Dates",
+  co2: "CO₂",
   settings: "Settings",
 };
 

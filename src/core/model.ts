@@ -29,7 +29,16 @@ import {
 } from "./glide.ts";
 import type { Action } from "./doing.ts";
 import { findWindow, usedAt, type UsualWindow, type WindowRecord } from "./ghost.ts";
-import { HISTORY_DAYS, historyDays, KEEP_DAYS, type History } from "./history.ts";
+import { co2Model, type AgentUse, type Co2Model } from "./co2.ts";
+import {
+  addUse,
+  dayKey,
+  HISTORY_DAYS,
+  historyDays,
+  KEEP_DAYS,
+  noUse,
+  type Counted,
+} from "./history.ts";
 import { limitName, RESUME_DELAY_SEC, type LimitHit } from "./hold.ts";
 import type { AccountLimits } from "./limits.ts";
 import { averagePace, FIVE_HOURS, SEVEN_DAYS, speedLimit, type PaceInfo } from "./pace.ts";
@@ -119,8 +128,8 @@ export interface ModelInput {
   usual?: UsualWindow | null;
   /** The weekly windows Cockpit recorded (weeks.json), for the weekly chart's line. */
   weeks?: readonly WindowRecord[];
-  /** Daily use (days.json), when it's switched on. */
-  daily?: Pick<History, "days" | "since" | "scanned"> | null;
+  /** The tokens counted per day (days.json), for the daily use chart and the CO₂ page. */
+  daily?: Counted | null;
 }
 
 export interface TapeModel {
@@ -375,6 +384,8 @@ export interface Model {
   saver: SaverModel | null;
   /** Tokens per day over the last two weeks. */
   daily: DailyChart | null;
+  /** The CO₂ page. */
+  co2: Co2Model;
   context: ContextModel | null;
   agents: AgentRow[];
   lights: Light[];
@@ -1280,6 +1291,30 @@ function dailyChart(input: ModelInput): DailyChart | null {
   };
 }
 
+/** What each open agent used today: every session its terminal ran, their subagents included. */
+function usedToday(
+  rows: readonly AgentRow[],
+  daily: Counted,
+  { readings, now }: ModelInput,
+): AgentUse[] {
+  const { day, use } = daily.sessions;
+  if (day !== dayKey(now)) return [];
+  return rows.map(({ address, pane, name }) => {
+    const all = noUse();
+    for (const r of readings) {
+      const one = r.terminal === address ? use[r.sessionId] : undefined;
+      if (one) addUse(all, one);
+    }
+    return { address, pane, name, use: all };
+  });
+}
+
+function co2(input: ModelInput, rows: readonly AgentRow[]): Co2Model {
+  const d = input.daily;
+  if (!d) return { state: "counting", view: null };
+  return co2Model(d, usedToday(rows, d, input), input.config.co2.grid, input.now);
+}
+
 export function buildModel(input: ModelInput): Model {
   const { config, now, readings } = input;
   const privacy = config.display.privacy;
@@ -1380,6 +1415,7 @@ export function buildModel(input: ModelInput): Model {
     spare: spareModel(fiveHour, sevenDay),
     saver: saverModel(input, rows, fiveHour, sevenDay),
     daily: dailyChart(input),
+    co2: co2(input, rows),
     context,
     agents: rows,
     lights: lights(input, tapeModel, fiveHour, sevenDay, context, rows),

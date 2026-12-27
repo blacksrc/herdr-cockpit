@@ -4,6 +4,7 @@
 // row explains itself on hover (`help`).
 
 import { CALENDARS } from "./calendars/index.ts";
+import { GRIDS } from "./co2.ts";
 import type { DateKind } from "./dates.ts";
 
 export type CountMode = "new" | "all" | "output";
@@ -97,6 +98,8 @@ export interface CockpitConfig {
   dates: Record<DateKind, boolean> & { dot: boolean };
   /** The calendars it shows, by id (see calendars/index.ts). */
   calendars: Record<string, boolean>;
+  /** The power grid the CO₂ page counts with, in grams of CO₂ per kWh. */
+  co2: { grid: number };
   updates: { check: boolean; auto: boolean };
 }
 
@@ -749,6 +752,16 @@ export const FIELDS: readonly Field[] = [
     'A dot in the status bar on the day of a date and the day before: "● Juldagen & Rudaki Day today". Hover for every date; click for the Dates page.',
   ),
 
+  numbers(
+    "co2.grid",
+    GRIDS[0].grams,
+    [0, 2000],
+    "Power grid",
+    `How clean the electricity is where Claude runs. ${GRIDS.map((g) => `${g.label}: ${g.grams} g of CO₂ per kWh`).join(", ")}. Anthropic doesn't say where its data centres are, so Cockpit starts with the US average. The past days follow your choice too. For another number, set co2.grid in config.json.`,
+    GRIDS.map((g) => [g.grams, g.label] as const),
+    "Where Claude runs, not your home",
+  ),
+
   bool(
     "updates.check",
     true,
@@ -813,6 +826,7 @@ export type SettingsGroup =
   | "lights"
   | "network"
   | "dates"
+  | "co2"
   | "general";
 
 const STRIP = "Status bar";
@@ -970,6 +984,12 @@ export const SETTINGS_GROUPS: ReadonlyArray<{
       },
       { title: STRIP, settings: ["dates.dot"] },
     ],
+  },
+  {
+    id: "co2",
+    label: "CO₂",
+    about: "Power grid for the estimate",
+    parts: [{ title: HOW, settings: ["co2.grid"] }],
   },
   {
     id: "general",

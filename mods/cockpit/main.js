@@ -1,7 +1,7 @@
 // Cockpit for Herdr, built from src/ by Rolldown. Edit the TypeScript in src/, not this file.
 
 import { Background, PathBuilder, View, div as div$1, svg } from "gpui-kit";
-import { agents as agents$1, appHome, checking, closeOverlay, exec, focused, home, layout, layouts, nextCommand, notify, openOverlay, props, readTextFile, run, settings, shared, theme, watchFolder, window as window$1, writeTextFile } from "herdr";
+import { agents as agents$2, appHome, checking, closeOverlay, exec, focused, home, layout, layouts, nextCommand, notify, openOverlay, props, readTextFile, run, settings, shared, theme, watchFolder, window as window$1, writeTextFile } from "herdr";
 import * as fs from "fs/promises";
 import { Scrollbar, h_flex, v_flex } from "gpui-base";
 
@@ -827,903 +827,6 @@ const CALENDARS = [
 	UK
 ];
 
-// src/core/config.ts
-const SWITCH = { kind: "switch" };
-const FILE = { kind: "file" };
-function bool(path, def, label, help, hint) {
-	return {
-		path,
-		type: "bool",
-		def,
-		label,
-		help,
-		control: SWITCH,
-		...hint === void 0 ? {} : { hint }
-	};
-}
-function choice(path, def, label, help, choices, hint) {
-	return {
-		path,
-		type: "enum",
-		def,
-		values: choices.map(([v]) => v),
-		label,
-		help,
-		control: {
-			kind: "choice",
-			choices: choices.map(([value, l]) => ({
-				value,
-				label: l
-			}))
-		},
-		...hint === void 0 ? {} : { hint }
-	};
-}
-function numbers(path, def, range, label, help, choices, hint) {
-	return {
-		path,
-		type: "int",
-		def,
-		min: range[0],
-		max: range[1],
-		label,
-		help,
-		control: {
-			kind: "choice",
-			choices: choices.map(([value, l]) => ({
-				value,
-				label: l
-			}))
-		},
-		...hint === void 0 ? {} : { hint }
-	};
-}
-/** Every setting, in the order config.json lists them. */
-const FIELDS = [
-	bool("strip.speed", true, "Speed tape", "Your token speed in the status bar: a small tape with the speed limit marked in red, and the number beside it."),
-	bool("strip.range", true, "Range", "How long the 5-hour limit lasts at your current speed, next to the 5h gauge: amber when it runs out before the reset, red under 30 minutes."),
-	bool("strip.fiveHour", true, "5-hour fuel", "How much of the 5-hour usage limit is left, as a small bar and a percentage."),
-	bool("strip.glide", true, "Glide-slope mark", "A mark after the 5-hour percentage: ◆ on pace to last exactly until the reset, ▲ above that line (burning too fast), ▼ below it (fuel to spare)."),
-	bool("strip.sevenDay", true, "7-day fuel", "How much of the weekly usage limit is left. It's the first gauge to go when the status bar is narrow."),
-	bool("strip.context", true, "Context", "How full the agent's context window is. \"Show the context of\" picks which agent."),
-	bool("strip.lights", true, "Warning lights", "Warning lights that are on, as colored dots with a word. Lights that are off never show in the status bar."),
-	bool("strip.resetTimes", false, "Time to reset", "When each limit refills, after its gauge (↻3h12m). Dropped first when the status bar is narrow."),
-	bool("strip.smart", false, "Smart strip", "One instrument instead of all of them: whichever matters most right now. The speed normally; the 5-hour fuel when it runs low; the context when it's nearly full. Warning lights still show."),
-	bool("strip.quiet", false, "Quiet while idle", "While no agent is working, the status bar shows only the gauge icon and any warning lights that are on."),
-	bool("panel.setup", true, "Setup card", "A card at the top of the panel until Cockpit is in your status bar and Claude Code is connected, with a button for each. Hide it to set Cockpit up your own way."),
-	bool("panel.speed", true, "Speed tape", "The big speed readout and tape, with the speed limit line and its scale."),
-	bool("panel.range", true, "Range", "A line under the tape: how long the 5-hour limit lasts at this speed, and when it resets."),
-	bool("panel.fuel", true, "Fuel gauges", "The 5-hour and 7-day limits side by side, with their reset times and run-dry estimates."),
-	bool("panel.saver", true, "Fuel saver", "When a limit is set to run dry before it resets (the PACE light), a line under the fuel gauges offers to step the agent using the most down one model (Opus to Sonnet, say) or one effort level. Nothing changes until you click; it types /model or /effort, as the header's menus do."),
-	bool("panel.glide", true, "Glide path chart", "A chart of the 5-hour window, or of the week (the switch beside its title): your real use against the straight line that would empty it exactly at the reset, with where this pace takes you. The week's line is drawn from what Cockpit sees, kept in weeks.json next to config.json (times and percentages only)."),
-	bool("panel.ghost", true, "Usual window", "A faint line on the glide path chart: how much of your 5-hour limit you usually use by each point of the window, the median of the last windows Cockpit saw (kept in windows.json next to config.json: times and percentages only). It shows once Cockpit has seen 3 windows.", "A faint line of your usual 5-hour window"),
-	bool("panel.days", true, "Daily use", "A chart of the last 14 days, a bar a day, as the third choice beside the glide paths. The first time, Cockpit reads a month of transcripts in the background; then only what's new, every few minutes. It keeps totals per day in days.json next to config.json (dates and numbers only). Cost shows from the day Cockpit first saw a session: Claude Code's own estimate, from its status line.", "A bar a day for the last 14 days"),
-	bool("panel.agents", true, "Agents", "Every Claude Code agent in Herdr, one row each. Click a row to jump to its pane."),
-	bool("panel.lights", true, "Warning lights", "Every warning light at the bottom of the panel, lit or dark, so you can see what's being watched."),
-	bool("agents.context", true, "Context", "How full each agent's context window is, as a bar and a percentage."),
-	bool("agents.cache", true, "Prompt cache", "How long each agent's prompt cache stays warm. Replying after it goes cold re-reads the whole context."),
-	bool("agents.speed", false, "Speed", "Each agent's own tokens per minute, so the one burning the most stands out.", "Each agent's own, in the agent list"),
-	bool("agents.share", true, "5-hour share", "Each agent's share of the tokens used in this 5-hour window so far, so you can see which one is using up your limit. Closed sessions and Claude Code outside Herdr count in the total but have no row.", "Each agent's part of it, in the agent list"),
-	bool("agents.cost", false, "Cost", "What each session would cost at API prices, as Claude Code estimates it. On Pro and Max plans you don't pay this; it shows what your plan is worth."),
-	bool("agents.lines", false, "Lines changed", "Lines each session added and removed (+1.2k −340), as Claude Code counts them."),
-	bool("agents.time", false, "Time", "How long Claude has spent generating in each session (its API time), not counting the time it waited for you."),
-	bool("agents.doing", true, "Now doing", "A second line under each agent's name: what it's doing right now (\"editing hub.ts\", \"running pnpm test\"), that it waits for you, or when it finished. Privacy mode leaves out file names and commands (\"editing a file\")."),
-	choice("agents.sort", "focus", "Sort by", "The agents' order: the focused one first, then those at work, then idle ones; or by speed, 5-hour share or context (highest first); or by name.", [
-		["focus", "Focus"],
-		["speed", "Speed"],
-		["share", "5-hour share"],
-		["context", "Context"],
-		["name", "Name"]
-	]),
-	bool("lights.pace", true, "PACE", "At the average pace since a limit's window opened, it runs dry before it resets."),
-	bool("lights.context", true, "CTX", "The agent's context is nearly full: over \"Context amber at\", 80% at first. Claude Code compacts or stops soon after."),
-	bool("lights.cache", true, "CACHE", "The focused agent's prompt cache expires within a minute. Reply before then and the next turn is cheap; after, it re-reads the whole context."),
-	bool("lights.fast", true, "FAST", "An agent runs in fast mode, which costs more per token."),
-	bool("lights.stale", true, "STALE", "A working agent hasn't reported to Cockpit for 10 minutes. A project's own statusLine setting can bypass Cockpit's tap."),
-	bool("lights.runaway", true, "RUNAWAY", "One agent, by itself, has burned faster than the speed limit (or the rate set below) for a stretch of non-stop work, without once stopping to wait for you. Click it to jump to that agent."),
-	bool("lights.wait", true, "WAIT", "An agent has been waiting for you (a question or a permission) for longer than the time set below. Click it to jump to that agent."),
-	bool("lights.hold", true, "HOLD", "A usage limit stopped an agent, and it waits for the limit to reset. With Resume at reset on, Cockpit types \"continue\" into it if it hasn't carried on by itself 5 minutes after. Click it to jump to that agent."),
-	bool("lights.status", false, "STATUS", "Claude's status page reports a problem. Cockpit reads status.claude.com every 5 minutes for this, and sends nothing about you. Off until you turn it on. Click the light to open the page.", "Reads status.claude.com every 5 minutes"),
-	choice("runaway.over", "limit", "Runaway above", "How fast one agent must burn to count as a runaway: faster than the speed limit (20k tokens per minute until the limit is learned), or a fixed rate.", [
-		["limit", "Speed limit"],
-		["10k", "10k/min"],
-		["20k", "20k/min"],
-		["50k", "50k/min"]
-	]),
-	numbers("runaway.minutes", 15, [5, 120], "Runaway after", "For how long an agent must keep that pace, working without a stop, before RUNAWAY lights. Its speed is averaged over this time.", [
-		[10, "10 min"],
-		[15, "15 min"],
-		[30, "30 min"]
-	]),
-	numbers("wait.minutes", 2, [1, 60], "Wait after", "How long an agent may wait for you before WAIT lights.", [
-		[1, "1 min"],
-		[2, "2 min"],
-		[5, "5 min"]
-	]),
-	bool("resume.auto", true, "Resume at reset", "When a usage limit stops an agent, its work goes on without you after the reset. Newer Claude Code carries on by itself; if an agent hasn't 5 minutes after the reset, Cockpit types \"continue\" into it. Only agents the limit stopped, only within half an hour of the reset, and never one that's asking you something or showing a menu. Type into it yourself any time.", "Types \"continue\" when the limit resets"),
-	choice("status.watch", "claude", "Status watches", "Which parts of the status page light STATUS: only Claude Code and the Claude API it runs on, or anything on the page (claude.ai, the console, cloud platforms…).", [["claude", "Claude Code + API"], ["all", "Everything"]]),
-	choice("speed.unit", "tokens", "Speed in", "Tokens per minute, or the share of the 5-hour limit you burn per hour (18%/h against a limit of 9%/h says more than raw tokens). The share needs the speed limit learned first; until then the speed shows in tokens.", [["tokens", "Tokens/min"], ["pctPerHour", "% per hour"]]),
-	choice("speed.count", "new", "Count", "Which tokens make up the speed. New leaves out cache reads, which re-send the whole context on every turn and would swamp everything else; All counts them too; Output counts only what Claude writes.", [
-		["new", "New tokens"],
-		["all", "All tokens"],
-		["output", "Output only"]
-	]),
-	numbers("speed.windowSec", 120, [30, 900], "Average over", "The speed is the tokens of this last stretch of time, per minute. Shorter reacts faster; longer is steadier.", [
-		[60, "1 min"],
-		[120, "2 min"],
-		[300, "5 min"]
-	]),
-	choice("speed.scale", "15m", "Tape scale", "What the tape's end fits: your top speed of the last 15 minutes or hour (with the speed limit always in view), or a fixed number of tokens per minute.", [
-		["15m", "15 min"],
-		["1h", "1 hour"],
-		["25k", "25k"],
-		["50k", "50k"],
-		["100k", "100k"]
-	]),
-	bool("speed.limitLine", true, "Speed limit line", "The red line on the tape: the speed that would use exactly what's left of the 5-hour limit by its reset. Needs a Pro, Max or Ultra plan, whose limits Claude Code reports."),
-	choice("fuel.show", "left", "Show", "Whether the fuel gauges count down what's left of each limit, or count up what's used.", [["left", "What's left"], ["used", "What's used"]]),
-	choice("fuel.paceFrom", "window", "Run-dry estimate", "How the 5-hour 'empty at … at this pace' note and the PACE light judge your pace: the average since the window opened (steady), or the last 30 minutes (quick to react, needs the speed limit learned). The 7-day limit always uses its window's average.", [["window", "Whole window"], ["recent", "Last 30 min"]]),
-	numbers("fuel.warnBelow", 40, [1, 99], "Amber below", "A fuel gauge turns amber when less than this much of its limit is left.", [
-		[30, "30%"],
-		[40, "40%"],
-		[50, "50%"]
-	]),
-	numbers("fuel.critBelow", 15, [0, 98], "Red below", "A fuel gauge turns red when less than this much of its limit is left.", [
-		[5, "5%"],
-		[10, "10%"],
-		[15, "15%"],
-		[20, "20%"]
-	]),
-	bool("fuel.spare", true, "Spare fuel", "When much of a limit is left close to its reset and this speed won't use it up, its gauge says so in green and the status bar shows \"spare 58%\": what's left doesn't carry over, so it's a good time to start something big. The 5-hour limit within the time below; the 7-day one within a day of its reset.", "Use it or lose it, near a reset"),
-	numbers("fuel.spareLeft", 40, [10, 90], "Spare at", "How much of a limit must be left, close to its reset, for the spare-fuel nudge.", [
-		[25, "25% left"],
-		[40, "40% left"],
-		[60, "60% left"]
-	]),
-	numbers("fuel.spareWithin", 30, [5, 120], "Spare within", "How close to the 5-hour limit's reset the spare-fuel nudge may start.", [
-		[15, "15 min"],
-		[30, "30 min"],
-		[60, "1 hour"]
-	]),
-	choice("context.source", "focused", "Show the context of", "Which agent's context the status bar and the CTX light follow: the one you're focused on (or the latest to report), or whichever is fullest.", [["focused", "Focused agent"], ["highest", "Fullest agent"]]),
-	numbers("context.warnAt", 80, [1, 100], "Context amber at", "A context turns amber, and CTX lights, when it's at least this full.", [
-		[60, "60%"],
-		[70, "70%"],
-		[80, "80%"]
-	]),
-	numbers("context.critAt", 90, [1, 100], "Context red at", "A context turns red when it's at least this full.", [
-		[85, "85%"],
-		[90, "90%"],
-		[95, "95%"]
-	]),
-	choice("display.clock", "24h", "Clock", "How times of day show: 16:40 or 4:40 PM.", [["24h", "24-hour"], ["12h", "12-hour"]]),
-	choice("display.resets", "relative", "Reset times", "Whether a reset shows as the time left (in 2h 12m) or the time of day it happens (at 07:20).", [["relative", "In 2h"], ["clock", "At 07:20"]]),
-	bool("display.colorBlind", false, "Color-blind palette", "Blue, orange and vermillion instead of green, amber and red, for red-green color blindness."),
-	bool("display.privacy", false, "Hide agent names", "Shows agents as Agent 1, Agent 2… everywhere in Cockpit, and leaves out their spaces, for screen sharing and screenshots."),
-	numbers("pollSec", 5, [1, 120], "Refresh every", "How often the speed and bars update while an agent works (every 30 seconds when none does). Limits update the moment Claude Code reports them.", [
-		[1, "1 s"],
-		[2, "2 s"],
-		[5, "5 s"],
-		[15, "15 s"],
-		[30, "30 s"]
-	]),
-	choice("animation", "smooth", "Bar animation", "How bars move to a new value: they jump, or glide quickly or smoothly.", [
-		["off", "Off"],
-		["quick", "Quick"],
-		["smooth", "Smooth"]
-	]),
-	bool("net.ping", true, "Ping chart", "While the Network page is open, pings your router and Cloudflare (1.1.1.1) once a second and charts the last 3 minutes. Spikes on the router's line are your Wi-Fi or cable; on the internet's alone, something past your router."),
-	bool("net.light", false, "NET light", "A light in the status bar when the internet is down or a sign-in page is in the way, and a note when it's back. It checks once a minute with a tiny request to Cloudflare (1.1.1.1), only while this is on.", "Checks once a minute while on"),
-	bool("net.hideIp", false, "Hide external IP", "Shows the address the internet sees as dots until you click it, so it doesn't end up in a screen share or a screenshot."),
-	...CALENDARS.map((c) => bool(`calendars.${c.id}`, false, c.label, c.about)),
-	bool("dates.dayOff", true, "Days off", "Public holidays and the days most people have off: Juldagen, Nowruz, bank holidays."),
-	bool("dates.flag", true, "Flag and national days", "National days and official flag days: Sveriges nationaldag, Persian Gulf Day, St George's Day."),
-	bool("dates.tradition", false, "Traditions and food days", "Festivals, traditions and food days: Yalda Night, Kanelbullens dag, Pancake Day, Halloween."),
-	bool("dates.people", true, "People's days", "Days for poets, scientists, royals and other famous people: Hafez Day, Burns Night, the King's birthday."),
-	bool("dates.dot", true, "Dot for today and tomorrow", "A dot in the status bar on the day of a date and the day before: \"● Juldagen & Rudaki Day today\". Hover for every date; click for the Dates page."),
-	bool("updates.check", true, "Check for updates", "Once a day Cockpit asks GitHub (api.github.com) for its newest release: one small request. Off, it only looks when you click Check now."),
-	bool("updates.auto", true, "Install updates by themselves", "A newer release is downloaded, checked against its SHA-256 sum and installed as soon as it's found, and a note says so. Off, Settings shows an Update button instead. A developer's copy (a link or a git checkout) never updates itself."),
-	{
-		path: "pace.windowMin",
-		type: "int",
-		def: 60,
-		min: 10,
-		max: 300,
-		label: "Learn the speed limit over",
-		hint: "Minutes",
-		help: "How far back Cockpit matches the 5-hour percentage against transcript tokens to learn what one percent costs.",
-		control: FILE
-	},
-	{
-		path: "pace.minDeltaPct",
-		type: "int",
-		def: 2,
-		min: 1,
-		max: 50,
-		label: "Smallest 5-hour change to learn from",
-		hint: "Percentage points",
-		help: "The 5-hour percentage must move at least this much before Cockpit learns from it; smaller moves are too coarse.",
-		control: FILE
-	},
-	{
-		path: "pace.glideBand",
-		type: "int",
-		def: 5,
-		min: 1,
-		max: 50,
-		label: "On the glide path within",
-		hint: "Percentage points",
-		help: "How far from the glide path still counts as on it (◆) rather than above (▲) or below (▼).",
-		control: FILE
-	},
-	{
-		path: "claude.configDir",
-		type: "path",
-		def: "~/.claude",
-		label: "Claude Code folder",
-		hint: "Where settings.json and projects/ live (CLAUDE_CONFIG_DIR)",
-		help: "Claude Code's folder, if you moved it with CLAUDE_CONFIG_DIR. Cockpit reads transcripts from its projects/ and connects through its settings.json.",
-		control: FILE
-	}
-];
-const STRIP = "Status bar";
-const PANEL = "Panel";
-const HOW = "How it works";
-/**
-* Settings' groups, one for each thing Cockpit shows, as its first page lists
-* them. In each: what shows in the status bar, what shows in the panel, and
-* how it works. A setting is in one group; those only config.json has, in none.
-*/
-const SETTINGS_GROUPS = [
-	{
-		id: "speed",
-		label: "Speed",
-		about: "How fast you use tokens",
-		parts: [
-			{
-				title: STRIP,
-				settings: ["strip.speed"]
-			},
-			{
-				title: PANEL,
-				settings: ["panel.speed", "agents.speed"]
-			},
-			{
-				title: HOW,
-				settings: [
-					"speed.unit",
-					"speed.count",
-					"speed.windowSec",
-					"speed.scale",
-					"speed.limitLine"
-				]
-			}
-		]
-	},
-	{
-		id: "limits",
-		label: "Limits",
-		about: "Your 5-hour and 7-day use",
-		parts: [
-			{
-				title: STRIP,
-				settings: [
-					"strip.fiveHour",
-					"strip.glide",
-					"strip.range",
-					"strip.sevenDay",
-					"strip.resetTimes"
-				]
-			},
-			{
-				title: PANEL,
-				settings: [
-					"panel.fuel",
-					"panel.saver",
-					"panel.range",
-					"panel.glide",
-					"panel.ghost",
-					"panel.days",
-					"agents.share"
-				]
-			},
-			{
-				title: HOW,
-				settings: [
-					"fuel.show",
-					"fuel.paceFrom",
-					"fuel.warnBelow",
-					"fuel.critBelow",
-					"fuel.spare",
-					"fuel.spareLeft",
-					"fuel.spareWithin"
-				]
-			}
-		]
-	},
-	{
-		id: "agents",
-		label: "Agents",
-		about: "The agent list and context",
-		parts: [
-			{
-				title: STRIP,
-				settings: ["strip.context"]
-			},
-			{
-				title: PANEL,
-				settings: [
-					"panel.agents",
-					"agents.context",
-					"agents.cache",
-					"agents.cost",
-					"agents.lines",
-					"agents.time",
-					"agents.doing",
-					"agents.sort"
-				]
-			},
-			{
-				title: HOW,
-				settings: [
-					"context.source",
-					"context.warnAt",
-					"context.critAt",
-					"display.privacy"
-				]
-			}
-		]
-	},
-	{
-		id: "lights",
-		label: "Warning lights",
-		about: "Which lights, and when",
-		parts: [
-			{
-				title: STRIP,
-				settings: ["strip.lights"]
-			},
-			{
-				title: PANEL,
-				settings: ["panel.lights"]
-			},
-			{
-				title: "Which lights",
-				settings: [
-					"lights.pace",
-					"lights.context",
-					"lights.cache",
-					"lights.fast",
-					"lights.stale",
-					"lights.runaway",
-					"lights.wait",
-					"lights.hold",
-					"lights.status"
-				]
-			},
-			{
-				title: HOW,
-				settings: [
-					"runaway.over",
-					"runaway.minutes",
-					"wait.minutes",
-					"resume.auto",
-					"status.watch"
-				]
-			}
-		]
-	},
-	{
-		id: "network",
-		label: "Network",
-		about: "NET light, ping, IP address",
-		parts: [{
-			title: STRIP,
-			settings: ["net.light"]
-		}, {
-			title: PANEL,
-			settings: ["net.ping", "net.hideIp"]
-		}]
-	},
-	{
-		id: "dates",
-		label: "Dates",
-		about: "Calendars and kinds of date",
-		parts: [
-			{
-				title: "Calendars",
-				settings: CALENDARS.map((c) => `calendars.${c.id}`)
-			},
-			{
-				title: "Kinds of date",
-				settings: [
-					"dates.dayOff",
-					"dates.flag",
-					"dates.tradition",
-					"dates.people"
-				]
-			},
-			{
-				title: STRIP,
-				settings: ["dates.dot"]
-			}
-		]
-	},
-	{
-		id: "general",
-		label: "General",
-		about: "Connection, updates, clock, colors",
-		parts: [
-			{
-				title: "Updates",
-				settings: ["updates.check", "updates.auto"]
-			},
-			{
-				title: "Look",
-				settings: [
-					"display.clock",
-					"display.resets",
-					"display.colorBlind",
-					"animation"
-				]
-			},
-			{
-				title: STRIP,
-				settings: ["strip.smart", "strip.quiet"]
-			},
-			{
-				title: PANEL,
-				settings: ["panel.setup"]
-			},
-			{
-				title: HOW,
-				settings: ["pollSec"]
-			}
-		]
-	}
-];
-/** Tokens per minute for a runaway threshold; null follows the speed limit. */
-function runawayRate(over) {
-	return over === "limit" ? null : Number.parseInt(over, 10) * 1e3;
-}
-/** How far back the tape's scale looks for the top speed, ms; or its fixed end in tokens per minute. */
-function scaleSetting(scale) {
-	if (scale === "15m") return { spanMs: 9e5 };
-	if (scale === "1h") return { spanMs: 36e5 };
-	return { fixed: Number.parseInt(scale, 10) * 1e3 };
-}
-/** How long a bar takes to glide to a new value, ms. */
-function glideMs(animation) {
-	return animation === "off" ? 0 : animation === "quick" ? 200 : 600;
-}
-const FIELD_BY_PATH = new Map(FIELDS.map((f) => [f.path, f]));
-/**
-* Settings an earlier version wrote, read once into today's and otherwise
-* ignored without a warning: speed.scaleMax (a fixed tape end, or null for
-* automatic) became speed.scale.
-*/
-const RETIRED = /* @__PURE__ */ new Set(["speed.scaleMax"]);
-function migrate(raw, record) {
-	const old = getAt(raw, "speed.scaleMax");
-	if (typeof old === "number" && Number.isFinite(old) && getAt(raw, "speed.scale") === void 0) setAt(record, "speed.scale", `${[
-		25e3,
-		5e4,
-		1e5
-	].reduce((a, b) => Math.abs(b - old) < Math.abs(a - old) ? b : a) / 1e3}k`);
-}
-const GROUPS = new Set(FIELDS.map((f) => f.path.split(".")[0] ?? ""));
-function fieldFor(path) {
-	return FIELD_BY_PATH.get(path);
-}
-function isRecord$1(v) {
-	return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-function getAt(obj, path) {
-	let cur = obj;
-	for (const key of path.split(".")) {
-		if (!isRecord$1(cur)) return void 0;
-		cur = cur[key];
-	}
-	return cur;
-}
-function setAt(obj, path, value) {
-	const keys = path.split(".");
-	let cur = obj;
-	for (const key of keys.slice(0, -1)) {
-		const next = cur[key];
-		if (isRecord$1(next)) cur = next;
-		else {
-			const created = {};
-			cur[key] = created;
-			cur = created;
-		}
-	}
-	cur[keys[keys.length - 1] ?? ""] = value;
-}
-/** Checks one value against its field. Returns the value to keep, or an error. */
-function checkValue(field, value) {
-	const bad = (why) => ({
-		ok: false,
-		error: `${field.path}: ${why}`
-	});
-	switch (field.type) {
-		case "bool": return typeof value === "boolean" ? {
-			ok: true,
-			value
-		} : bad("expected true or false");
-		case "enum": return typeof value === "string" && field.values.includes(value) ? {
-			ok: true,
-			value
-		} : bad(`expected one of ${field.values.map((v) => `"${v}"`).join(", ")}`);
-		case "path": return typeof value === "string" && value.trim() !== "" ? {
-			ok: true,
-			value: value.trim()
-		} : bad("expected a folder path");
-		case "int": {
-			if (typeof value !== "number" || !Number.isFinite(value)) return bad("expected a number");
-			const n = Math.round(value);
-			if (n < field.min || n > field.max) return bad(`expected ${field.min} to ${field.max}`);
-			return {
-				ok: true,
-				value: n
-			};
-		}
-		default: return bad("unknown setting type");
-	}
-}
-/**
-* The one place a record becomes a CockpitConfig: every caller builds it from
-* FIELDS, so it has every setting with a checked value.
-*/
-function asConfig(record) {
-	return record;
-}
-function toRecord(config) {
-	const copy = JSON.parse(JSON.stringify(config));
-	if (!isRecord$1(copy)) throw new Error("config is not an object");
-	return copy;
-}
-function defaultRecord() {
-	const out = {};
-	for (const f of FIELDS) setAt(out, f.path, f.def);
-	return out;
-}
-const DEFAULT_CONFIG = asConfig(defaultRecord());
-function cloneConfig(config) {
-	return asConfig(toRecord(config));
-}
-function errorMessage$1(e) {
-	return e instanceof Error ? e.message : String(e);
-}
-/**
-* Turns whatever config.json holds into a complete, valid config: missing
-* settings take their defaults, invalid ones fall back with a warning, and
-* unknown keys are reported and ignored.
-*/
-function resolveConfig(raw) {
-	const warnings = [];
-	const record = defaultRecord();
-	if (raw === void 0 || raw === null) return {
-		config: asConfig(record),
-		warnings
-	};
-	if (!isRecord$1(raw)) return {
-		config: asConfig(record),
-		warnings: ["config.json: expected an object; using the defaults"]
-	};
-	if (raw.version !== void 0 && raw.version !== 1) warnings.push(`version: expected 1, found ${JSON.stringify(raw.version)}`);
-	for (const [key, value] of Object.entries(raw)) {
-		if (key === "version" || key === "$schema") continue;
-		if (!GROUPS.has(key)) {
-			warnings.push(`${key}: not a Cockpit setting (ignored)`);
-			continue;
-		}
-		if (isRecord$1(value)) for (const sub of Object.keys(value)) {
-			const path = `${key}.${sub}`;
-			if (!FIELD_BY_PATH.has(path) && !RETIRED.has(path)) warnings.push(`${path}: not a Cockpit setting (ignored)`);
-		}
-		else if (!FIELD_BY_PATH.has(key)) warnings.push(`${key}: expected an object of settings (ignored)`);
-	}
-	migrate(raw, record);
-	for (const f of FIELDS) {
-		const value = getAt(raw, f.path);
-		if (value === void 0) continue;
-		const checked = checkValue(f, value);
-		if (checked.ok) setAt(record, f.path, checked.value);
-		else warnings.push(`${checked.error}; using ${JSON.stringify(f.def)}`);
-	}
-	const config = asConfig(record);
-	if (config.fuel.critBelow >= config.fuel.warnBelow) {
-		warnings.push("fuel.critBelow must be below fuel.warnBelow; using the defaults for both");
-		config.fuel.warnBelow = DEFAULT_CONFIG.fuel.warnBelow;
-		config.fuel.critBelow = DEFAULT_CONFIG.fuel.critBelow;
-	}
-	if (config.context.critAt <= config.context.warnAt) {
-		warnings.push("context.critAt must be above context.warnAt; using the defaults for both");
-		config.context.warnAt = DEFAULT_CONFIG.context.warnAt;
-		config.context.critAt = DEFAULT_CONFIG.context.critAt;
-	}
-	return {
-		config,
-		warnings
-	};
-}
-/** Reads config.json's text. A missing file is the defaults; broken JSON is reported. */
-function parseConfigText(text) {
-	if (text === null || text.trim() === "") return resolveConfig(void 0);
-	let raw;
-	try {
-		raw = JSON.parse(text);
-	} catch (e) {
-		const { config } = resolveConfig(void 0);
-		return {
-			config,
-			warnings: [`config.json is not valid JSON (${errorMessage$1(e)}); using the defaults`]
-		};
-	}
-	return resolveConfig(raw);
-}
-/** A copy of `config` with one setting changed. Throws on an unknown path or invalid value. */
-function withValue(config, path, value) {
-	const field = FIELD_BY_PATH.get(path);
-	if (!field) throw new Error(`Unknown setting: ${path}`);
-	const checked = checkValue(field, value);
-	if (!checked.ok) throw new Error(checked.error);
-	const next = toRecord(config);
-	setAt(next, path, checked.value);
-	return resolveConfig(next).config;
-}
-/** config.json's text: every setting, so the file documents what can be changed. */
-function serializeConfig(config) {
-	return `${JSON.stringify({
-		version: 1,
-		...config
-	}, null, 2)}\n`;
-}
-
-// src/core/connect.ts
-const TAP_NAME = "cockpit-tap";
-/** One shell word, single-quoted: safe for any text. */
-function shQuote(s) {
-	return `'${s.replaceAll("'", `'\\''`)}'`;
-}
-function escapeDq(s) {
-	return s.replace(/(["\\`$])/g, "\\$1");
-}
-/** A path for a double-quoted shell word, keeping a leading $HOME so it works on every machine. */
-function tapPathExpr(home, absPath) {
-	const h = home.endsWith("/") ? home.slice(0, -1) : home;
-	if (h !== "" && absPath.startsWith(`${h}/`)) return `$HOME/${escapeDq(absPath.slice(h.length + 1))}`;
-	return escapeDq(absPath);
-}
-function buildTapCommand(pathExpr, original) {
-	const tap = `"${pathExpr}"`;
-	if (!original) return `[ -f ${tap} ] && exec sh ${tap}`;
-	const quoted = shQuote(original);
-	return `[ -f ${tap} ] && exec sh ${tap} ${quoted} || exec sh -c ${quoted}`;
-}
-/**
-* Splits a command into shell words, undoing quotes and backslashes but
-* leaving $VARIABLES as written. Null when a quote is left open.
-*/
-function splitShellWords(cmd) {
-	const words = [];
-	let cur = "";
-	let inWord = false;
-	let i = 0;
-	while (i < cmd.length) {
-		const c = cmd[i] ?? "";
-		if (c === " " || c === "	" || c === "\n") {
-			if (inWord) words.push(cur);
-			cur = "";
-			inWord = false;
-			i++;
-		} else if (c === "'") {
-			const end = cmd.indexOf("'", i + 1);
-			if (end === -1) return null;
-			cur += cmd.slice(i + 1, end);
-			inWord = true;
-			i = end + 1;
-		} else if (c === "\"") {
-			i++;
-			let closed = false;
-			while (i < cmd.length) {
-				const d = cmd[i] ?? "";
-				if (d === "\"") {
-					closed = true;
-					i++;
-					break;
-				}
-				if (d === "\\" && i + 1 < cmd.length && "\"\\`$\n".includes(cmd[i + 1] ?? "")) {
-					cur += cmd[i + 1];
-					i += 2;
-				} else {
-					cur += d;
-					i++;
-				}
-			}
-			if (!closed) return null;
-			inWord = true;
-		} else if (c === "\\" && i + 1 < cmd.length) {
-			cur += cmd[i + 1];
-			inWord = true;
-			i += 2;
-		} else {
-			cur += c;
-			inWord = true;
-			i++;
-		}
-	}
-	if (inWord) words.push(cur);
-	return words;
-}
-/** Is this status-line command Cockpit's tap, and what does it wrap? */
-function parseTapCommand(cmd) {
-	if (!cmd.includes("cockpit-tap")) return { tap: false };
-	const w = splitShellWords(cmd);
-	const isTap = (word) => word?.endsWith(`/${TAP_NAME}`) === true;
-	if (!w) return {
-		tap: true,
-		original: null,
-		parsed: false
-	};
-	const guarded = w[0] === "[" && w[1] === "-f" && isTap(w[2]) && w[3] === "]" && w[4] === "&&" && w[5] === "exec" && w[6] === "sh" && w[7] === w[2];
-	if (guarded && w.length === 8) return {
-		tap: true,
-		original: null,
-		parsed: true
-	};
-	if (guarded && w.length === 14 && w[9] === "||" && w[10] === "exec" && w[11] === "sh" && w[12] === "-c" && w[13] === w[8]) return {
-		tap: true,
-		original: w[8] ?? null,
-		parsed: true
-	};
-	if (w[0] === "sh" && isTap(w[1]) && w.length <= 3) return {
-		tap: true,
-		original: w[2] ?? null,
-		parsed: true
-	};
-	return {
-		tap: true,
-		original: null,
-		parsed: false
-	};
-}
-function isObj$11(v) {
-	return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-function errorMessage(e) {
-	return e instanceof Error ? e.message : String(e);
-}
-function readSettings(text) {
-	if (text === null || text.trim() === "") return {
-		ok: true,
-		root: {}
-	};
-	let root;
-	try {
-		root = JSON.parse(text);
-	} catch (e) {
-		return {
-			ok: false,
-			reason: "invalid-json",
-			message: `settings.json isn't valid JSON (${errorMessage(e)}). Fix it first; Cockpit won't overwrite it.`
-		};
-	}
-	if (!isObj$11(root)) return {
-		ok: false,
-		reason: "not-object",
-		message: "settings.json doesn't hold a JSON object."
-	};
-	return {
-		ok: true,
-		root
-	};
-}
-function write$1(root) {
-	return `${JSON.stringify(root, null, 2)}\n`;
-}
-/** Puts cockpit-tap in front of the current status line, keeping every other setting. */
-function planConnect(text, pathExpr) {
-	const read = readSettings(text);
-	if (!read.ok) return read;
-	const root = read.root;
-	const existing = root.statusLine;
-	if (existing === void 0 || existing === null) {
-		const after = buildTapCommand(pathExpr, null);
-		root.statusLine = {
-			type: "command",
-			command: after
-		};
-		return {
-			ok: true,
-			text: write$1(root),
-			before: null,
-			after
-		};
-	}
-	if (!isObj$11(existing)) return {
-		ok: false,
-		reason: "unsupported",
-		message: "statusLine in settings.json isn't an object."
-	};
-	const line = existing;
-	if (line.type !== void 0 && line.type !== "command") return {
-		ok: false,
-		reason: "unsupported",
-		message: `statusLine has type ${JSON.stringify(line.type)}; Cockpit can only wrap "command".`
-	};
-	const before = typeof line.command === "string" && line.command.trim() !== "" ? line.command : null;
-	if (before && parseTapCommand(before).tap) return {
-		ok: false,
-		reason: "already",
-		message: "Claude Code is already connected to Cockpit."
-	};
-	const after = buildTapCommand(pathExpr, before);
-	root.statusLine = {
-		...line,
-		type: "command",
-		command: after
-	};
-	return {
-		ok: true,
-		text: write$1(root),
-		before,
-		after
-	};
-}
-/** Takes cockpit-tap away again: the original command comes back, or no status line if there was none. */
-function planDisconnect(text) {
-	const read = readSettings(text);
-	if (!read.ok) return read;
-	const root = read.root;
-	const line = root.statusLine;
-	const command = isObj$11(line) && typeof line.command === "string" ? line.command : null;
-	const parsed = command === null ? { tap: false } : parseTapCommand(command);
-	if (!isObj$11(line) || command === null || !parsed.tap) return {
-		ok: false,
-		reason: "not-connected",
-		message: "Claude Code isn't connected to Cockpit."
-	};
-	if (!parsed.parsed) return {
-		ok: false,
-		reason: "unparsable",
-		message: "The status-line command was edited by hand; change it back in settings.json yourself."
-	};
-	if (parsed.original === null) {
-		delete root.statusLine;
-		return {
-			ok: true,
-			text: write$1(root),
-			before: command,
-			after: null
-		};
-	}
-	root.statusLine = {
-		...line,
-		command: parsed.original
-	};
-	return {
-		ok: true,
-		text: write$1(root),
-		before: command,
-		after: parsed.original
-	};
-}
-/** Whether settings.json's status line goes through cockpit-tap. */
-function isConnected(text) {
-	const read = readSettings(text);
-	if (!read.ok) return false;
-	const line = read.root.statusLine;
-	return isObj$11(line) && typeof line.command === "string" && parseTapCommand(line.command).tap;
-}
-/** Expands a leading ~ to the home folder. */
-function expandHome(path, home) {
-	if (path === "~") return home;
-	if (path.startsWith("~/")) return `${home.endsWith("/") ? home.slice(0, -1) : home}/${path.slice(2)}`;
-	return path;
-}
-
 // src/core/format.ts
 const WEEKDAYS = [
 	"Sun",
@@ -1747,6 +850,20 @@ const MONTHS = [
 	"Oct",
 	"Nov",
 	"Dec"
+];
+const MONTH_NAMES = [
+	"January",
+	"February",
+	"March",
+	"April",
+	"May",
+	"June",
+	"July",
+	"August",
+	"September",
+	"October",
+	"November",
+	"December"
 ];
 function clamp(value, lo, hi) {
 	return Math.min(hi, Math.max(lo, value));
@@ -1890,374 +1007,10 @@ function niceCeil(x) {
 	return 10 * p;
 }
 
-// src/core/limits.ts
-/** Two reset times this close apart are the same window. */
-const SAME_WINDOW_SEC$1 = 120;
-const NO_LIMITS = {
-	fiveHour: null,
-	sevenDay: null,
-	spend: null
-};
-/** The newest window among the candidates, as it was reported. */
-function pickNewest(candidates) {
-	let best = null;
-	for (const c of candidates) {
-		const w = c.window;
-		if (!best) {
-			best = {
-				window: w,
-				firstSeen: c.at
-			};
-			continue;
-		}
-		const a = w.resetsAt;
-		const b = best.window.resetsAt;
-		if (a !== null && (b === null || a > b + SAME_WINDOW_SEC$1)) best = {
-			window: w,
-			firstSeen: c.at
-		};
-		else if (b !== null && (a === null || a < b - SAME_WINDOW_SEC$1)) {} else if (w.usedPct > best.window.usedPct) best = {
-			window: w,
-			firstSeen: c.at
-		};
-		else if (w.usedPct === best.window.usedPct) best.firstSeen = Math.min(best.firstSeen, c.at);
-	}
-	return best;
-}
-/** What a window shows at `now`: once past its reset, nothing is used and the next reset is unknown. */
-function windowAt(seen, now) {
-	if (!seen) return null;
-	const resetsAt = seen.window.resetsAt;
-	if (resetsAt !== null && resetsAt <= now) return {
-		window: {
-			...seen.window,
-			usedPct: 0,
-			resetsAt: null
-		},
-		firstSeen: resetsAt
-	};
-	return seen;
-}
-/** The newest of each window across the readings and what was known before, as reported. */
-function latestLimits(readings, known = NO_LIMITS) {
-	const five = [];
-	const seven = [];
-	const spend = [];
-	if (known.fiveHour) five.push({
-		window: known.fiveHour.window,
-		at: known.fiveHour.firstSeen
-	});
-	if (known.sevenDay) seven.push({
-		window: known.sevenDay.window,
-		at: known.sevenDay.firstSeen
-	});
-	if (known.spend) spend.push({
-		window: known.spend.window,
-		at: known.spend.firstSeen
-	});
-	for (const r of readings) {
-		if (r.fiveHour) five.push({
-			window: r.fiveHour,
-			at: r.at
-		});
-		if (r.sevenDay) seven.push({
-			window: r.sevenDay,
-			at: r.at
-		});
-		if (r.spend) spend.push({
-			window: r.spend,
-			at: r.at
-		});
-	}
-	return {
-		fiveHour: pickNewest(five),
-		sevenDay: pickNewest(seven),
-		spend: pickNewest(spend)
-	};
-}
-function newer(x, y) {
-	return pickNewest([x, y].filter((v) => v !== null).map((v) => ({
-		window: v.window,
-		at: v.firstSeen
-	})));
-}
-/** The newer of each window between two sets of known limits. */
-function mergeKnown(a, b) {
-	return {
-		fiveHour: newer(a.fiveHour, b.fiveHour),
-		sevenDay: newer(a.sevenDay, b.sevenDay),
-		spend: newer(a.spend, b.spend)
-	};
-}
-/** Every window as it stands at `now`. */
-function limitsAt(known, now) {
-	return {
-		fiveHour: windowAt(known.fiveHour, now),
-		sevenDay: windowAt(known.sevenDay, now),
-		spend: windowAt(known.spend, now)
-	};
-}
-function isObj$10(v) {
-	return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-function num$4(v) {
-	return typeof v === "number" && Number.isFinite(v) ? v : null;
-}
-function numOrNull(v) {
-	return v === null ? null : num$4(v) ?? void 0;
-}
-function parseSeen(v) {
-	if (!isObj$10(v) || !isObj$10(v.window)) return null;
-	const usedPct = num$4(v.window.usedPct);
-	const resetsAt = numOrNull(v.window.resetsAt);
-	const firstSeen = num$4(v.firstSeen);
-	if (usedPct === null || resetsAt === void 0 || firstSeen === null) return null;
-	return {
-		window: {
-			usedPct,
-			resetsAt
-		},
-		firstSeen
-	};
-}
-function parseSpend(v) {
-	const seen = parseSeen(v);
-	if (!seen || !isObj$10(v) || !isObj$10(v.window)) return null;
-	const w = v.window;
-	const period = typeof w.period === "string" ? w.period : null;
-	return {
-		window: {
-			...seen.window,
-			usedUsd: num$4(w.usedUsd),
-			limitUsd: num$4(w.limitUsd),
-			period
-		},
-		firstSeen: seen.firstSeen
-	};
-}
-/** Reads what limits.json saved; anything unreadable is simply not known. */
-function parseKnownLimits(text) {
-	if (text === null) return NO_LIMITS;
-	let root;
-	try {
-		root = JSON.parse(text);
-	} catch {
-		return NO_LIMITS;
-	}
-	if (!isObj$10(root) || root.v !== 1) return NO_LIMITS;
-	return {
-		fiveHour: parseSeen(root.fiveHour),
-		sevenDay: parseSeen(root.sevenDay),
-		spend: parseSpend(root.spend)
-	};
-}
-function serializeKnownLimits(known) {
-	return `${JSON.stringify({
-		v: 1,
-		...known
-	}, null, 2)}\n`;
-}
-
-// src/core/glide.ts
-/** How a window stands against its glide path; null before its reset is known. */
-function glideSlope(usedPct, resetsAt, windowSec, now, band) {
-	if (resetsAt === null || resetsAt <= now || windowSec <= 0) return null;
-	const idealPct = 100 * clamp(now - (resetsAt - windowSec), 0, windowSec) / windowSec;
-	const deviation = usedPct - idealPct;
-	return {
-		idealPct,
-		deviation,
-		mark: deviation > band ? "above" : deviation < -band ? "below" : "on"
-	};
-}
-const GLIDE_SYMBOL = {
-	above: "▲",
-	on: "◆",
-	below: "▼"
-};
-/** "▲ 8 pts above", "◆ on the glide path", "▼ 12 pts below". */
-function glideLabel(g) {
-	const pts = Math.round(Math.abs(g.deviation));
-	if (g.mark === "on") return `${GLIDE_SYMBOL.on} on the glide path`;
-	return `${GLIDE_SYMBOL[g.mark]} ${pts} ${pts === 1 ? "pt" : "pts"} ${g.mark}`;
-}
-/**
-* Seconds what's left of the 5-hour limit lasts at `perMin` tokens a minute,
-* given what one percentage point costs; null when either isn't known or
-* nothing is being used.
-*/
-function rangeSec(usedPct, tokensPerPct, perMin) {
-	if (tokensPerPct === null || tokensPerPct <= 0 || perMin === null || !(perMin > 0)) return null;
-	return Math.max(0, 100 - usedPct) * tokensPerPct / perMin * 60;
-}
-/**
-* The window's use over time, from token counts added up at evenly spaced
-* moments (`cum`, the last one now). With the cost of a point known, it's
-* anchored at the current percentage and walked back token by token; without
-* it, it's the token curve scaled to end at the current percentage, which
-* needs the counts to reach back to the window's opening (`fromStart`).
-*/
-function glideCurve(cum, usedPct, tokensPerPct, fromStart) {
-	const last = cum[cum.length - 1];
-	if (!last) return [];
-	if (tokensPerPct !== null && tokensPerPct > 0) return cum.map((c) => ({
-		t: c.t,
-		pct: clamp(usedPct - (last.tokens - c.tokens) / tokensPerPct, 0, 100)
-	}));
-	if (!fromStart || last.tokens <= 0) return [];
-	return cum.map((c) => ({
-		t: c.t,
-		pct: clamp(usedPct * c.tokens / last.tokens, 0, 100)
-	}));
-}
-/**
-* Where the current speed takes the window: 100% at the moment it runs dry,
-* if that's before the reset, or else the level it reaches at the reset.
-*/
-function projection(usedPct, now, resetsAt, range) {
-	if (resetsAt === null || range === null || range <= 0 || usedPct >= 100 || resetsAt <= now) return null;
-	const emptyAt = now + range;
-	if (emptyAt <= resetsAt) return {
-		t: emptyAt,
-		pct: 100
-	};
-	return {
-		t: resetsAt,
-		pct: usedPct + (100 - usedPct) * (resetsAt - now) / range
-	};
-}
-
-// src/core/ghost.ts
-const WINDOW_MIN = 300;
-/** The 5-hour limit: a sample every 5 minutes at least, the last 30 windows. */
-const FIVE_HOUR_SHAPE = {
-	lengthMin: 300,
-	sampleMin: 5,
-	keep: 30,
-	keepDays: 21
-};
-/** The weekly limit: a sample every 30 minutes at least, this week and the two before. */
-const WEEK_SHAPE = {
-	lengthMin: 10080,
-	sampleMin: 30,
-	keep: 3,
-	keepDays: 22
-};
-/** Resets this close together are the same one, reported a little differently. */
-const SAME_RESET_SEC = 120;
-/** The usual line shows once this many windows were seen. */
-const MIN_WINDOWS = 3;
-const STEP_MIN = 5;
-function isObj$9(v) {
-	return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-function finite(v) {
-	return typeof v === "number" && Number.isFinite(v);
-}
-function round1(n) {
-	return Math.round(n * 10) / 10;
-}
-/**
-* The windows with a reading of the limit added: `usedPct` at `now`, in the
-* window that resets at `resetsAt`. Null when nothing needs keeping (the limit
-* hasn't moved, and the last sample is recent).
-*/
-function recordWindow(windows, resetsAt, now, usedPct, shape = FIVE_HOUR_SHAPE) {
-	const w = findWindow(windows, resetsAt);
-	const key = w?.resetsAt ?? Math.round(resetsAt / 60) * 60;
-	const len = shape.lengthMin;
-	const minutes = round1(Math.min(len, Math.max(0, (now - (key - len * 60)) / 60)));
-	const pct = round1(Math.min(100, Math.max(0, usedPct)));
-	if (!(now < key) || !finite(minutes)) return null;
-	const last = w?.samples[w.samples.length - 1];
-	if (last && pct === last[1] && minutes - last[0] < shape.sampleMin) return null;
-	if (last && minutes <= last[0]) return null;
-	const next = {
-		resetsAt: key,
-		samples: [...w?.samples ?? [], [minutes, pct]]
-	};
-	const out = windows.filter((x) => x.resetsAt !== key);
-	out.push(next);
-	return prune(out, now, shape);
-}
-/** The window recorded for the reset at `resetsAt`, give or take a little. */
-function findWindow(windows, resetsAt) {
-	return windows.find((w) => Math.abs(w.resetsAt - resetsAt) <= SAME_RESET_SEC);
-}
-/** The newest windows, none too old, oldest first. */
-function prune(windows, now, shape) {
-	return windows.filter((w) => now - w.resetsAt < shape.keepDays * 86400).toSorted((a, b) => a.resetsAt - b.resetsAt).slice(-shape.keep);
-}
-/**
-* Percent used `minutes` into a window: straight from nothing at its opening
-* to the first sample, straight between samples, flat after the last.
-*/
-function usedAt(samples, minutes) {
-	let prev = [0, 0];
-	for (const s of samples) {
-		if (minutes <= s[0]) {
-			const span = s[0] - prev[0];
-			return span <= 0 ? s[1] : prev[1] + (s[1] - prev[1]) * (minutes - prev[0]) / span;
-		}
-		prev = s;
-	}
-	return prev[1];
-}
-/** A finished window seen well enough to count: from near its opening (or with little used then), with a few samples. */
-function usable(w, now) {
-	const first = w.samples[0];
-	if (w.resetsAt > now || w.samples.length < 3 || !first) return false;
-	return first[0] <= 60 || first[1] <= 10;
-}
-function median$1(values) {
-	const s = values.toSorted((a, b) => a - b);
-	const mid = Math.floor(s.length / 2);
-	return s.length % 2 === 1 ? s[mid] ?? 0 : ((s[mid - 1] ?? 0) + (s[mid] ?? 0)) / 2;
-}
-/** The usual window from the finished ones; null until MIN_WINDOWS of them were seen. */
-function usualWindow(windows, now) {
-	const seen = windows.filter((w) => usable(w, now));
-	if (seen.length < 3) return null;
-	const points = [];
-	for (let m = 0; m <= 300; m += STEP_MIN) points.push([m, round1(median$1(seen.map((w) => usedAt(w.samples, m))))]);
-	return {
-		points,
-		count: seen.length
-	};
-}
-/** windows.json's (or weeks.json's) text: the windows, compact. */
-function serializeWindows(windows) {
-	return `${JSON.stringify({
-		version: 1,
-		windows
-	})}\n`;
-}
-/** The windows in windows.json (or weeks.json); anything unreadable is left out. */
-function parseWindows(text, shape = FIVE_HOUR_SHAPE) {
-	if (text === null) return [];
-	let o;
-	try {
-		o = JSON.parse(text);
-	} catch {
-		return [];
-	}
-	if (!isObj$9(o) || !Array.isArray(o.windows)) return [];
-	const out = [];
-	for (const w of o.windows) {
-		if (!isObj$9(w) || !finite(w.resetsAt) || !Array.isArray(w.samples)) continue;
-		const samples = w.samples.filter((s) => Array.isArray(s) && s.length === 2 && finite(s[0]) && finite(s[1]));
-		out.push({
-			resetsAt: w.resetsAt,
-			samples
-		});
-	}
-	return out.toSorted((a, b) => a.resetsAt - b.resetsAt).slice(-shape.keep);
-}
-
 // src/core/doing.ts
 /** Longest a phrase's own words get, before an ellipsis. */
 const MAX_WORDS = 60;
-function isObj$8(v) {
+function isObj$11(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 /** One line of text, at most MAX_WORDS characters; null when empty. */
@@ -2361,13 +1114,13 @@ function toolAction(name, input) {
 /** The action a transcript entry's last content block starts, or null. */
 function actionOf(o, t) {
 	if (o.isApiErrorMessage === true) return null;
-	const message = isObj$8(o.message) ? o.message : null;
+	const message = isObj$11(o.message) ? o.message : null;
 	const blocks = message && Array.isArray(message.content) ? message.content : [];
 	for (const block of blocks.toReversed()) {
-		if (!isObj$8(block)) continue;
+		if (!isObj$11(block)) continue;
 		if (block.type === "tool_use" && typeof block.name === "string") return {
 			t,
-			...toolAction(block.name, isObj$8(block.input) ? block.input : {})
+			...toolAction(block.name, isObj$11(block.input) ? block.input : {})
 		};
 		if (block.type === "text") return {
 			t,
@@ -2401,7 +1154,7 @@ const RESUME_WITHIN_SEC = 1800;
 /** Another try this long after one that didn't take (too early, or hc failed). */
 const RETRY_SEC = 180;
 const MAX_TRIES$1 = 2;
-function isObj$7(v) {
+function isObj$10(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 /** Unix seconds from seconds or milliseconds. */
@@ -2416,9 +1169,9 @@ function text$1(v) {
 function limitHit(o) {
 	if (o.type !== "assistant") return null;
 	if (o.apiError === "usage_limit_reached") {
-		const params = isObj$7(o.apiErrorParams) ? o.apiErrorParams : {};
-		const info = isObj$7(params.rate_limit_info) ? params.rate_limit_info : {};
-		const quota = isObj$7(o.quotaLimits) ? o.quotaLimits : {};
+		const params = isObj$10(o.apiErrorParams) ? o.apiErrorParams : {};
+		const info = isObj$10(params.rate_limit_info) ? params.rate_limit_info : {};
+		const quota = isObj$10(o.quotaLimits) ? o.quotaLimits : {};
 		const resetsAt = seconds(info.resetsAt) ?? seconds(quota.resetsAt);
 		if (resetsAt === null) return null;
 		return {
@@ -2427,10 +1180,10 @@ function limitHit(o) {
 		};
 	}
 	if (o.isApiErrorMessage !== true) return null;
-	const message = isObj$7(o.message) ? o.message : {};
+	const message = isObj$10(o.message) ? o.message : {};
 	const parts = Array.isArray(message.content) ? message.content : [];
 	for (const part of parts) {
-		if (!isObj$7(part) || typeof part.text !== "string") continue;
+		if (!isObj$10(part) || typeof part.text !== "string") continue;
 		const old = /usage limit reached\|(\d{9,13})/i.exec(part.text);
 		const resetsAt = old ? seconds(Number(old[1])) : null;
 		if (resetsAt !== null) return {
@@ -2533,7 +1286,7 @@ function nextOffset(chunk, cap) {
 function n(v) {
 	return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0;
 }
-function isObj$6(v) {
+function isObj$9(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 function parseAssistantLine(line) {
@@ -2543,7 +1296,7 @@ function parseAssistantLine(line) {
 	} catch {
 		return null;
 	}
-	if (!isObj$6(o) || o.type !== "assistant") return null;
+	if (!isObj$9(o) || o.type !== "assistant") return null;
 	const t = typeof o.timestamp === "string" ? Date.parse(o.timestamp) : NaN;
 	const main = Number.isFinite(t) && o.isSidechain !== true;
 	const turn = main ? {
@@ -2558,7 +1311,7 @@ function parseAssistantLine(line) {
 }
 function usageOf(o, t) {
 	const m = o.message;
-	if (!isObj$6(m) || !isObj$6(m.usage)) return null;
+	if (!isObj$9(m) || !isObj$9(m.usage)) return null;
 	const u = m.usage;
 	if (!Number.isFinite(t)) return null;
 	const id = typeof m.id === "string" ? m.id : typeof o.requestId === "string" ? o.requestId : typeof o.uuid === "string" ? o.uuid : null;
@@ -2944,29 +1697,29 @@ function serializeHistory(h) {
 		...h
 	})}\n`;
 }
-function isObj$5(v) {
+function isObj$8(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
-function num$3(v) {
+function num$4(v) {
 	return typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 0;
 }
 function entries(v) {
-	return isObj$5(v) ? Object.entries(v).filter((e) => isObj$5(e[1])) : [];
+	return isObj$8(v) ? Object.entries(v).filter((e) => isObj$8(e[1])) : [];
 }
 function countsOf(v) {
 	return {
-		input: num$3(v.input),
-		cacheCreate: num$3(v.cacheCreate),
-		cacheRead: num$3(v.cacheRead),
-		output: num$3(v.output)
+		input: num$4(v.input),
+		cacheCreate: num$4(v.cacheCreate),
+		cacheRead: num$4(v.cacheRead),
+		output: num$4(v.output)
 	};
 }
 function useOf(v) {
-	if (!isObj$5(v)) return noUse();
+	if (!isObj$8(v)) return noUse();
 	const use = countsOf(v);
 	for (const size of SMALLER) {
 		const part = v[size];
-		if (isObj$5(part)) use[size] = countsOf(part);
+		if (isObj$8(part)) use[size] = countsOf(part);
 	}
 	return use;
 }
@@ -2987,7 +1740,7 @@ function parseHistory(text) {
 	} catch {
 		return null;
 	}
-	if (!isObj$5(o) || typeof o.since !== "number") return null;
+	if (!isObj$8(o) || typeof o.since !== "number") return null;
 	if (o.version !== 1 && o.version !== 2) return null;
 	const old = o.version === 1;
 	const h = emptyHistory(o.since);
@@ -3004,28 +1757,1532 @@ function parseHistory(text) {
 	}
 	for (const [key, v] of dayEntries(old ? o.days : o.before)) (h.before ??= {})[key] = countsOf(v);
 	for (const [sid, v] of entries(o.costs)) h.costs[sid] = {
-		usd: num$3(v.usd),
-		at: num$3(v.at)
+		usd: num$4(v.usd),
+		at: num$4(v.at)
 	};
 	if (old) return h;
 	h.older = useOf(o.older);
 	if (typeof o.first === "string" && DAY_KEY.test(o.first)) h.first = o.first;
-	if (isObj$5(o.sessions) && typeof o.sessions.day === "string") h.sessions = {
+	if (isObj$8(o.sessions) && typeof o.sessions.day === "string") h.sessions = {
 		day: o.sessions.day,
 		use: Object.fromEntries(entries(o.sessions.use).map(([sid, v]) => [sid, useOf(v)]))
 	};
 	for (const [key, v] of entries(o.files)) {
 		const last = Array.isArray(v.last) ? v.last.filter((x) => typeof x === "string").slice(-4) : [];
 		h.files[key] = {
-			at: num$3(v.at),
+			at: num$4(v.at),
 			last,
-			from: num$3(v.from),
-			grew: num$3(v.grew)
+			from: num$4(v.from),
+			grew: num$4(v.grew)
 		};
 	}
-	h.listedAt = num$3(o.listedAt);
+	h.listedAt = num$4(o.listedAt);
 	h.scanned = o.scanned === true;
 	return h;
+}
+
+// src/core/co2.ts
+/**
+* Watt-hours per million tokens on a large model, its data centre included
+* (Watershed, 2026). A token read again from the prompt cache counts as a
+* tenth of a new one. Researchers assume anything from 1% to 25% (Hausfather,
+* 2026), and nearly all the tokens an agent reads are such: that's why the
+* page says it could be a third of this, or double.
+*/
+const WH_PER_MILLION = {
+	input: 319,
+	cacheCreate: 319,
+	cacheRead: 31.9,
+	output: 957
+};
+/** Litres of water per kWh, most of it to make the electricity (Berkeley Lab, 2024). */
+const LITRES_PER_KWH = 4.9;
+/** The power grids to pick from, in grams of CO₂ (and other gases, as CO₂) per kWh: EPA; Ember, 2025. */
+const GRIDS = [
+	{
+		grams: 341,
+		label: "US",
+		name: "the average US power grid"
+	},
+	{
+		grams: 210,
+		label: "EU",
+		name: "the average EU power grid"
+	},
+	{
+		grams: 458,
+		label: "World",
+		name: "the world's average power grid"
+	}
+];
+/** Charging a phone once (US EPA). */
+const KWH_PER_CHARGE = .019;
+/** An hour of video streaming, the servers, network and screen (IEA, 2020). */
+const KWH_PER_STREAMED_HOUR = .077;
+/** An average petrol car (UK government, 2026). */
+const GRAMS_PER_CAR_KM = 162;
+function whOf(t) {
+	return (t.input * WH_PER_MILLION.input + t.cacheCreate * WH_PER_MILLION.cacheCreate + t.cacheRead * WH_PER_MILLION.cacheRead + t.output * WH_PER_MILLION.output) / 1e6;
+}
+/** The electricity some use took, in watt-hours. */
+function wattHours(use) {
+	let wh = whOf(use);
+	if (use.medium) wh -= whOf(use.medium) * .4;
+	if (use.small) wh -= whOf(use.small) * .8;
+	return Math.max(0, wh);
+}
+/** "1.1", "12.4", "120": one decimal, and none from 100 on. */
+function decimal(v) {
+	return v < 99.95 ? trimZero(v.toFixed(1)) : String(Math.round(v));
+}
+/** "41 g", "1.1 kg"; below a gram "0.4 g". */
+function formatGrams(g) {
+	if (!(g > 0)) return "0 g";
+	if (g < .05) return "<0.1 g";
+	if (g < .95) return `${g.toFixed(1)} g`;
+	return g < 999.5 ? `${Math.round(g)} g` : `${decimal(g / 1e3)} kg`;
+}
+/** "85 Wh", "0.12 kWh", "1.2 kWh". */
+function formatEnergy(wh) {
+	if (!(wh > 0)) return "0 Wh";
+	if (wh < .05) return "<0.1 Wh";
+	if (wh < .95) return `${wh.toFixed(1)} Wh`;
+	if (wh < 99.5) return `${Math.round(wh)} Wh`;
+	return `${wh < 995 ? (wh / 1e3).toFixed(2) : decimal(wh / 1e3)} kWh`;
+}
+/** "0.6 litres", "1 litre", "60 ml". */
+function formatWater(litres) {
+	if (!(litres > 0)) return "0 ml";
+	if (litres < .001) return "<1 ml";
+	if (litres < .0995) return `${Math.round(litres * 1e3)} ml`;
+	const n = decimal(litres);
+	return `${n} ${n === "1" ? "litre" : "litres"}`;
+}
+/** "1.6 hours", "38 minutes". */
+function formatHours(hours) {
+	const minutes = hours * 60;
+	if (minutes < .5) return "<1 minute";
+	if (minutes < 1.5) return "1 minute";
+	if (minutes < 59.5) return `${Math.round(minutes)} minutes`;
+	const n = decimal(hours);
+	return `${n} ${n === "1" ? "hour" : "hours"}`;
+}
+/** "260 m", "1.4 km". */
+function formatDistance(km) {
+	const m = km * 1e3;
+	if (m < .5) return m > 0 ? "<1 m" : "0 m";
+	if (m < 99.5) return `${Math.round(m)} m`;
+	return m < 995 ? `${Math.round(m / 10) * 10} m` : `${decimal(km)} km`;
+}
+/** "6", "0.4", "1.2k". */
+function formatCount(n) {
+	if (n < .05) return "<0.1";
+	return n < .95 ? n.toFixed(1) : formatTokens(Math.round(n));
+}
+/** "0.12 kWh · 2.7M tokens", cache reads included. */
+function usedWords(use) {
+	return `${formatEnergy(wattHours(use))} · ${formatTokens(countTokens(use, "all"))} tokens`;
+}
+/** "Since 25 Nov", with the year when it's not this one. */
+function since(first, today) {
+	const [y = "", m = "", d = ""] = first.split("-");
+	const year = today.startsWith(y) ? "" : ` ${y}`;
+	return `Since ${Number(d)} ${MONTHS[Number(m) - 1] ?? ""}${year}`;
+}
+function comparisons(wh, grams) {
+	const kwh = wh / 1e3;
+	const charges = formatCount(kwh / KWH_PER_CHARGE);
+	return [
+		{
+			value: charges,
+			label: charges === "1" ? "phone charge" : "phone charges",
+			tip: `A charge takes about ${KWH_PER_CHARGE} kWh (US EPA).`
+		},
+		{
+			value: formatHours(kwh / KWH_PER_STREAMED_HOUR),
+			label: "of video streaming",
+			tip: `An hour takes about ${KWH_PER_STREAMED_HOUR} kWh, the screen included (IEA).`
+		},
+		{
+			value: formatDistance(grams / GRAMS_PER_CAR_KM),
+			label: "by petrol car",
+			tip: `An average petrol car puts out about ${GRAMS_PER_CAR_KM} g a kilometre (UK government, 2026).`
+		}
+	];
+}
+function byAgent(agents, today, gramsOf) {
+	const open = agents.map((a) => ({
+		...a,
+		grams: gramsOf(a.use)
+	})).filter((a) => a.grams > 0).toSorted((a, b) => b.grams - a.grams);
+	if (open.length === 0) return [];
+	const rest = Math.max(0, gramsOf(today) - open.reduce((sum, a) => sum + a.grams, 0));
+	const top = Math.max(rest, open[0]?.grams ?? 0);
+	const lines = open.map((a) => ({
+		address: a.address,
+		pane: a.pane,
+		name: a.name,
+		value: formatGrams(a.grams),
+		fraction: a.grams / top,
+		tip: `${a.name}: ${formatGrams(a.grams)} · ${usedWords(a.use)} today`
+	}));
+	if (rest >= .05) lines.push({
+		address: null,
+		pane: null,
+		name: "Closed, or outside Herdr",
+		value: formatGrams(rest),
+		fraction: rest / top,
+		tip: "Sessions whose agent is closed, and Claude Code outside Herdr."
+	});
+	return lines;
+}
+/**
+* The CO₂ page from what days.json counted, on a power grid of `grid` grams
+* per kWh; `agents` are the ones open in Herdr, with what each used today.
+*/
+function co2Model(h, agents, grid, now) {
+	if (!h.scanned) return {
+		state: "counting",
+		view: null
+	};
+	if (h.first === null) return {
+		state: "nothing",
+		view: null
+	};
+	const gramsOf = (use) => wattHours(use) * grid / 1e3;
+	const key = dayKey(now);
+	const today = h.days[key] ?? noUse();
+	const wh = wattHours(today);
+	const grams = gramsOf(today);
+	const bars = historyDays(h.days, now).map(({ from, totals, today: isToday }) => {
+		const day = gramsOf(totals);
+		const used = wattHours(totals) > 0 ? `${formatGrams(day)} · ${usedWords(totals)}` : "nothing used";
+		return {
+			label: String((/* @__PURE__ */ new Date(from * 1e3)).getDate()),
+			grams: day,
+			today: isToday,
+			tip: `${formatDate(from)}${isToday ? ", today" : ""}: ${used}`
+		};
+	});
+	const usedBars = bars.filter((b) => b.grams > 0);
+	const average = usedBars.reduce((sum, b) => sum + b.grams, 0) / Math.max(1, usedBars.length);
+	const month = noUse();
+	const all = noUse();
+	addUse(all, h.older);
+	for (const [day, use] of Object.entries(h.days)) {
+		addUse(all, use);
+		if (day.slice(0, 7) === key.slice(0, 7)) addUse(month, use);
+	}
+	const gridName = GRIDS.find((g) => g.grams === grid)?.name ?? `a power grid of ${grid} g per kWh`;
+	return {
+		state: "ready",
+		view: {
+			today: formatGrams(grams),
+			todayTip: `${usedWords(today)} so far today, at ${grid} g of CO₂ per kWh.`,
+			bars,
+			max: Math.max(Number.MIN_VALUE, ...bars.map((b) => b.grams)),
+			average: usedBars.length === 0 ? null : {
+				text: `avg ${formatGrams(average)} a day`,
+				tip: `The average of the ${usedBars.length === 1 ? "one day" : `${usedBars.length} days`} with any use in the last ${14}.`
+			},
+			totals: [
+				...h.first.slice(0, 7) === key.slice(0, 7) ? [] : [{
+					value: formatGrams(gramsOf(month)),
+					label: MONTH_NAMES[Number(key.slice(5, 7)) - 1] ?? "",
+					tip: `${usedWords(month)} this month so far.`
+				}],
+				{
+					value: formatGrams(gramsOf(all)),
+					label: since(h.first, key),
+					tip: `${usedWords(all)}: everything Cockpit has counted.`
+				},
+				{
+					value: formatEnergy(wh),
+					label: "Electricity today",
+					tip: "In the data centre, its cooling included."
+				},
+				{
+					value: formatWater(wh / 1e3 * LITRES_PER_KWH),
+					label: "Water today",
+					tip: `About ${LITRES_PER_KWH} litres per kWh, most of it to make the electricity (Berkeley Lab, for the US).`
+				}
+			],
+			comparisons: wh > 0 ? comparisons(wh, grams) : [],
+			agents: byAgent(agents, today, gramsOf),
+			note: `An estimate from Watershed's 2026 numbers and ${gridName}. It could be a third of this, or double. Anthropic publishes no figures.`
+		}
+	};
+}
+
+// src/core/config.ts
+const SWITCH = { kind: "switch" };
+const FILE = { kind: "file" };
+function bool(path, def, label, help, hint) {
+	return {
+		path,
+		type: "bool",
+		def,
+		label,
+		help,
+		control: SWITCH,
+		...hint === void 0 ? {} : { hint }
+	};
+}
+function choice(path, def, label, help, choices, hint) {
+	return {
+		path,
+		type: "enum",
+		def,
+		values: choices.map(([v]) => v),
+		label,
+		help,
+		control: {
+			kind: "choice",
+			choices: choices.map(([value, l]) => ({
+				value,
+				label: l
+			}))
+		},
+		...hint === void 0 ? {} : { hint }
+	};
+}
+function numbers(path, def, range, label, help, choices, hint) {
+	return {
+		path,
+		type: "int",
+		def,
+		min: range[0],
+		max: range[1],
+		label,
+		help,
+		control: {
+			kind: "choice",
+			choices: choices.map(([value, l]) => ({
+				value,
+				label: l
+			}))
+		},
+		...hint === void 0 ? {} : { hint }
+	};
+}
+/** Every setting, in the order config.json lists them. */
+const FIELDS = [
+	bool("strip.speed", true, "Speed tape", "Your token speed in the status bar: a small tape with the speed limit marked in red, and the number beside it."),
+	bool("strip.range", true, "Range", "How long the 5-hour limit lasts at your current speed, next to the 5h gauge: amber when it runs out before the reset, red under 30 minutes."),
+	bool("strip.fiveHour", true, "5-hour fuel", "How much of the 5-hour usage limit is left, as a small bar and a percentage."),
+	bool("strip.glide", true, "Glide-slope mark", "A mark after the 5-hour percentage: ◆ on pace to last exactly until the reset, ▲ above that line (burning too fast), ▼ below it (fuel to spare)."),
+	bool("strip.sevenDay", true, "7-day fuel", "How much of the weekly usage limit is left. It's the first gauge to go when the status bar is narrow."),
+	bool("strip.context", true, "Context", "How full the agent's context window is. \"Show the context of\" picks which agent."),
+	bool("strip.lights", true, "Warning lights", "Warning lights that are on, as colored dots with a word. Lights that are off never show in the status bar."),
+	bool("strip.resetTimes", false, "Time to reset", "When each limit refills, after its gauge (↻3h12m). Dropped first when the status bar is narrow."),
+	bool("strip.smart", false, "Smart strip", "One instrument instead of all of them: whichever matters most right now. The speed normally; the 5-hour fuel when it runs low; the context when it's nearly full. Warning lights still show."),
+	bool("strip.quiet", false, "Quiet while idle", "While no agent is working, the status bar shows only the gauge icon and any warning lights that are on."),
+	bool("panel.setup", true, "Setup card", "A card at the top of the panel until Cockpit is in your status bar and Claude Code is connected, with a button for each. Hide it to set Cockpit up your own way."),
+	bool("panel.speed", true, "Speed tape", "The big speed readout and tape, with the speed limit line and its scale."),
+	bool("panel.range", true, "Range", "A line under the tape: how long the 5-hour limit lasts at this speed, and when it resets."),
+	bool("panel.fuel", true, "Fuel gauges", "The 5-hour and 7-day limits side by side, with their reset times and run-dry estimates."),
+	bool("panel.saver", true, "Fuel saver", "When a limit is set to run dry before it resets (the PACE light), a line under the fuel gauges offers to step the agent using the most down one model (Opus to Sonnet, say) or one effort level. Nothing changes until you click; it types /model or /effort, as the header's menus do."),
+	bool("panel.glide", true, "Glide path chart", "A chart of the 5-hour window, or of the week (the switch beside its title): your real use against the straight line that would empty it exactly at the reset, with where this pace takes you. The week's line is drawn from what Cockpit sees, kept in weeks.json next to config.json (times and percentages only)."),
+	bool("panel.ghost", true, "Usual window", "A faint line on the glide path chart: how much of your 5-hour limit you usually use by each point of the window, the median of the last windows Cockpit saw (kept in windows.json next to config.json: times and percentages only). It shows once Cockpit has seen 3 windows.", "A faint line of your usual 5-hour window"),
+	bool("panel.days", true, "Daily use", "A chart of the last 14 days, a bar a day, as the third choice beside the glide paths. The first time, Cockpit reads a month of transcripts in the background; then only what's new, every few minutes. It keeps totals per day in days.json next to config.json (dates and numbers only). Cost shows from the day Cockpit first saw a session: Claude Code's own estimate, from its status line.", "A bar a day for the last 14 days"),
+	bool("panel.agents", true, "Agents", "Every Claude Code agent in Herdr, one row each. Click a row to jump to its pane."),
+	bool("panel.lights", true, "Warning lights", "Every warning light at the bottom of the panel, lit or dark, so you can see what's being watched."),
+	bool("agents.context", true, "Context", "How full each agent's context window is, as a bar and a percentage."),
+	bool("agents.cache", true, "Prompt cache", "How long each agent's prompt cache stays warm. Replying after it goes cold re-reads the whole context."),
+	bool("agents.speed", false, "Speed", "Each agent's own tokens per minute, so the one burning the most stands out.", "Each agent's own, in the agent list"),
+	bool("agents.share", true, "5-hour share", "Each agent's share of the tokens used in this 5-hour window so far, so you can see which one is using up your limit. Closed sessions and Claude Code outside Herdr count in the total but have no row.", "Each agent's part of it, in the agent list"),
+	bool("agents.cost", false, "Cost", "What each session would cost at API prices, as Claude Code estimates it. On Pro and Max plans you don't pay this; it shows what your plan is worth."),
+	bool("agents.lines", false, "Lines changed", "Lines each session added and removed (+1.2k −340), as Claude Code counts them."),
+	bool("agents.time", false, "Time", "How long Claude has spent generating in each session (its API time), not counting the time it waited for you."),
+	bool("agents.doing", true, "Now doing", "A second line under each agent's name: what it's doing right now (\"editing hub.ts\", \"running pnpm test\"), that it waits for you, or when it finished. Privacy mode leaves out file names and commands (\"editing a file\")."),
+	choice("agents.sort", "focus", "Sort by", "The agents' order: the focused one first, then those at work, then idle ones; or by speed, 5-hour share or context (highest first); or by name.", [
+		["focus", "Focus"],
+		["speed", "Speed"],
+		["share", "5-hour share"],
+		["context", "Context"],
+		["name", "Name"]
+	]),
+	bool("lights.pace", true, "PACE", "At the average pace since a limit's window opened, it runs dry before it resets."),
+	bool("lights.context", true, "CTX", "The agent's context is nearly full: over \"Context amber at\", 80% at first. Claude Code compacts or stops soon after."),
+	bool("lights.cache", true, "CACHE", "The focused agent's prompt cache expires within a minute. Reply before then and the next turn is cheap; after, it re-reads the whole context."),
+	bool("lights.fast", true, "FAST", "An agent runs in fast mode, which costs more per token."),
+	bool("lights.stale", true, "STALE", "A working agent hasn't reported to Cockpit for 10 minutes. A project's own statusLine setting can bypass Cockpit's tap."),
+	bool("lights.runaway", true, "RUNAWAY", "One agent, by itself, has burned faster than the speed limit (or the rate set below) for a stretch of non-stop work, without once stopping to wait for you. Click it to jump to that agent."),
+	bool("lights.wait", true, "WAIT", "An agent has been waiting for you (a question or a permission) for longer than the time set below. Click it to jump to that agent."),
+	bool("lights.hold", true, "HOLD", "A usage limit stopped an agent, and it waits for the limit to reset. With Resume at reset on, Cockpit types \"continue\" into it if it hasn't carried on by itself 5 minutes after. Click it to jump to that agent."),
+	bool("lights.status", false, "STATUS", "Claude's status page reports a problem. Cockpit reads status.claude.com every 5 minutes for this, and sends nothing about you. Off until you turn it on. Click the light to open the page.", "Reads status.claude.com every 5 minutes"),
+	choice("runaway.over", "limit", "Runaway above", "How fast one agent must burn to count as a runaway: faster than the speed limit (20k tokens per minute until the limit is learned), or a fixed rate.", [
+		["limit", "Speed limit"],
+		["10k", "10k/min"],
+		["20k", "20k/min"],
+		["50k", "50k/min"]
+	]),
+	numbers("runaway.minutes", 15, [5, 120], "Runaway after", "For how long an agent must keep that pace, working without a stop, before RUNAWAY lights. Its speed is averaged over this time.", [
+		[10, "10 min"],
+		[15, "15 min"],
+		[30, "30 min"]
+	]),
+	numbers("wait.minutes", 2, [1, 60], "Wait after", "How long an agent may wait for you before WAIT lights.", [
+		[1, "1 min"],
+		[2, "2 min"],
+		[5, "5 min"]
+	]),
+	bool("resume.auto", true, "Resume at reset", "When a usage limit stops an agent, its work goes on without you after the reset. Newer Claude Code carries on by itself; if an agent hasn't 5 minutes after the reset, Cockpit types \"continue\" into it. Only agents the limit stopped, only within half an hour of the reset, and never one that's asking you something or showing a menu. Type into it yourself any time.", "Types \"continue\" when the limit resets"),
+	choice("status.watch", "claude", "Status watches", "Which parts of the status page light STATUS: only Claude Code and the Claude API it runs on, or anything on the page (claude.ai, the console, cloud platforms…).", [["claude", "Claude Code + API"], ["all", "Everything"]]),
+	choice("speed.unit", "tokens", "Speed in", "Tokens per minute, or the share of the 5-hour limit you burn per hour (18%/h against a limit of 9%/h says more than raw tokens). The share needs the speed limit learned first; until then the speed shows in tokens.", [["tokens", "Tokens/min"], ["pctPerHour", "% per hour"]]),
+	choice("speed.count", "new", "Count", "Which tokens make up the speed. New leaves out cache reads, which re-send the whole context on every turn and would swamp everything else; All counts them too; Output counts only what Claude writes.", [
+		["new", "New tokens"],
+		["all", "All tokens"],
+		["output", "Output only"]
+	]),
+	numbers("speed.windowSec", 120, [30, 900], "Average over", "The speed is the tokens of this last stretch of time, per minute. Shorter reacts faster; longer is steadier.", [
+		[60, "1 min"],
+		[120, "2 min"],
+		[300, "5 min"]
+	]),
+	choice("speed.scale", "15m", "Tape scale", "What the tape's end fits: your top speed of the last 15 minutes or hour (with the speed limit always in view), or a fixed number of tokens per minute.", [
+		["15m", "15 min"],
+		["1h", "1 hour"],
+		["25k", "25k"],
+		["50k", "50k"],
+		["100k", "100k"]
+	]),
+	bool("speed.limitLine", true, "Speed limit line", "The red line on the tape: the speed that would use exactly what's left of the 5-hour limit by its reset. Needs a Pro, Max or Ultra plan, whose limits Claude Code reports."),
+	choice("fuel.show", "left", "Show", "Whether the fuel gauges count down what's left of each limit, or count up what's used.", [["left", "What's left"], ["used", "What's used"]]),
+	choice("fuel.paceFrom", "window", "Run-dry estimate", "How the 5-hour 'empty at … at this pace' note and the PACE light judge your pace: the average since the window opened (steady), or the last 30 minutes (quick to react, needs the speed limit learned). The 7-day limit always uses its window's average.", [["window", "Whole window"], ["recent", "Last 30 min"]]),
+	numbers("fuel.warnBelow", 40, [1, 99], "Amber below", "A fuel gauge turns amber when less than this much of its limit is left.", [
+		[30, "30%"],
+		[40, "40%"],
+		[50, "50%"]
+	]),
+	numbers("fuel.critBelow", 15, [0, 98], "Red below", "A fuel gauge turns red when less than this much of its limit is left.", [
+		[5, "5%"],
+		[10, "10%"],
+		[15, "15%"],
+		[20, "20%"]
+	]),
+	bool("fuel.spare", true, "Spare fuel", "When much of a limit is left close to its reset and this speed won't use it up, its gauge says so in green and the status bar shows \"spare 58%\": what's left doesn't carry over, so it's a good time to start something big. The 5-hour limit within the time below; the 7-day one within a day of its reset.", "Use it or lose it, near a reset"),
+	numbers("fuel.spareLeft", 40, [10, 90], "Spare at", "How much of a limit must be left, close to its reset, for the spare-fuel nudge.", [
+		[25, "25% left"],
+		[40, "40% left"],
+		[60, "60% left"]
+	]),
+	numbers("fuel.spareWithin", 30, [5, 120], "Spare within", "How close to the 5-hour limit's reset the spare-fuel nudge may start.", [
+		[15, "15 min"],
+		[30, "30 min"],
+		[60, "1 hour"]
+	]),
+	choice("context.source", "focused", "Show the context of", "Which agent's context the status bar and the CTX light follow: the one you're focused on (or the latest to report), or whichever is fullest.", [["focused", "Focused agent"], ["highest", "Fullest agent"]]),
+	numbers("context.warnAt", 80, [1, 100], "Context amber at", "A context turns amber, and CTX lights, when it's at least this full.", [
+		[60, "60%"],
+		[70, "70%"],
+		[80, "80%"]
+	]),
+	numbers("context.critAt", 90, [1, 100], "Context red at", "A context turns red when it's at least this full.", [
+		[85, "85%"],
+		[90, "90%"],
+		[95, "95%"]
+	]),
+	choice("display.clock", "24h", "Clock", "How times of day show: 16:40 or 4:40 PM.", [["24h", "24-hour"], ["12h", "12-hour"]]),
+	choice("display.resets", "relative", "Reset times", "Whether a reset shows as the time left (in 2h 12m) or the time of day it happens (at 07:20).", [["relative", "In 2h"], ["clock", "At 07:20"]]),
+	bool("display.colorBlind", false, "Color-blind palette", "Blue, orange and vermillion instead of green, amber and red, for red-green color blindness."),
+	bool("display.privacy", false, "Hide agent names", "Shows agents as Agent 1, Agent 2… everywhere in Cockpit, and leaves out their spaces, for screen sharing and screenshots."),
+	numbers("pollSec", 5, [1, 120], "Refresh every", "How often the speed and bars update while an agent works (every 30 seconds when none does). Limits update the moment Claude Code reports them.", [
+		[1, "1 s"],
+		[2, "2 s"],
+		[5, "5 s"],
+		[15, "15 s"],
+		[30, "30 s"]
+	]),
+	choice("animation", "smooth", "Bar animation", "How bars move to a new value: they jump, or glide quickly or smoothly.", [
+		["off", "Off"],
+		["quick", "Quick"],
+		["smooth", "Smooth"]
+	]),
+	bool("net.ping", true, "Ping chart", "While the Network page is open, pings your router and Cloudflare (1.1.1.1) once a second and charts the last 3 minutes. Spikes on the router's line are your Wi-Fi or cable; on the internet's alone, something past your router."),
+	bool("net.light", false, "NET light", "A light in the status bar when the internet is down or a sign-in page is in the way, and a note when it's back. It checks once a minute with a tiny request to Cloudflare (1.1.1.1), only while this is on.", "Checks once a minute while on"),
+	bool("net.hideIp", false, "Hide external IP", "Shows the address the internet sees as dots until you click it, so it doesn't end up in a screen share or a screenshot."),
+	...CALENDARS.map((c) => bool(`calendars.${c.id}`, false, c.label, c.about)),
+	bool("dates.dayOff", true, "Days off", "Public holidays and the days most people have off: Juldagen, Nowruz, bank holidays."),
+	bool("dates.flag", true, "Flag and national days", "National days and official flag days: Sveriges nationaldag, Persian Gulf Day, St George's Day."),
+	bool("dates.tradition", false, "Traditions and food days", "Festivals, traditions and food days: Yalda Night, Kanelbullens dag, Pancake Day, Halloween."),
+	bool("dates.people", true, "People's days", "Days for poets, scientists, royals and other famous people: Hafez Day, Burns Night, the King's birthday."),
+	bool("dates.dot", true, "Dot for today and tomorrow", "A dot in the status bar on the day of a date and the day before: \"● Juldagen & Rudaki Day today\". Hover for every date; click for the Dates page."),
+	numbers("co2.grid", GRIDS[0].grams, [0, 2e3], "Power grid", `How clean the electricity is where Claude runs. ${GRIDS.map((g) => `${g.label}: ${g.grams} g of CO₂ per kWh`).join(", ")}. Anthropic doesn't say where its data centres are, so Cockpit starts with the US average. The past days follow your choice too. For another number, set co2.grid in config.json.`, GRIDS.map((g) => [g.grams, g.label]), "Where Claude runs, not your home"),
+	bool("updates.check", true, "Check for updates", "Once a day Cockpit asks GitHub (api.github.com) for its newest release: one small request. Off, it only looks when you click Check now."),
+	bool("updates.auto", true, "Install updates by themselves", "A newer release is downloaded, checked against its SHA-256 sum and installed as soon as it's found, and a note says so. Off, Settings shows an Update button instead. A developer's copy (a link or a git checkout) never updates itself."),
+	{
+		path: "pace.windowMin",
+		type: "int",
+		def: 60,
+		min: 10,
+		max: 300,
+		label: "Learn the speed limit over",
+		hint: "Minutes",
+		help: "How far back Cockpit matches the 5-hour percentage against transcript tokens to learn what one percent costs.",
+		control: FILE
+	},
+	{
+		path: "pace.minDeltaPct",
+		type: "int",
+		def: 2,
+		min: 1,
+		max: 50,
+		label: "Smallest 5-hour change to learn from",
+		hint: "Percentage points",
+		help: "The 5-hour percentage must move at least this much before Cockpit learns from it; smaller moves are too coarse.",
+		control: FILE
+	},
+	{
+		path: "pace.glideBand",
+		type: "int",
+		def: 5,
+		min: 1,
+		max: 50,
+		label: "On the glide path within",
+		hint: "Percentage points",
+		help: "How far from the glide path still counts as on it (◆) rather than above (▲) or below (▼).",
+		control: FILE
+	},
+	{
+		path: "claude.configDir",
+		type: "path",
+		def: "~/.claude",
+		label: "Claude Code folder",
+		hint: "Where settings.json and projects/ live (CLAUDE_CONFIG_DIR)",
+		help: "Claude Code's folder, if you moved it with CLAUDE_CONFIG_DIR. Cockpit reads transcripts from its projects/ and connects through its settings.json.",
+		control: FILE
+	}
+];
+const STRIP = "Status bar";
+const PANEL = "Panel";
+const HOW = "How it works";
+/**
+* Settings' groups, one for each thing Cockpit shows, as its first page lists
+* them. In each: what shows in the status bar, what shows in the panel, and
+* how it works. A setting is in one group; those only config.json has, in none.
+*/
+const SETTINGS_GROUPS = [
+	{
+		id: "speed",
+		label: "Speed",
+		about: "How fast you use tokens",
+		parts: [
+			{
+				title: STRIP,
+				settings: ["strip.speed"]
+			},
+			{
+				title: PANEL,
+				settings: ["panel.speed", "agents.speed"]
+			},
+			{
+				title: HOW,
+				settings: [
+					"speed.unit",
+					"speed.count",
+					"speed.windowSec",
+					"speed.scale",
+					"speed.limitLine"
+				]
+			}
+		]
+	},
+	{
+		id: "limits",
+		label: "Limits",
+		about: "Your 5-hour and 7-day use",
+		parts: [
+			{
+				title: STRIP,
+				settings: [
+					"strip.fiveHour",
+					"strip.glide",
+					"strip.range",
+					"strip.sevenDay",
+					"strip.resetTimes"
+				]
+			},
+			{
+				title: PANEL,
+				settings: [
+					"panel.fuel",
+					"panel.saver",
+					"panel.range",
+					"panel.glide",
+					"panel.ghost",
+					"panel.days",
+					"agents.share"
+				]
+			},
+			{
+				title: HOW,
+				settings: [
+					"fuel.show",
+					"fuel.paceFrom",
+					"fuel.warnBelow",
+					"fuel.critBelow",
+					"fuel.spare",
+					"fuel.spareLeft",
+					"fuel.spareWithin"
+				]
+			}
+		]
+	},
+	{
+		id: "agents",
+		label: "Agents",
+		about: "The agent list and context",
+		parts: [
+			{
+				title: STRIP,
+				settings: ["strip.context"]
+			},
+			{
+				title: PANEL,
+				settings: [
+					"panel.agents",
+					"agents.context",
+					"agents.cache",
+					"agents.cost",
+					"agents.lines",
+					"agents.time",
+					"agents.doing",
+					"agents.sort"
+				]
+			},
+			{
+				title: HOW,
+				settings: [
+					"context.source",
+					"context.warnAt",
+					"context.critAt",
+					"display.privacy"
+				]
+			}
+		]
+	},
+	{
+		id: "lights",
+		label: "Warning lights",
+		about: "Which lights, and when",
+		parts: [
+			{
+				title: STRIP,
+				settings: ["strip.lights"]
+			},
+			{
+				title: PANEL,
+				settings: ["panel.lights"]
+			},
+			{
+				title: "Which lights",
+				settings: [
+					"lights.pace",
+					"lights.context",
+					"lights.cache",
+					"lights.fast",
+					"lights.stale",
+					"lights.runaway",
+					"lights.wait",
+					"lights.hold",
+					"lights.status"
+				]
+			},
+			{
+				title: HOW,
+				settings: [
+					"runaway.over",
+					"runaway.minutes",
+					"wait.minutes",
+					"resume.auto",
+					"status.watch"
+				]
+			}
+		]
+	},
+	{
+		id: "network",
+		label: "Network",
+		about: "NET light, ping, IP address",
+		parts: [{
+			title: STRIP,
+			settings: ["net.light"]
+		}, {
+			title: PANEL,
+			settings: ["net.ping", "net.hideIp"]
+		}]
+	},
+	{
+		id: "dates",
+		label: "Dates",
+		about: "Calendars and kinds of date",
+		parts: [
+			{
+				title: "Calendars",
+				settings: CALENDARS.map((c) => `calendars.${c.id}`)
+			},
+			{
+				title: "Kinds of date",
+				settings: [
+					"dates.dayOff",
+					"dates.flag",
+					"dates.tradition",
+					"dates.people"
+				]
+			},
+			{
+				title: STRIP,
+				settings: ["dates.dot"]
+			}
+		]
+	},
+	{
+		id: "co2",
+		label: "CO₂",
+		about: "Power grid for the estimate",
+		parts: [{
+			title: HOW,
+			settings: ["co2.grid"]
+		}]
+	},
+	{
+		id: "general",
+		label: "General",
+		about: "Connection, updates, clock, colors",
+		parts: [
+			{
+				title: "Updates",
+				settings: ["updates.check", "updates.auto"]
+			},
+			{
+				title: "Look",
+				settings: [
+					"display.clock",
+					"display.resets",
+					"display.colorBlind",
+					"animation"
+				]
+			},
+			{
+				title: STRIP,
+				settings: ["strip.smart", "strip.quiet"]
+			},
+			{
+				title: PANEL,
+				settings: ["panel.setup"]
+			},
+			{
+				title: HOW,
+				settings: ["pollSec"]
+			}
+		]
+	}
+];
+/** Tokens per minute for a runaway threshold; null follows the speed limit. */
+function runawayRate(over) {
+	return over === "limit" ? null : Number.parseInt(over, 10) * 1e3;
+}
+/** How far back the tape's scale looks for the top speed, ms; or its fixed end in tokens per minute. */
+function scaleSetting(scale) {
+	if (scale === "15m") return { spanMs: 9e5 };
+	if (scale === "1h") return { spanMs: 36e5 };
+	return { fixed: Number.parseInt(scale, 10) * 1e3 };
+}
+/** How long a bar takes to glide to a new value, ms. */
+function glideMs(animation) {
+	return animation === "off" ? 0 : animation === "quick" ? 200 : 600;
+}
+const FIELD_BY_PATH = new Map(FIELDS.map((f) => [f.path, f]));
+/**
+* Settings an earlier version wrote, read once into today's and otherwise
+* ignored without a warning: speed.scaleMax (a fixed tape end, or null for
+* automatic) became speed.scale.
+*/
+const RETIRED = /* @__PURE__ */ new Set(["speed.scaleMax"]);
+function migrate(raw, record) {
+	const old = getAt(raw, "speed.scaleMax");
+	if (typeof old === "number" && Number.isFinite(old) && getAt(raw, "speed.scale") === void 0) setAt(record, "speed.scale", `${[
+		25e3,
+		5e4,
+		1e5
+	].reduce((a, b) => Math.abs(b - old) < Math.abs(a - old) ? b : a) / 1e3}k`);
+}
+const GROUPS = new Set(FIELDS.map((f) => f.path.split(".")[0] ?? ""));
+function fieldFor(path) {
+	return FIELD_BY_PATH.get(path);
+}
+function isRecord$1(v) {
+	return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+function getAt(obj, path) {
+	let cur = obj;
+	for (const key of path.split(".")) {
+		if (!isRecord$1(cur)) return void 0;
+		cur = cur[key];
+	}
+	return cur;
+}
+function setAt(obj, path, value) {
+	const keys = path.split(".");
+	let cur = obj;
+	for (const key of keys.slice(0, -1)) {
+		const next = cur[key];
+		if (isRecord$1(next)) cur = next;
+		else {
+			const created = {};
+			cur[key] = created;
+			cur = created;
+		}
+	}
+	cur[keys[keys.length - 1] ?? ""] = value;
+}
+/** Checks one value against its field. Returns the value to keep, or an error. */
+function checkValue(field, value) {
+	const bad = (why) => ({
+		ok: false,
+		error: `${field.path}: ${why}`
+	});
+	switch (field.type) {
+		case "bool": return typeof value === "boolean" ? {
+			ok: true,
+			value
+		} : bad("expected true or false");
+		case "enum": return typeof value === "string" && field.values.includes(value) ? {
+			ok: true,
+			value
+		} : bad(`expected one of ${field.values.map((v) => `"${v}"`).join(", ")}`);
+		case "path": return typeof value === "string" && value.trim() !== "" ? {
+			ok: true,
+			value: value.trim()
+		} : bad("expected a folder path");
+		case "int": {
+			if (typeof value !== "number" || !Number.isFinite(value)) return bad("expected a number");
+			const n = Math.round(value);
+			if (n < field.min || n > field.max) return bad(`expected ${field.min} to ${field.max}`);
+			return {
+				ok: true,
+				value: n
+			};
+		}
+		default: return bad("unknown setting type");
+	}
+}
+/**
+* The one place a record becomes a CockpitConfig: every caller builds it from
+* FIELDS, so it has every setting with a checked value.
+*/
+function asConfig(record) {
+	return record;
+}
+function toRecord(config) {
+	const copy = JSON.parse(JSON.stringify(config));
+	if (!isRecord$1(copy)) throw new Error("config is not an object");
+	return copy;
+}
+function defaultRecord() {
+	const out = {};
+	for (const f of FIELDS) setAt(out, f.path, f.def);
+	return out;
+}
+const DEFAULT_CONFIG = asConfig(defaultRecord());
+function cloneConfig(config) {
+	return asConfig(toRecord(config));
+}
+function errorMessage$1(e) {
+	return e instanceof Error ? e.message : String(e);
+}
+/**
+* Turns whatever config.json holds into a complete, valid config: missing
+* settings take their defaults, invalid ones fall back with a warning, and
+* unknown keys are reported and ignored.
+*/
+function resolveConfig(raw) {
+	const warnings = [];
+	const record = defaultRecord();
+	if (raw === void 0 || raw === null) return {
+		config: asConfig(record),
+		warnings
+	};
+	if (!isRecord$1(raw)) return {
+		config: asConfig(record),
+		warnings: ["config.json: expected an object; using the defaults"]
+	};
+	if (raw.version !== void 0 && raw.version !== 1) warnings.push(`version: expected 1, found ${JSON.stringify(raw.version)}`);
+	for (const [key, value] of Object.entries(raw)) {
+		if (key === "version" || key === "$schema") continue;
+		if (!GROUPS.has(key)) {
+			warnings.push(`${key}: not a Cockpit setting (ignored)`);
+			continue;
+		}
+		if (isRecord$1(value)) for (const sub of Object.keys(value)) {
+			const path = `${key}.${sub}`;
+			if (!FIELD_BY_PATH.has(path) && !RETIRED.has(path)) warnings.push(`${path}: not a Cockpit setting (ignored)`);
+		}
+		else if (!FIELD_BY_PATH.has(key)) warnings.push(`${key}: expected an object of settings (ignored)`);
+	}
+	migrate(raw, record);
+	for (const f of FIELDS) {
+		const value = getAt(raw, f.path);
+		if (value === void 0) continue;
+		const checked = checkValue(f, value);
+		if (checked.ok) setAt(record, f.path, checked.value);
+		else warnings.push(`${checked.error}; using ${JSON.stringify(f.def)}`);
+	}
+	const config = asConfig(record);
+	if (config.fuel.critBelow >= config.fuel.warnBelow) {
+		warnings.push("fuel.critBelow must be below fuel.warnBelow; using the defaults for both");
+		config.fuel.warnBelow = DEFAULT_CONFIG.fuel.warnBelow;
+		config.fuel.critBelow = DEFAULT_CONFIG.fuel.critBelow;
+	}
+	if (config.context.critAt <= config.context.warnAt) {
+		warnings.push("context.critAt must be above context.warnAt; using the defaults for both");
+		config.context.warnAt = DEFAULT_CONFIG.context.warnAt;
+		config.context.critAt = DEFAULT_CONFIG.context.critAt;
+	}
+	return {
+		config,
+		warnings
+	};
+}
+/** Reads config.json's text. A missing file is the defaults; broken JSON is reported. */
+function parseConfigText(text) {
+	if (text === null || text.trim() === "") return resolveConfig(void 0);
+	let raw;
+	try {
+		raw = JSON.parse(text);
+	} catch (e) {
+		const { config } = resolveConfig(void 0);
+		return {
+			config,
+			warnings: [`config.json is not valid JSON (${errorMessage$1(e)}); using the defaults`]
+		};
+	}
+	return resolveConfig(raw);
+}
+/** A copy of `config` with one setting changed. Throws on an unknown path or invalid value. */
+function withValue(config, path, value) {
+	const field = FIELD_BY_PATH.get(path);
+	if (!field) throw new Error(`Unknown setting: ${path}`);
+	const checked = checkValue(field, value);
+	if (!checked.ok) throw new Error(checked.error);
+	const next = toRecord(config);
+	setAt(next, path, checked.value);
+	return resolveConfig(next).config;
+}
+/** config.json's text: every setting, so the file documents what can be changed. */
+function serializeConfig(config) {
+	return `${JSON.stringify({
+		version: 1,
+		...config
+	}, null, 2)}\n`;
+}
+
+// src/core/connect.ts
+const TAP_NAME = "cockpit-tap";
+/** One shell word, single-quoted: safe for any text. */
+function shQuote(s) {
+	return `'${s.replaceAll("'", `'\\''`)}'`;
+}
+function escapeDq(s) {
+	return s.replace(/(["\\`$])/g, "\\$1");
+}
+/** A path for a double-quoted shell word, keeping a leading $HOME so it works on every machine. */
+function tapPathExpr(home, absPath) {
+	const h = home.endsWith("/") ? home.slice(0, -1) : home;
+	if (h !== "" && absPath.startsWith(`${h}/`)) return `$HOME/${escapeDq(absPath.slice(h.length + 1))}`;
+	return escapeDq(absPath);
+}
+function buildTapCommand(pathExpr, original) {
+	const tap = `"${pathExpr}"`;
+	if (!original) return `[ -f ${tap} ] && exec sh ${tap}`;
+	const quoted = shQuote(original);
+	return `[ -f ${tap} ] && exec sh ${tap} ${quoted} || exec sh -c ${quoted}`;
+}
+/**
+* Splits a command into shell words, undoing quotes and backslashes but
+* leaving $VARIABLES as written. Null when a quote is left open.
+*/
+function splitShellWords(cmd) {
+	const words = [];
+	let cur = "";
+	let inWord = false;
+	let i = 0;
+	while (i < cmd.length) {
+		const c = cmd[i] ?? "";
+		if (c === " " || c === "	" || c === "\n") {
+			if (inWord) words.push(cur);
+			cur = "";
+			inWord = false;
+			i++;
+		} else if (c === "'") {
+			const end = cmd.indexOf("'", i + 1);
+			if (end === -1) return null;
+			cur += cmd.slice(i + 1, end);
+			inWord = true;
+			i = end + 1;
+		} else if (c === "\"") {
+			i++;
+			let closed = false;
+			while (i < cmd.length) {
+				const d = cmd[i] ?? "";
+				if (d === "\"") {
+					closed = true;
+					i++;
+					break;
+				}
+				if (d === "\\" && i + 1 < cmd.length && "\"\\`$\n".includes(cmd[i + 1] ?? "")) {
+					cur += cmd[i + 1];
+					i += 2;
+				} else {
+					cur += d;
+					i++;
+				}
+			}
+			if (!closed) return null;
+			inWord = true;
+		} else if (c === "\\" && i + 1 < cmd.length) {
+			cur += cmd[i + 1];
+			inWord = true;
+			i += 2;
+		} else {
+			cur += c;
+			inWord = true;
+			i++;
+		}
+	}
+	if (inWord) words.push(cur);
+	return words;
+}
+/** Is this status-line command Cockpit's tap, and what does it wrap? */
+function parseTapCommand(cmd) {
+	if (!cmd.includes("cockpit-tap")) return { tap: false };
+	const w = splitShellWords(cmd);
+	const isTap = (word) => word?.endsWith(`/${TAP_NAME}`) === true;
+	if (!w) return {
+		tap: true,
+		original: null,
+		parsed: false
+	};
+	const guarded = w[0] === "[" && w[1] === "-f" && isTap(w[2]) && w[3] === "]" && w[4] === "&&" && w[5] === "exec" && w[6] === "sh" && w[7] === w[2];
+	if (guarded && w.length === 8) return {
+		tap: true,
+		original: null,
+		parsed: true
+	};
+	if (guarded && w.length === 14 && w[9] === "||" && w[10] === "exec" && w[11] === "sh" && w[12] === "-c" && w[13] === w[8]) return {
+		tap: true,
+		original: w[8] ?? null,
+		parsed: true
+	};
+	if (w[0] === "sh" && isTap(w[1]) && w.length <= 3) return {
+		tap: true,
+		original: w[2] ?? null,
+		parsed: true
+	};
+	return {
+		tap: true,
+		original: null,
+		parsed: false
+	};
+}
+function isObj$7(v) {
+	return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+function errorMessage(e) {
+	return e instanceof Error ? e.message : String(e);
+}
+function readSettings(text) {
+	if (text === null || text.trim() === "") return {
+		ok: true,
+		root: {}
+	};
+	let root;
+	try {
+		root = JSON.parse(text);
+	} catch (e) {
+		return {
+			ok: false,
+			reason: "invalid-json",
+			message: `settings.json isn't valid JSON (${errorMessage(e)}). Fix it first; Cockpit won't overwrite it.`
+		};
+	}
+	if (!isObj$7(root)) return {
+		ok: false,
+		reason: "not-object",
+		message: "settings.json doesn't hold a JSON object."
+	};
+	return {
+		ok: true,
+		root
+	};
+}
+function write$1(root) {
+	return `${JSON.stringify(root, null, 2)}\n`;
+}
+/** Puts cockpit-tap in front of the current status line, keeping every other setting. */
+function planConnect(text, pathExpr) {
+	const read = readSettings(text);
+	if (!read.ok) return read;
+	const root = read.root;
+	const existing = root.statusLine;
+	if (existing === void 0 || existing === null) {
+		const after = buildTapCommand(pathExpr, null);
+		root.statusLine = {
+			type: "command",
+			command: after
+		};
+		return {
+			ok: true,
+			text: write$1(root),
+			before: null,
+			after
+		};
+	}
+	if (!isObj$7(existing)) return {
+		ok: false,
+		reason: "unsupported",
+		message: "statusLine in settings.json isn't an object."
+	};
+	const line = existing;
+	if (line.type !== void 0 && line.type !== "command") return {
+		ok: false,
+		reason: "unsupported",
+		message: `statusLine has type ${JSON.stringify(line.type)}; Cockpit can only wrap "command".`
+	};
+	const before = typeof line.command === "string" && line.command.trim() !== "" ? line.command : null;
+	if (before && parseTapCommand(before).tap) return {
+		ok: false,
+		reason: "already",
+		message: "Claude Code is already connected to Cockpit."
+	};
+	const after = buildTapCommand(pathExpr, before);
+	root.statusLine = {
+		...line,
+		type: "command",
+		command: after
+	};
+	return {
+		ok: true,
+		text: write$1(root),
+		before,
+		after
+	};
+}
+/** Takes cockpit-tap away again: the original command comes back, or no status line if there was none. */
+function planDisconnect(text) {
+	const read = readSettings(text);
+	if (!read.ok) return read;
+	const root = read.root;
+	const line = root.statusLine;
+	const command = isObj$7(line) && typeof line.command === "string" ? line.command : null;
+	const parsed = command === null ? { tap: false } : parseTapCommand(command);
+	if (!isObj$7(line) || command === null || !parsed.tap) return {
+		ok: false,
+		reason: "not-connected",
+		message: "Claude Code isn't connected to Cockpit."
+	};
+	if (!parsed.parsed) return {
+		ok: false,
+		reason: "unparsable",
+		message: "The status-line command was edited by hand; change it back in settings.json yourself."
+	};
+	if (parsed.original === null) {
+		delete root.statusLine;
+		return {
+			ok: true,
+			text: write$1(root),
+			before: command,
+			after: null
+		};
+	}
+	root.statusLine = {
+		...line,
+		command: parsed.original
+	};
+	return {
+		ok: true,
+		text: write$1(root),
+		before: command,
+		after: parsed.original
+	};
+}
+/** Whether settings.json's status line goes through cockpit-tap. */
+function isConnected(text) {
+	const read = readSettings(text);
+	if (!read.ok) return false;
+	const line = read.root.statusLine;
+	return isObj$7(line) && typeof line.command === "string" && parseTapCommand(line.command).tap;
+}
+/** Expands a leading ~ to the home folder. */
+function expandHome(path, home) {
+	if (path === "~") return home;
+	if (path.startsWith("~/")) return `${home.endsWith("/") ? home.slice(0, -1) : home}/${path.slice(2)}`;
+	return path;
+}
+
+// src/core/limits.ts
+/** Two reset times this close apart are the same window. */
+const SAME_WINDOW_SEC$1 = 120;
+const NO_LIMITS = {
+	fiveHour: null,
+	sevenDay: null,
+	spend: null
+};
+/** The newest window among the candidates, as it was reported. */
+function pickNewest(candidates) {
+	let best = null;
+	for (const c of candidates) {
+		const w = c.window;
+		if (!best) {
+			best = {
+				window: w,
+				firstSeen: c.at
+			};
+			continue;
+		}
+		const a = w.resetsAt;
+		const b = best.window.resetsAt;
+		if (a !== null && (b === null || a > b + SAME_WINDOW_SEC$1)) best = {
+			window: w,
+			firstSeen: c.at
+		};
+		else if (b !== null && (a === null || a < b - SAME_WINDOW_SEC$1)) {} else if (w.usedPct > best.window.usedPct) best = {
+			window: w,
+			firstSeen: c.at
+		};
+		else if (w.usedPct === best.window.usedPct) best.firstSeen = Math.min(best.firstSeen, c.at);
+	}
+	return best;
+}
+/** What a window shows at `now`: once past its reset, nothing is used and the next reset is unknown. */
+function windowAt(seen, now) {
+	if (!seen) return null;
+	const resetsAt = seen.window.resetsAt;
+	if (resetsAt !== null && resetsAt <= now) return {
+		window: {
+			...seen.window,
+			usedPct: 0,
+			resetsAt: null
+		},
+		firstSeen: resetsAt
+	};
+	return seen;
+}
+/** The newest of each window across the readings and what was known before, as reported. */
+function latestLimits(readings, known = NO_LIMITS) {
+	const five = [];
+	const seven = [];
+	const spend = [];
+	if (known.fiveHour) five.push({
+		window: known.fiveHour.window,
+		at: known.fiveHour.firstSeen
+	});
+	if (known.sevenDay) seven.push({
+		window: known.sevenDay.window,
+		at: known.sevenDay.firstSeen
+	});
+	if (known.spend) spend.push({
+		window: known.spend.window,
+		at: known.spend.firstSeen
+	});
+	for (const r of readings) {
+		if (r.fiveHour) five.push({
+			window: r.fiveHour,
+			at: r.at
+		});
+		if (r.sevenDay) seven.push({
+			window: r.sevenDay,
+			at: r.at
+		});
+		if (r.spend) spend.push({
+			window: r.spend,
+			at: r.at
+		});
+	}
+	return {
+		fiveHour: pickNewest(five),
+		sevenDay: pickNewest(seven),
+		spend: pickNewest(spend)
+	};
+}
+function newer(x, y) {
+	return pickNewest([x, y].filter((v) => v !== null).map((v) => ({
+		window: v.window,
+		at: v.firstSeen
+	})));
+}
+/** The newer of each window between two sets of known limits. */
+function mergeKnown(a, b) {
+	return {
+		fiveHour: newer(a.fiveHour, b.fiveHour),
+		sevenDay: newer(a.sevenDay, b.sevenDay),
+		spend: newer(a.spend, b.spend)
+	};
+}
+/** Every window as it stands at `now`. */
+function limitsAt(known, now) {
+	return {
+		fiveHour: windowAt(known.fiveHour, now),
+		sevenDay: windowAt(known.sevenDay, now),
+		spend: windowAt(known.spend, now)
+	};
+}
+function isObj$6(v) {
+	return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+function num$3(v) {
+	return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+function numOrNull(v) {
+	return v === null ? null : num$3(v) ?? void 0;
+}
+function parseSeen(v) {
+	if (!isObj$6(v) || !isObj$6(v.window)) return null;
+	const usedPct = num$3(v.window.usedPct);
+	const resetsAt = numOrNull(v.window.resetsAt);
+	const firstSeen = num$3(v.firstSeen);
+	if (usedPct === null || resetsAt === void 0 || firstSeen === null) return null;
+	return {
+		window: {
+			usedPct,
+			resetsAt
+		},
+		firstSeen
+	};
+}
+function parseSpend(v) {
+	const seen = parseSeen(v);
+	if (!seen || !isObj$6(v) || !isObj$6(v.window)) return null;
+	const w = v.window;
+	const period = typeof w.period === "string" ? w.period : null;
+	return {
+		window: {
+			...seen.window,
+			usedUsd: num$3(w.usedUsd),
+			limitUsd: num$3(w.limitUsd),
+			period
+		},
+		firstSeen: seen.firstSeen
+	};
+}
+/** Reads what limits.json saved; anything unreadable is simply not known. */
+function parseKnownLimits(text) {
+	if (text === null) return NO_LIMITS;
+	let root;
+	try {
+		root = JSON.parse(text);
+	} catch {
+		return NO_LIMITS;
+	}
+	if (!isObj$6(root) || root.v !== 1) return NO_LIMITS;
+	return {
+		fiveHour: parseSeen(root.fiveHour),
+		sevenDay: parseSeen(root.sevenDay),
+		spend: parseSpend(root.spend)
+	};
+}
+function serializeKnownLimits(known) {
+	return `${JSON.stringify({
+		v: 1,
+		...known
+	}, null, 2)}\n`;
+}
+
+// src/core/glide.ts
+/** How a window stands against its glide path; null before its reset is known. */
+function glideSlope(usedPct, resetsAt, windowSec, now, band) {
+	if (resetsAt === null || resetsAt <= now || windowSec <= 0) return null;
+	const idealPct = 100 * clamp(now - (resetsAt - windowSec), 0, windowSec) / windowSec;
+	const deviation = usedPct - idealPct;
+	return {
+		idealPct,
+		deviation,
+		mark: deviation > band ? "above" : deviation < -band ? "below" : "on"
+	};
+}
+const GLIDE_SYMBOL = {
+	above: "▲",
+	on: "◆",
+	below: "▼"
+};
+/** "▲ 8 pts above", "◆ on the glide path", "▼ 12 pts below". */
+function glideLabel(g) {
+	const pts = Math.round(Math.abs(g.deviation));
+	if (g.mark === "on") return `${GLIDE_SYMBOL.on} on the glide path`;
+	return `${GLIDE_SYMBOL[g.mark]} ${pts} ${pts === 1 ? "pt" : "pts"} ${g.mark}`;
+}
+/**
+* Seconds what's left of the 5-hour limit lasts at `perMin` tokens a minute,
+* given what one percentage point costs; null when either isn't known or
+* nothing is being used.
+*/
+function rangeSec(usedPct, tokensPerPct, perMin) {
+	if (tokensPerPct === null || tokensPerPct <= 0 || perMin === null || !(perMin > 0)) return null;
+	return Math.max(0, 100 - usedPct) * tokensPerPct / perMin * 60;
+}
+/**
+* The window's use over time, from token counts added up at evenly spaced
+* moments (`cum`, the last one now). With the cost of a point known, it's
+* anchored at the current percentage and walked back token by token; without
+* it, it's the token curve scaled to end at the current percentage, which
+* needs the counts to reach back to the window's opening (`fromStart`).
+*/
+function glideCurve(cum, usedPct, tokensPerPct, fromStart) {
+	const last = cum[cum.length - 1];
+	if (!last) return [];
+	if (tokensPerPct !== null && tokensPerPct > 0) return cum.map((c) => ({
+		t: c.t,
+		pct: clamp(usedPct - (last.tokens - c.tokens) / tokensPerPct, 0, 100)
+	}));
+	if (!fromStart || last.tokens <= 0) return [];
+	return cum.map((c) => ({
+		t: c.t,
+		pct: clamp(usedPct * c.tokens / last.tokens, 0, 100)
+	}));
+}
+/**
+* Where the current speed takes the window: 100% at the moment it runs dry,
+* if that's before the reset, or else the level it reaches at the reset.
+*/
+function projection(usedPct, now, resetsAt, range) {
+	if (resetsAt === null || range === null || range <= 0 || usedPct >= 100 || resetsAt <= now) return null;
+	const emptyAt = now + range;
+	if (emptyAt <= resetsAt) return {
+		t: emptyAt,
+		pct: 100
+	};
+	return {
+		t: resetsAt,
+		pct: usedPct + (100 - usedPct) * (resetsAt - now) / range
+	};
+}
+
+// src/core/ghost.ts
+const WINDOW_MIN = 300;
+/** The 5-hour limit: a sample every 5 minutes at least, the last 30 windows. */
+const FIVE_HOUR_SHAPE = {
+	lengthMin: 300,
+	sampleMin: 5,
+	keep: 30,
+	keepDays: 21
+};
+/** The weekly limit: a sample every 30 minutes at least, this week and the two before. */
+const WEEK_SHAPE = {
+	lengthMin: 10080,
+	sampleMin: 30,
+	keep: 3,
+	keepDays: 22
+};
+/** Resets this close together are the same one, reported a little differently. */
+const SAME_RESET_SEC = 120;
+/** The usual line shows once this many windows were seen. */
+const MIN_WINDOWS = 3;
+const STEP_MIN = 5;
+function isObj$5(v) {
+	return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+function finite(v) {
+	return typeof v === "number" && Number.isFinite(v);
+}
+function round1(n) {
+	return Math.round(n * 10) / 10;
+}
+/**
+* The windows with a reading of the limit added: `usedPct` at `now`, in the
+* window that resets at `resetsAt`. Null when nothing needs keeping (the limit
+* hasn't moved, and the last sample is recent).
+*/
+function recordWindow(windows, resetsAt, now, usedPct, shape = FIVE_HOUR_SHAPE) {
+	const w = findWindow(windows, resetsAt);
+	const key = w?.resetsAt ?? Math.round(resetsAt / 60) * 60;
+	const len = shape.lengthMin;
+	const minutes = round1(Math.min(len, Math.max(0, (now - (key - len * 60)) / 60)));
+	const pct = round1(Math.min(100, Math.max(0, usedPct)));
+	if (!(now < key) || !finite(minutes)) return null;
+	const last = w?.samples[w.samples.length - 1];
+	if (last && pct === last[1] && minutes - last[0] < shape.sampleMin) return null;
+	if (last && minutes <= last[0]) return null;
+	const next = {
+		resetsAt: key,
+		samples: [...w?.samples ?? [], [minutes, pct]]
+	};
+	const out = windows.filter((x) => x.resetsAt !== key);
+	out.push(next);
+	return prune(out, now, shape);
+}
+/** The window recorded for the reset at `resetsAt`, give or take a little. */
+function findWindow(windows, resetsAt) {
+	return windows.find((w) => Math.abs(w.resetsAt - resetsAt) <= SAME_RESET_SEC);
+}
+/** The newest windows, none too old, oldest first. */
+function prune(windows, now, shape) {
+	return windows.filter((w) => now - w.resetsAt < shape.keepDays * 86400).toSorted((a, b) => a.resetsAt - b.resetsAt).slice(-shape.keep);
+}
+/**
+* Percent used `minutes` into a window: straight from nothing at its opening
+* to the first sample, straight between samples, flat after the last.
+*/
+function usedAt(samples, minutes) {
+	let prev = [0, 0];
+	for (const s of samples) {
+		if (minutes <= s[0]) {
+			const span = s[0] - prev[0];
+			return span <= 0 ? s[1] : prev[1] + (s[1] - prev[1]) * (minutes - prev[0]) / span;
+		}
+		prev = s;
+	}
+	return prev[1];
+}
+/** A finished window seen well enough to count: from near its opening (or with little used then), with a few samples. */
+function usable(w, now) {
+	const first = w.samples[0];
+	if (w.resetsAt > now || w.samples.length < 3 || !first) return false;
+	return first[0] <= 60 || first[1] <= 10;
+}
+function median$1(values) {
+	const s = values.toSorted((a, b) => a - b);
+	const mid = Math.floor(s.length / 2);
+	return s.length % 2 === 1 ? s[mid] ?? 0 : ((s[mid - 1] ?? 0) + (s[mid] ?? 0)) / 2;
+}
+/** The usual window from the finished ones; null until MIN_WINDOWS of them were seen. */
+function usualWindow(windows, now) {
+	const seen = windows.filter((w) => usable(w, now));
+	if (seen.length < 3) return null;
+	const points = [];
+	for (let m = 0; m <= 300; m += STEP_MIN) points.push([m, round1(median$1(seen.map((w) => usedAt(w.samples, m))))]);
+	return {
+		points,
+		count: seen.length
+	};
+}
+/** windows.json's (or weeks.json's) text: the windows, compact. */
+function serializeWindows(windows) {
+	return `${JSON.stringify({
+		version: 1,
+		windows
+	})}\n`;
+}
+/** The windows in windows.json (or weeks.json); anything unreadable is left out. */
+function parseWindows(text, shape = FIVE_HOUR_SHAPE) {
+	if (text === null) return [];
+	let o;
+	try {
+		o = JSON.parse(text);
+	} catch {
+		return [];
+	}
+	if (!isObj$5(o) || !Array.isArray(o.windows)) return [];
+	const out = [];
+	for (const w of o.windows) {
+		if (!isObj$5(w) || !finite(w.resetsAt) || !Array.isArray(w.samples)) continue;
+		const samples = w.samples.filter((s) => Array.isArray(s) && s.length === 2 && finite(s[0]) && finite(s[1]));
+		out.push({
+			resetsAt: w.resetsAt,
+			samples
+		});
+	}
+	return out.toSorted((a, b) => a.resetsAt - b.resetsAt).slice(-shape.keep);
 }
 
 // src/core/pace.ts
@@ -4083,6 +4340,32 @@ function dailyChart(input) {
 		].join(" ")
 	};
 }
+/** What each open agent used today: every session its terminal ran, their subagents included. */
+function usedToday(rows, daily, { readings, now }) {
+	const { day, use } = daily.sessions;
+	if (day !== dayKey(now)) return [];
+	return rows.map(({ address, pane, name }) => {
+		const all = noUse();
+		for (const r of readings) {
+			const one = r.terminal === address ? use[r.sessionId] : void 0;
+			if (one) addUse(all, one);
+		}
+		return {
+			address,
+			pane,
+			name,
+			use: all
+		};
+	});
+}
+function co2(input, rows) {
+	const d = input.daily;
+	if (!d) return {
+		state: "counting",
+		view: null
+	};
+	return co2Model(d, usedToday(rows, d, input), input.config.co2.grid, input.now);
+}
 function buildModel(input) {
 	const { config, now, readings } = input;
 	const privacy = config.display.privacy;
@@ -4165,6 +4448,7 @@ function buildModel(input) {
 		spare: spareModel(fiveHour, sevenDay),
 		saver: saverModel(input, rows, fiveHour, sevenDay),
 		daily: dailyChart(input),
+		co2: co2(input, rows),
 		context,
 		agents: rows,
 		lights: lights(input, tapeModel, fiveHour, sevenDay, context, rows),
@@ -5141,7 +5425,6 @@ function sampleCurve(opened, now) {
 	}
 	return out;
 }
-/** Everything the views need, made up, as of `now` (unix seconds). */
 /** New tokens (millions) a day over two weeks, oldest first: quieter weekends, today half done. */
 const DAILY_M = [
 	1.4,
@@ -5165,28 +5448,44 @@ const DAILY_USD = [
 	16.85,
 	9.4
 ];
-/** Two weeks of daily use, cost counted for the last three days. */
+/** `m` million new tokens, with the cache reads that go with them. */
+function sampleUse(m) {
+	return {
+		input: Math.round(m * 4e4),
+		cacheCreate: Math.round(m * 86e4),
+		cacheRead: Math.round(m * 9e6),
+		output: Math.round(m * 1e5)
+	};
+}
+/** A month of daily use, the last two weeks over and over, with cost for its last three days. */
 function sampleDaily(now) {
-	const midnights = lastDays(now);
+	const midnights = lastDays(now, 31);
 	const days = {};
 	midnights.forEach((from, i) => {
-		const m = DAILY_M[i] ?? 0;
+		const back = midnights.length - 1 - i;
+		const m = DAILY_M[DAILY_M.length - 1 - back % DAILY_M.length] ?? 0;
 		if (m === 0) return;
-		const usd = DAILY_USD[i - (midnights.length - DAILY_USD.length)] ?? null;
 		days[dayKey(from)] = {
-			input: Math.round(m * 4e4),
-			cacheCreate: Math.round(m * 86e4),
-			cacheRead: Math.round(m * 9e6),
-			output: Math.round(m * 1e5),
-			costUsd: usd
+			...sampleUse(m),
+			costUsd: DAILY_USD[DAILY_USD.length - 1 - back] ?? null
 		};
 	});
+	const today = DAILY_M[DAILY_M.length - 1] ?? 0;
+	const use = Object.fromEntries(AGENTS.map((a, i) => [`demo-${i + 1}`, sampleUse(a.sharePct / 100 * today)]));
+	const firstCost = midnights[midnights.length - DAILY_USD.length] ?? now;
 	return {
 		days,
-		since: (midnights[midnights.length - DAILY_USD.length] ?? now) + 32400,
+		older: noUse(),
+		first: Object.keys(days)[0] ?? null,
+		sessions: {
+			day: dayKey(now),
+			use
+		},
+		since: firstCost + 32400,
 		scanned: true
 	};
 }
+/** Everything the views need, made up, as of `now` (unix seconds). */
 function demoInput(now) {
 	const readings = AGENTS.map((a, i) => reading(i + 1, a, now, i === 0));
 	const first = readings[0];
@@ -5442,8 +5741,11 @@ function turnAction(action, status, track) {
 const READ_CAP$1 = 4194304;
 /** Read in one pass at most: the first scan takes several, a moment apart. */
 const PASS_BYTES = 25165824;
-/** How often to look for new lines once the past is read. */
+/** How often to look for new lines once the past is read; and while the CO₂ page is open. */
 const EVERY_MS = 3e5;
+const OPEN_EVERY_MS = 6e4;
+/** The page was drawn this recently (it is every 5 s): it's open. */
+const LOOK_MS$1 = 1e4;
 /** Between the passes of the first scan. */
 const SCAN_GAP_MS = 2e3;
 /** After a pass that failed to read or save. */
@@ -5456,6 +5758,8 @@ var DailyUse = class {
 	/** A pass is running (cleared by the job that runs it, however it stops). */
 	busy = false;
 	next = 0;
+	lastPass = 0;
+	lookingAt = 0;
 	/** Message ids counted in this run, against one message counted from two transcripts. */
 	counted = new BoundedSet(4e4);
 	/** Session totals seen since the last save, oldest first. */
@@ -5466,8 +5770,13 @@ var DailyUse = class {
 	async load() {
 		this.history = parseHistory(await readTextFile(this.file()).catch(() => null));
 	}
+	/** The CO₂ page shows the counts, so they should be fresh. */
+	looking() {
+		this.lookingAt = Date.now();
+	}
 	due(nowMs) {
-		return !this.busy && nowMs >= this.next;
+		if (this.busy) return false;
+		return nowMs >= (nowMs - this.lookingAt < LOOK_MS$1 ? Math.min(this.next, this.lastPass + OPEN_EVERY_MS) : this.next);
 	}
 	/** A session's running cost, from its status line. */
 	noteCost(sid, usd, at) {
@@ -5489,6 +5798,7 @@ var DailyUse = class {
 	async pass(claudeDir) {
 		const startMs = Date.now();
 		const now = startMs / 1e3;
+		this.lastPass = startMs;
 		const file = this.file();
 		const text = await readTextFile(file).catch(() => null);
 		const h = parseHistory(text) ?? emptyHistory(now);
@@ -5817,6 +6127,10 @@ var Hub = class {
 	job(view, cx, body, end) {
 		this.jobs.run(view, cx, body, end);
 	}
+	/** The CO₂ page is open: keep today's count fresh. */
+	watchingUse() {
+		this.daily.looking();
+	}
 	/** Called by every copy every few seconds; only the owner works. */
 	tick(view, cx) {
 		if (checking()) return;
@@ -5851,7 +6165,7 @@ var Hub = class {
 		});
 	}
 	anyWorking() {
-		return agents$1().some((a) => isClaude(a) && a.status === "working");
+		return agents$2().some((a) => isClaude(a) && a.status === "working");
 	}
 	/**
 	* Notes since when each agent has worked without a stop, or waited for you.
@@ -5860,7 +6174,7 @@ var Hub = class {
 	*/
 	trackAgents(now) {
 		const present = /* @__PURE__ */ new Set();
-		for (const a of agents$1()) {
+		for (const a of agents$2()) {
 			if (!isClaude(a)) continue;
 			present.add(a.address);
 			const w = this.working.get(a.address);
@@ -6172,7 +6486,7 @@ var Hub = class {
 	hotTranscripts() {
 		const hot = /* @__PURE__ */ new Set();
 		for (const file of this.offsets.keys()) if (!this.reach.has(file) && !this.backfill.has(file) || this.behind.has(file)) hot.add(file);
-		const working = new Set(agents$1().filter((a) => isClaude(a) && a.status === "working").map((a) => a.address));
+		const working = new Set(agents$2().filter((a) => isClaude(a) && a.status === "working").map((a) => a.address));
 		const sessions = [];
 		for (const r of this.readings.values()) if (r.transcriptPath && r.terminal !== null && working.has(r.terminal)) {
 			hot.add(r.transcriptPath);
@@ -6365,7 +6679,7 @@ var Hub = class {
 	* own `hc send`, which holds it while you're typing there yourself.
 	*/
 	async typeInto(terminal, text, who) {
-		const agent = agents$1().find((a) => isClaude(a) && a.address === terminal);
+		const agent = agents$2().find((a) => isClaude(a) && a.address === terminal);
 		const refused = !/^\/(model|effort) [a-z0-9][a-z0-9.-]*$/.test(text) ? `${text} isn't a model or effort command.` : !agent ? `${who} isn't running any more.` : agent.status === "blocked" ? `${who} is waiting for you. Answer it first: Enter there would answer its question.` : null;
 		if (refused !== null) {
 			this.agentNote = {
@@ -6443,7 +6757,7 @@ var Hub = class {
 		if (!this.config.resume.auto || this.resuming || this.demo) return;
 		const now = Date.now() / 1e3;
 		const latest = this.latestByTerminal();
-		for (const a of agents$1()) {
+		for (const a of agents$2()) {
 			if (!isClaude(a) || a.status === "blocked") continue;
 			const hit = this.holdOf(a.address, a.status, latest, now);
 			const session = latest.get(a.address)?.sessionId;
@@ -6470,7 +6784,7 @@ var Hub = class {
 	*/
 	async resume(terminal, who, hit) {
 		const waits = () => {
-			const agent = agents$1().find((a) => isClaude(a) && a.address === terminal);
+			const agent = agents$2().find((a) => isClaude(a) && a.address === terminal);
 			return agent !== void 0 && agent.status !== "working" && agent.status !== "blocked";
 		};
 		if (!waits()) return;
@@ -6803,7 +7117,7 @@ var Hub = class {
 		const nowMs = Date.now();
 		const latest = this.latestByTerminal();
 		const share = this.windowShare(now, nowMs);
-		const list = agents$1().filter(isClaude).map((a) => ({
+		const list = agents$2().filter(isClaude).map((a) => ({
 			address: a.address,
 			pane: a.pane,
 			status: a.status,
@@ -6841,7 +7155,7 @@ var Hub = class {
 			service: this.service(),
 			usual: this.usual,
 			weeks: this.weeks.windows,
-			daily: this.config.panel.days ? this.daily.history ?? emptyHistory(now) : null,
+			daily: this.daily.history ?? emptyHistory(now),
 			agents: list,
 			focusedTerminal: focused()?.terminal ?? null,
 			connected: this.connected
@@ -8657,12 +8971,14 @@ const MENU = [
 	"claude",
 	"network",
 	"dates",
+	"co2",
 	"settings"
 ];
 const PAGE_NAMES = {
 	claude: "Claude",
 	network: "Network",
 	dates: "Dates",
+	co2: "CO₂",
 	settings: "Settings"
 };
 function isPage(v) {
@@ -8924,7 +9240,7 @@ const TEXT = {
 	body: 12.5,
 	/** Window titles. */
 	title: 14,
-	/** The speed readout. */
+	/** The speed readout, and today's CO₂. */
 	hero: 26,
 	/** Herdr's status bar. */
 	strip: 11.8
@@ -8975,6 +9291,8 @@ const SIZE = {
 function baselineLift(big, small) {
 	return Math.round(.454 * (big - small) * 10) / 10;
 }
+/** The small words beside a big number, on its baseline. */
+const HERO_LIFT = baselineLift(TEXT.hero, TEXT.meta);
 
 // src/ui/parts.ts
 /** A native glide on `property` for the palette's animation setting; none when it's off. */
@@ -9069,6 +9387,16 @@ function tapeTicks(id, width, labels, p) {
 /** A plain level bar for fuel and context. */
 function bar(id, width, height, fraction, color, p) {
 	return div$1().id(id).relative().flex_none().w(width).h(height).rounded(height / 2).bg(p.input).child(glide$1(div$1().absolute().top(0).left(0).h(height).w(fillWidth(width, height, fraction)).rounded(height / 2).bg(color), "width", p));
+}
+/** Between two days' bars. */
+const DAY_GAP = 4;
+/** A bar a day, today's brightest, with its date under it and its numbers on hover. */
+function dayBars(id, days, width, height, p) {
+	const n = Math.max(1, days.length);
+	const barW = Math.max(2, Math.floor((width - DAY_GAP * (n - 1)) / n));
+	const pad = Math.max(0, Math.floor((width - n * barW - (n - 1) * DAY_GAP) / 2));
+	const row = (h) => h_flex().w(width).h(h).pl(pad).gap(DAY_GAP);
+	return v_flex().gap(SPACE.sm).child(row(height).id(`${id}-chart`).items_end().children(days.map((d, i) => v_flex().id(`${id}-bar-${i}`).flex_none().w(barW).h(height).justify_end().tooltip(d.tip).child(div$1().w(barW).h(d.fraction > 0 ? Math.max(2, Math.round(d.fraction * height)) : 1).rounded_t(2).bg(d.today ? p.accent : d.fraction > 0 ? alpha(p.accent, "73") : p.border))))).child(row(14).text_size(TEXT.micro).text_color(p.dim).children(days.map((d) => div$1().flex_none().w(barW).text_center().when(d.today, (el) => el.text_color(p.foreground).font_medium()).child(d.label))));
 }
 /** A warning light, lit or dark; a lit one with something to do is a button. */
 function lightPill(l, p, act) {
@@ -9224,7 +9552,7 @@ function pingChart(c) {
 
 // src/ui/network.ts
 const LABEL_W$1 = 78;
-const CHART_H = 56;
+const CHART_H$1 = 56;
 const BAR_H = 8;
 /** "About 60 MB": what the speed test uses, said before it runs. */
 const TEST_SIZE = "about 60 MB";
@@ -9289,10 +9617,10 @@ function stats(name, s, color, p) {
 }
 function pings(info, width, p) {
 	const samples = info.ping.samples;
-	return v_flex().id("net-ping").gap(SPACE.sm).child(h_flex().items_center().gap(SPACE.lg).child(sectionTitle("Ping", p)).child(div$1().flex_1()).text_size(TEXT.meta).child(stats("router", info.ping.router, p.muted, p)).child(stats("internet", info.ping.internet, p.accent, p))).child(samples.length === 0 || info.ping.unavailable ? div$1().h(CHART_H).text_size(TEXT.meta).text_color(p.dim).whitespace_normal().child(info.ping.unavailable ? "This system doesn't let Cockpit ping: the ping command is missing or not allowed." : info.testing ? "Paused while the speed test runs." : "Starting…") : pingChart({
+	return v_flex().id("net-ping").gap(SPACE.sm).child(h_flex().items_center().gap(SPACE.lg).child(sectionTitle("Ping", p)).child(div$1().flex_1()).text_size(TEXT.meta).child(stats("router", info.ping.router, p.muted, p)).child(stats("internet", info.ping.internet, p.accent, p))).child(samples.length === 0 || info.ping.unavailable ? div$1().h(CHART_H$1).text_size(TEXT.meta).text_color(p.dim).whitespace_normal().child(info.ping.unavailable ? "This system doesn't let Cockpit ping: the ping command is missing or not allowed." : info.testing ? "Paused while the speed test runs." : "Starting…") : pingChart({
 		id: "net-ping-chart",
 		width,
-		height: CHART_H,
+		height: CHART_H$1,
 		samples,
 		slots: 180,
 		top: chartTop(samples),
@@ -9408,6 +9736,50 @@ function dialogRoom(windowHeight, zoom, frame) {
 	return Math.max(LEAST, Math.floor(windowHeight * DIALOG_SHARE / zoom - 2 * frame));
 }
 
+// src/ui/co2.ts
+const CHART_H = 64;
+const ROW_H = 26;
+/** An agent's bar, and its grams beside it ("<0.1 g" is the widest). */
+const BAR_W = 150;
+const GRAMS_W = 44;
+function hero(v, p) {
+	return h_flex().id("co2-today").flex_none().items_end().gap(SPACE.sm).tooltip(v.todayTip).child(div$1().text_size(TEXT.hero).font_semibold().child(`≈ ${v.today}`)).child(div$1().pb(HERO_LIFT).text_size(TEXT.meta).text_color(p.muted).child("today"));
+}
+function days(v, width, p) {
+	const { average } = v;
+	return v_flex().id("co2-days").flex_none().gap(SPACE.sm).child(h_flex().items_end().justify_between().child(sectionTitle("Last 14 days", p)).when(average !== null, (el) => el.child(div$1().id("co2-average").text_size(TEXT.meta).text_color(p.muted).tooltip(average?.tip ?? "").child(average?.text ?? "")))).child(dayBars("co2", v.bars.map((b) => ({
+		...b,
+		fraction: b.grams / v.max
+	})), width, CHART_H, p));
+}
+/** Numbers side by side over the page's width, each with its words above or below it. */
+function figures(id, list, wordsFirst, p) {
+	return h_flex().id(id).flex_none().justify_between().gap(SPACE.md).children(list.map((f, i) => {
+		const words = div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_nowrap().child(f.label);
+		const value = div$1().text_size(TEXT.body).font_medium().whitespace_nowrap().child(f.value);
+		return v_flex().id(`${id}-${i}`).flex_none().gap(1).tooltip(f.tip).children(wordsFirst ? [words, value] : [value, words]);
+	}));
+}
+/** A line of the list; clicking an agent's jumps to it, as on Claude's page. */
+function agentLine(a, p, focus) {
+	const { pane } = a;
+	const color = pane === null ? p.muted : p.foreground;
+	const line = h_flex().id(`co2-agent-${a.address ?? "rest"}`).flex_none().h(ROW_H).px(SPACE.md).gap(SPACE.lg).items_center().rounded(RADIUS.lg).tooltip(a.tip).child(div$1().flex_1().min_w(0).truncate().text_size(TEXT.body).text_color(color).child(a.name)).child(bar(`co2-bar-${a.address ?? "rest"}`, BAR_W, 5, a.fraction, pane === null ? p.dim : p.accent, p)).child(div$1().flex_none().w(GRAMS_W).text_right().whitespace_nowrap().text_size(TEXT.body).text_color(color).child(a.value));
+	return pane === null ? line : control(line.hover((s) => s.bg(p.hover)), () => focus(pane));
+}
+/** As tall as its lines, up to six agents; past that, and on a short screen, only the agents scroll. */
+function agents$1(list, p, focus) {
+	const open = list.filter((a) => a.pane !== null);
+	const rest = list.filter((a) => a.pane === null);
+	return v_flex().id("co2-agents").flex_initial().min_h(0).mx(-SPACE.md).child(div$1().flex_none().px(SPACE.md).pb(SPACE.xs).child(sectionTitle("Agents today", p))).child(v_flex().id("co2-agent-rows").flex_initial().min_h(0).h(Math.min(open.length, 6) * ROW_H).overflow_y_scrollbar().children(open.map((a) => agentLine(a, p, focus)))).children(rest.map((a) => agentLine(a, p, focus)));
+}
+/** The CO₂ page's body. */
+function renderCo2(m, width, p, focus) {
+	const v = m.view;
+	if (v === null) return div$1().id("co2-empty").text_size(TEXT.body).text_color(p.muted).whitespace_normal().child(m.state === "counting" ? "Reading the last month of Claude Code's transcripts, once. That can take a few minutes; your numbers show here when it's done." : "There's nothing to count yet. Once Claude Code has answered you, its CO₂ shows here.");
+	return v_flex().id("co2-body").flex_initial().min_h(0).gap(20).child(hero(v, p)).child(days(v, width, p)).child(figures("co2-totals", v.totals, true, p)).when(v.comparisons.length > 0, (el) => el.child(v_flex().flex_none().gap(SPACE.sm).child(sectionTitle("Today is about the same as", p)).child(figures("co2-same", v.comparisons, false, p)))).when(v.agents.length > 0, (el) => el.child(agents$1(v.agents, p, focus))).child(div$1().id("co2-note").flex_none().pt(SPACE.lg).border_t(1).border_color(p.border).text_size(TEXT.meta).text_color(p.dim).whitespace_normal().child(v.note));
+}
+
 // src/ui/dates.ts
 /** The lanes' labels: "Persian", "Swedish". */
 const LABEL_W = 56;
@@ -9461,8 +9833,6 @@ function renderDates(v, width, p, a) {
 * grows for it rather than cutting it off (six choices, a title and a note).
 */
 const DROPDOWN_ROOM = 300;
-/** The readout's small words on the big number's baseline. */
-const HERO_LIFT = baselineLift(TEXT.hero, TEXT.meta);
 const CHART_HEIGHT = 64;
 /** The note toast's height. */
 const NOTE_HEIGHT = 30;
@@ -9532,6 +9902,10 @@ function networkBar(checked, p, a) {
 /** The Dates page's top bar: today. */
 function datesBar(today, p, a) {
 	return topBar("panel-header", pageTitle(PAGE_NAMES.dates), [div$1().flex_1(), aside(today, p)], a.close, p);
+}
+/** The CO₂ page's top bar: only its name. */
+function co2Bar(p, a) {
+	return topBar("panel-header", pageTitle(PAGE_NAMES.co2), [div$1().flex_1()], a.close, p);
 }
 /** The open dropdown, under its word in the top bar. */
 function headerDropdown(kind, t, spots, width, p, a) {
@@ -9613,8 +9987,6 @@ const SPAN_NAMES = {
 };
 /** Room for either title ("Glide path", "Daily use"), so the switch beside it stays put. */
 const TITLE_W = 62;
-/** Between the daily chart's bars. */
-const BAR_GAP = 4;
 /** A weekly chart's day this narrow (px) goes without its name. */
 const DAY_LABEL_MIN = 26;
 /**
@@ -9632,10 +10004,10 @@ function spanHead(title, spans, span, p, a, after, mark) {
 }
 /** Daily use: a bar a day for the last two weeks, today's brightest, each day's numbers on hover. */
 function daily(d, p, width, spans, a) {
-	const n = Math.max(1, d.bars.length);
-	const barW = Math.max(2, Math.floor((width - BAR_GAP * (n - 1)) / n));
-	const pad = Math.max(0, Math.floor((width - n * barW - (n - 1) * BAR_GAP) / 2));
-	return v_flex().id("panel-glide").gap(SPACE.sm).child(spanHead("Daily use", spans, "days", p, a, null, div$1().id("daily-mark").flex_none().text_size(TEXT.meta).text_color(p.muted).tooltip(d.detail).child(d.label))).child(h_flex().id("daily-chart").w(width).h(CHART_HEIGHT).pl(pad).items_end().gap(BAR_GAP).children(d.bars.map((b, i) => v_flex().id(`daily-bar-${i}`).flex_none().w(barW).h(CHART_HEIGHT).justify_end().tooltip(b.tip).child(div$1().w(barW).h(b.tokens > 0 ? Math.max(2, Math.round(b.tokens / d.max * CHART_HEIGHT)) : 1).rounded_t(2).bg(b.today ? p.accent : b.tokens > 0 ? alpha(p.accent, "73") : p.border))))).child(h_flex().w(width).h(14).pl(pad).gap(BAR_GAP).text_size(TEXT.micro).text_color(p.dim).children(d.bars.map((b) => div$1().flex_none().w(barW).text_center().when(b.today, (el) => el.text_color(p.foreground).font_medium()).child(b.label))));
+	return v_flex().id("panel-glide").gap(SPACE.sm).child(spanHead("Daily use", spans, "days", p, a, null, div$1().id("daily-mark").flex_none().text_size(TEXT.meta).text_color(p.muted).tooltip(d.detail).child(d.label))).child(dayBars("daily", d.bars.map((b) => ({
+		...b,
+		fraction: b.tokens / d.max
+	})), width, CHART_HEIGHT, p));
 }
 function glide(m, p, width, pick, a, cfg) {
 	const has = (v) => v === "days" ? m.daily !== null : cfg.panel.glide && (v === "sevenDay" ? m.weekGlide : m.glide) !== null;
@@ -9789,13 +10161,14 @@ function renderPanel(m, cfg, warnings, p, state, a) {
 	const claude = state.page === "claude";
 	const net = state.page === "network" ? state.network : null;
 	const dates = state.page === "dates" ? state.dates : null;
+	const co2 = state.page === "co2";
 	const lights = cfg.panel.lights && claude ? m.lights : [];
 	const top = claudeBar(m, p, state, a);
 	const target = m.header.target;
 	const glideSection = glide(m, p, inner, state.glideSpan, a, cfg);
 	const saver = m.saver !== null && m.saver.key !== state.hiddenSaver ? m.saver : null;
 	const rangeAlone = !cfg.panel.speed && cfg.panel.range ? rangeRow(m, p) : null;
-	return v_flex().id("cockpit-panel").relative().w_full().max_h(state.maxHeight).when(state.dropdown !== null, (el) => el.min_h(Math.min(DROPDOWN_ROOM, state.maxHeight))).bg(p.popover).rounded(RADIUS.window).text_color(p.foreground).child(net ? networkBar(net.checked, p, a) : dates ? datesBar(dates.view.today, p, a) : top.el).child(v_flex().id("panel-body").flex_initial().min_h(0).overflow_hidden().px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).when(net !== null, (el) => el.child(net ? renderNetwork(net.info, inner, p, net.actions) : div$1())).when(dates !== null, (el) => el.child(dates ? renderDates(dates.view, inner, p, dates.actions) : div$1())).when(claude && state.setup !== null, (el) => el.child(setupCard(m, state.setup ?? {
+	return v_flex().id("cockpit-panel").relative().w_full().max_h(state.maxHeight).when(state.dropdown !== null, (el) => el.min_h(Math.min(DROPDOWN_ROOM, state.maxHeight))).bg(p.popover).rounded(RADIUS.window).text_color(p.foreground).child(net ? networkBar(net.checked, p, a) : dates ? datesBar(dates.view.today, p, a) : co2 ? co2Bar(p, a) : top.el).child(v_flex().id("panel-body").flex_initial().min_h(0).overflow_hidden().px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).when(net !== null, (el) => el.child(net ? renderNetwork(net.info, inner, p, net.actions) : div$1())).when(dates !== null, (el) => el.child(dates ? renderDates(dates.view, inner, p, dates.actions) : div$1())).when(co2, (el) => el.child(renderCo2(m.co2, inner, p, (pane) => a.focusAgent(pane)))).when(claude && state.setup !== null, (el) => el.child(setupCard(m, state.setup ?? {
 		placed: true,
 		note: null,
 		busy: false
@@ -10923,8 +11296,9 @@ var Cockpit = class extends View {
 			}
 		});
 	}
-	/** Claude's page, Network or Dates. */
+	/** Claude's page, Network, Dates or CO₂. */
 	homePage(page, cfg, p) {
+		if (page === "co2") hub.watchingUse();
 		return renderPanel(hub.model(), cfg, hub.warnings, p, {
 			width: this.width,
 			maxHeight: this.room(),

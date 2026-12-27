@@ -217,6 +217,9 @@ export interface History {
   before?: Record<string, TokenCounts>;
 }
 
+/** What the daily use chart and the CO₂ page show of it. */
+export type Counted = Pick<History, "days" | "older" | "first" | "sessions" | "since" | "scanned">;
+
 export function emptyHistory(now: number): History {
   return {
     days: {},

@@ -15,7 +15,13 @@ const GROUP_PAGES: readonly Page[] = SETTINGS_GROUPS.map((g) => `settings/${g.id
 
 describe("pages", () => {
   it("names every page in the menu, Settings last", () => {
-    expect(MENU.map((p) => PAGE_NAMES[p])).toEqual(["Claude", "Network", "Dates", "Settings"]);
+    expect(MENU.map((p) => PAGE_NAMES[p])).toEqual([
+      "Claude",
+      "Network",
+      "Dates",
+      "CO₂",
+      "Settings",
+    ]);
   });
 
   it("tells a page from anything else", () => {
@@ -52,6 +58,7 @@ describe("pages", () => {
   it("opens on the page shown last, but never on Settings by itself", () => {
     expect(homePage("network")).toBe("network");
     expect(homePage("dates")).toBe("dates");
+    expect(homePage("co2")).toBe("co2");
     for (const v of ["settings", ...GROUP_PAGES, "main", null, undefined]) {
       expect(isHomePage(v)).toBe(false);
       expect(homePage(v)).toBe("claude");

@@ -26,6 +26,7 @@ import {
   bar,
   button,
   control,
+  dayBars,
   dropdown,
   glideChart,
   icon,
@@ -42,19 +43,17 @@ import {
   type DropdownItem,
 } from "./parts.ts";
 import type { DatesView } from "../core/dates.ts";
+import { renderCo2 } from "./co2.ts";
 import { renderDates, type DatesActions } from "./dates.ts";
 import { renderNetwork, type NetworkActions, type NetworkInfo } from "./network.ts";
 import { alpha, levelColor, MONO, type Palette } from "./theme.ts";
-import { baselineLift, RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
+import { HERO_LIFT, RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
 
 /**
  * The height an open dropdown needs from the panel's top, so a short panel
  * grows for it rather than cutting it off (six choices, a title and a note).
  */
 const DROPDOWN_ROOM = 300;
-
-/** The readout's small words on the big number's baseline. */
-const HERO_LIFT = baselineLift(TEXT.hero, TEXT.meta);
 
 const CHART_HEIGHT = 64;
 /** The note toast's height. */
@@ -279,6 +278,11 @@ function datesBar(today: string, p: Palette, a: PanelActions): NativeElement {
     a.close,
     p,
   );
+}
+
+/** The CO₂ page's top bar: only its name. */
+function co2Bar(p: Palette, a: PanelActions): NativeElement {
+  return topBar("panel-header", pageTitle(PAGE_NAMES.co2), [div().flex_1()], a.close, p);
 }
 
 /** The open dropdown, under its word in the top bar. */
@@ -598,8 +602,6 @@ const SPAN_NAMES: Record<GlideSpan, string> = {
 
 /** Room for either title ("Glide path", "Daily use"), so the switch beside it stays put. */
 const TITLE_W = 62;
-/** Between the daily chart's bars. */
-const BAR_GAP = 4;
 
 /** A weekly chart's day this narrow (px) goes without its name. */
 const DAY_LABEL_MIN = 26;
@@ -712,10 +714,6 @@ function daily(
   spans: readonly Choice[],
   a: PanelActions,
 ): NativeElement {
-  const n = Math.max(1, d.bars.length);
-  const barW = Math.max(2, Math.floor((width - BAR_GAP * (n - 1)) / n));
-  // What's left over, split either side.
-  const pad = Math.max(0, Math.floor((width - n * barW - (n - 1) * BAR_GAP) / 2));
   return v_flex()
     .id("panel-glide")
     .gap(SPACE.sm)
@@ -737,51 +735,13 @@ function daily(
       ),
     )
     .child(
-      h_flex()
-        .id("daily-chart")
-        .w(width)
-        .h(CHART_HEIGHT)
-        .pl(pad)
-        .items_end()
-        .gap(BAR_GAP)
-        .children(
-          d.bars.map((b, i) =>
-            v_flex()
-              .id(`daily-bar-${i}`)
-              .flex_none()
-              .w(barW)
-              .h(CHART_HEIGHT)
-              .justify_end()
-              .tooltip(b.tip)
-              .child(
-                div()
-                  .w(barW)
-                  .h(b.tokens > 0 ? Math.max(2, Math.round((b.tokens / d.max) * CHART_HEIGHT)) : 1)
-                  .rounded_t(2)
-                  .bg(b.today ? p.accent : b.tokens > 0 ? alpha(p.accent, "73") : p.border),
-              ),
-          ),
-        ),
-    )
-    .child(
-      // Each day's date under its bar, today's brighter.
-      h_flex()
-        .w(width)
-        .h(14)
-        .pl(pad)
-        .gap(BAR_GAP)
-        .text_size(TEXT.micro)
-        .text_color(p.dim)
-        .children(
-          d.bars.map((b) =>
-            div()
-              .flex_none()
-              .w(barW)
-              .text_center()
-              .when(b.today, (el) => el.text_color(p.foreground).font_medium())
-              .child(b.label),
-          ),
-        ),
+      dayBars(
+        "daily",
+        d.bars.map((b) => ({ ...b, fraction: b.tokens / d.max })),
+        width,
+        CHART_HEIGHT,
+        p,
+      ),
     );
 }
 
@@ -1293,6 +1253,7 @@ export function renderPanel(
   const claude = state.page === "claude";
   const net = state.page === "network" ? state.network : null;
   const dates = state.page === "dates" ? state.dates : null;
+  const co2 = state.page === "co2";
   const lights = cfg.panel.lights && claude ? m.lights : [];
   const top = claudeBar(m, p, state, a);
   const target = m.header.target;
@@ -1311,7 +1272,15 @@ export function renderPanel(
     .bg(p.popover)
     .rounded(RADIUS.window)
     .text_color(p.foreground)
-    .child(net ? networkBar(net.checked, p, a) : dates ? datesBar(dates.view.today, p, a) : top.el)
+    .child(
+      net
+        ? networkBar(net.checked, p, a)
+        : dates
+          ? datesBar(dates.view.today, p, a)
+          : co2
+            ? co2Bar(p, a)
+            : top.el,
+    )
     .child(
       v_flex()
         .id("panel-body")
@@ -1328,6 +1297,7 @@ export function renderPanel(
         .when(dates !== null, (el) =>
           el.child(dates ? renderDates(dates.view, inner, p, dates.actions) : div()),
         )
+        .when(co2, (el) => el.child(renderCo2(m.co2, inner, p, (pane) => a.focusAgent(pane))))
         .when(claude && state.setup !== null, (el) =>
           el.child(setupCard(m, state.setup ?? { placed: true, note: null, busy: false }, p, a)),
         )

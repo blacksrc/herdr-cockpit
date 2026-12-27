@@ -28,8 +28,11 @@ import { paths } from "./env.ts";
 const READ_CAP = 4 * 1024 * 1024;
 /** Read in one pass at most: the first scan takes several, a moment apart. */
 const PASS_BYTES = 24 * 1024 * 1024;
-/** How often to look for new lines once the past is read. */
+/** How often to look for new lines once the past is read; and while the CO₂ page is open. */
 const EVERY_MS = 5 * 60_000;
+const OPEN_EVERY_MS = 60_000;
+/** The page was drawn this recently (it is every 5 s): it's open. */
+const LOOK_MS = 10_000;
 /** Between the passes of the first scan. */
 const SCAN_GAP_MS = 2_000;
 /** After a pass that failed to read or save. */
@@ -49,6 +52,8 @@ export class DailyUse {
   /** A pass is running (cleared by the job that runs it, however it stops). */
   busy = false;
   private next = 0;
+  private lastPass = 0;
+  private lookingAt = 0;
   /** Message ids counted in this run, against one message counted from two transcripts. */
   private readonly counted = new BoundedSet<string>(40_000);
   /** Session totals seen since the last save, oldest first. */
@@ -62,8 +67,15 @@ export class DailyUse {
     this.history = parseHistory(await readTextFile(this.file()).catch(() => null));
   }
 
+  /** The CO₂ page shows the counts, so they should be fresh. */
+  looking(): void {
+    this.lookingAt = Date.now();
+  }
+
   due(nowMs: number): boolean {
-    return !this.busy && nowMs >= this.next;
+    if (this.busy) return false;
+    const open = nowMs - this.lookingAt < LOOK_MS;
+    return nowMs >= (open ? Math.min(this.next, this.lastPass + OPEN_EVERY_MS) : this.next);
   }
 
   /** A session's running cost, from its status line. */
@@ -84,6 +96,7 @@ export class DailyUse {
   async pass(claudeDir: string): Promise<void> {
     const startMs = Date.now();
     const now = startMs / 1000;
+    this.lastPass = startMs;
     const file = this.file();
     const text = await readTextFile(file).catch(() => null);
     const h = parseHistory(text) ?? emptyHistory(now);

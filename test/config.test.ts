@@ -194,6 +194,7 @@ describe("Settings' groups", () => {
       "Warning lights",
       "Network",
       "Dates",
+      "CO₂",
       "General",
     ]);
   });
@@ -262,6 +263,27 @@ describe("dates settings", () => {
       settings: ["calendars.persian", "calendars.swedish", "calendars.uk"],
     });
     expect(dates?.parts[1]?.settings).toEqual(DATE_KINDS.map((k) => `dates.${k}`));
+  });
+});
+
+describe("CO₂ settings", () => {
+  it("starts with the average US power grid, and takes a number of one's own", () => {
+    expect(DEFAULT_CONFIG.co2).toEqual({ grid: 341 });
+    const f = fieldFor("co2.grid");
+    const choices = f?.control.kind === "choice" ? f.control.choices : [];
+    expect(choices.map((c) => [c.value, c.label])).toEqual([
+      [341, "US"],
+      [210, "EU"],
+      [458, "World"],
+    ]);
+    expect(f?.help).toContain("US: 341 g of CO₂ per kWh, EU: 210 g of CO₂ per kWh");
+    expect(resolveConfig({ co2: { grid: 45 } })).toMatchObject({
+      config: { co2: { grid: 45 } },
+      warnings: [],
+    });
+    const { config, warnings } = resolveConfig({ co2: { grid: -1 } });
+    expect(config.co2.grid).toBe(341);
+    expect(warnings).toEqual(["co2.grid: expected 0 to 2000; using 341"]);
   });
 });
 

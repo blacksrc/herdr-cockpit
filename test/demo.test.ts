@@ -23,6 +23,26 @@ describe("demo", () => {
     expect(m.glide?.curve.length).toBeGreaterThan(100);
     expect(m.lights.filter((l) => l.on).map((l) => l.id)).toEqual(["pace", "wait"]);
   });
+
+  it("fills the CO₂ page: a month of days, and today by agent", () => {
+    const v = m.co2.view;
+    expect(v?.today).toBe("251 g");
+    expect(v?.bars.filter((b) => b.grams > 0)).toHaveLength(13);
+    expect(v?.totals.map((t) => t.label)).toEqual([
+      "November",
+      "Since 28 Oct",
+      "Electricity today",
+      "Water today",
+    ]);
+    expect(v?.agents.map((a) => a.name)).toEqual([
+      "api-refactor",
+      "landing-page",
+      "test-runner",
+      "db-migrations",
+      "docs-site",
+      "Closed, or outside Herdr",
+    ]);
+  });
 });
 
 describe("demo dates", () => {

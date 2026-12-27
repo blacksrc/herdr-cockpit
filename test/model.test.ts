@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CONFIG, withValue, type CockpitConfig } from "../src/core/config.ts";
+import { emptyHistory, type Counted } from "../src/core/history.ts";
 import { mergeLimits } from "../src/core/limits.ts";
 import { buildModel, type AgentLite, type ModelInput } from "../src/core/model.ts";
 import type { TapReading } from "../src/core/tap.ts";
@@ -982,6 +983,7 @@ function dayOf(m: number, costUsd: number | null = null) {
 
 describe("daily use", () => {
   const daily = {
+    ...emptyHistory(NOW),
     days: {
       "2026-11-14": dayOf(400),
       "2026-11-25": dayOf(2000),
@@ -1021,12 +1023,62 @@ describe("daily use", () => {
   });
 
   it("says when it's still reading, and stays away with nothing to show or switched off", () => {
-    const first = buildModel(input({ daily: { days: {}, since: NOW, scanned: false } })).daily;
+    const first = buildModel(input({ daily: emptyHistory(NOW) })).daily;
     expect(first?.label).toBe("reading past days…");
     expect(first?.scanning).toBe(true);
-    expect(buildModel(input({ daily: { days: {}, since: NOW, scanned: true } })).daily).toBeNull();
+    const none = { ...emptyHistory(NOW), scanned: true };
+    expect(buildModel(input({ daily: none })).daily).toBeNull();
     expect(buildModel(input()).daily).toBeNull();
     const off = withValue(DEFAULT_CONFIG, "panel.days", false);
     expect(buildModel(input({ daily }, off)).daily).toBeNull();
+  });
+});
+
+describe("the CO₂ page", () => {
+  const one = { input: 0, cacheCreate: 0, cacheRead: 0, output: 100_000 };
+  /** Three sessions' use today, 32.6 g each. */
+  const daily: Counted = {
+    ...emptyHistory(NOW),
+    days: { "2026-11-27": { ...one, output: 300_000, costUsd: null } },
+    first: "2026-11-27",
+    sessions: { day: "2026-11-27", use: { s1: one, s2: one, elsewhere: one } },
+    scanned: true,
+  };
+  const readings = [
+    reading({ sessionId: "s1", terminal: "t1" }),
+    reading({ sessionId: "s2", terminal: "t1", at: NOW - 3600 }),
+    reading({ sessionId: "s3", terminal: "t2" }),
+  ];
+  const agents = [agent({ address: "t1", name: "api" }), agent({ address: "t2", name: "docs" })];
+  const lines = (over: Partial<ModelInput>, cfg = DEFAULT_CONFIG) =>
+    buildModel(input({ daily, readings, agents, ...over }, cfg)).co2.view?.agents.map(
+      (a) => `${a.name}: ${a.value}`,
+    );
+
+  it("adds up every session an agent's terminal ran today", () => {
+    expect(lines({})).toEqual(["api: 65 g", "Closed, or outside Herdr: 33 g"]);
+    expect(lines({ agents: [] })).toEqual([]);
+  });
+
+  it("hides the agents' names when those are hidden", () => {
+    const hidden = withValue(DEFAULT_CONFIG, "display.privacy", true);
+    expect(lines({}, hidden)?.[0]).toBe("Agent 1: 65 g");
+  });
+
+  it("lists nobody by yesterday's use, just after midnight", () => {
+    const late = { ...daily, sessions: { ...daily.sessions, day: "2026-11-26" } };
+    expect(lines({ daily: late })).toEqual([]);
+  });
+
+  it("counts with the power grid picked, whether or not the daily chart is on", () => {
+    let cfg = withValue(DEFAULT_CONFIG, "co2.grid", 210);
+    cfg = withValue(cfg, "panel.days", false);
+    expect(buildModel(input({ daily }, cfg)).co2.view?.today).toBe("60 g");
+    expect(buildModel(input({ daily })).co2.view?.today).toBe("98 g");
+  });
+
+  it("waits while nothing has been counted yet", () => {
+    expect(buildModel(input()).co2).toEqual({ state: "counting", view: null });
+    expect(buildModel(input({ daily: emptyHistory(NOW) })).co2.state).toBe("counting");
   });
 });

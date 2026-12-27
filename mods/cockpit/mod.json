@@ -41,6 +41,11 @@
       "words": "dates holidays calendar birthdays flag days national days off"
     },
     {
+      "title": "Cockpit: CO₂",
+      "command": "cockpit.co2",
+      "words": "co2 carbon footprint emissions climate energy electricity water"
+    },
+    {
       "title": "Cockpit: update",
       "command": "cockpit.update",
       "words": "update upgrade new version release cockpit"

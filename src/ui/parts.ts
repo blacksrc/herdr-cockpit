@@ -278,6 +278,72 @@ export function bar(
     );
 }
 
+/** A day of a chart: `fraction` is against the tallest day's. */
+export interface DayBar {
+  label: string;
+  fraction: number;
+  today: boolean;
+  tip: string;
+}
+
+/** Between two days' bars. */
+const DAY_GAP = 4;
+
+/** A bar a day, today's brightest, with its date under it and its numbers on hover. */
+export function dayBars(
+  id: string,
+  days: readonly DayBar[],
+  width: number,
+  height: number,
+  p: Palette,
+): NativeElement {
+  const n = Math.max(1, days.length);
+  const barW = Math.max(2, Math.floor((width - DAY_GAP * (n - 1)) / n));
+  // What's left over, split either side.
+  const pad = Math.max(0, Math.floor((width - n * barW - (n - 1) * DAY_GAP) / 2));
+  const row = (h: number) => h_flex().w(width).h(h).pl(pad).gap(DAY_GAP);
+  return v_flex()
+    .gap(SPACE.sm)
+    .child(
+      row(height)
+        .id(`${id}-chart`)
+        .items_end()
+        .children(
+          days.map((d, i) =>
+            v_flex()
+              .id(`${id}-bar-${i}`)
+              .flex_none()
+              .w(barW)
+              .h(height)
+              .justify_end()
+              .tooltip(d.tip)
+              .child(
+                div()
+                  .w(barW)
+                  .h(d.fraction > 0 ? Math.max(2, Math.round(d.fraction * height)) : 1)
+                  .rounded_t(2)
+                  .bg(d.today ? p.accent : d.fraction > 0 ? alpha(p.accent, "73") : p.border),
+              ),
+          ),
+        ),
+    )
+    .child(
+      row(14)
+        .text_size(TEXT.micro)
+        .text_color(p.dim)
+        .children(
+          days.map((d) =>
+            div()
+              .flex_none()
+              .w(barW)
+              .text_center()
+              .when(d.today, (el) => el.text_color(p.foreground).font_medium())
+              .child(d.label),
+          ),
+        ),
+    );
+}
+
 /** A warning light, lit or dark; a lit one with something to do is a button. */
 export function lightPill(l: Light, p: Palette, act?: (cx: Context) => void): NativeElement {
   const color = levelColor(p, l.level);
