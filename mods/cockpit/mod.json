@@ -16,6 +16,11 @@
       "words": "set up setup install instruments tokens usage limits speed fuel claude quota"
     },
     {
+      "title": "Cockpit: Claude",
+      "command": "cockpit.claude",
+      "words": "claude usage tokens speed limits 5-hour weekly glide path agents context"
+    },
+    {
       "title": "Cockpit: settings",
       "command": "cockpit.settings",
       "words": "cockpit configure connect"
