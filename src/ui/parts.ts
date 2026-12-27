@@ -30,14 +30,31 @@ export function icon(name: IconName, size: number, color: Color): NativeElement 
   return svg(`mods/cockpit/icons/${name}.svg`).size(size).flex_none().text_color(color);
 }
 
+/** What a press on the controls being built now does besides. */
+let pressed: (() => void) | null = null;
+
+/** Runs `build`; a press on any control it makes calls `onPress` too, which won't see it otherwise. */
+export function withPresses<T>(onPress: () => void, build: () => T): T {
+  pressed = onPress;
+  try {
+    return build();
+  } finally {
+    pressed = null;
+  }
+}
+
 /**
  * Makes an element a control: it takes the click and stops the press, so a
  * press on it inside the panel window clicks rather than drags the window.
  */
 export function control(el: NativeElement, onClick: (cx: Context) => void): NativeElement {
+  const onPress = pressed;
   return el
     .cursor_pointer()
-    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_mouse_down("left", (_e, cx) => {
+      cx.stop_propagation();
+      onPress?.();
+    })
     .on_click((_e, cx) => {
       cx.stop_propagation();
       onClick(cx);

@@ -252,8 +252,11 @@ or off.
   "connect Claude"'s Settings. A second click on the same item closes the panel, wherever the
   menu went since, and so does a click on an item whose page is already showing. "Cockpit"
   in the command palette and `cockpit.panel` open the page shown last.
-- The window can be dragged; its controls don't start a drag. Clicking an agent focuses its
-  pane.
+- The panel opens without taking the keyboard from the terminal. A click anywhere in it
+  takes it; Esc then closes an open dropdown, or else the panel, and Herdr gives the
+  keyboard back to the terminal. A page change hands it on to the new window. Clicking an
+  agent gives it to that agent's pane.
+- The window can be dragged; its controls don't start a drag.
 - The menu stays put while pages change, though Herdr keeps a window's top edge and makes it
   as tall as what's in it. So every page is a window of its own, opened twice: first unseen
   (no frame, invisible) to be measured, then where that height puts its bottom edge; the

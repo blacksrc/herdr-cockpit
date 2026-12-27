@@ -5,7 +5,13 @@
 // - "panel": everything at full size, plus settings (an overlay).
 // All copies share the Hub, which reads Claude Code's numbers.
 
-import { View, type AsyncContext, type Context, type NativeElement } from "gpui-kit";
+import {
+  View,
+  type AsyncContext,
+  type Context,
+  type FocusHandle,
+  type NativeElement,
+} from "gpui-kit";
 import type { Props } from "gpui-shell";
 import { checking, closeOverlay, nextCommand, openOverlay, props, run, settings } from "herdr";
 import { paths } from "./host/env.ts";
@@ -40,6 +46,7 @@ import {
 } from "./ui/panel.ts";
 import { renderSettings, type SettingsActions } from "./ui/settings.ts";
 import { renderStrip } from "./ui/strip.ts";
+import { withPresses } from "./ui/parts.ts";
 import { palette, type Palette } from "./ui/theme.ts";
 import { SIZE } from "./ui/tokens.ts";
 import { glideMs, type CockpitConfig, type SettingsTab } from "./core/config.ts";
@@ -83,6 +90,10 @@ interface OpenPanel extends Shown {
   id: string;
   /** Where it was dragged to; null while it's above the status bar. */
   spot: Spot | null;
+  /** What takes the keyboard in its window, from when that shows. */
+  keys: FocusHandle | null;
+  /** The window before it had the keyboard, so this one should. */
+  takesKeys: boolean;
 }
 /** Null while it's closed. */
 let panel: OpenPanel | null = null;
@@ -188,6 +199,11 @@ export default class Cockpit extends View implements HubView {
   private at: Corner | null = null;
   /** How tall the page was drawn, logical px; the same goes for `width`. */
   private height: number | null = null;
+  /**
+   * Has the keyboard once you've clicked in the panel's window, never before:
+   * it opens without taking your keys from the terminal. Esc closes it then.
+   */
+  private keys: FocusHandle | null = null;
   /** Where the page's corner was when a press that may drag the window began. */
   private pressedFrom: Corner | null = null;
   /** The top bar's open dropdown, if any, and how wide the agent's name before them was drawn. */
@@ -217,10 +233,18 @@ export default class Cockpit extends View implements HubView {
         panel = null;
       }
       // One of our own windows is known already, unless it was still open when the mod loaded again.
-      panel ??= { id: this.overlay, page: this.page, by: null, spot: null };
+      panel ??= {
+        id: this.overlay,
+        page: this.page,
+        by: null,
+        spot: null,
+        keys: null,
+        takesKeys: false,
+      };
     }
     // One that opened unseen only gets measured, and is gone a moment later.
     if (checking() || this.unseen) return;
+    if (this.inWindow) this.keys = cx.focus_handle();
     readUi(cx);
     if (this.role === "strip") hub.strips.add(this);
 
@@ -361,7 +385,7 @@ export default class Cockpit extends View implements HubView {
     this.open(page, null, by);
   }
 
-  /** Closes the panel. */
+  /** Closes the panel. If it had the keyboard, Herdr gives it back to the terminal. */
   private shut(): void {
     if (panel !== null) closeOverlay(panel.id);
     panel = null;
@@ -412,8 +436,10 @@ export default class Cockpit extends View implements HubView {
         : { width: PANEL_WIDTH, at }),
       props: { role: "panel", page, window: true, at },
     });
+    const spot = panel?.spot ?? null;
+    const takesKeys = panel?.keys?.is_focused() ?? panel?.takesKeys ?? false;
     if (panel !== null) replaced.set(panel.id, Date.now());
-    panel = { id, page, by, spot: panel?.spot ?? null };
+    panel = { id, page, by, spot, keys: null, takesKeys };
   }
 
   /** Where a panel `height` tall belongs: just above the status bar, or where it was dragged. */
@@ -453,6 +479,10 @@ export default class Cockpit extends View implements HubView {
       return;
     }
     closeReplaced();
+    if (panel !== null && panel.keys === null) {
+      panel.keys = this.keys;
+      if (panel.takesKeys) this.keys?.focus();
+    }
     this.refit();
   }
 
@@ -731,9 +761,23 @@ export default class Cockpit extends View implements HubView {
     }
     // A dialog turns its pages by itself.
     if (panel?.id === this.overlay) panel.page = this.page;
-    const page = this.page === "settings" ? this.settingsPage(p) : this.homePage(this.page, cfg, p);
-    return page
-      .when(this.unseen, (el) => el.invisible())
+    const { page, keys } = this;
+    const el = withPresses(
+      () => keys?.focus(),
+      () => (page === "settings" ? this.settingsPage(p) : this.homePage(page, cfg, p)),
+    );
+    const keyed =
+      keys === null
+        ? el
+        : el.track_focus(keys).on_key_down((e, cx) => {
+            if (e.keystroke !== "escape") return;
+            cx.stop_propagation();
+            if (this.dropdown === null) this.shut();
+            this.dropdown = null;
+            cx.notify();
+          });
+    return keyed
+      .when(this.unseen, (it) => it.invisible())
       .on_mouse_down("left", (e) => {
         // Presses on the panel's controls stop before they get here.
         this.pressedFrom = cornerOf(e);

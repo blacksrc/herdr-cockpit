@@ -8718,12 +8718,27 @@ function glide$1(el, property, p) {
 function icon(name, size, color) {
 	return svg(`mods/cockpit/icons/${name}.svg`).size(size).flex_none().text_color(color);
 }
+/** What a press on the controls being built now does besides. */
+let pressed = null;
+/** Runs `build`; a press on any control it makes calls `onPress` too, which won't see it otherwise. */
+function withPresses(onPress, build) {
+	pressed = onPress;
+	try {
+		return build();
+	} finally {
+		pressed = null;
+	}
+}
 /**
 * Makes an element a control: it takes the click and stops the press, so a
 * press on it inside the panel window clicks rather than drags the window.
 */
 function control(el, onClick) {
-	return el.cursor_pointer().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => {
+	const onPress = pressed;
+	return el.cursor_pointer().on_mouse_down("left", (_e, cx) => {
+		cx.stop_propagation();
+		onPress?.();
+	}).on_click((_e, cx) => {
 		cx.stop_propagation();
 		onClick(cx);
 	});
@@ -10013,6 +10028,11 @@ var Cockpit = class extends View {
 	at = null;
 	/** How tall the page was drawn, logical px; the same goes for `width`. */
 	height = null;
+	/**
+	* Has the keyboard once you've clicked in the panel's window, never before:
+	* it opens without taking your keys from the terminal. Esc closes it then.
+	*/
+	keys = null;
 	/** Where the page's corner was when a press that may drag the window began. */
 	pressedFrom = null;
 	/** The top bar's open dropdown, if any, and how wide the agent's name before them was drawn. */
@@ -10046,10 +10066,13 @@ var Cockpit = class extends View {
 				id: this.overlay,
 				page: this.page,
 				by: null,
-				spot: null
+				spot: null,
+				keys: null,
+				takesKeys: false
 			};
 		}
 		if (checking() || this.unseen) return;
+		if (this.inWindow) this.keys = cx.focus_handle();
 		readUi(cx);
 		if (this.role === "strip") hub.strips.add(this);
 		cx.spawn(async (cx) => {
@@ -10163,7 +10186,7 @@ var Cockpit = class extends View {
 		remember(page);
 		this.open(page, null, by);
 	}
-	/** Closes the panel. */
+	/** Closes the panel. If it had the keyboard, Herdr gives it back to the terminal. */
 	shut() {
 		if (panel !== null) closeOverlay(panel.id);
 		panel = null;
@@ -10223,12 +10246,16 @@ var Cockpit = class extends View {
 				at
 			}
 		});
+		const spot = panel?.spot ?? null;
+		const takesKeys = panel?.keys?.is_focused() ?? panel?.takesKeys ?? false;
 		if (panel !== null) replaced.set(panel.id, Date.now());
 		panel = {
 			id,
 			page,
 			by,
-			spot: panel?.spot ?? null
+			spot,
+			keys: null,
+			takesKeys
 		};
 	}
 	/** Where a panel `height` tall belongs: just above the status bar, or where it was dragged. */
@@ -10263,6 +10290,10 @@ var Cockpit = class extends View {
 			return;
 		}
 		closeReplaced();
+		if (panel !== null && panel.keys === null) {
+			panel.keys = this.keys;
+			if (panel.takesKeys) this.keys?.focus();
+		}
 		this.refit();
 	}
 	/**
@@ -10513,7 +10544,15 @@ var Cockpit = class extends View {
 			act: (action) => this.act(action)
 		}, net.light(hub.config.net.light), dotFor(cfg)).on_size_change(onSize);
 		if (panel?.id === this.overlay) panel.page = this.page;
-		return (this.page === "settings" ? this.settingsPage(p) : this.homePage(this.page, cfg, p)).when(this.unseen, (el) => el.invisible()).on_mouse_down("left", (e) => {
+		const { page, keys } = this;
+		const el = withPresses(() => keys?.focus(), () => page === "settings" ? this.settingsPage(p) : this.homePage(page, cfg, p));
+		return (keys === null ? el : el.track_focus(keys).on_key_down((e, cx) => {
+			if (e.keystroke !== "escape") return;
+			cx.stop_propagation();
+			if (this.dropdown === null) this.shut();
+			this.dropdown = null;
+			cx.notify();
+		})).when(this.unseen, (it) => it.invisible()).on_mouse_down("left", (e) => {
 			this.pressedFrom = cornerOf(e);
 		}).on_mouse_up("left", () => {
 			this.pressedFrom = null;

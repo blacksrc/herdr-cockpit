@@ -39,8 +39,8 @@ Or tell your Herdr agent: "Add herdr.dev/mods/blacksrc/herdr-cockpit".
 - **Resume at reset:** when a usage limit stops an agent and it hasn't carried on by itself
   5 minutes after the limit resets, Cockpit types "continue" into it (HOLD shows when).
   Never into an agent asking you something or showing a menu. Switch it off in Settings.
-- **The panel** (click the gauges; click them again to close it) has a menu along its bottom
-  edge: Claude, Network, Dates and Settings.
+- **The panel** (click the gauges; click them again to close it, or press Esc once you've
+  clicked in it) has a menu along its bottom edge: Claude, Network, Dates and Settings.
   - **Claude:** everything at full size, a glide path chart of the 5-hour window with your
     usual one faintly behind it, or of the week, day by day, or your daily use over the
     last 14 days, a bar a day with its tokens and cost on hover (a switch picks which), and
