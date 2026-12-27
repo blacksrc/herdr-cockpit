@@ -1783,11 +1783,12 @@ function parseHistory(text) {
 
 // src/core/co2.ts
 /**
-* Watt-hours per million tokens on a large model, its data centre included
-* (Watershed, 2026). A token read again from the prompt cache counts as a
-* tenth of a new one. Researchers assume anything from 1% to 25% (Hausfather,
-* 2026), and nearly all the tokens an agent reads are such: that's why the
-* page says it could be a third of this, or double.
+* Watt-hours per million tokens on a large model. Watershed (2026) has 0.29 Wh
+* per 1,000 tokens of input and 0.87 of output, times 1.1 for the data centre.
+* A token read again from the prompt cache counts as a tenth of a new one.
+* Researchers assume anything from 1% to 25% (Hausfather, 2026), and nearly
+* all the tokens an agent reads are such: that's why the page says it could be
+* a third of this, or double.
 */
 const WH_PER_MILLION = {
 	input: 319,
@@ -1797,7 +1798,7 @@ const WH_PER_MILLION = {
 };
 /** Litres of water per kWh, most of it to make the electricity (Berkeley Lab, 2024). */
 const LITRES_PER_KWH = 4.9;
-/** The power grids to pick from, in grams of CO₂ (and other gases, as CO₂) per kWh: EPA; Ember, 2025. */
+/** The power grids to pick from, in grams of CO₂ (and other gases, as CO₂) per kWh: eGRID 2024; Ember, 2025. */
 const GRIDS = [
 	{
 		grams: 341,

@@ -7,8 +7,8 @@ the day before. Clicking it opens a small window with a menu along its bottom ed
 (every instrument at full size, each agent's context and prompt cache), Network (a plain
 network tool: online or not and where it breaks, a speed test, a ping chart and the
 connection's details), Dates (days off, flag days and people's days from the calendars
-picked, and the person's own, four weeks ahead) and Settings, which switches every item on
-or off.
+picked, and the person's own, four weeks ahead), CO₂ (an estimate of what the use puts out,
+by day and by agent) and Settings, which switches every item on or off.
 
 ![Cockpit](preview.png)
 
@@ -50,6 +50,9 @@ or off.
     at its reset, ◆ on it, ▼ below), the range ("42m": how long it lasts at this speed,
     amber when that's before the reset, red under 30 minutes) and the reset ("↻4h41m");
   - `7d` fuel and its reset, `ctx 64%` for the focused agent;
+  - today's CO₂ (Settings → CO₂, off by default): "CO₂ 41 g", not shown while the past month
+    is still being read. The first to go when the strip is short of room, before the reset
+    times; a click opens the CO₂ page;
   - spare fuel, green like a light: "spare 58%" when at least 40% of the 5-hour limit is
     left within 30 minutes of its reset (or of the 7-day one within a day), and this speed
     won't use it up (Settings → Limits);
@@ -124,7 +127,8 @@ or off.
     reads every transcript written to in the last 32 days, in the background ("reading past
     days…" until done), through a shell script that prints only each assistant message's
     time, id, model and four token counts (Herdr's QuickJS would choke on the JSON); then,
-    every 5 minutes while the window shows, only what was written since. In
+    every 5 minutes while the window shows (every minute while the CO₂ page is open), only
+    what was written since. In
     `data/cockpit/days.json` it keeps, for each of the last 31 days, the four token counts,
     how many of them were Sonnet's and Haiku's, and the cost; one sum of the days before
     those, and the first day it counted; today's tokens by session id; per transcript how
@@ -148,8 +152,8 @@ or off.
     "finished 4m ago", "idle for 25m" otherwise, and a stop at a limit ("resumes 16:40")
     first. Privacy mode leaves out names ("editing a file"). Off: 28px one-line rows;
   - a footer with a divider above: every enabled light as a pill, lit ones tinted;
-  - the menu, on every page and always in the same place: "Claude | Network | Dates |
-    Settings", four equal cells 40px high along the bottom edge on the window's chrome
+  - the menu, on every page and always in the same place: "Claude | Network | Dates | CO₂ |
+    Settings", five equal cells 40px high along the bottom edge on the window's chrome
     color. The open page's is in the accent with a 2px line on its top edge; Settings stands
     behind a divider, with an amber dot while an update waits. The page used last (never
     Settings) is kept in `data/cockpit/ui.json`.
@@ -196,6 +200,25 @@ or off.
   - no calendar and no dates of one's own: "Pick the calendars you follow in Settings →
     Dates, or add dates of your own there. …" with Open Settings; every kind off: "Every
     kind of date is turned off in Settings → Dates."
+- **CO₂ page** (how it's worked out is under "How it behaves"), top to bottom:
+  - "≈ 41 g" in 26px, with "today" beside it;
+  - Last 14 days: the daily use chart's bars in grams, "avg 35 g a day" on the right (the
+    average of the days with any use), and on hover "Tue 22 Dec: 35 g · 0.10 kWh · 2.3M
+    tokens";
+  - four numbers side by side, each with its words above it: the month by its name
+    ("December"; left out when counting began in it), "Since 25 Nov" (everything counted),
+    "Electricity today" ("0.12 kWh") and "Water today" ("0.6 litres");
+  - Today is about the same as: phone charges, hours of video streaming and the way by petrol
+    car, side by side; left out on a day without use;
+  - Agents today: a 26px line per open agent that used any, the most first: its name, a 150px
+    bar against the longest and its grams, over every session its terminal ran today. A click
+    jumps to it. Last and dimmer, "Closed, or outside Herdr": all other use. Up to six agents
+    show; with more, or on a short screen, only they scroll;
+  - under a divider, what kind of number it is: "An estimate from Watershed's 2026 numbers and
+    the average US power grid. It could be a third of this, or double. Anthropic publishes no
+    figures.";
+  - or only a sentence: "Reading the last month of Claude Code's transcripts, once. …" the
+    first time, "There's nothing to count yet. …" without any.
 - **NET light** (Settings → Network, off by default): "net no internet" / "net offline" /
   "net sign in" in the strip after two failed checks in a row; a Herdr toast "Back online"
   when it goes out. With the page closed its check is one HTTPS request a minute; the steps
@@ -224,6 +247,8 @@ or off.
     off, Flag and national days, Traditions and food days (off by default), People's days),
     Dot for today and tomorrow, and Your own dates: Create dates.json, then the file's path
     with Copy path, how many dates work, and "Problems in dates.json";
+  - CO₂: today's in the status bar (off by default) and the power grid it's counted with (US,
+    EU or World; any other number in config.json);
   - General: Claude Code's connection with Connect…/Disconnect… and a preview of the change,
     the status bar placement with Add or Remove, Updates, Look (clock, reset times,
     color-blind palette, bar animation), Smart strip, Quiet while idle, Setup card, Refresh
@@ -265,10 +290,11 @@ or off.
   hidden (except for Resume at reset, above). The speed and bars refresh at the Refresh every setting while an agent works
   (every 30 s when none does); limits update the moment Claude Code reports them.
 - A click on the strip opens the panel on the page of what was clicked: the gauges' is
-  Claude, whatever page was shown last, the NET light's Network, the dates dot's Dates and
-  "connect Claude"'s Settings → General. A second click on the same item closes the panel, wherever the
-  menu went since, and so does a click on an item whose page is already showing. "Cockpit"
-  in the command palette and `cockpit.panel` open the page shown last.
+  Claude, whatever page was shown last, the NET light's Network, the dates dot's Dates,
+  today's CO₂'s is CO₂ and "connect Claude"'s Settings → General. A second click on the same
+  item closes the panel, wherever the menu went since, and so does a click on an item whose
+  page is already showing. "Cockpit" in the command palette and `cockpit.panel` open the page
+  shown last.
 - The panel opens without taking the keyboard from the terminal. A click anywhere in it
   takes it; Esc then closes an open dropdown, or else the panel, and Herdr gives the
   keyboard back to the terminal. A page change hands it on to the new window. Clicking an
@@ -315,6 +341,14 @@ or off.
   They show whichever kinds are picked; `kind` only sets the look. A date or field that
   can't be used is skipped and named under "Problems in dates.json". Create dates.json
   writes one example date and never writes over a file that's there.
+- **CO₂** is an estimate, worked out as it's shown (`src/core/co2.ts`; the README names the
+  sources) from the tokens in `data/cockpit/days.json`. Grams are never saved, so another
+  power grid changes the past days too. Watt-hours per million tokens on a large model, its
+  data centre included: 319 for new input and cache writes, 31.9 for cache reads, 957 for
+  output; Sonnet's tokens count for 0.6 of that, Haiku's for 0.2 and any other model's in
+  full. Grams are kWh times the power grid's (341 US, 210 EU, 458 world, or `co2.grid`),
+  water 4.9 litres per kWh, a phone charge 0.019 kWh, an hour of streaming 0.077 kWh and a
+  petrol car 162 g a kilometre. Nothing goes online for it.
 - The panel remembers its page and its glide chart's limit in `data/cockpit/ui.json`
   (Herdr's localStorage keeps one store per set of props, and the panel's props change with
   its height). Each save reads the file first and changes only its own field.
@@ -348,8 +382,9 @@ or off.
   `nextCommand`, `props`, `run("pane.focus")`, `checking`, `window`, `fetch`, `notify`,
   `cx.write_to_clipboard`, and `fs/promises` (`mkdir`, `readdir`, `unlink`).
 - **Commands:** `cockpit.panel`, `cockpit.settings`, `cockpit.connect`, `cockpit.disconnect`,
-  `cockpit.claude`, `cockpit.network` and `cockpit.dates` (the panel on that page), `cockpit.speedtest`,
-  `cockpit.update` (check now and install a newer version), `cockpit.whatsnew` (the notes).
+  `cockpit.claude`, `cockpit.network`, `cockpit.dates` and `cockpit.co2` (the panel on that
+  page), `cockpit.speedtest`, `cockpit.update` (check now and install a newer version),
+  `cockpit.whatsnew` (the notes).
 - **Releases:** release-please (`.github/workflows/release.yml`,
   `release-please-config.json`) bumps `package.json` and `mods/cockpit/mod.json` in a release
   pull request; merged, a second job runs `pnpm verify`, checks the versions match the tag
@@ -439,6 +474,8 @@ or off.
   `config.json` by hand changes the strip within a second.
 - The Dates page shows a lane per calendar picked; a date added to `dates.json` shows in
   its Mine lane within a second, and one it can't read is named in Settings → Dates.
+- The CO₂ page's agents add up to today's number, and another power grid picked in Settings →
+  CO₂ changes the past days with it.
 - Connect shows the change, writes a backup, and the person's status line still prints the
   same. Disconnect puts back the original command, byte for byte.
 - A newer release installs within a minute of Herdr starting, the mod reloads by itself,

@@ -41,7 +41,8 @@ Or tell your Herdr agent: "Add herdr.dev/mods/blacksrc/herdr-cockpit".
   Never into an agent asking you something or showing a menu. Switch it off in Settings →
   Warning lights.
 - **The panel** (click the gauges; click them again to close it, or press Esc once you've
-  clicked in it) has a menu along its bottom edge: Claude, Network, Dates and Settings.
+  clicked in it) has a menu along its bottom edge: Claude, Network, Dates, CO₂ and
+  Settings.
   - **Claude:** everything at full size, a glide path chart of the 5-hour window with your
     usual one faintly behind it, or of the week, day by day, or your daily use over the
     last 14 days, a bar a day with its tokens and cost on hover (a switch picks which), and
@@ -55,13 +56,18 @@ Or tell your Herdr agent: "Add herdr.dev/mods/blacksrc/herdr-cockpit".
   - **Dates:** days off, flag days and people's days from the calendars you pick, and
     your own dates, a lane each over the next four weeks, then the next dates in a list.
     Click one to look it up on the web. See [Dates](#dates).
+  - **CO₂:** about how much CO₂ your Claude Code use puts out, with its electricity and
+    water, day by day and by agent. An estimate: see [CO₂](#co).
 - **NET light** (off until you turn it on): "net no internet" in the status bar when the
   internet is down, and a note when it's back. Click it for the Network page.
 - **Dates dot:** "● Juldagen & Christmas Day today" in the status bar on a date's day and
   the day before. Hover for every date; click for the Dates page.
+- **Today's CO₂** (off until you turn it on): "CO₂ 41 g" in the status bar. Click it for the
+  CO₂ page.
 
 Settings are the last item in the panel's menu: a list of groups, one for each thing
-(Speed, Limits, Agents, Warning lights, Network, Dates and General), and a page for each.
+(Speed, Limits, Agents, Warning lights, Network, Dates, CO₂ and General), and a page for
+each.
 Hover over any setting for what it does. They're saved in
 `~/.config/herdr-app/data/cockpit/config.json`.
 
@@ -122,6 +128,60 @@ language, a few English words for each, a rule and a kind. Name your sources at 
 anyone can check them, and leave out days that celebrate a dictatorship, a regime or its
 ideology. `pnpm test` checks every rule.
 
+## CO₂
+
+The CO₂ page says about how much CO₂ your Claude Code use puts out: today, on each of the
+last 14 days, this month, and since Cockpit began counting. It also gives today's
+electricity and water, compares today with phone charges, video streaming and a petrol car,
+and shows each open agent's part of it. Hover over a number for what's behind it. Settings →
+CO₂ puts today's in the status bar too.
+
+**It's a rough estimate: the real number could be a third of it, or double.** Anthropic
+publishes no figures, so Cockpit counts the tokens in your transcripts and multiplies them by
+other people's:
+
+| Watt-hours per million tokens | Opus, Fable | Sonnet | Haiku |
+| ----------------------------- | ----------: | -----: | ----: |
+| New, or written to the cache  |         319 |    191 |    64 |
+| Read again from the cache     |        31.9 |   19.1 |   6.4 |
+| Output                        |         957 |    574 |   191 |
+
+So 2.7 million tokens on Opus (56,000 written to the cache, 2,580,000 read from it and 20,500
+of output) take 0.12 kWh, or about 41 g of CO₂.
+
+### Where the numbers come from
+
+- **Energy:** [Watershed's white paper](https://watershed.com/blog/ai-emissions-framework)
+  (2026), which works it out from what Google publishes about Gemini: 0.29 Wh per 1,000
+  tokens of input and 0.87 of output, plus 10% for the data centre.
+- **The cache:** a token read again counts as a tenth of a new one, as in
+  [Zeke Hausfather's study](https://www.theclimatebrink.com/p/the-real-energy-use-of-agentic-ai)
+  of his own Claude Code use. Nearly all the tokens an agent uses are read again, and only
+  Anthropic knows how much cheaper they are. His range is 1% to 25%, and that's where "a
+  third, or double" comes from.
+- **Sonnet and Haiku:** 60% and 20% of a large model, rounded from
+  [LeanLM's comparison](https://leanlm.ai/blog/llm-energy-per-million-tokens).
+- **CO₂:** 341 g per kWh, the average US power grid (eGRID 2024, as in Watershed's paper),
+  since Anthropic doesn't say where its data centres are. Settings → CO₂ also has the EU's
+  210 g and the world's 458 g
+  ([Ember, 2025](https://ourworldindata.org/grapher/carbon-intensity-electricity)). For
+  another number, put `"co2": { "grid": 45 }` in `config.json`. Past days follow it too.
+- **Water:** 4.9 litres per kWh, most of it to make the electricity
+  ([Berkeley Lab](https://eta-publications.lbl.gov/sites/default/files/2024-12/us_data_center_energy_usage_report_lbnl-2001637.pdf)).
+- **The everyday things:** a phone charge is 0.019 kWh
+  ([US EPA](https://www.epa.gov/energy/greenhouse-gas-equivalencies-calculator-calculations-and-references)),
+  an hour of video streaming 0.077 kWh with its screen
+  ([IEA](https://www.iea.org/commentaries/the-carbon-footprint-of-streaming-video-fact-checking-the-headlines)),
+  and an average petrol car puts out 162 g a kilometre
+  ([UK government, 2026](https://www.gov.uk/government/publications/greenhouse-gas-reporting-conversion-factors-2026)).
+
+Not counted: training the models, building the machines, your own computer, and Claude
+outside Claude Code (claude.ai, the apps, the API).
+
+The first time, Cockpit reads the last month of your transcripts in the background, which can
+take a few minutes. After that it keeps its own count per day, so nothing is lost when Claude
+Code deletes old transcripts.
+
 ## Privacy
 
 Cockpit reads token counts from your transcripts and your limits from Claude Code's
@@ -145,8 +205,8 @@ The connection's details come from your computer's own tools (`ip`, `nmcli`, `ro
 `networksetup`). Cloudflare sees your IP address, as any website does. For screen sharing,
 Settings → Network → Hide external IP shows it as dots until you click it.
 
-Dates are worked out on your computer, and `dates.json` stays there. Clicking a date opens
-a web search for it in your browser.
+Dates and the CO₂ estimate are worked out on your computer, and `dates.json` stays there.
+Clicking a date opens a web search for it in your browser.
 
 ## Uninstall
 
@@ -170,7 +230,8 @@ pnpm verify                       # lint, format, typecheck, test, build
 ```
 
 `herdr-app do cockpit.demo` switches to sample data (that's `preview.png` and `dates.png`).
-`cockpit.claude`, `cockpit.network`, `cockpit.dates` and `cockpit.speedtest` open the panel on a page.
+`cockpit.claude`, `cockpit.network`, `cockpit.dates`, `cockpit.co2` and `cockpit.speedtest`
+open the panel on a page.
 [RECIPE.md](RECIPE.md) describes the whole thing for an agent to rebuild or install.
 
 ### Releases
