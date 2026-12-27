@@ -130,6 +130,8 @@ ideology. `pnpm test` checks every rule.
 
 ## CO₂
 
+![Cockpit's CO₂ page: about 251 g today, a bar for each of the last 14 days, the month and everything so far, today's electricity and water, what today is about the same as, and each agent's part of it (sample data)](co2.png)
+
 The CO₂ page says about how much CO₂ your Claude Code use puts out: today, on each of the
 last 14 days, this month, and since Cockpit began counting. It also gives today's
 electricity and water, compares today with phone charges, video streaming and a petrol car,
@@ -229,7 +231,7 @@ pnpm dev                          # rebuild on save; Herdr reloads it
 pnpm verify                       # lint, format, typecheck, test, build
 ```
 
-`herdr-app do cockpit.demo` switches to sample data (that's `preview.png` and `dates.png`).
+`herdr-app do cockpit.demo` switches to sample data (that's `preview.png`, `dates.png` and `co2.png`).
 `cockpit.claude`, `cockpit.network`, `cockpit.dates`, `cockpit.co2` and `cockpit.speedtest`
 open the panel on a page.
 [RECIPE.md](RECIPE.md) describes the whole thing for an agent to rebuild or install.
