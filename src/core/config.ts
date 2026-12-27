@@ -98,8 +98,8 @@ export interface CockpitConfig {
   dates: Record<DateKind, boolean> & { dot: boolean };
   /** The calendars it shows, by id (see calendars/index.ts). */
   calendars: Record<string, boolean>;
-  /** The power grid the CO₂ page counts with, in grams of CO₂ per kWh. */
-  co2: { grid: number };
+  /** Today's CO₂ in the strip, and the power grid it's counted with, in grams of CO₂ per kWh. */
+  co2: { strip: boolean; grid: number };
   updates: { check: boolean; auto: boolean };
 }
 
@@ -752,6 +752,12 @@ export const FIELDS: readonly Field[] = [
     'A dot in the status bar on the day of a date and the day before: "● Juldagen & Rudaki Day today". Hover for every date; click for the Dates page.',
   ),
 
+  bool(
+    "co2.strip",
+    false,
+    "Today's CO₂",
+    "Today's estimate in the status bar, after the context: \"CO₂ 41 g\". When the bar runs out of room, it's the first to go. Click it for the CO₂ page.",
+  ),
   numbers(
     "co2.grid",
     GRIDS[0].grams,
@@ -988,8 +994,11 @@ export const SETTINGS_GROUPS: ReadonlyArray<{
   {
     id: "co2",
     label: "CO₂",
-    about: "Power grid for the estimate",
-    parts: [{ title: HOW, settings: ["co2.grid"] }],
+    about: "An estimate of what your use puts out",
+    parts: [
+      { title: STRIP, settings: ["co2.strip"] },
+      { title: HOW, settings: ["co2.grid"] },
+    ],
   },
   {
     id: "general",

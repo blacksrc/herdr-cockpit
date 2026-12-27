@@ -267,8 +267,17 @@ describe("dates settings", () => {
 });
 
 describe("CO₂ settings", () => {
+  it("keeps today's estimate out of the status bar until it's switched on", () => {
+    expect(DEFAULT_CONFIG.co2.strip).toBe(false);
+    expect(withValue(DEFAULT_CONFIG, "co2.strip", true).co2).toEqual({ strip: true, grid: 341 });
+    expect(SETTINGS_GROUPS.find((g) => g.id === "co2")?.parts).toEqual([
+      { title: "Status bar", settings: ["co2.strip"] },
+      { title: "How it works", settings: ["co2.grid"] },
+    ]);
+  });
+
   it("starts with the average US power grid, and takes a number of one's own", () => {
-    expect(DEFAULT_CONFIG.co2).toEqual({ grid: 341 });
+    expect(DEFAULT_CONFIG.co2.grid).toBe(341);
     const f = fieldFor("co2.grid");
     const choices = f?.control.kind === "choice" ? f.control.choices : [];
     expect(choices.map((c) => [c.value, c.label])).toEqual([

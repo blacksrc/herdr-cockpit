@@ -2208,6 +2208,7 @@ const FIELDS = [
 	bool("dates.tradition", false, "Traditions and food days", "Festivals, traditions and food days: Yalda Night, Kanelbullens dag, Pancake Day, Halloween."),
 	bool("dates.people", true, "People's days", "Days for poets, scientists, royals and other famous people: Hafez Day, Burns Night, the King's birthday."),
 	bool("dates.dot", true, "Dot for today and tomorrow", "A dot in the status bar on the day of a date and the day before: \"● Juldagen & Rudaki Day today\". Hover for every date; click for the Dates page."),
+	bool("co2.strip", false, "Today's CO₂", "Today's estimate in the status bar, after the context: \"CO₂ 41 g\". When the bar runs out of room, it's the first to go. Click it for the CO₂ page."),
 	numbers("co2.grid", GRIDS[0].grams, [0, 2e3], "Power grid", `How clean the electricity is where Claude runs. ${GRIDS.map((g) => `${g.label}: ${g.grams} g of CO₂ per kWh`).join(", ")}. Anthropic doesn't say where its data centres are, so Cockpit starts with the US average. The past days follow your choice too. For another number, set co2.grid in config.json.`, GRIDS.map((g) => [g.grams, g.label]), "Where Claude runs, not your home"),
 	bool("updates.check", true, "Check for updates", "Once a day Cockpit asks GitHub (api.github.com) for its newest release: one small request. Off, it only looks when you click Check now."),
 	bool("updates.auto", true, "Install updates by themselves", "A newer release is downloaded, checked against its SHA-256 sum and installed as soon as it's found, and a note says so. Off, Settings shows an Update button instead. A developer's copy (a link or a git checkout) never updates itself."),
@@ -2440,8 +2441,11 @@ const SETTINGS_GROUPS = [
 	{
 		id: "co2",
 		label: "CO₂",
-		about: "Power grid for the estimate",
+		about: "An estimate of what your use puts out",
 		parts: [{
+			title: STRIP,
+			settings: ["co2.strip"]
+		}, {
 			title: HOW,
 			settings: ["co2.grid"]
 		}]
@@ -5218,10 +5222,11 @@ function demoOwnDates(today) {
 		kind: "dayOff"
 	}]);
 }
-/** The settings the sample shows: the defaults, with reset times in the status bar. */
+/** The settings the sample shows: the defaults, with reset times and today's CO₂ in the status bar. */
 function demoConfig() {
 	const c = cloneConfig(DEFAULT_CONFIG);
 	c.strip.resetTimes = true;
+	c.co2.strip = true;
 	for (const id of Object.keys(c.calendars)) c.calendars[id] = true;
 	return c;
 }
@@ -10228,11 +10233,19 @@ function fitByPriority(items, available, o) {
 function overflow(items, available, o) {
 	return available <= 0 ? 0 : Math.max(0, totalWidth(items, o) - available);
 }
-/** Tries the full layout, then the compact one (no reset times), then drops items. */
+/** All but the extras; those too when there's nothing else. */
+function withoutExtras(items) {
+	const rest = items.filter((i) => i.extra !== true);
+	return rest.length > 0 ? rest : [...items];
+}
+/**
+* Tries the full layout, then the one without its extras, then the compact one
+* (no reset times either), then drops items.
+*/
 function fitStrip(full, compact, available, o) {
 	if (available <= 0 || totalWidth(full, o) <= available) return [...full];
-	if (totalWidth(compact, o) <= available) return [...compact];
-	return fitByPriority(compact, available, o);
+	for (const list of [withoutExtras(full), withoutExtras(compact)]) if (totalWidth(list, o) <= available) return list;
+	return fitByPriority(withoutExtras(compact), available, o);
 }
 /** About how wide a row of choices is in Settings: labels at 11.5px, padding and gaps. */
 function choicesWidth(labels) {
@@ -10408,7 +10421,8 @@ const PRIORITY = {
 	light: 2,
 	context: 3,
 	dates: 3.5,
-	sevenDay: 4
+	sevenDay: 4,
+	co2: 5
 };
 /** About how wide text is at the strip's size: Geist Mono is 0.6em a glyph, Geist about 0.56em. */
 function textWidth(text, isMono = false) {
@@ -10510,6 +10524,14 @@ function items(m, cfg, p, withResets, a, net, dot) {
 			el: h_flex().id("strip-context").flex_none().gap(5).items_center().tooltip(`Context${c.of ? ` of ${c.of}` : ""}: ${pct} full`).child(div$1().child("ctx")).child(mono(pct, TEXT.strip, c.level === "ok" ? p.foreground : levelColor(p, c.level)))
 		});
 	}
+	const co2 = cfg.co2.strip ? m.co2.view : null;
+	if (co2) out.push({
+		key: "co2",
+		priority: PRIORITY.co2,
+		extra: true,
+		width: textWidth("CO₂") + 5 + textWidth(co2.today, true),
+		el: control(h_flex().id("strip-co2").flex_none().gap(5).items_center().tooltip(`An estimate: ${co2.todayTip} Click for the CO₂ page.`).hover((st) => st.opacity(.8)).child(div$1().child("CO₂")).child(h_flex().gap(3).children(co2.today.split(" ").map((t) => mono(t, TEXT.strip, p.foreground)))), () => a.open("co2"))
+	});
 	if (m.spare) {
 		const word = m.spare.label;
 		out.push({

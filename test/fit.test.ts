@@ -92,6 +92,20 @@ describe("fitStrip", () => {
   it("drops items when even the compact strip is too wide", () => {
     expect(keys(fitStrip(full, compact, 220, o))).toEqual(["speed", "5h"]);
   });
+
+  it("drops an extra before the reset times, and doesn't bring it back in their place", () => {
+    const co2 = { ...item("co2", 5, 40), extra: true };
+    // All of it needs 420, without the extra 370; compact, 340 with it.
+    const shown = (w: number) => fitStrip([...full, co2], [...compact, co2], w, o);
+    expect(keys(shown(420))).toEqual(["speed", "5h", "7d", "co2"]);
+    expect(keys(shown(419))).toEqual(["speed", "5h", "7d"]);
+    expect(shown(419)[1]?.width).toBe(120);
+    expect(keys(shown(350))).toEqual(["speed", "5h", "7d"]);
+    expect(shown(350)[1]?.width).toBe(80);
+    expect(keys(shown(220))).toEqual(["speed", "5h"]);
+    // Everything else switched off: the last item stays, as any other would.
+    expect(keys(fitStrip([co2], [co2], 30, o))).toEqual(["co2"]);
+  });
 });
 
 describe("stackChoices", () => {

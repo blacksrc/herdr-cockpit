@@ -1,6 +1,6 @@
 // Which strip items fit a block of a given width. Warnings outrank context and
-// the 7-day gauge; reset times go before any whole item does, and an item
-// dropped comes back if a later drop left it room.
+// the 7-day gauge; an extra goes first, then reset times before any other whole
+// item, and an item dropped comes back if a later drop left it room.
 
 export interface Sized {
   /** Lower stays longer when space runs out. */
@@ -8,6 +8,8 @@ export interface Sized {
   width: number;
   /** What it can shrink to, cutting its text short, before it's dropped. */
   minWidth?: number;
+  /** Shown only while everything fits: it goes before even a reset time does. */
+  extra?: boolean;
 }
 
 export interface FitOptions {
@@ -67,7 +69,16 @@ export function overflow(items: readonly Sized[], available: number, o: FitOptio
   return available <= 0 ? 0 : Math.max(0, totalWidth(items, o) - available);
 }
 
-/** Tries the full layout, then the compact one (no reset times), then drops items. */
+/** All but the extras; those too when there's nothing else. */
+function withoutExtras<T extends Sized>(items: readonly T[]): T[] {
+  const rest = items.filter((i) => i.extra !== true);
+  return rest.length > 0 ? rest : [...items];
+}
+
+/**
+ * Tries the full layout, then the one without its extras, then the compact one
+ * (no reset times either), then drops items.
+ */
 export function fitStrip<T extends Sized>(
   full: readonly T[],
   compact: readonly T[],
@@ -75,8 +86,9 @@ export function fitStrip<T extends Sized>(
   o: FitOptions,
 ): T[] {
   if (available <= 0 || totalWidth(full, o) <= available) return [...full];
-  if (totalWidth(compact, o) <= available) return [...compact];
-  return fitByPriority(compact, available, o);
+  for (const list of [withoutExtras(full), withoutExtras(compact)])
+    if (totalWidth(list, o) <= available) return list;
+  return fitByPriority(withoutExtras(compact), available, o);
 }
 
 /** About how wide a row of choices is in Settings: labels at 11.5px, padding and gaps. */

@@ -1,8 +1,8 @@
 // The strip: Cockpit's instruments in Herdr's status bar. It matches the
 // shipped status bar (chrome background, top border, 11.8px muted text). When
-// the block is narrow it drops reset times first (shortening the dates dot),
-// then whole items: the 7-day gauge, the dates dot (after it's down to a
-// name), then context, while warning lights stay as long as they can.
+// the block is narrow it drops today's CO₂ first, then reset times (shortening
+// the dates dot), then whole items: the 7-day gauge, the dates dot (after it's
+// down to a name), then context, while warning lights stay as long as they can.
 
 import { div, type Color, type NativeElement } from "gpui-kit";
 import { h_flex } from "gpui-base";
@@ -27,14 +27,16 @@ interface Item {
   /** What it can shrink to, and itself drawn that narrow. */
   minWidth?: number;
   shrink?: (width: number) => NativeElement;
+  /** Goes before anything else gives way. */
+  extra?: boolean;
   el: NativeElement;
 }
 
 export interface StripActions {
   /**
    * Opens the panel on an item's page, or closes it at a second click: the
-   * gauges' is Claude, the NET light's Network, the dates dot's Dates and
-   * "connect Claude"'s Settings.
+   * gauges' is Claude, today's CO₂'s is CO₂, the NET light's Network, the dates
+   * dot's Dates and "connect Claude"'s Settings.
    */
   open(page: Page): void;
   /** What a lit light does when clicked: jump to an agent, or open a page. */
@@ -52,6 +54,7 @@ const PRIORITY = {
   context: 3,
   dates: 3.5,
   sevenDay: 4,
+  co2: 5,
 } as const;
 
 /** About how wide text is at the strip's size: Geist Mono is 0.6em a glyph, Geist about 0.56em. */
@@ -270,6 +273,34 @@ function items(
         .tooltip(`Context${c.of ? ` of ${c.of}` : ""}: ${pct} full`)
         .child(div().child("ctx"))
         .child(mono(pct, TEXT.strip, c.level === "ok" ? p.foreground : levelColor(p, c.level))),
+    });
+  }
+
+  // Today's CO₂, off at first. Not there while the past month is being read.
+  const co2 = cfg.co2.strip ? m.co2.view : null;
+  if (co2) {
+    out.push({
+      key: "co2",
+      priority: PRIORITY.co2,
+      extra: true,
+      width: textWidth("CO₂") + 5 + textWidth(co2.today, true),
+      el: control(
+        h_flex()
+          .id("strip-co2")
+          .flex_none()
+          .gap(5)
+          .items_center()
+          .tooltip(`An estimate: ${co2.todayTip} Click for the CO₂ page.`)
+          .hover((st) => st.opacity(0.8))
+          .child(div().child("CO₂"))
+          .child(
+            // Closer than a space, which is as wide as a digit here.
+            h_flex()
+              .gap(3)
+              .children(co2.today.split(" ").map((t) => mono(t, TEXT.strip, p.foreground))),
+          ),
+        () => a.open("co2"),
+      ),
     });
   }
 
