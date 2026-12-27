@@ -43,7 +43,7 @@ import { renderStrip } from "./ui/strip.ts";
 import { palette, type Palette } from "./ui/theme.ts";
 import { SIZE } from "./ui/tokens.ts";
 import { glideMs, type CockpitConfig, type SettingsTab } from "./core/config.ts";
-import { isPage, type HomePage, type Page } from "./core/pages.ts";
+import { clickCloses, isPage, type HomePage, type Page, type Shown } from "./core/pages.ts";
 import { cornerFrom, roomFor, windowCorner, type Corner, type Spot } from "./core/place.ts";
 
 const PANEL_WIDTH = SIZE.panelWidth;
@@ -78,8 +78,14 @@ let uiRead = false;
 let settingsTab: SettingsTab = "general";
 /** Claude's page's height as last drawn: Settings is as tall. */
 let claudeHeight = SETTINGS_HEIGHT;
-/** Where the open panel was dragged to; null while it's above the status bar. */
-let spot: Spot | null = null;
+/** The open panel, whichever copy draws it: what it shows, and in which overlay. */
+interface OpenPanel extends Shown {
+  id: string;
+  /** Where it was dragged to; null while it's above the status bar. */
+  spot: Spot | null;
+}
+/** Null while it's closed. */
+let panel: OpenPanel | null = null;
 /** When the panel's window last moved back into its place. */
 let refitAt = 0;
 /** Windows another has taken over from, and since when: they close once that one shows. */
@@ -204,14 +210,15 @@ export default class Cockpit extends View implements HubView {
     this.inWindow = given.window === true;
     this.at = cornerFrom(given.at);
     this.overlay = typeof given.overlay === "string" ? given.overlay : null;
-    if (this.overlay !== null && !this.inWindow) {
+    if (this.overlay !== null) {
       // One panel at a time: the palette's dialog closes the window it's opened over.
-      if (hub.panelOverlay !== null) closeOverlay(hub.panelOverlay);
-      hub.panelOverlay = this.overlay;
-      spot = null;
+      if (!this.inWindow && panel !== null) {
+        closeOverlay(panel.id);
+        panel = null;
+      }
+      // One of our own windows is known already, unless it was still open when the mod loaded again.
+      panel ??= { id: this.overlay, page: this.page, by: null, spot: null };
     }
-    // One of our own windows is known already, unless it was still open when the mod loaded again.
-    hub.panelOverlay ??= this.overlay;
     // One that opened unseen only gets measured, and is gone a moment later.
     if (checking() || this.unseen) return;
     readUi(cx);
@@ -279,8 +286,7 @@ export default class Cockpit extends View implements HubView {
     if (this.overlay === null || this.left) return;
     // Closed, not handed over to another window: what Settings said last is old news.
     hub.clearMessage();
-    hub.panelOverlay = null;
-    spot = null;
+    panel = null;
   }
 
   /** The page this copy shows. */
@@ -295,7 +301,7 @@ export default class Cockpit extends View implements HubView {
 
   /** Another window has taken over from this one, which is about to close. */
   private get left(): boolean {
-    return this.overlay !== null && hub.panelOverlay !== null && hub.panelOverlay !== this.overlay;
+    return this.overlay !== null && panel !== null && panel.id !== this.overlay;
   }
 
   /** Commands from keys.json, the palette or `herdr-app do cockpit.<command>`. */
@@ -333,21 +339,32 @@ export default class Cockpit extends View implements HubView {
 
   /** Opens the panel on the page it showed last, or closes it when it's open. */
   private toggle(): void {
-    if (hub.panelOverlay !== null) this.shut();
+    if (panel !== null) this.shut();
     else this.show(lastPage);
   }
 
-  /** Opens the panel on `page`, in place of an open one. */
-  private show(page: Page): void {
+  /** A click on the status bar item for `page`. */
+  private clicked(page: Page): void {
+    if (clickCloses(page, panel)) {
+      this.shut();
+      return;
+    }
+    // "connect Claude": its card is on General.
+    if (page === "settings") settingsTab = "general";
+    this.show(page, page);
+  }
+
+  /** Opens the panel on `page`, or turns the open one to it; `by` is the status bar item's page. */
+  private show(page: Page, by: Page | null = null): void {
+    if (panel?.page === page) return;
     remember(page);
-    this.open(page);
+    this.open(page, null, by);
   }
 
   /** Closes the panel. */
   private shut(): void {
-    if (hub.panelOverlay !== null) closeOverlay(hub.panelOverlay);
-    hub.panelOverlay = null;
-    spot = null;
+    if (panel !== null) closeOverlay(panel.id);
+    panel = null;
     closeReplaced();
   }
 
@@ -384,10 +401,9 @@ export default class Cockpit extends View implements HubView {
    * was dropped, and its top edge with it, leaving a panel that changed height
    * hanging off that.
    */
-  private open(page: Page, height: number | null = null): void {
+  private open(page: Page, height: number | null = null, by = panel?.by ?? null): void {
     const at = height === null ? null : this.placeFor(height);
-    const old = hub.panelOverlay;
-    hub.panelOverlay = openOverlay({
+    const id = openOverlay({
       mod: modName(),
       kind: "window",
       ...(at === null
@@ -396,13 +412,14 @@ export default class Cockpit extends View implements HubView {
         : { width: PANEL_WIDTH, at }),
       props: { role: "panel", page, window: true, at },
     });
-    if (old !== null) replaced.set(old, Date.now());
+    if (panel !== null) replaced.set(panel.id, Date.now());
+    panel = { id, page, by, spot: panel?.spot ?? null };
   }
 
   /** Where a panel `height` tall belongs: just above the status bar, or where it was dragged. */
   private placeFor(height: number): Corner {
     const size = { width: PANEL_WIDTH, height };
-    return windowCorner(size, this.windowSize, this.zoom(), PANEL_MARGIN, spot);
+    return windowCorner(size, this.windowSize, this.zoom(), PANEL_MARGIN, panel?.spot ?? null);
   }
 
   private lookAround(): void {
@@ -705,23 +722,15 @@ export default class Cockpit extends View implements HubView {
         p,
         this.width,
         {
-          open: (_cx, page) => {
-            if (page === "main") {
-              this.toggle();
-              return;
-            }
-            // "connect Claude": its card is on General.
-            settingsTab = "general";
-            this.show("settings");
-          },
+          open: (page) => this.clicked(page),
           act: (action) => this.act(action),
-          network: () => this.show("network"),
-          dates: () => this.show("dates"),
         },
         net.light(hub.config.net.light),
         dotFor(cfg),
       ).on_size_change(onSize);
     }
+    // A dialog turns its pages by itself.
+    if (panel?.id === this.overlay) panel.page = this.page;
     const page = this.page === "settings" ? this.settingsPage(p) : this.homePage(this.page, cfg, p);
     return page
       .when(this.unseen, (el) => el.invisible())
@@ -742,7 +751,7 @@ export default class Cockpit extends View implements HubView {
         if (at === null || Math.abs(at.x - from.x) + Math.abs(at.y - from.y) <= 2) return;
         const frame = FRAME * zoom;
         this.at = { x: at.x - frame, y: at.y - frame };
-        spot = { x: this.at.x, bottom: this.at.y + e.bounds.height };
+        if (panel !== null) panel.spot = { x: this.at.x, bottom: this.at.y + e.bounds.height };
       })
       .on_size_change((size, cx) => {
         onSize(size, cx);

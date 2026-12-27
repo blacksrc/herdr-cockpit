@@ -5450,8 +5450,6 @@ var Hub = class {
 		message: null,
 		error: false
 	};
-	/** The open panel's overlay id, so a second click on the strip closes it. */
-	panelOverlay = null;
 	configText = null;
 	/** The person's own dates (dates.json): the "Mine" lane, what's wrong, whether the file is there. */
 	ownDates = {
@@ -8408,6 +8406,14 @@ const PAGE_NAMES = {
 function isPage(v) {
 	return PAGES.some((page) => page === v);
 }
+/**
+* Whether a click on the status bar item for `page` closes the panel rather
+* than showing that page: it's a second click on what opened the panel,
+* wherever the menu went since, or the page is showing already.
+*/
+function clickCloses(page, open) {
+	return open !== null && (open.by === page || open.page === page);
+}
 /** A page to open the panel on again, from what was saved; Claude's for anything else. */
 function homePage(v) {
 	return isPage(v) && v !== "settings" ? v : "claude";
@@ -9732,7 +9738,7 @@ function dotItem(dot, full, p, a) {
 	const draw = (text, width) => {
 		let el = h_flex().id("strip-dates").flex_none().gap(5).items_center().text_color(color).tooltip(dot.tip).hover((st) => st.opacity(.8)).child(div$1().flex_none().size(6).rounded(3).bg(color)).child(text);
 		if (width !== null) el = el.w(width);
-		return control(el, (cx) => a.dates(cx));
+		return control(el, () => a.open("dates"));
 	};
 	const key = "light-dates";
 	const priority = PRIORITY.dates;
@@ -9805,7 +9811,7 @@ function items(m, cfg, p, withResets, a, net, dot) {
 		key: "connect",
 		priority: PRIORITY.connect,
 		width: 17 + textWidth("connect Claude"),
-		el: control(h_flex().id("strip-connect").flex_none().gap(5).items_center().text_color(p.accent).hover((st) => st.opacity(.8)).tooltip("See your 5-hour and 7-day limits: connect Claude Code's status line").child(icon("plug", 12, p.accent)).child("connect Claude"), (cx) => a.open(cx, "settings"))
+		el: control(h_flex().id("strip-connect").flex_none().gap(5).items_center().text_color(p.accent).hover((st) => st.opacity(.8)).tooltip("See your 5-hour and 7-day limits: connect Claude Code's status line").child(icon("plug", 12, p.accent)).child("connect Claude"), () => a.open("settings"))
 	});
 	if (s.sevenDay && m.sevenDay) out.push(fuelItem(m.sevenDay, p, cfg, withResets && s.resetTimes));
 	if (s.context && m.context) {
@@ -9834,7 +9840,7 @@ function items(m, cfg, p, withResets, a, net, dot) {
 			key: "light-net",
 			priority: PRIORITY.light,
 			width: 11 + textWidth(word),
-			el: control(h_flex().id("strip-light-net").flex_none().gap(5).items_center().tooltip(`${net.detail} Click for the Network page.`).hover((st) => st.opacity(.8)).child(div$1().size(6).rounded(3).bg(color)).child(div$1().text_color(color).child(word)), (cx) => a.network(cx))
+			el: control(h_flex().id("strip-light-net").flex_none().gap(5).items_center().tooltip(`${net.detail} Click for the Network page.`).hover((st) => st.opacity(.8)).child(div$1().size(6).rounded(3).bg(color)).child(div$1().text_color(color).child(word)), () => a.open("network"))
 		});
 	}
 	if (dot) out.push(dotItem(dot, withResets, p, a));
@@ -9872,7 +9878,7 @@ function renderStrip(m, cfg, p, width, a, net = null, dot = null) {
 		...shown.length === 0 && !m.quiet ? [div$1().child("Cockpit")] : [],
 		...shown.map((i) => over > 0 && i.shrink ? i.shrink(Math.max(i.minWidth ?? 0, i.width - over)) : i.el)
 	];
-	return h_flex().id("cockpit-strip").size_full().justify_end().items_center().overflow_hidden().bg(p.chrome).border_t(1).border_color(p.border).text_size(TEXT.strip).text_color(p.muted).child(h_flex().id("cockpit-instruments").h_full().flex_none().pl(PAD).pr(PAD).gap(GAP).items_center().border_l(1).border_color(p.border).cursor_pointer().hover((st) => st.bg(p.hover)).on_click((_e, cx) => a.open(cx, "main")).children(content));
+	return h_flex().id("cockpit-strip").size_full().justify_end().items_center().overflow_hidden().bg(p.chrome).border_t(1).border_color(p.border).text_size(TEXT.strip).text_color(p.muted).child(h_flex().id("cockpit-instruments").h_full().flex_none().pl(PAD).pr(PAD).gap(GAP).items_center().border_l(1).border_color(p.border).cursor_pointer().hover((st) => st.bg(p.hover)).on_click(() => a.open("claude")).children(content));
 }
 
 // src/main.ts
@@ -9915,8 +9921,8 @@ let uiRead = false;
 let settingsTab = "general";
 /** Claude's page's height as last drawn: Settings is as tall. */
 let claudeHeight = SETTINGS_HEIGHT;
-/** Where the open panel was dragged to; null while it's above the status bar. */
-let spot = null;
+/** Null while it's closed. */
+let panel = null;
 /** When the panel's window last moved back into its place. */
 let refitAt = 0;
 /** Windows another has taken over from, and since when: they close once that one shows. */
@@ -10031,12 +10037,18 @@ var Cockpit = class extends View {
 		this.inWindow = given.window === true;
 		this.at = cornerFrom(given.at);
 		this.overlay = typeof given.overlay === "string" ? given.overlay : null;
-		if (this.overlay !== null && !this.inWindow) {
-			if (hub.panelOverlay !== null) closeOverlay(hub.panelOverlay);
-			hub.panelOverlay = this.overlay;
-			spot = null;
+		if (this.overlay !== null) {
+			if (!this.inWindow && panel !== null) {
+				closeOverlay(panel.id);
+				panel = null;
+			}
+			panel ??= {
+				id: this.overlay,
+				page: this.page,
+				by: null,
+				spot: null
+			};
 		}
-		hub.panelOverlay ??= this.overlay;
 		if (checking() || this.unseen) return;
 		readUi(cx);
 		if (this.role === "strip") hub.strips.add(this);
@@ -10095,8 +10107,7 @@ var Cockpit = class extends View {
 		detachUi(this);
 		if (this.overlay === null || this.left) return;
 		hub.clearMessage();
-		hub.panelOverlay = null;
-		spot = null;
+		panel = null;
 	}
 	/** The page this copy shows. */
 	get page() {
@@ -10108,7 +10119,7 @@ var Cockpit = class extends View {
 	}
 	/** Another window has taken over from this one, which is about to close. */
 	get left() {
-		return this.overlay !== null && hub.panelOverlay !== null && hub.panelOverlay !== this.overlay;
+		return this.overlay !== null && panel !== null && panel.id !== this.overlay;
 	}
 	/** Commands from keys.json, the palette or `herdr-app do cockpit.<command>`. */
 	command(c, cx) {
@@ -10134,19 +10145,28 @@ var Cockpit = class extends View {
 	}
 	/** Opens the panel on the page it showed last, or closes it when it's open. */
 	toggle() {
-		if (hub.panelOverlay !== null) this.shut();
+		if (panel !== null) this.shut();
 		else this.show(lastPage);
 	}
-	/** Opens the panel on `page`, in place of an open one. */
-	show(page) {
+	/** A click on the status bar item for `page`. */
+	clicked(page) {
+		if (clickCloses(page, panel)) {
+			this.shut();
+			return;
+		}
+		if (page === "settings") settingsTab = "general";
+		this.show(page, page);
+	}
+	/** Opens the panel on `page`, or turns the open one to it; `by` is the status bar item's page. */
+	show(page, by = null) {
+		if (panel?.page === page) return;
 		remember(page);
-		this.open(page);
+		this.open(page, null, by);
 	}
 	/** Closes the panel. */
 	shut() {
-		if (hub.panelOverlay !== null) closeOverlay(hub.panelOverlay);
-		hub.panelOverlay = null;
-		spot = null;
+		if (panel !== null) closeOverlay(panel.id);
+		panel = null;
 		closeReplaced();
 	}
 	/** Turns this panel to another page, from the menu or a link. */
@@ -10180,10 +10200,9 @@ var Cockpit = class extends View {
 	* was dropped, and its top edge with it, leaving a panel that changed height
 	* hanging off that.
 	*/
-	open(page, height = null) {
+	open(page, height = null, by = panel?.by ?? null) {
 		const at = height === null ? null : this.placeFor(height);
-		const old = hub.panelOverlay;
-		hub.panelOverlay = openOverlay({
+		const id = openOverlay({
 			mod: modName(),
 			kind: "window",
 			...at === null ? {
@@ -10204,14 +10223,20 @@ var Cockpit = class extends View {
 				at
 			}
 		});
-		if (old !== null) replaced.set(old, Date.now());
+		if (panel !== null) replaced.set(panel.id, Date.now());
+		panel = {
+			id,
+			page,
+			by,
+			spot: panel?.spot ?? null
+		};
 	}
 	/** Where a panel `height` tall belongs: just above the status bar, or where it was dragged. */
 	placeFor(height) {
 		return windowCorner({
 			width: PANEL_WIDTH,
 			height
-		}, this.windowSize, this.zoom(), PANEL_MARGIN, spot);
+		}, this.windowSize, this.zoom(), PANEL_MARGIN, panel?.spot ?? null);
 	}
 	lookAround() {
 		try {
@@ -10484,18 +10509,10 @@ var Cockpit = class extends View {
 			cx.notify();
 		};
 		if (this.role === "strip") return renderStrip(hub.model(), cfg, p, this.width, {
-			open: (_cx, page) => {
-				if (page === "main") {
-					this.toggle();
-					return;
-				}
-				settingsTab = "general";
-				this.show("settings");
-			},
-			act: (action) => this.act(action),
-			network: () => this.show("network"),
-			dates: () => this.show("dates")
+			open: (page) => this.clicked(page),
+			act: (action) => this.act(action)
 		}, net.light(hub.config.net.light), dotFor(cfg)).on_size_change(onSize);
+		if (panel?.id === this.overlay) panel.page = this.page;
 		return (this.page === "settings" ? this.settingsPage(p) : this.homePage(this.page, cfg, p)).when(this.unseen, (el) => el.invisible()).on_mouse_down("left", (e) => {
 			this.pressedFrom = cornerOf(e);
 		}).on_mouse_up("left", () => {
@@ -10511,7 +10528,7 @@ var Cockpit = class extends View {
 				x: at.x - frame,
 				y: at.y - frame
 			};
-			spot = {
+			if (panel !== null) panel.spot = {
 				x: this.at.x,
 				bottom: this.at.y + e.bounds.height
 			};

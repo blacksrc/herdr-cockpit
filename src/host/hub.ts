@@ -165,8 +165,6 @@ class Hub {
   warnings: string[] = [];
   connected: boolean | null = null;
   connect: ConnectState = { busy: false, pending: null, message: null, error: false };
-  /** The open panel's overlay id, so a second click on the strip closes it. */
-  panelOverlay: string | null = null;
 
   private configText: string | null = null;
   /** The person's own dates (dates.json): the "Mine" lane, what's wrong, whether the file is there. */

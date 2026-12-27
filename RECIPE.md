@@ -247,8 +247,13 @@ or off.
   animation setting says; nothing animates on a timer. Work pauses while the window is
   hidden (except for Resume at reset, above). The speed and bars refresh at the Refresh every setting while an agent works
   (every 30 s when none does); limits update the moment Claude Code reports them.
-- Clicking the strip opens the panel; clicking it again closes it. The window can be dragged;
-  its controls don't start a drag. Clicking an agent focuses its pane.
+- A click on the strip opens the panel on the page of what was clicked: the gauges' is
+  Claude, whatever page was shown last, the NET light's Network, the dates dot's Dates and
+  "connect Claude"'s Settings. A second click on the same item closes the panel, wherever the
+  menu went since, and so does a click on an item whose page is already showing. "Cockpit"
+  in the command palette and `cockpit.panel` open the page shown last.
+- The window can be dragged; its controls don't start a drag. Clicking an agent focuses its
+  pane.
 - The menu stays put while pages change, though Herdr keeps a window's top edge and makes it
   as tall as what's in it. So every page is a window of its own, opened twice: first unseen
   (no frame, invisible) to be measured, then where that height puts its bottom edge; the
@@ -278,7 +283,7 @@ or off.
 - Settings' card says "Cockpit 0.2.0" and "Up to date · checked 14:02", "0.3.0 is out: …",
   "Installing 0.3.0…", "Updated from 0.1.0", "Couldn't update to 0.3.0: …" (red, Try
   again), "No releases yet" or "Couldn't reach GitHub"; Check now, Update now and What's new
-  buttons. While an update waits for a click or failed, the panel's Settings icon has an
+  buttons. While an update waits for a click or failed, Settings in the panel's menu has an
   amber dot, and Settings opens on General.
 - **Dates** come from rules (`when`, listed in `src/core/dates.ts`), worked out on the
   computer: a fixed date, days from Easter Sunday, a date in the Persian calendar (its new
@@ -351,11 +356,14 @@ or off.
 - A popup opened from a key or the palette lands at the pointer, which may be outside
   the window: the panel is a `window` overlay with an explicit `at` instead.
 - A window or dialog with no `height` is as tall as its content and follows it, but a
-  window keeps its top edge where it opened and can't be moved by its mod. The strip
-  places it from the panel's last measured height (give or take agents since); when the
-  panel measures something else, it closes and opens again in the right place (not after
-  it was dragged). The window has no `key`: a key remembers where it was last dropped
-  (`windows.json`), even 2px off by a click, and then ignores `at`.
+  window keeps its top edge where it opened and can't be moved by its mod: to move it, open
+  another and close the first once that one reports its size (`on_size_change`). Closing it
+  first leaves a frame with neither. Herdr brings a window opened outside its own back into
+  view, so one that's only there to be measured has to be `invisible()` as well. The window
+  has no `key`: a key remembers where it was last dropped (`windows.json`), even 2px off by
+  a click, and then ignores `at`.
+- Herdr keeps a window drag's moves and its release to itself. The first mouse move after it
+  tells where the window went: `position` less `local_position` is the page's corner.
 - Herdr's QuickJS has no `Intl`, `TextEncoder` or `structuredClone`, and
   `import.meta.url` is undefined. The mod finds its folder from a stack trace, falling back
   to `mods/cockpit`.
@@ -395,7 +403,8 @@ or off.
 - `herdr-app check mods/cockpit` passes and `pnpm verify` is green.
 - The strip shows a moving speed while an agent works, and fuel gauges within a reply of
   connecting.
-- Clicking the strip opens the panel above it; a second click closes it.
+- Clicking the strip's gauges opens the panel above it on Claude's page; a second click
+  closes it.
 - Changing pages leaves the menu where it is, and there's never a moment without the panel.
 - The glide chart's switch shows the week day by day, at the same height, and the panel
   opens on the one picked last.

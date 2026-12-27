@@ -39,8 +39,8 @@ Or tell your Herdr agent: "Add herdr.dev/mods/blacksrc/herdr-cockpit".
 - **Resume at reset:** when a usage limit stops an agent and it hasn't carried on by itself
   5 minutes after the limit resets, Cockpit types "continue" into it (HOLD shows when).
   Never into an agent asking you something or showing a menu. Switch it off in Settings.
-- **The panel** (click the strip) has a menu along its bottom edge: Claude, Network, Dates
-  and Settings.
+- **The panel** (click the gauges; click them again to close it) has a menu along its bottom
+  edge: Claude, Network, Dates and Settings.
   - **Claude:** everything at full size, a glide path chart of the 5-hour window with your
     usual one faintly behind it, or of the week, day by day, or your daily use over the
     last 14 days, a bar a day with its tokens and cost on hover (a switch picks which), and
@@ -55,7 +55,7 @@ Or tell your Herdr agent: "Add herdr.dev/mods/blacksrc/herdr-cockpit".
     your own dates, a lane each over the next four weeks, then the next dates in a list.
     Click one to look it up on the web. See [Dates](#dates).
 - **NET light** (off until you turn it on): "net no internet" in the status bar when the
-  internet is down, and a note when it's back.
+  internet is down, and a note when it's back. Click it for the Network page.
 - **Dates dot:** "● Juldagen & Christmas Day today" in the status bar on a date's day and
   the day before. Hover for every date; click for the Dates page.
 

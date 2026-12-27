@@ -4,12 +4,13 @@
 // then whole items: the 7-day gauge, the dates dot (after it's down to a
 // name), then context, while warning lights stay as long as they can.
 
-import { div, type Color, type Context, type NativeElement } from "gpui-kit";
+import { div, type Color, type NativeElement } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import type { CockpitConfig } from "../core/config.ts";
 import { fitWithRepeats, overflow } from "../core/fit.ts";
 import { formatPercent } from "../core/format.ts";
 import type { FuelModel, Level, LightAction, Model } from "../core/model.ts";
+import type { Page } from "../core/pages.ts";
 import type { NetLight } from "../host/net.ts";
 import type { DatesDot } from "../core/dates.ts";
 import { bar, control, icon, mono, tape } from "./parts.ts";
@@ -30,11 +31,12 @@ interface Item {
 }
 
 export interface StripActions {
-  open(cx: Context, page: "main" | "settings"): void;
-  /** Opens the panel on its Network page, for the NET light. */
-  network(cx: Context): void;
-  /** Opens the panel on its Dates page, for the dates dot. */
-  dates(cx: Context): void;
+  /**
+   * Opens the panel on an item's page, or closes it at a second click: the
+   * gauges' is Claude, the NET light's Network, the dates dot's Dates and
+   * "connect Claude"'s Settings.
+   */
+  open(page: Page): void;
   /** What a lit light does when clicked: jump to an agent, or open a page. */
   act(action: LightAction): void;
 }
@@ -76,7 +78,7 @@ function dotItem(dot: DatesDot, full: boolean, p: Palette, a: StripActions): Ite
       .child(div().flex_none().size(6).rounded(3).bg(color))
       .child(text);
     if (width !== null) el = el.w(width);
-    return control(el, (cx) => a.dates(cx));
+    return control(el, () => a.open("dates"));
   };
   const key = "light-dates";
   const priority = PRIORITY.dates;
@@ -244,7 +246,7 @@ function items(
           .tooltip("See your 5-hour and 7-day limits: connect Claude Code's status line")
           .child(icon("plug", 12, p.accent))
           .child("connect Claude"),
-        (cx) => a.open(cx, "settings"),
+        () => a.open("settings"),
       ),
     });
   }
@@ -308,7 +310,7 @@ function items(
           .hover((st) => st.opacity(0.8))
           .child(div().size(6).rounded(3).bg(color))
           .child(div().text_color(color).child(word)),
-        (cx) => a.network(cx),
+        () => a.open("network"),
       ),
     });
   }
@@ -411,7 +413,7 @@ export function renderStrip(
         .border_color(p.border)
         .cursor_pointer()
         .hover((st) => st.bg(p.hover))
-        .on_click((_e, cx) => a.open(cx, "main"))
+        .on_click(() => a.open("claude"))
         .children(content),
     );
 }
