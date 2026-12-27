@@ -3,7 +3,7 @@
 A speed tape, fuel gauges and warning lights for your Claude Code agents, in
 [Herdr](https://herdr.dev)'s status bar.
 
-![Cockpit's panel, its Network and Claude tabs side by side (the Claude tab showing the fuel saver, 14 days of daily use and each agent's 5-hour share), above its strip in Herdr's status bar (sample data)](preview.png)
+![Cockpit's panel, its Network and Claude pages side by side with the menu along their bottom edge (the Claude page showing the fuel saver, 14 days of daily use and each agent's 5-hour share), above its strip in Herdr's status bar (sample data)](preview.png)
 
 ## Install
 
@@ -70,7 +70,7 @@ everything else.
 
 ## Dates
 
-![Cockpit's Dates tab on 25 December: a lane each for the Persian, Swedish and UK calendars and for your own dates (Mine) over the next four weeks, then the next eight dates (sample data)](dates.png)
+![Cockpit's Dates page on 25 December: a lane each for the Persian, Swedish and UK calendars and for your own dates (Mine) over the next four weeks, then the next eight dates (sample data)](dates.png)
 
 The Dates page shows the calendars you pick in Settings → Dates (Persian, Swedish and UK so
 far) and your own dates. Settings → Dates also picks the kinds of date: days off, flag and
