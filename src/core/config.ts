@@ -117,7 +117,6 @@ interface FieldBase {
   hint?: string;
   /** What the setting does, shown when the pointer rests on its row. */
   help: string;
-  section: string;
   control: Control;
 }
 
@@ -130,19 +129,11 @@ export type Field =
 const SWITCH: Control = { kind: "switch" };
 const FILE: Control = { kind: "file" };
 
-function bool(
-  path: string,
-  def: boolean,
-  section: string,
-  label: string,
-  help: string,
-  hint?: string,
-): Field {
+function bool(path: string, def: boolean, label: string, help: string, hint?: string): Field {
   return {
     path,
     type: "bool",
     def,
-    section,
     label,
     help,
     control: SWITCH,
@@ -153,7 +144,6 @@ function bool(
 function choice<T extends string>(
   path: string,
   def: T,
-  section: string,
   label: string,
   help: string,
   choices: ReadonlyArray<readonly [T, string]>,
@@ -164,7 +154,6 @@ function choice<T extends string>(
     type: "enum",
     def,
     values: choices.map(([v]) => v),
-    section,
     label,
     help,
     control: { kind: "choice", choices: choices.map(([value, l]) => ({ value, label: l })) },
@@ -176,7 +165,6 @@ function numbers(
   path: string,
   def: number,
   range: readonly [number, number],
-  section: string,
   label: string,
   help: string,
   choices: ReadonlyArray<readonly [number, string]>,
@@ -188,7 +176,6 @@ function numbers(
     def,
     min: range[0],
     max: range[1],
-    section,
     label,
     help,
     control: { kind: "choice", choices: choices.map(([value, l]) => ({ value, label: l })) },
@@ -196,80 +183,65 @@ function numbers(
   };
 }
 
-const STRIP = "Status bar";
-const PANEL = "Panel";
-const KINDS = "Kinds of date";
-const DATES_DOT = "In the status bar";
-
-/** Every setting, in the order the settings screen shows them. */
+/** Every setting, in the order config.json lists them. */
 export const FIELDS: readonly Field[] = [
   bool(
     "strip.speed",
     true,
-    STRIP,
     "Speed tape",
     "Your token speed in the status bar: a small tape with the speed limit marked in red, and the number beside it.",
   ),
   bool(
     "strip.range",
     true,
-    STRIP,
     "Range",
     "How long the 5-hour limit lasts at your current speed, next to the 5h gauge: amber when it runs out before the reset, red under 30 minutes.",
   ),
   bool(
     "strip.fiveHour",
     true,
-    STRIP,
     "5-hour fuel",
     "How much of the 5-hour usage limit is left, as a small bar and a percentage.",
   ),
   bool(
     "strip.glide",
     true,
-    STRIP,
     "Glide-slope mark",
     "A mark after the 5-hour percentage: ◆ on pace to last exactly until the reset, ▲ above that line (burning too fast), ▼ below it (fuel to spare).",
   ),
   bool(
     "strip.sevenDay",
     true,
-    STRIP,
     "7-day fuel",
     "How much of the weekly usage limit is left. It's the first gauge to go when the status bar is narrow.",
   ),
   bool(
     "strip.context",
     true,
-    STRIP,
     "Context",
     'How full the agent\'s context window is. "Show the context of" picks which agent.',
   ),
   bool(
     "strip.lights",
     true,
-    STRIP,
     "Warning lights",
     "Warning lights that are on, as colored dots with a word. Lights that are off never show in the status bar.",
   ),
   bool(
     "strip.resetTimes",
     false,
-    STRIP,
     "Time to reset",
     "When each limit refills, after its gauge (↻3h12m). Dropped first when the status bar is narrow.",
   ),
   bool(
     "strip.smart",
     false,
-    STRIP,
     "Smart strip",
     "One instrument instead of all of them: whichever matters most right now. The speed normally; the 5-hour fuel when it runs low; the context when it's nearly full. Warning lights still show.",
   ),
   bool(
     "strip.quiet",
     false,
-    STRIP,
     "Quiet while idle",
     "While no agent is working, the status bar shows only the gauge icon and any warning lights that are on.",
   ),
@@ -277,49 +249,42 @@ export const FIELDS: readonly Field[] = [
   bool(
     "panel.setup",
     true,
-    PANEL,
     "Setup card",
     "A card at the top of the panel until Cockpit is in your status bar and Claude Code is connected, with a button for each. Hide it to set Cockpit up your own way.",
   ),
   bool(
     "panel.speed",
     true,
-    PANEL,
     "Speed tape",
     "The big speed readout and tape, with the speed limit line and its scale.",
   ),
   bool(
     "panel.range",
     true,
-    PANEL,
     "Range",
     "A line under the tape: how long the 5-hour limit lasts at this speed, and when it resets.",
   ),
   bool(
     "panel.fuel",
     true,
-    PANEL,
     "Fuel gauges",
     "The 5-hour and 7-day limits side by side, with their reset times and run-dry estimates.",
   ),
   bool(
     "panel.saver",
     true,
-    PANEL,
     "Fuel saver",
     "When a limit is set to run dry before it resets (the PACE light), a line under the fuel gauges offers to step the agent using the most down one model (Opus to Sonnet, say) or one effort level. Nothing changes until you click; it types /model or /effort, as the header's menus do.",
   ),
   bool(
     "panel.glide",
     true,
-    PANEL,
     "Glide path chart",
     "A chart of the 5-hour window, or of the week (the switch beside its title): your real use against the straight line that would empty it exactly at the reset, with where this pace takes you. The week's line is drawn from what Cockpit sees, kept in weeks.json next to config.json (times and percentages only).",
   ),
   bool(
     "panel.ghost",
     true,
-    PANEL,
     "Usual window",
     "A faint line on the glide path chart: how much of your 5-hour limit you usually use by each point of the window, the median of the last windows Cockpit saw (kept in windows.json next to config.json: times and percentages only). It shows once Cockpit has seen 3 windows.",
     "A faint line of your usual 5-hour window",
@@ -327,7 +292,6 @@ export const FIELDS: readonly Field[] = [
   bool(
     "panel.days",
     true,
-    PANEL,
     "Daily use",
     "A chart of the last 14 days, a bar a day, as the third choice beside the glide paths. The first time, Cockpit reads two weeks of transcripts in the background; then only what's new, every few minutes. It keeps totals per day in days.json next to config.json (dates and numbers only). Cost shows from the day it's turned on: Claude Code's own estimate, from its status line.",
     "A bar a day for the last 14 days",
@@ -335,14 +299,12 @@ export const FIELDS: readonly Field[] = [
   bool(
     "panel.agents",
     true,
-    PANEL,
     "Agents",
     "Every Claude Code agent in Herdr, one row each. Click a row to jump to its pane.",
   ),
   bool(
     "panel.lights",
     true,
-    PANEL,
     "Warning lights",
     "Every warning light at the bottom of the panel, lit or dark, so you can see what's being watched.",
   ),
@@ -350,63 +312,56 @@ export const FIELDS: readonly Field[] = [
   bool(
     "agents.context",
     true,
-    "Agent columns",
     "Context",
     "How full each agent's context window is, as a bar and a percentage.",
   ),
   bool(
     "agents.cache",
     true,
-    "Agent columns",
     "Prompt cache",
     "How long each agent's prompt cache stays warm. Replying after it goes cold re-reads the whole context.",
   ),
   bool(
     "agents.speed",
     false,
-    "Agent columns",
     "Speed",
     "Each agent's own tokens per minute, so the one burning the most stands out.",
+    "Each agent's own, in the agent list",
   ),
   bool(
     "agents.share",
     true,
-    "Agent columns",
     "5-hour share",
     "Each agent's share of the tokens used in this 5-hour window so far, so you can see which one is using up your limit. Closed sessions and Claude Code outside Herdr count in the total but have no row.",
+    "Each agent's part of it, in the agent list",
   ),
   bool(
     "agents.cost",
     false,
-    "Agent columns",
     "Cost",
     "What each session would cost at API prices, as Claude Code estimates it. On Pro and Max plans you don't pay this; it shows what your plan is worth.",
   ),
   bool(
     "agents.lines",
     false,
-    "Agent columns",
     "Lines changed",
     "Lines each session added and removed (+1.2k −340), as Claude Code counts them.",
   ),
   bool(
     "agents.time",
     false,
-    "Agent columns",
     "Time",
     "How long Claude has spent generating in each session (its API time), not counting the time it waited for you.",
   ),
   bool(
     "agents.doing",
     true,
-    "Agent columns",
     "Now doing",
     'A second line under each agent\'s name: what it\'s doing right now ("editing hub.ts", "running pnpm test"), that it waits for you, or when it finished. Privacy mode leaves out file names and commands ("editing a file").',
   ),
   choice(
     "agents.sort",
     "focus",
-    "Agent columns",
     "Sort by",
     "The agents' order: the focused one first, then those at work, then idle ones; or by speed, 5-hour share or context (highest first); or by name.",
     [
@@ -421,63 +376,49 @@ export const FIELDS: readonly Field[] = [
   bool(
     "lights.pace",
     true,
-    "Warning lights",
     "PACE",
     "At the average pace since a limit's window opened, it runs dry before it resets.",
   ),
   bool(
     "lights.context",
     true,
-    "Warning lights",
     "CTX",
-    'The agent\'s context is nearly full: over its "Amber at" setting, 80% at first. Claude Code compacts or stops soon after.',
+    'The agent\'s context is nearly full: over "Context amber at", 80% at first. Claude Code compacts or stops soon after.',
   ),
   bool(
     "lights.cache",
     true,
-    "Warning lights",
     "CACHE",
     "The focused agent's prompt cache expires within a minute. Reply before then and the next turn is cheap; after, it re-reads the whole context.",
   ),
-  bool(
-    "lights.fast",
-    true,
-    "Warning lights",
-    "FAST",
-    "An agent runs in fast mode, which costs more per token.",
-  ),
+  bool("lights.fast", true, "FAST", "An agent runs in fast mode, which costs more per token."),
   bool(
     "lights.stale",
     true,
-    "Warning lights",
     "STALE",
     "A working agent hasn't reported to Cockpit for 10 minutes. A project's own statusLine setting can bypass Cockpit's tap.",
   ),
   bool(
     "lights.runaway",
     true,
-    "Warning lights",
     "RUNAWAY",
     "One agent, by itself, has burned faster than the speed limit (or the rate set below) for a stretch of non-stop work, without once stopping to wait for you. Click it to jump to that agent.",
   ),
   bool(
     "lights.wait",
     true,
-    "Warning lights",
     "WAIT",
     "An agent has been waiting for you (a question or a permission) for longer than the time set below. Click it to jump to that agent.",
   ),
   bool(
     "lights.hold",
     true,
-    "Warning lights",
     "HOLD",
     'A usage limit stopped an agent, and it waits for the limit to reset. With Resume at reset on, Cockpit types "continue" into it if it hasn\'t carried on by itself 5 minutes after. Click it to jump to that agent.',
   ),
   bool(
     "lights.status",
     false,
-    "Warning lights",
     "STATUS",
     "Claude's status page reports a problem. Cockpit reads status.claude.com every 5 minutes for this, and sends nothing about you. Off until you turn it on. Click the light to open the page.",
     "Reads status.claude.com every 5 minutes",
@@ -486,7 +427,6 @@ export const FIELDS: readonly Field[] = [
   choice(
     "runaway.over",
     "limit",
-    "Runaway, wait and status",
     "Runaway above",
     "How fast one agent must burn to count as a runaway: faster than the speed limit (20k tokens per minute until the limit is learned), or a fixed rate.",
     [
@@ -500,7 +440,6 @@ export const FIELDS: readonly Field[] = [
     "runaway.minutes",
     15,
     [5, 120],
-    "Runaway, wait and status",
     "Runaway after",
     "For how long an agent must keep that pace, working without a stop, before RUNAWAY lights. Its speed is averaged over this time.",
     [
@@ -513,7 +452,6 @@ export const FIELDS: readonly Field[] = [
     "wait.minutes",
     2,
     [1, 60],
-    "Runaway, wait and status",
     "Wait after",
     "How long an agent may wait for you before WAIT lights.",
     [
@@ -525,7 +463,6 @@ export const FIELDS: readonly Field[] = [
   bool(
     "resume.auto",
     true,
-    "Runaway, wait and status",
     "Resume at reset",
     "When a usage limit stops an agent, its work goes on without you after the reset. Newer Claude Code carries on by itself; if an agent hasn't 5 minutes after the reset, Cockpit types \"continue\" into it. Only agents the limit stopped, only within half an hour of the reset, and never one that's asking you something or showing a menu. Type into it yourself any time.",
     'Types "continue" when the limit resets',
@@ -533,7 +470,6 @@ export const FIELDS: readonly Field[] = [
   choice(
     "status.watch",
     "claude",
-    "Runaway, wait and status",
     "Status watches",
     "Which parts of the status page light STATUS: only Claude Code and the Claude API it runs on, or anything on the page (claude.ai, the console, cloud platforms…).",
     [
@@ -545,7 +481,6 @@ export const FIELDS: readonly Field[] = [
   choice(
     "speed.unit",
     "tokens",
-    "Speed",
     "Speed in",
     "Tokens per minute, or the share of the 5-hour limit you burn per hour (18%/h against a limit of 9%/h says more than raw tokens). The share needs the speed limit learned first; until then the speed shows in tokens.",
     [
@@ -556,7 +491,6 @@ export const FIELDS: readonly Field[] = [
   choice(
     "speed.count",
     "new",
-    "Speed",
     "Count",
     "Which tokens make up the speed. New leaves out cache reads, which re-send the whole context on every turn and would swamp everything else; All counts them too; Output counts only what Claude writes.",
     [
@@ -569,7 +503,6 @@ export const FIELDS: readonly Field[] = [
     "speed.windowSec",
     120,
     [30, 900],
-    "Speed",
     "Average over",
     "The speed is the tokens of this last stretch of time, per minute. Shorter reacts faster; longer is steadier.",
     [
@@ -581,7 +514,6 @@ export const FIELDS: readonly Field[] = [
   choice(
     "speed.scale",
     "15m",
-    "Speed",
     "Tape scale",
     "What the tape's end fits: your top speed of the last 15 minutes or hour (with the speed limit always in view), or a fixed number of tokens per minute.",
     [
@@ -595,7 +527,6 @@ export const FIELDS: readonly Field[] = [
   bool(
     "speed.limitLine",
     true,
-    "Speed",
     "Speed limit line",
     "The red line on the tape: the speed that would use exactly what's left of the 5-hour limit by its reset. Needs a Pro, Max or Ultra plan, whose limits Claude Code reports.",
   ),
@@ -603,7 +534,6 @@ export const FIELDS: readonly Field[] = [
   choice(
     "fuel.show",
     "left",
-    "Fuel",
     "Show",
     "Whether the fuel gauges count down what's left of each limit, or count up what's used.",
     [
@@ -614,7 +544,6 @@ export const FIELDS: readonly Field[] = [
   choice(
     "fuel.paceFrom",
     "window",
-    "Fuel",
     "Run-dry estimate",
     "How the 5-hour 'empty at … at this pace' note and the PACE light judge your pace: the average since the window opened (steady), or the last 30 minutes (quick to react, needs the speed limit learned). The 7-day limit always uses its window's average.",
     [
@@ -626,7 +555,6 @@ export const FIELDS: readonly Field[] = [
     "fuel.warnBelow",
     40,
     [1, 99],
-    "Fuel",
     "Amber below",
     "A fuel gauge turns amber when less than this much of its limit is left.",
     [
@@ -639,7 +567,6 @@ export const FIELDS: readonly Field[] = [
     "fuel.critBelow",
     15,
     [0, 98],
-    "Fuel",
     "Red below",
     "A fuel gauge turns red when less than this much of its limit is left.",
     [
@@ -652,7 +579,6 @@ export const FIELDS: readonly Field[] = [
   bool(
     "fuel.spare",
     true,
-    "Fuel",
     "Spare fuel",
     "When much of a limit is left close to its reset and this speed won't use it up, its gauge says so in green and the status bar shows \"spare 58%\": what's left doesn't carry over, so it's a good time to start something big. The 5-hour limit within the time below; the 7-day one within a day of its reset.",
     "Use it or lose it, near a reset",
@@ -661,7 +587,6 @@ export const FIELDS: readonly Field[] = [
     "fuel.spareLeft",
     40,
     [10, 90],
-    "Fuel",
     "Spare at",
     "How much of a limit must be left, close to its reset, for the spare-fuel nudge.",
     [
@@ -674,7 +599,6 @@ export const FIELDS: readonly Field[] = [
     "fuel.spareWithin",
     30,
     [5, 120],
-    "Fuel",
     "Spare within",
     "How close to the 5-hour limit's reset the spare-fuel nudge may start.",
     [
@@ -687,7 +611,6 @@ export const FIELDS: readonly Field[] = [
   choice(
     "context.source",
     "focused",
-    "Context",
     "Show the context of",
     "Which agent's context the status bar and the CTX light follow: the one you're focused on (or the latest to report), or whichever is fullest.",
     [
@@ -699,8 +622,7 @@ export const FIELDS: readonly Field[] = [
     "context.warnAt",
     80,
     [1, 100],
-    "Context",
-    "Amber at",
+    "Context amber at",
     "A context turns amber, and CTX lights, when it's at least this full.",
     [
       [60, "60%"],
@@ -712,8 +634,7 @@ export const FIELDS: readonly Field[] = [
     "context.critAt",
     90,
     [1, 100],
-    "Context",
-    "Red at",
+    "Context red at",
     "A context turns red when it's at least this full.",
     [
       [85, "85%"],
@@ -722,14 +643,13 @@ export const FIELDS: readonly Field[] = [
     ],
   ),
 
-  choice("display.clock", "24h", "Display", "Clock", "How times of day show: 16:40 or 4:40 PM.", [
+  choice("display.clock", "24h", "Clock", "How times of day show: 16:40 or 4:40 PM.", [
     ["24h", "24-hour"],
     ["12h", "12-hour"],
   ]),
   choice(
     "display.resets",
     "relative",
-    "Display",
     "Reset times",
     "Whether a reset shows as the time left (in 2h 12m) or the time of day it happens (at 07:20).",
     [
@@ -740,14 +660,12 @@ export const FIELDS: readonly Field[] = [
   bool(
     "display.colorBlind",
     false,
-    "Display",
     "Color-blind palette",
     "Blue, orange and vermillion instead of green, amber and red, for red-green color blindness.",
   ),
   bool(
     "display.privacy",
     false,
-    "Display",
     "Hide agent names",
     "Shows agents as Agent 1, Agent 2… everywhere in Cockpit, and leaves out their spaces, for screen sharing and screenshots.",
   ),
@@ -756,7 +674,6 @@ export const FIELDS: readonly Field[] = [
     "pollSec",
     5,
     [1, 120],
-    "Refresh",
     "Refresh every",
     "How often the speed and bars update while an agent works (every 30 seconds when none does). Limits update the moment Claude Code reports them.",
     [
@@ -770,7 +687,6 @@ export const FIELDS: readonly Field[] = [
   choice(
     "animation",
     "smooth",
-    "Refresh",
     "Bar animation",
     "How bars move to a new value: they jump, or glide quickly or smoothly.",
     [
@@ -783,14 +699,12 @@ export const FIELDS: readonly Field[] = [
   bool(
     "net.ping",
     true,
-    "Network",
     "Ping chart",
     "While the Network page is open, pings your router and Cloudflare (1.1.1.1) once a second and charts the last 3 minutes. Spikes on the router's line are your Wi-Fi or cable; on the internet's alone, something past your router.",
   ),
   bool(
     "net.light",
     false,
-    "Network",
     "NET light",
     "A light in the status bar when the internet is down or a sign-in page is in the way, and a note when it's back. It checks once a minute with a tiny request to Cloudflare (1.1.1.1), only while this is on.",
     "Checks once a minute while on",
@@ -798,45 +712,39 @@ export const FIELDS: readonly Field[] = [
   bool(
     "net.hideIp",
     false,
-    "Network",
     "Hide external IP",
     "Shows the address the internet sees as dots until you click it, so it doesn't end up in a screen share or a screenshot.",
   ),
 
   // One switch per calendar, so adding a calendar needs no setting of its own.
-  ...CALENDARS.map((c) => bool(`calendars.${c.id}`, false, "Calendars", c.label, c.about)),
+  ...CALENDARS.map((c) => bool(`calendars.${c.id}`, false, c.label, c.about)),
   bool(
     "dates.dayOff",
     true,
-    KINDS,
     "Days off",
     "Public holidays and the days most people have off: Juldagen, Nowruz, bank holidays.",
   ),
   bool(
     "dates.flag",
     true,
-    KINDS,
     "Flag and national days",
     "National days and official flag days: Sveriges nationaldag, Persian Gulf Day, St George's Day.",
   ),
   bool(
     "dates.tradition",
     false,
-    KINDS,
     "Traditions and food days",
     "Festivals, traditions and food days: Yalda Night, Kanelbullens dag, Pancake Day, Halloween.",
   ),
   bool(
     "dates.people",
     true,
-    KINDS,
     "People's days",
     "Days for poets, scientists, royals and other famous people: Hafez Day, Burns Night, the King's birthday.",
   ),
   bool(
     "dates.dot",
     true,
-    DATES_DOT,
     "Dot for today and tomorrow",
     'A dot in the status bar on the day of a date and the day before: "● Juldagen & Rudaki Day today". Hover for every date; click for the Dates page.',
   ),
@@ -844,14 +752,12 @@ export const FIELDS: readonly Field[] = [
   bool(
     "updates.check",
     true,
-    "Updates",
     "Check for updates",
     "Once a day Cockpit asks GitHub (api.github.com) for its newest release: one small request. Off, it only looks when you click Check now.",
   ),
   bool(
     "updates.auto",
     true,
-    "Updates",
     "Install updates by themselves",
     "A newer release is downloaded, checked against its SHA-256 sum and installed as soon as it's found, and a note says so. Off, Settings shows an Update button instead. A developer's copy (a link or a git checkout) never updates itself.",
   ),
@@ -862,7 +768,6 @@ export const FIELDS: readonly Field[] = [
     def: 60,
     min: 10,
     max: 300,
-    section: "Advanced",
     label: "Learn the speed limit over",
     hint: "Minutes",
     help: "How far back Cockpit matches the 5-hour percentage against transcript tokens to learn what one percent costs.",
@@ -874,7 +779,6 @@ export const FIELDS: readonly Field[] = [
     def: 2,
     min: 1,
     max: 50,
-    section: "Advanced",
     label: "Smallest 5-hour change to learn from",
     hint: "Percentage points",
     help: "The 5-hour percentage must move at least this much before Cockpit learns from it; smaller moves are too coarse.",
@@ -886,7 +790,6 @@ export const FIELDS: readonly Field[] = [
     def: 5,
     min: 1,
     max: 50,
-    section: "Advanced",
     label: "On the glide path within",
     hint: "Percentage points",
     help: "How far from the glide path still counts as on it (◆) rather than above (▲) or below (▼).",
@@ -896,7 +799,6 @@ export const FIELDS: readonly Field[] = [
     path: "claude.configDir",
     type: "path",
     def: "~/.claude",
-    section: "Advanced",
     label: "Claude Code folder",
     hint: "Where settings.json and projects/ live (CLAUDE_CONFIG_DIR)",
     help: "Claude Code's folder, if you moved it with CLAUDE_CONFIG_DIR. Cockpit reads transcripts from its projects/ and connects through its settings.json.",
@@ -904,21 +806,186 @@ export const FIELDS: readonly Field[] = [
   },
 ];
 
-export type SettingsTab = "general" | "strip" | "panel" | "gauges" | "lights" | "network" | "dates";
+export type SettingsGroup =
+  | "speed"
+  | "limits"
+  | "agents"
+  | "lights"
+  | "network"
+  | "dates"
+  | "general";
 
-/** Settings' tabs, and the sections on each in the order shown. Sections with nothing on screen (Advanced) are on none. */
-export const SETTINGS_TABS: ReadonlyArray<{
-  id: SettingsTab;
+const STRIP = "Status bar";
+const PANEL = "Panel";
+const HOW = "How it works";
+
+/**
+ * Settings' groups, one for each thing Cockpit shows, as its first page lists
+ * them. In each: what shows in the status bar, what shows in the panel, and
+ * how it works. A setting is in one group; those only config.json has, in none.
+ */
+export const SETTINGS_GROUPS: ReadonlyArray<{
+  id: SettingsGroup;
   label: string;
-  sections: readonly string[];
+  /** What's in it, in a few words. */
+  about: string;
+  parts: ReadonlyArray<{ title: string; settings: readonly string[] }>;
 }> = [
-  { id: "general", label: "General", sections: ["Updates", "Display", "Refresh"] },
-  { id: "strip", label: "Status bar", sections: [STRIP] },
-  { id: "panel", label: "Panel", sections: [PANEL, "Agent columns"] },
-  { id: "gauges", label: "Gauges", sections: ["Speed", "Fuel", "Context"] },
-  { id: "lights", label: "Lights", sections: ["Warning lights", "Runaway, wait and status"] },
-  { id: "network", label: "Network", sections: ["Network"] },
-  { id: "dates", label: "Dates", sections: ["Calendars", KINDS, DATES_DOT] },
+  {
+    id: "speed",
+    label: "Speed",
+    about: "How fast you use tokens",
+    parts: [
+      { title: STRIP, settings: ["strip.speed"] },
+      { title: PANEL, settings: ["panel.speed", "agents.speed"] },
+      {
+        title: HOW,
+        settings: [
+          "speed.unit",
+          "speed.count",
+          "speed.windowSec",
+          "speed.scale",
+          "speed.limitLine",
+        ],
+      },
+    ],
+  },
+  {
+    id: "limits",
+    label: "Limits",
+    about: "Your 5-hour and 7-day use",
+    parts: [
+      {
+        title: STRIP,
+        settings: [
+          "strip.fiveHour",
+          "strip.glide",
+          "strip.range",
+          "strip.sevenDay",
+          "strip.resetTimes",
+        ],
+      },
+      {
+        title: PANEL,
+        settings: [
+          "panel.fuel",
+          "panel.saver",
+          "panel.range",
+          "panel.glide",
+          "panel.ghost",
+          "panel.days",
+          "agents.share",
+        ],
+      },
+      {
+        title: HOW,
+        settings: [
+          "fuel.show",
+          "fuel.paceFrom",
+          "fuel.warnBelow",
+          "fuel.critBelow",
+          "fuel.spare",
+          "fuel.spareLeft",
+          "fuel.spareWithin",
+        ],
+      },
+    ],
+  },
+  {
+    id: "agents",
+    label: "Agents",
+    about: "The agent list and context",
+    parts: [
+      { title: STRIP, settings: ["strip.context"] },
+      {
+        title: PANEL,
+        settings: [
+          "panel.agents",
+          "agents.context",
+          "agents.cache",
+          "agents.cost",
+          "agents.lines",
+          "agents.time",
+          "agents.doing",
+          "agents.sort",
+        ],
+      },
+      {
+        title: HOW,
+        settings: ["context.source", "context.warnAt", "context.critAt", "display.privacy"],
+      },
+    ],
+  },
+  {
+    id: "lights",
+    label: "Warning lights",
+    about: "Which lights, and when",
+    parts: [
+      { title: STRIP, settings: ["strip.lights"] },
+      { title: PANEL, settings: ["panel.lights"] },
+      {
+        title: "Which lights",
+        settings: [
+          "lights.pace",
+          "lights.context",
+          "lights.cache",
+          "lights.fast",
+          "lights.stale",
+          "lights.runaway",
+          "lights.wait",
+          "lights.hold",
+          "lights.status",
+        ],
+      },
+      {
+        title: HOW,
+        settings: [
+          "runaway.over",
+          "runaway.minutes",
+          "wait.minutes",
+          "resume.auto",
+          "status.watch",
+        ],
+      },
+    ],
+  },
+  {
+    id: "network",
+    label: "Network",
+    about: "NET light, ping, IP address",
+    parts: [
+      { title: STRIP, settings: ["net.light"] },
+      { title: PANEL, settings: ["net.ping", "net.hideIp"] },
+    ],
+  },
+  {
+    id: "dates",
+    label: "Dates",
+    about: "Calendars and kinds of date",
+    parts: [
+      { title: "Calendars", settings: CALENDARS.map((c) => `calendars.${c.id}`) },
+      {
+        title: "Kinds of date",
+        settings: ["dates.dayOff", "dates.flag", "dates.tradition", "dates.people"],
+      },
+      { title: STRIP, settings: ["dates.dot"] },
+    ],
+  },
+  {
+    id: "general",
+    label: "General",
+    about: "Connection, updates, clock, colors",
+    parts: [
+      { title: "Updates", settings: ["updates.check", "updates.auto"] },
+      {
+        title: "Look",
+        settings: ["display.clock", "display.resets", "display.colorBlind", "animation"],
+      },
+      { title: STRIP, settings: ["strip.smart", "strip.quiet"] },
+      { title: PANEL, settings: ["panel.setup"] },
+      { title: HOW, settings: ["pollSec"] },
+    ],
+  },
 ];
 
 /** Tokens per minute for a runaway threshold; null follows the speed limit. */
@@ -1142,14 +1209,4 @@ export function withValue(config: CockpitConfig, path: string, value: unknown): 
 /** config.json's text: every setting, so the file documents what can be changed. */
 export function serializeConfig(config: CockpitConfig): string {
   return `${JSON.stringify({ version: 1, ...config }, null, 2)}\n`;
-}
-
-export function sections(): Array<{ title: string; fields: Field[] }> {
-  const out: Array<{ title: string; fields: Field[] }> = [];
-  for (const f of FIELDS) {
-    const last = out[out.length - 1];
-    if (last && last.title === f.section) last.fields.push(f);
-    else out.push({ title: f.section, fields: [f] });
-  }
-  return out;
 }

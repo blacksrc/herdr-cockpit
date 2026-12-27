@@ -3,7 +3,7 @@
 import { Background, PathBuilder, View, div as div$1, svg } from "gpui-kit";
 import { agents as agents$1, appHome, checking, closeOverlay, exec, focused, home, layout, layouts, nextCommand, notify, openOverlay, props, readTextFile, run, settings, shared, theme, watchFolder, window as window$1, writeTextFile } from "herdr";
 import * as fs from "fs/promises";
-import { h_flex, v_flex } from "gpui-base";
+import { Scrollbar, h_flex, v_flex } from "gpui-base";
 
 // src/core/paths.ts
 /** The folder of a module file, from a URL ("file:///…/main.js?v=3") or a plain path. */
@@ -830,25 +830,23 @@ const CALENDARS = [
 // src/core/config.ts
 const SWITCH = { kind: "switch" };
 const FILE = { kind: "file" };
-function bool(path, def, section, label, help, hint) {
+function bool(path, def, label, help, hint) {
 	return {
 		path,
 		type: "bool",
 		def,
-		section,
 		label,
 		help,
 		control: SWITCH,
 		...hint === void 0 ? {} : { hint }
 	};
 }
-function choice(path, def, section, label, help, choices, hint) {
+function choice(path, def, label, help, choices, hint) {
 	return {
 		path,
 		type: "enum",
 		def,
 		values: choices.map(([v]) => v),
-		section,
 		label,
 		help,
 		control: {
@@ -861,14 +859,13 @@ function choice(path, def, section, label, help, choices, hint) {
 		...hint === void 0 ? {} : { hint }
 	};
 }
-function numbers(path, def, range, section, label, help, choices, hint) {
+function numbers(path, def, range, label, help, choices, hint) {
 	return {
 		path,
 		type: "int",
 		def,
 		min: range[0],
 		max: range[1],
-		section,
 		label,
 		help,
 		control: {
@@ -881,162 +878,157 @@ function numbers(path, def, range, section, label, help, choices, hint) {
 		...hint === void 0 ? {} : { hint }
 	};
 }
-const STRIP = "Status bar";
-const PANEL = "Panel";
-const KINDS = "Kinds of date";
-const DATES_DOT = "In the status bar";
-/** Every setting, in the order the settings screen shows them. */
+/** Every setting, in the order config.json lists them. */
 const FIELDS = [
-	bool("strip.speed", true, STRIP, "Speed tape", "Your token speed in the status bar: a small tape with the speed limit marked in red, and the number beside it."),
-	bool("strip.range", true, STRIP, "Range", "How long the 5-hour limit lasts at your current speed, next to the 5h gauge: amber when it runs out before the reset, red under 30 minutes."),
-	bool("strip.fiveHour", true, STRIP, "5-hour fuel", "How much of the 5-hour usage limit is left, as a small bar and a percentage."),
-	bool("strip.glide", true, STRIP, "Glide-slope mark", "A mark after the 5-hour percentage: ◆ on pace to last exactly until the reset, ▲ above that line (burning too fast), ▼ below it (fuel to spare)."),
-	bool("strip.sevenDay", true, STRIP, "7-day fuel", "How much of the weekly usage limit is left. It's the first gauge to go when the status bar is narrow."),
-	bool("strip.context", true, STRIP, "Context", "How full the agent's context window is. \"Show the context of\" picks which agent."),
-	bool("strip.lights", true, STRIP, "Warning lights", "Warning lights that are on, as colored dots with a word. Lights that are off never show in the status bar."),
-	bool("strip.resetTimes", false, STRIP, "Time to reset", "When each limit refills, after its gauge (↻3h12m). Dropped first when the status bar is narrow."),
-	bool("strip.smart", false, STRIP, "Smart strip", "One instrument instead of all of them: whichever matters most right now. The speed normally; the 5-hour fuel when it runs low; the context when it's nearly full. Warning lights still show."),
-	bool("strip.quiet", false, STRIP, "Quiet while idle", "While no agent is working, the status bar shows only the gauge icon and any warning lights that are on."),
-	bool("panel.setup", true, PANEL, "Setup card", "A card at the top of the panel until Cockpit is in your status bar and Claude Code is connected, with a button for each. Hide it to set Cockpit up your own way."),
-	bool("panel.speed", true, PANEL, "Speed tape", "The big speed readout and tape, with the speed limit line and its scale."),
-	bool("panel.range", true, PANEL, "Range", "A line under the tape: how long the 5-hour limit lasts at this speed, and when it resets."),
-	bool("panel.fuel", true, PANEL, "Fuel gauges", "The 5-hour and 7-day limits side by side, with their reset times and run-dry estimates."),
-	bool("panel.saver", true, PANEL, "Fuel saver", "When a limit is set to run dry before it resets (the PACE light), a line under the fuel gauges offers to step the agent using the most down one model (Opus to Sonnet, say) or one effort level. Nothing changes until you click; it types /model or /effort, as the header's menus do."),
-	bool("panel.glide", true, PANEL, "Glide path chart", "A chart of the 5-hour window, or of the week (the switch beside its title): your real use against the straight line that would empty it exactly at the reset, with where this pace takes you. The week's line is drawn from what Cockpit sees, kept in weeks.json next to config.json (times and percentages only)."),
-	bool("panel.ghost", true, PANEL, "Usual window", "A faint line on the glide path chart: how much of your 5-hour limit you usually use by each point of the window, the median of the last windows Cockpit saw (kept in windows.json next to config.json: times and percentages only). It shows once Cockpit has seen 3 windows.", "A faint line of your usual 5-hour window"),
-	bool("panel.days", true, PANEL, "Daily use", "A chart of the last 14 days, a bar a day, as the third choice beside the glide paths. The first time, Cockpit reads two weeks of transcripts in the background; then only what's new, every few minutes. It keeps totals per day in days.json next to config.json (dates and numbers only). Cost shows from the day it's turned on: Claude Code's own estimate, from its status line.", "A bar a day for the last 14 days"),
-	bool("panel.agents", true, PANEL, "Agents", "Every Claude Code agent in Herdr, one row each. Click a row to jump to its pane."),
-	bool("panel.lights", true, PANEL, "Warning lights", "Every warning light at the bottom of the panel, lit or dark, so you can see what's being watched."),
-	bool("agents.context", true, "Agent columns", "Context", "How full each agent's context window is, as a bar and a percentage."),
-	bool("agents.cache", true, "Agent columns", "Prompt cache", "How long each agent's prompt cache stays warm. Replying after it goes cold re-reads the whole context."),
-	bool("agents.speed", false, "Agent columns", "Speed", "Each agent's own tokens per minute, so the one burning the most stands out."),
-	bool("agents.share", true, "Agent columns", "5-hour share", "Each agent's share of the tokens used in this 5-hour window so far, so you can see which one is using up your limit. Closed sessions and Claude Code outside Herdr count in the total but have no row."),
-	bool("agents.cost", false, "Agent columns", "Cost", "What each session would cost at API prices, as Claude Code estimates it. On Pro and Max plans you don't pay this; it shows what your plan is worth."),
-	bool("agents.lines", false, "Agent columns", "Lines changed", "Lines each session added and removed (+1.2k −340), as Claude Code counts them."),
-	bool("agents.time", false, "Agent columns", "Time", "How long Claude has spent generating in each session (its API time), not counting the time it waited for you."),
-	bool("agents.doing", true, "Agent columns", "Now doing", "A second line under each agent's name: what it's doing right now (\"editing hub.ts\", \"running pnpm test\"), that it waits for you, or when it finished. Privacy mode leaves out file names and commands (\"editing a file\")."),
-	choice("agents.sort", "focus", "Agent columns", "Sort by", "The agents' order: the focused one first, then those at work, then idle ones; or by speed, 5-hour share or context (highest first); or by name.", [
+	bool("strip.speed", true, "Speed tape", "Your token speed in the status bar: a small tape with the speed limit marked in red, and the number beside it."),
+	bool("strip.range", true, "Range", "How long the 5-hour limit lasts at your current speed, next to the 5h gauge: amber when it runs out before the reset, red under 30 minutes."),
+	bool("strip.fiveHour", true, "5-hour fuel", "How much of the 5-hour usage limit is left, as a small bar and a percentage."),
+	bool("strip.glide", true, "Glide-slope mark", "A mark after the 5-hour percentage: ◆ on pace to last exactly until the reset, ▲ above that line (burning too fast), ▼ below it (fuel to spare)."),
+	bool("strip.sevenDay", true, "7-day fuel", "How much of the weekly usage limit is left. It's the first gauge to go when the status bar is narrow."),
+	bool("strip.context", true, "Context", "How full the agent's context window is. \"Show the context of\" picks which agent."),
+	bool("strip.lights", true, "Warning lights", "Warning lights that are on, as colored dots with a word. Lights that are off never show in the status bar."),
+	bool("strip.resetTimes", false, "Time to reset", "When each limit refills, after its gauge (↻3h12m). Dropped first when the status bar is narrow."),
+	bool("strip.smart", false, "Smart strip", "One instrument instead of all of them: whichever matters most right now. The speed normally; the 5-hour fuel when it runs low; the context when it's nearly full. Warning lights still show."),
+	bool("strip.quiet", false, "Quiet while idle", "While no agent is working, the status bar shows only the gauge icon and any warning lights that are on."),
+	bool("panel.setup", true, "Setup card", "A card at the top of the panel until Cockpit is in your status bar and Claude Code is connected, with a button for each. Hide it to set Cockpit up your own way."),
+	bool("panel.speed", true, "Speed tape", "The big speed readout and tape, with the speed limit line and its scale."),
+	bool("panel.range", true, "Range", "A line under the tape: how long the 5-hour limit lasts at this speed, and when it resets."),
+	bool("panel.fuel", true, "Fuel gauges", "The 5-hour and 7-day limits side by side, with their reset times and run-dry estimates."),
+	bool("panel.saver", true, "Fuel saver", "When a limit is set to run dry before it resets (the PACE light), a line under the fuel gauges offers to step the agent using the most down one model (Opus to Sonnet, say) or one effort level. Nothing changes until you click; it types /model or /effort, as the header's menus do."),
+	bool("panel.glide", true, "Glide path chart", "A chart of the 5-hour window, or of the week (the switch beside its title): your real use against the straight line that would empty it exactly at the reset, with where this pace takes you. The week's line is drawn from what Cockpit sees, kept in weeks.json next to config.json (times and percentages only)."),
+	bool("panel.ghost", true, "Usual window", "A faint line on the glide path chart: how much of your 5-hour limit you usually use by each point of the window, the median of the last windows Cockpit saw (kept in windows.json next to config.json: times and percentages only). It shows once Cockpit has seen 3 windows.", "A faint line of your usual 5-hour window"),
+	bool("panel.days", true, "Daily use", "A chart of the last 14 days, a bar a day, as the third choice beside the glide paths. The first time, Cockpit reads two weeks of transcripts in the background; then only what's new, every few minutes. It keeps totals per day in days.json next to config.json (dates and numbers only). Cost shows from the day it's turned on: Claude Code's own estimate, from its status line.", "A bar a day for the last 14 days"),
+	bool("panel.agents", true, "Agents", "Every Claude Code agent in Herdr, one row each. Click a row to jump to its pane."),
+	bool("panel.lights", true, "Warning lights", "Every warning light at the bottom of the panel, lit or dark, so you can see what's being watched."),
+	bool("agents.context", true, "Context", "How full each agent's context window is, as a bar and a percentage."),
+	bool("agents.cache", true, "Prompt cache", "How long each agent's prompt cache stays warm. Replying after it goes cold re-reads the whole context."),
+	bool("agents.speed", false, "Speed", "Each agent's own tokens per minute, so the one burning the most stands out.", "Each agent's own, in the agent list"),
+	bool("agents.share", true, "5-hour share", "Each agent's share of the tokens used in this 5-hour window so far, so you can see which one is using up your limit. Closed sessions and Claude Code outside Herdr count in the total but have no row.", "Each agent's part of it, in the agent list"),
+	bool("agents.cost", false, "Cost", "What each session would cost at API prices, as Claude Code estimates it. On Pro and Max plans you don't pay this; it shows what your plan is worth."),
+	bool("agents.lines", false, "Lines changed", "Lines each session added and removed (+1.2k −340), as Claude Code counts them."),
+	bool("agents.time", false, "Time", "How long Claude has spent generating in each session (its API time), not counting the time it waited for you."),
+	bool("agents.doing", true, "Now doing", "A second line under each agent's name: what it's doing right now (\"editing hub.ts\", \"running pnpm test\"), that it waits for you, or when it finished. Privacy mode leaves out file names and commands (\"editing a file\")."),
+	choice("agents.sort", "focus", "Sort by", "The agents' order: the focused one first, then those at work, then idle ones; or by speed, 5-hour share or context (highest first); or by name.", [
 		["focus", "Focus"],
 		["speed", "Speed"],
 		["share", "5-hour share"],
 		["context", "Context"],
 		["name", "Name"]
 	]),
-	bool("lights.pace", true, "Warning lights", "PACE", "At the average pace since a limit's window opened, it runs dry before it resets."),
-	bool("lights.context", true, "Warning lights", "CTX", "The agent's context is nearly full: over its \"Amber at\" setting, 80% at first. Claude Code compacts or stops soon after."),
-	bool("lights.cache", true, "Warning lights", "CACHE", "The focused agent's prompt cache expires within a minute. Reply before then and the next turn is cheap; after, it re-reads the whole context."),
-	bool("lights.fast", true, "Warning lights", "FAST", "An agent runs in fast mode, which costs more per token."),
-	bool("lights.stale", true, "Warning lights", "STALE", "A working agent hasn't reported to Cockpit for 10 minutes. A project's own statusLine setting can bypass Cockpit's tap."),
-	bool("lights.runaway", true, "Warning lights", "RUNAWAY", "One agent, by itself, has burned faster than the speed limit (or the rate set below) for a stretch of non-stop work, without once stopping to wait for you. Click it to jump to that agent."),
-	bool("lights.wait", true, "Warning lights", "WAIT", "An agent has been waiting for you (a question or a permission) for longer than the time set below. Click it to jump to that agent."),
-	bool("lights.hold", true, "Warning lights", "HOLD", "A usage limit stopped an agent, and it waits for the limit to reset. With Resume at reset on, Cockpit types \"continue\" into it if it hasn't carried on by itself 5 minutes after. Click it to jump to that agent."),
-	bool("lights.status", false, "Warning lights", "STATUS", "Claude's status page reports a problem. Cockpit reads status.claude.com every 5 minutes for this, and sends nothing about you. Off until you turn it on. Click the light to open the page.", "Reads status.claude.com every 5 minutes"),
-	choice("runaway.over", "limit", "Runaway, wait and status", "Runaway above", "How fast one agent must burn to count as a runaway: faster than the speed limit (20k tokens per minute until the limit is learned), or a fixed rate.", [
+	bool("lights.pace", true, "PACE", "At the average pace since a limit's window opened, it runs dry before it resets."),
+	bool("lights.context", true, "CTX", "The agent's context is nearly full: over \"Context amber at\", 80% at first. Claude Code compacts or stops soon after."),
+	bool("lights.cache", true, "CACHE", "The focused agent's prompt cache expires within a minute. Reply before then and the next turn is cheap; after, it re-reads the whole context."),
+	bool("lights.fast", true, "FAST", "An agent runs in fast mode, which costs more per token."),
+	bool("lights.stale", true, "STALE", "A working agent hasn't reported to Cockpit for 10 minutes. A project's own statusLine setting can bypass Cockpit's tap."),
+	bool("lights.runaway", true, "RUNAWAY", "One agent, by itself, has burned faster than the speed limit (or the rate set below) for a stretch of non-stop work, without once stopping to wait for you. Click it to jump to that agent."),
+	bool("lights.wait", true, "WAIT", "An agent has been waiting for you (a question or a permission) for longer than the time set below. Click it to jump to that agent."),
+	bool("lights.hold", true, "HOLD", "A usage limit stopped an agent, and it waits for the limit to reset. With Resume at reset on, Cockpit types \"continue\" into it if it hasn't carried on by itself 5 minutes after. Click it to jump to that agent."),
+	bool("lights.status", false, "STATUS", "Claude's status page reports a problem. Cockpit reads status.claude.com every 5 minutes for this, and sends nothing about you. Off until you turn it on. Click the light to open the page.", "Reads status.claude.com every 5 minutes"),
+	choice("runaway.over", "limit", "Runaway above", "How fast one agent must burn to count as a runaway: faster than the speed limit (20k tokens per minute until the limit is learned), or a fixed rate.", [
 		["limit", "Speed limit"],
 		["10k", "10k/min"],
 		["20k", "20k/min"],
 		["50k", "50k/min"]
 	]),
-	numbers("runaway.minutes", 15, [5, 120], "Runaway, wait and status", "Runaway after", "For how long an agent must keep that pace, working without a stop, before RUNAWAY lights. Its speed is averaged over this time.", [
+	numbers("runaway.minutes", 15, [5, 120], "Runaway after", "For how long an agent must keep that pace, working without a stop, before RUNAWAY lights. Its speed is averaged over this time.", [
 		[10, "10 min"],
 		[15, "15 min"],
 		[30, "30 min"]
 	]),
-	numbers("wait.minutes", 2, [1, 60], "Runaway, wait and status", "Wait after", "How long an agent may wait for you before WAIT lights.", [
+	numbers("wait.minutes", 2, [1, 60], "Wait after", "How long an agent may wait for you before WAIT lights.", [
 		[1, "1 min"],
 		[2, "2 min"],
 		[5, "5 min"]
 	]),
-	bool("resume.auto", true, "Runaway, wait and status", "Resume at reset", "When a usage limit stops an agent, its work goes on without you after the reset. Newer Claude Code carries on by itself; if an agent hasn't 5 minutes after the reset, Cockpit types \"continue\" into it. Only agents the limit stopped, only within half an hour of the reset, and never one that's asking you something or showing a menu. Type into it yourself any time.", "Types \"continue\" when the limit resets"),
-	choice("status.watch", "claude", "Runaway, wait and status", "Status watches", "Which parts of the status page light STATUS: only Claude Code and the Claude API it runs on, or anything on the page (claude.ai, the console, cloud platforms…).", [["claude", "Claude Code + API"], ["all", "Everything"]]),
-	choice("speed.unit", "tokens", "Speed", "Speed in", "Tokens per minute, or the share of the 5-hour limit you burn per hour (18%/h against a limit of 9%/h says more than raw tokens). The share needs the speed limit learned first; until then the speed shows in tokens.", [["tokens", "Tokens/min"], ["pctPerHour", "% per hour"]]),
-	choice("speed.count", "new", "Speed", "Count", "Which tokens make up the speed. New leaves out cache reads, which re-send the whole context on every turn and would swamp everything else; All counts them too; Output counts only what Claude writes.", [
+	bool("resume.auto", true, "Resume at reset", "When a usage limit stops an agent, its work goes on without you after the reset. Newer Claude Code carries on by itself; if an agent hasn't 5 minutes after the reset, Cockpit types \"continue\" into it. Only agents the limit stopped, only within half an hour of the reset, and never one that's asking you something or showing a menu. Type into it yourself any time.", "Types \"continue\" when the limit resets"),
+	choice("status.watch", "claude", "Status watches", "Which parts of the status page light STATUS: only Claude Code and the Claude API it runs on, or anything on the page (claude.ai, the console, cloud platforms…).", [["claude", "Claude Code + API"], ["all", "Everything"]]),
+	choice("speed.unit", "tokens", "Speed in", "Tokens per minute, or the share of the 5-hour limit you burn per hour (18%/h against a limit of 9%/h says more than raw tokens). The share needs the speed limit learned first; until then the speed shows in tokens.", [["tokens", "Tokens/min"], ["pctPerHour", "% per hour"]]),
+	choice("speed.count", "new", "Count", "Which tokens make up the speed. New leaves out cache reads, which re-send the whole context on every turn and would swamp everything else; All counts them too; Output counts only what Claude writes.", [
 		["new", "New tokens"],
 		["all", "All tokens"],
 		["output", "Output only"]
 	]),
-	numbers("speed.windowSec", 120, [30, 900], "Speed", "Average over", "The speed is the tokens of this last stretch of time, per minute. Shorter reacts faster; longer is steadier.", [
+	numbers("speed.windowSec", 120, [30, 900], "Average over", "The speed is the tokens of this last stretch of time, per minute. Shorter reacts faster; longer is steadier.", [
 		[60, "1 min"],
 		[120, "2 min"],
 		[300, "5 min"]
 	]),
-	choice("speed.scale", "15m", "Speed", "Tape scale", "What the tape's end fits: your top speed of the last 15 minutes or hour (with the speed limit always in view), or a fixed number of tokens per minute.", [
+	choice("speed.scale", "15m", "Tape scale", "What the tape's end fits: your top speed of the last 15 minutes or hour (with the speed limit always in view), or a fixed number of tokens per minute.", [
 		["15m", "15 min"],
 		["1h", "1 hour"],
 		["25k", "25k"],
 		["50k", "50k"],
 		["100k", "100k"]
 	]),
-	bool("speed.limitLine", true, "Speed", "Speed limit line", "The red line on the tape: the speed that would use exactly what's left of the 5-hour limit by its reset. Needs a Pro, Max or Ultra plan, whose limits Claude Code reports."),
-	choice("fuel.show", "left", "Fuel", "Show", "Whether the fuel gauges count down what's left of each limit, or count up what's used.", [["left", "What's left"], ["used", "What's used"]]),
-	choice("fuel.paceFrom", "window", "Fuel", "Run-dry estimate", "How the 5-hour 'empty at … at this pace' note and the PACE light judge your pace: the average since the window opened (steady), or the last 30 minutes (quick to react, needs the speed limit learned). The 7-day limit always uses its window's average.", [["window", "Whole window"], ["recent", "Last 30 min"]]),
-	numbers("fuel.warnBelow", 40, [1, 99], "Fuel", "Amber below", "A fuel gauge turns amber when less than this much of its limit is left.", [
+	bool("speed.limitLine", true, "Speed limit line", "The red line on the tape: the speed that would use exactly what's left of the 5-hour limit by its reset. Needs a Pro, Max or Ultra plan, whose limits Claude Code reports."),
+	choice("fuel.show", "left", "Show", "Whether the fuel gauges count down what's left of each limit, or count up what's used.", [["left", "What's left"], ["used", "What's used"]]),
+	choice("fuel.paceFrom", "window", "Run-dry estimate", "How the 5-hour 'empty at … at this pace' note and the PACE light judge your pace: the average since the window opened (steady), or the last 30 minutes (quick to react, needs the speed limit learned). The 7-day limit always uses its window's average.", [["window", "Whole window"], ["recent", "Last 30 min"]]),
+	numbers("fuel.warnBelow", 40, [1, 99], "Amber below", "A fuel gauge turns amber when less than this much of its limit is left.", [
 		[30, "30%"],
 		[40, "40%"],
 		[50, "50%"]
 	]),
-	numbers("fuel.critBelow", 15, [0, 98], "Fuel", "Red below", "A fuel gauge turns red when less than this much of its limit is left.", [
+	numbers("fuel.critBelow", 15, [0, 98], "Red below", "A fuel gauge turns red when less than this much of its limit is left.", [
 		[5, "5%"],
 		[10, "10%"],
 		[15, "15%"],
 		[20, "20%"]
 	]),
-	bool("fuel.spare", true, "Fuel", "Spare fuel", "When much of a limit is left close to its reset and this speed won't use it up, its gauge says so in green and the status bar shows \"spare 58%\": what's left doesn't carry over, so it's a good time to start something big. The 5-hour limit within the time below; the 7-day one within a day of its reset.", "Use it or lose it, near a reset"),
-	numbers("fuel.spareLeft", 40, [10, 90], "Fuel", "Spare at", "How much of a limit must be left, close to its reset, for the spare-fuel nudge.", [
+	bool("fuel.spare", true, "Spare fuel", "When much of a limit is left close to its reset and this speed won't use it up, its gauge says so in green and the status bar shows \"spare 58%\": what's left doesn't carry over, so it's a good time to start something big. The 5-hour limit within the time below; the 7-day one within a day of its reset.", "Use it or lose it, near a reset"),
+	numbers("fuel.spareLeft", 40, [10, 90], "Spare at", "How much of a limit must be left, close to its reset, for the spare-fuel nudge.", [
 		[25, "25% left"],
 		[40, "40% left"],
 		[60, "60% left"]
 	]),
-	numbers("fuel.spareWithin", 30, [5, 120], "Fuel", "Spare within", "How close to the 5-hour limit's reset the spare-fuel nudge may start.", [
+	numbers("fuel.spareWithin", 30, [5, 120], "Spare within", "How close to the 5-hour limit's reset the spare-fuel nudge may start.", [
 		[15, "15 min"],
 		[30, "30 min"],
 		[60, "1 hour"]
 	]),
-	choice("context.source", "focused", "Context", "Show the context of", "Which agent's context the status bar and the CTX light follow: the one you're focused on (or the latest to report), or whichever is fullest.", [["focused", "Focused agent"], ["highest", "Fullest agent"]]),
-	numbers("context.warnAt", 80, [1, 100], "Context", "Amber at", "A context turns amber, and CTX lights, when it's at least this full.", [
+	choice("context.source", "focused", "Show the context of", "Which agent's context the status bar and the CTX light follow: the one you're focused on (or the latest to report), or whichever is fullest.", [["focused", "Focused agent"], ["highest", "Fullest agent"]]),
+	numbers("context.warnAt", 80, [1, 100], "Context amber at", "A context turns amber, and CTX lights, when it's at least this full.", [
 		[60, "60%"],
 		[70, "70%"],
 		[80, "80%"]
 	]),
-	numbers("context.critAt", 90, [1, 100], "Context", "Red at", "A context turns red when it's at least this full.", [
+	numbers("context.critAt", 90, [1, 100], "Context red at", "A context turns red when it's at least this full.", [
 		[85, "85%"],
 		[90, "90%"],
 		[95, "95%"]
 	]),
-	choice("display.clock", "24h", "Display", "Clock", "How times of day show: 16:40 or 4:40 PM.", [["24h", "24-hour"], ["12h", "12-hour"]]),
-	choice("display.resets", "relative", "Display", "Reset times", "Whether a reset shows as the time left (in 2h 12m) or the time of day it happens (at 07:20).", [["relative", "In 2h"], ["clock", "At 07:20"]]),
-	bool("display.colorBlind", false, "Display", "Color-blind palette", "Blue, orange and vermillion instead of green, amber and red, for red-green color blindness."),
-	bool("display.privacy", false, "Display", "Hide agent names", "Shows agents as Agent 1, Agent 2… everywhere in Cockpit, and leaves out their spaces, for screen sharing and screenshots."),
-	numbers("pollSec", 5, [1, 120], "Refresh", "Refresh every", "How often the speed and bars update while an agent works (every 30 seconds when none does). Limits update the moment Claude Code reports them.", [
+	choice("display.clock", "24h", "Clock", "How times of day show: 16:40 or 4:40 PM.", [["24h", "24-hour"], ["12h", "12-hour"]]),
+	choice("display.resets", "relative", "Reset times", "Whether a reset shows as the time left (in 2h 12m) or the time of day it happens (at 07:20).", [["relative", "In 2h"], ["clock", "At 07:20"]]),
+	bool("display.colorBlind", false, "Color-blind palette", "Blue, orange and vermillion instead of green, amber and red, for red-green color blindness."),
+	bool("display.privacy", false, "Hide agent names", "Shows agents as Agent 1, Agent 2… everywhere in Cockpit, and leaves out their spaces, for screen sharing and screenshots."),
+	numbers("pollSec", 5, [1, 120], "Refresh every", "How often the speed and bars update while an agent works (every 30 seconds when none does). Limits update the moment Claude Code reports them.", [
 		[1, "1 s"],
 		[2, "2 s"],
 		[5, "5 s"],
 		[15, "15 s"],
 		[30, "30 s"]
 	]),
-	choice("animation", "smooth", "Refresh", "Bar animation", "How bars move to a new value: they jump, or glide quickly or smoothly.", [
+	choice("animation", "smooth", "Bar animation", "How bars move to a new value: they jump, or glide quickly or smoothly.", [
 		["off", "Off"],
 		["quick", "Quick"],
 		["smooth", "Smooth"]
 	]),
-	bool("net.ping", true, "Network", "Ping chart", "While the Network page is open, pings your router and Cloudflare (1.1.1.1) once a second and charts the last 3 minutes. Spikes on the router's line are your Wi-Fi or cable; on the internet's alone, something past your router."),
-	bool("net.light", false, "Network", "NET light", "A light in the status bar when the internet is down or a sign-in page is in the way, and a note when it's back. It checks once a minute with a tiny request to Cloudflare (1.1.1.1), only while this is on.", "Checks once a minute while on"),
-	bool("net.hideIp", false, "Network", "Hide external IP", "Shows the address the internet sees as dots until you click it, so it doesn't end up in a screen share or a screenshot."),
-	...CALENDARS.map((c) => bool(`calendars.${c.id}`, false, "Calendars", c.label, c.about)),
-	bool("dates.dayOff", true, KINDS, "Days off", "Public holidays and the days most people have off: Juldagen, Nowruz, bank holidays."),
-	bool("dates.flag", true, KINDS, "Flag and national days", "National days and official flag days: Sveriges nationaldag, Persian Gulf Day, St George's Day."),
-	bool("dates.tradition", false, KINDS, "Traditions and food days", "Festivals, traditions and food days: Yalda Night, Kanelbullens dag, Pancake Day, Halloween."),
-	bool("dates.people", true, KINDS, "People's days", "Days for poets, scientists, royals and other famous people: Hafez Day, Burns Night, the King's birthday."),
-	bool("dates.dot", true, DATES_DOT, "Dot for today and tomorrow", "A dot in the status bar on the day of a date and the day before: \"● Juldagen & Rudaki Day today\". Hover for every date; click for the Dates page."),
-	bool("updates.check", true, "Updates", "Check for updates", "Once a day Cockpit asks GitHub (api.github.com) for its newest release: one small request. Off, it only looks when you click Check now."),
-	bool("updates.auto", true, "Updates", "Install updates by themselves", "A newer release is downloaded, checked against its SHA-256 sum and installed as soon as it's found, and a note says so. Off, Settings shows an Update button instead. A developer's copy (a link or a git checkout) never updates itself."),
+	bool("net.ping", true, "Ping chart", "While the Network page is open, pings your router and Cloudflare (1.1.1.1) once a second and charts the last 3 minutes. Spikes on the router's line are your Wi-Fi or cable; on the internet's alone, something past your router."),
+	bool("net.light", false, "NET light", "A light in the status bar when the internet is down or a sign-in page is in the way, and a note when it's back. It checks once a minute with a tiny request to Cloudflare (1.1.1.1), only while this is on.", "Checks once a minute while on"),
+	bool("net.hideIp", false, "Hide external IP", "Shows the address the internet sees as dots until you click it, so it doesn't end up in a screen share or a screenshot."),
+	...CALENDARS.map((c) => bool(`calendars.${c.id}`, false, c.label, c.about)),
+	bool("dates.dayOff", true, "Days off", "Public holidays and the days most people have off: Juldagen, Nowruz, bank holidays."),
+	bool("dates.flag", true, "Flag and national days", "National days and official flag days: Sveriges nationaldag, Persian Gulf Day, St George's Day."),
+	bool("dates.tradition", false, "Traditions and food days", "Festivals, traditions and food days: Yalda Night, Kanelbullens dag, Pancake Day, Halloween."),
+	bool("dates.people", true, "People's days", "Days for poets, scientists, royals and other famous people: Hafez Day, Burns Night, the King's birthday."),
+	bool("dates.dot", true, "Dot for today and tomorrow", "A dot in the status bar on the day of a date and the day before: \"● Juldagen & Rudaki Day today\". Hover for every date; click for the Dates page."),
+	bool("updates.check", true, "Check for updates", "Once a day Cockpit asks GitHub (api.github.com) for its newest release: one small request. Off, it only looks when you click Check now."),
+	bool("updates.auto", true, "Install updates by themselves", "A newer release is downloaded, checked against its SHA-256 sum and installed as soon as it's found, and a note says so. Off, Settings shows an Update button instead. A developer's copy (a link or a git checkout) never updates itself."),
 	{
 		path: "pace.windowMin",
 		type: "int",
 		def: 60,
 		min: 10,
 		max: 300,
-		section: "Advanced",
 		label: "Learn the speed limit over",
 		hint: "Minutes",
 		help: "How far back Cockpit matches the 5-hour percentage against transcript tokens to learn what one percent costs.",
@@ -1048,7 +1040,6 @@ const FIELDS = [
 		def: 2,
 		min: 1,
 		max: 50,
-		section: "Advanced",
 		label: "Smallest 5-hour change to learn from",
 		hint: "Percentage points",
 		help: "The 5-hour percentage must move at least this much before Cockpit learns from it; smaller moves are too coarse.",
@@ -1060,7 +1051,6 @@ const FIELDS = [
 		def: 5,
 		min: 1,
 		max: 50,
-		section: "Advanced",
 		label: "On the glide path within",
 		hint: "Percentage points",
 		help: "How far from the glide path still counts as on it (◆) rather than above (▲) or below (▼).",
@@ -1070,60 +1060,225 @@ const FIELDS = [
 		path: "claude.configDir",
 		type: "path",
 		def: "~/.claude",
-		section: "Advanced",
 		label: "Claude Code folder",
 		hint: "Where settings.json and projects/ live (CLAUDE_CONFIG_DIR)",
 		help: "Claude Code's folder, if you moved it with CLAUDE_CONFIG_DIR. Cockpit reads transcripts from its projects/ and connects through its settings.json.",
 		control: FILE
 	}
 ];
-/** Settings' tabs, and the sections on each in the order shown. Sections with nothing on screen (Advanced) are on none. */
-const SETTINGS_TABS = [
+const STRIP = "Status bar";
+const PANEL = "Panel";
+const HOW = "How it works";
+/**
+* Settings' groups, one for each thing Cockpit shows, as its first page lists
+* them. In each: what shows in the status bar, what shows in the panel, and
+* how it works. A setting is in one group; those only config.json has, in none.
+*/
+const SETTINGS_GROUPS = [
 	{
-		id: "general",
-		label: "General",
-		sections: [
-			"Updates",
-			"Display",
-			"Refresh"
+		id: "speed",
+		label: "Speed",
+		about: "How fast you use tokens",
+		parts: [
+			{
+				title: STRIP,
+				settings: ["strip.speed"]
+			},
+			{
+				title: PANEL,
+				settings: ["panel.speed", "agents.speed"]
+			},
+			{
+				title: HOW,
+				settings: [
+					"speed.unit",
+					"speed.count",
+					"speed.windowSec",
+					"speed.scale",
+					"speed.limitLine"
+				]
+			}
 		]
 	},
 	{
-		id: "strip",
-		label: "Status bar",
-		sections: [STRIP]
+		id: "limits",
+		label: "Limits",
+		about: "Your 5-hour and 7-day use",
+		parts: [
+			{
+				title: STRIP,
+				settings: [
+					"strip.fiveHour",
+					"strip.glide",
+					"strip.range",
+					"strip.sevenDay",
+					"strip.resetTimes"
+				]
+			},
+			{
+				title: PANEL,
+				settings: [
+					"panel.fuel",
+					"panel.saver",
+					"panel.range",
+					"panel.glide",
+					"panel.ghost",
+					"panel.days",
+					"agents.share"
+				]
+			},
+			{
+				title: HOW,
+				settings: [
+					"fuel.show",
+					"fuel.paceFrom",
+					"fuel.warnBelow",
+					"fuel.critBelow",
+					"fuel.spare",
+					"fuel.spareLeft",
+					"fuel.spareWithin"
+				]
+			}
+		]
 	},
 	{
-		id: "panel",
-		label: "Panel",
-		sections: [PANEL, "Agent columns"]
-	},
-	{
-		id: "gauges",
-		label: "Gauges",
-		sections: [
-			"Speed",
-			"Fuel",
-			"Context"
+		id: "agents",
+		label: "Agents",
+		about: "The agent list and context",
+		parts: [
+			{
+				title: STRIP,
+				settings: ["strip.context"]
+			},
+			{
+				title: PANEL,
+				settings: [
+					"panel.agents",
+					"agents.context",
+					"agents.cache",
+					"agents.cost",
+					"agents.lines",
+					"agents.time",
+					"agents.doing",
+					"agents.sort"
+				]
+			},
+			{
+				title: HOW,
+				settings: [
+					"context.source",
+					"context.warnAt",
+					"context.critAt",
+					"display.privacy"
+				]
+			}
 		]
 	},
 	{
 		id: "lights",
-		label: "Lights",
-		sections: ["Warning lights", "Runaway, wait and status"]
+		label: "Warning lights",
+		about: "Which lights, and when",
+		parts: [
+			{
+				title: STRIP,
+				settings: ["strip.lights"]
+			},
+			{
+				title: PANEL,
+				settings: ["panel.lights"]
+			},
+			{
+				title: "Which lights",
+				settings: [
+					"lights.pace",
+					"lights.context",
+					"lights.cache",
+					"lights.fast",
+					"lights.stale",
+					"lights.runaway",
+					"lights.wait",
+					"lights.hold",
+					"lights.status"
+				]
+			},
+			{
+				title: HOW,
+				settings: [
+					"runaway.over",
+					"runaway.minutes",
+					"wait.minutes",
+					"resume.auto",
+					"status.watch"
+				]
+			}
+		]
 	},
 	{
 		id: "network",
 		label: "Network",
-		sections: ["Network"]
+		about: "NET light, ping, IP address",
+		parts: [{
+			title: STRIP,
+			settings: ["net.light"]
+		}, {
+			title: PANEL,
+			settings: ["net.ping", "net.hideIp"]
+		}]
 	},
 	{
 		id: "dates",
 		label: "Dates",
-		sections: [
-			"Calendars",
-			KINDS,
-			DATES_DOT
+		about: "Calendars and kinds of date",
+		parts: [
+			{
+				title: "Calendars",
+				settings: CALENDARS.map((c) => `calendars.${c.id}`)
+			},
+			{
+				title: "Kinds of date",
+				settings: [
+					"dates.dayOff",
+					"dates.flag",
+					"dates.tradition",
+					"dates.people"
+				]
+			},
+			{
+				title: STRIP,
+				settings: ["dates.dot"]
+			}
+		]
+	},
+	{
+		id: "general",
+		label: "General",
+		about: "Connection, updates, clock, colors",
+		parts: [
+			{
+				title: "Updates",
+				settings: ["updates.check", "updates.auto"]
+			},
+			{
+				title: "Look",
+				settings: [
+					"display.clock",
+					"display.resets",
+					"display.colorBlind",
+					"animation"
+				]
+			},
+			{
+				title: STRIP,
+				settings: ["strip.smart", "strip.quiet"]
+			},
+			{
+				title: PANEL,
+				settings: ["panel.setup"]
+			},
+			{
+				title: HOW,
+				settings: ["pollSec"]
+			}
 		]
 	}
 ];
@@ -1157,6 +1312,9 @@ function migrate(raw, record) {
 	].reduce((a, b) => Math.abs(b - old) < Math.abs(a - old) ? b : a) / 1e3}k`);
 }
 const GROUPS = new Set(FIELDS.map((f) => f.path.split(".")[0] ?? ""));
+function fieldFor(path) {
+	return FIELD_BY_PATH.get(path);
+}
 function isRecord$1(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
@@ -1321,18 +1479,6 @@ function serializeConfig(config) {
 		version: 1,
 		...config
 	}, null, 2)}\n`;
-}
-function sections() {
-	const out = [];
-	for (const f of FIELDS) {
-		const last = out[out.length - 1];
-		if (last && last.title === f.section) last.fields.push(f);
-		else out.push({
-			title: f.section,
-			fields: [f]
-		});
-	}
-	return out;
 }
 
 // src/core/connect.ts
@@ -8391,7 +8537,7 @@ var Updater = class {
 const updater = new Updater();
 
 // src/core/pages.ts
-const PAGES = [
+const MENU = [
 	"claude",
 	"network",
 	"dates",
@@ -8404,7 +8550,18 @@ const PAGE_NAMES = {
 	settings: "Settings"
 };
 function isPage(v) {
-	return PAGES.some((page) => page === v);
+	return MENU.some((page) => page === v) || SETTINGS_GROUPS.some((g) => v === `settings/${g.id}`);
+}
+function isHomePage(v) {
+	return v !== "settings" && MENU.some((page) => page === v);
+}
+/** A page to open the panel on again, from what was saved; Claude's for anything else. */
+function homePage(v) {
+	return isHomePage(v) ? v : "claude";
+}
+/** The group of Settings a page is; null for its list, and for other pages. */
+function groupOf(page) {
+	return SETTINGS_GROUPS.find((g) => page === `settings/${g.id}`)?.id ?? null;
 }
 /**
 * Whether a click on the status bar item for `page` closes the panel rather
@@ -8413,10 +8570,6 @@ function isPage(v) {
 */
 function clickCloses(page, open) {
 	return open !== null && (open.by === page || open.page === page);
-}
-/** A page to open the panel on again, from what was saved; Claude's for anything else. */
-function homePage(v) {
-	return isPage(v) && v !== "settings" ? v : "claude";
 }
 
 // src/core/unsaved.ts
@@ -8844,6 +8997,12 @@ function pageTitle(text) {
 function aside(text, p) {
 	return div$1().min_w(0).truncate().text_size(TEXT.meta).text_color(p.dim).child(text);
 }
+/** Why there's a dot on Settings in the menu, and on General in its list. */
+const UPDATE_WAITS = "A Cockpit update is waiting";
+/** The dot that leads to an update that waits for a click, or failed. */
+function updateDot(p) {
+	return div$1().flex_none().size(6).rounded(3).bg(p.warn);
+}
 /**
 * The menu along the panel's bottom edge, just above the status bar. Pages
 * differ in height, and that's the edge that stays in place, so its items are
@@ -8854,9 +9013,9 @@ function pageMenu(shown, updateWaiting, p, onPick) {
 		const on = page === shown;
 		const settings = page === "settings";
 		const dot = settings && updateWaiting;
-		return control(h_flex().id(`menu-${page}`).relative().flex_1().h_full().gap(SPACE.sm).items_center().justify_center().text_size(TEXT.body).when(settings, (it) => it.border_l(1).border_color(p.border).rounded_br(RADIUS.window)).when(page === PAGES[0], (it) => it.rounded_bl(RADIUS.window)).when(on, (it) => it.text_color(p.accent).font_medium()).when(!on, (it) => it.text_color(p.muted).hover((s) => s.bg(p.hover).text_color(p.foreground))).when(dot, (it) => it.tooltip("A Cockpit update is waiting")).child(PAGE_NAMES[page]).when(dot, (it) => it.child(div$1().flex_none().size(6).rounded(3).bg(p.warn))).when(on, (it) => it.child(div$1().absolute().top(-1).left(0).w_full().h(2).bg(p.accent))), (cx) => onPick(page, cx));
+		return control(h_flex().id(`menu-${page}`).relative().flex_1().h_full().gap(SPACE.sm).items_center().justify_center().text_size(TEXT.body).when(settings, (it) => it.border_l(1).border_color(p.border).rounded_br(RADIUS.window)).when(page === MENU[0], (it) => it.rounded_bl(RADIUS.window)).when(on, (it) => it.text_color(p.accent).font_medium()).when(!on, (it) => it.text_color(p.muted).hover((s) => s.bg(p.hover).text_color(p.foreground))).when(dot, (it) => it.tooltip(UPDATE_WAITS)).child(PAGE_NAMES[page]).when(dot, (it) => it.child(updateDot(p))).when(on, (it) => it.child(div$1().absolute().top(-1).left(0).w_full().h(2).bg(p.accent))), (cx) => onPick(page, cx));
 	};
-	return h_flex().id("panel-menu").flex_none().w_full().h(SIZE.menu).bg(p.chrome).rounded_b(RADIUS.window).border_t(1).border_color(p.border).children(PAGES.map(item));
+	return h_flex().id("panel-menu").flex_none().w_full().h(SIZE.menu).bg(p.chrome).rounded_b(RADIUS.window).border_t(1).border_color(p.border).children(MENU.map(item));
 }
 /**
 * A small dropdown list: a title, the items (the current one ticked), and a
@@ -9278,7 +9437,7 @@ function setupStep(id, done, doneText, title, hint, action, p) {
 }
 function setupCard(m, s, p, a) {
 	const connected = m.connected === true;
-	return v_flex().id("panel-setup").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().items_center().child(div$1().flex_1().text_size(TEXT.body).font_medium().child("Set up Cockpit")).child(iconButton("hide-setup", "close", "Hide this card (Settings → Panel → Setup card)", p, (cx) => a.hideSetup(cx)))).child(setupStep("setup-strip", s.placed, "In your status bar.", "Put Cockpit in your status bar", "At its right end, next to Herdr's own. On one of Herdr's layouts, in a copy of it.", button("setup-add", s.busy ? "Adding…" : "Add", "solid", p, (cx) => {
+	return v_flex().id("panel-setup").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().items_center().child(div$1().flex_1().text_size(TEXT.body).font_medium().child("Set up Cockpit")).child(iconButton("hide-setup", "close", "Hide this card (Settings → General → Setup card)", p, (cx) => a.hideSetup(cx)))).child(setupStep("setup-strip", s.placed, "In your status bar.", "Put Cockpit in your status bar", "At its right end, next to Herdr's own. On one of Herdr's layouts, in a copy of it.", button("setup-add", s.busy ? "Adding…" : "Add", "solid", p, (cx) => {
 		if (!s.busy) a.addToStatusBar(cx);
 	}), p)).child(setupStep("setup-connect", connected, "Claude Code reports to Cockpit.", "Connect Claude Code", "So Cockpit sees your limits and context. It shows the change to settings.json first.", button("setup-connect-button", "Connect…", s.placed ? "solid" : "quiet", p, (cx) => a.connect(cx)), p)).when(s.note !== null, (el) => el.child(div$1().text_size(TEXT.meta).text_color(s.note?.ok ? p.muted : p.crit).whitespace_normal().child(s.note?.text ?? "")));
 }
@@ -9635,10 +9794,10 @@ function claudeCard(info, p, a) {
 	const explain = connected === true ? "Each session's status line passes through cockpit-tap, which saves its usage numbers for Cockpit and prints exactly what your own status line prints." : "Cockpit reads your 5-hour and 7-day limits from Claude Code's status line. Connecting puts a small pass-through in front of yours in settings.json; it looks the same, and a backup is kept.";
 	const pending = c.pending;
 	const line = (tag, text, none) => h_flex().gap(SPACE.md).items_end().child(div$1().w(36).flex_none().text_size(TEXT.meta).text_color(p.dim).child(tag)).child(mono(text ?? none, TEXT.meta, text ? p.foreground : p.dim).flex_1().min_w(0).truncate().tooltip(text ?? none));
-	return v_flex().id("claude-card").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().gap(SPACE.md).items_center().child(div$1().size(8).flex_none().rounded(4).bg(connected === true ? p.ok : p.dim)).child(div$1().flex_1().min_w(0).text_size(TEXT.body).font_medium().child(status)).when(!pending && !c.busy && connected !== null, (el) => el.child(connected ? button("disconnect", "Disconnect…", "quiet", p, (cx) => a.prepare(cx, "disconnect")) : button("connect", "Connect…", "solid", p, (cx) => a.prepare(cx, "connect"))))).child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(explain)).when(pending !== null, (el) => el.child(v_flex().id("connect-preview").gap(SPACE.sm).p(SPACE.md + 2).rounded(RADIUS.md).bg(p.popover).child(div$1().text_size(TEXT.meta).text_color(p.muted).truncate().tooltip(pending?.path ?? "").child(`statusLine in ${pending?.path ?? ""}`)).child(line("now", pending?.before ?? null, "no status line")).child(line("after", pending?.after ?? null, "no status line")).child(h_flex().gap(SPACE.md).justify_end().pt(SPACE.xs).child(button("cancel", "Cancel", "quiet", p, (cx) => a.cancel(cx))).child(button("apply", pending?.action === "disconnect" ? "Disconnect" : "Connect", pending?.action === "disconnect" ? "danger" : "solid", p, (cx) => a.apply(cx)))))).when(c.message !== null, (el) => el.child(div$1().text_size(TEXT.meta).text_color(c.error ? p.crit : p.ok).whitespace_normal().child(c.message ?? "")));
+	return v_flex().id("claude-card").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().min_h(SIZE.button).gap(SPACE.md).items_center().child(div$1().size(8).flex_none().rounded(4).bg(connected === true ? p.ok : p.dim)).child(div$1().flex_1().min_w(0).text_size(TEXT.body).font_medium().child(status)).when(!pending && !c.busy && connected !== null, (el) => el.child(connected ? button("disconnect", "Disconnect…", "quiet", p, (cx) => a.prepare(cx, "disconnect")) : button("connect", "Connect…", "solid", p, (cx) => a.prepare(cx, "connect"))))).child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(explain)).when(pending !== null, (el) => el.child(v_flex().id("connect-preview").gap(SPACE.sm).p(SPACE.md + 2).rounded(RADIUS.md).bg(p.popover).child(div$1().text_size(TEXT.meta).text_color(p.muted).truncate().tooltip(pending?.path ?? "").child(`statusLine in ${pending?.path ?? ""}`)).child(line("now", pending?.before ?? null, "no status line")).child(line("after", pending?.after ?? null, "no status line")).child(h_flex().gap(SPACE.md).justify_end().pt(SPACE.xs).child(button("cancel", "Cancel", "quiet", p, (cx) => a.cancel(cx))).child(button("apply", pending?.action === "disconnect" ? "Disconnect" : "Connect", pending?.action === "disconnect" ? "danger" : "solid", p, (cx) => a.apply(cx)))))).when(c.message !== null, (el) => el.child(div$1().text_size(TEXT.meta).text_color(c.error ? p.crit : p.ok).whitespace_normal().child(c.message ?? "")));
 }
 function statusBarCard(s, p, a) {
-	return v_flex().id("status-bar-card").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().gap(SPACE.md).items_center().child(div$1().size(8).flex_none().rounded(4).bg(s.placed ? p.ok : p.dim)).child(div$1().flex_1().min_w(0).text_size(TEXT.body).font_medium().child(s.placed ? "Cockpit is in your status bar" : "Cockpit isn't in your status bar")).child(s.placed ? button("remove-strip", "Remove", "quiet", p, (cx) => a.removeFromStatusBar(cx)) : button("add-strip", s.busy ? "Adding…" : "Add to status bar", "solid", p, (cx) => {
+	return v_flex().id("status-bar-card").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().min_h(SIZE.button).gap(SPACE.md).items_center().child(div$1().size(8).flex_none().rounded(4).bg(s.placed ? p.ok : p.dim)).child(div$1().flex_1().min_w(0).text_size(TEXT.body).font_medium().child(s.placed ? "Cockpit is in your status bar" : "Cockpit isn't in your status bar")).child(s.placed ? button("remove-strip", "Remove", "quiet", p, (cx) => a.removeFromStatusBar(cx)) : button("add-strip", s.busy ? "Adding…" : "Add to status bar", "solid", p, (cx) => {
 		if (!s.busy) a.addToStatusBar(cx);
 	}))).child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(s.placed ? `In the layout "${s.layout}". Remove puts its status bar back as it was; the panel still opens from the palette.` : "At its right end, next to Herdr's own status. On one of Herdr's own layouts, Cockpit goes into a copy of it.")).when(s.note !== null, (el) => el.child(div$1().text_size(TEXT.meta).text_color(s.note?.ok ? p.ok : p.crit).whitespace_normal().child(s.note?.text ?? "")));
 }
@@ -9707,7 +9866,7 @@ function updateCard(u, cfg, p, a) {
 	const install = !u.dev && (u.status === "available" || u.status === "failed");
 	const notes = u.notesUrl !== null || u.latest !== null;
 	const dot = words.level === "ok" ? p.ok : words.level === "warn" ? p.warn : words.level === "crit" ? p.crit : p.dim;
-	return v_flex().id("update-card").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().gap(SPACE.md).items_center().child(div$1().size(8).flex_none().rounded(4).bg(dot)).child(div$1().flex_1().min_w(0).text_size(TEXT.body).font_medium().child(words.title)).when(notes && !busy, (el) => el.child(button("whats-new", "What's new", "quiet", p, (cx) => a.whatsNew(cx)))).when(!busy, (el) => el.child(install ? button("update-now", u.status === "failed" ? "Try again" : "Update now", "solid", p, (cx) => a.checkUpdates(cx, true)) : button("check-updates", "Check now", "quiet", p, (cx) => a.checkUpdates(cx, false))))).child(div$1().text_size(TEXT.meta).text_color(words.level === "crit" ? p.crit : p.muted).whitespace_normal().child(words.line));
+	return v_flex().id("update-card").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().min_h(SIZE.button).gap(SPACE.md).items_center().child(div$1().size(8).flex_none().rounded(4).bg(dot)).child(div$1().flex_1().min_w(0).text_size(TEXT.body).font_medium().child(words.title)).when(notes && !busy, (el) => el.child(button("whats-new", "What's new", "quiet", p, (cx) => a.whatsNew(cx)))).when(!busy, (el) => el.child(install ? button("update-now", u.status === "failed" ? "Try again" : "Update now", "solid", p, (cx) => a.checkUpdates(cx, true)) : button("check-updates", "Check now", "quiet", p, (cx) => a.checkUpdates(cx, false))))).child(div$1().text_size(TEXT.meta).text_color(words.level === "crit" ? p.crit : p.muted).whitespace_normal().child(words.line));
 }
 /** Settings → Dates: where your own dates go, and what's wrong with them. */
 function ownDatesCard(o, p, a) {
@@ -9715,23 +9874,38 @@ function ownDatesCard(o, p, a) {
 	const note = (id, text) => div$1().id(id).text_size(TEXT.meta).text_color(p.warn).whitespace_normal().child(text);
 	return v_flex().id("own-dates").gap(SPACE.md).child(sectionTitle("Your own dates", p)).child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child("Birthdays and other days of your own go in dates.json, next to config.json, and show as a lane called Mine. They stay on this computer, and edits apply at once.")).when(o.exists, (el) => el.child(mono(o.file, TEXT.meta, p.dim).truncate().tooltip(o.file)).child(h_flex().gap(SPACE.md).items_center().child(div$1().flex_1().min_w(0).text_size(TEXT.meta).text_color(p.muted).child(count)).child(button("copy-dates-path", o.copied ? "Copied" : "Copy path", "quiet", p, (cx) => a.copyDatesPath(cx))))).when(!o.exists, (el) => el.child(h_flex().child(button("create-dates", "Create dates.json", "quiet", p, (cx) => a.createDates(cx))))).when(o.problems.length > 0, (el) => el.child(v_flex().id("own-dates-problems").gap(SPACE.xs).child(div$1().text_size(TEXT.section).font_medium().text_color(p.warn).child("Problems in dates.json")).children(o.problems.map((w, i) => note(`own-dates-problem-${i}`, w)))));
 }
-/** Settings, `height` tall (the panel's own height, so the window keeps its size); the list scrolls. */
-function renderSettings(info, p, a, height) {
-	const tab = SETTINGS_TABS.find((t) => t.id === info.tab) ?? SETTINGS_TABS[0];
-	const shown = new Set(tab?.sections ?? []);
-	const general = info.tab === "general";
-	const order = tab?.sections ?? [];
-	const groups = sections().filter((s) => shown.has(s.title)).toSorted((x, y) => order.indexOf(x.title) - order.indexOf(y.title)).map((s) => ({
-		title: s.title,
-		rows: s.fields.map((f) => fieldRow(f, info.config, p, a)).filter((r) => r !== null)
-	})).filter((g) => g.rows.length > 0);
-	return v_flex().id("cockpit-settings").w_full().h(height).bg(p.popover).rounded(RADIUS.window).text_color(p.foreground).child(topBar("settings-header", pageTitle(PAGE_NAMES.settings), [div$1().flex_1()], a.close, p)).child(h_flex().id("settings-tabs").flex_none().px(SIZE.pad).py(SPACE.md).border_b(1).border_color(p.border).child(segmented("settings-tab", SETTINGS_TABS.map((t) => ({
-		value: t.id,
-		label: t.label
-	})), info.tab, p, (v, cx) => {
-		const next = SETTINGS_TABS.find((t) => t.id === v);
-		if (next) a.tab(next.id, cx);
-	}))).child(v_flex().id("settings-body").flex_1().min_h(0).overflow_y_scrollbar().px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).when(general, (el) => el.child(claudeCard(info, p, a)).child(statusBarCard(info.placement, p, a))).children(groups.map((g) => v_flex().id(`group-${g.title}`).gap(2).child(sectionTitle(g.title, p)).when(g.title === "Updates", (el) => el.child(div$1().pt(SPACE.xs).pb(SPACE.sm).child(updateCard(info.update, info.config, p, a)))).children(g.rows))).when(info.tab === "dates", (el) => el.child(ownDatesCard(info.ownDates, p, a))).when(info.warnings.length > 0, (el) => el.child(v_flex().id("warnings").gap(SPACE.xs).child(div$1().text_size(TEXT.section).font_medium().text_color(p.warn).child("Problems in config.json")).children(info.warnings.map((w, i) => div$1().id(`warning-${i}`).text_size(TEXT.meta).text_color(p.warn).whitespace_normal().child(w))))).when(general, (el) => el.child(v_flex().id("file-note").gap(SPACE.md).pt(SPACE.md).border_t(1).border_color(p.border).child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child("More settings, such as the tape scale, the color thresholds and the Claude Code folder, are in config.json. Edits there apply at once.")).child(mono(info.configFile, TEXT.meta, p.dim).truncate().tooltip(info.configFile)).child(h_flex().child(button("reset", "Reset to defaults", "quiet", p, (cx) => a.reset(cx))))))).child(pageMenu("settings", info.updateWaiting, p, (page, cx) => a.go(page, cx)));
+/** What's wrong in config.json: on the list, where the line about it on Claude's page leads, and on General. */
+function problems(warnings, p) {
+	return v_flex().id("warnings").gap(SPACE.xs).child(div$1().text_size(TEXT.section).font_medium().text_color(p.warn).child("Problems in config.json")).children(warnings.map((w, i) => div$1().id(`warning-${i}`).text_size(TEXT.meta).text_color(p.warn).whitespace_normal().child(w)));
+}
+/** General's foot: where the file is, what only it has, and Reset. */
+function fileNote(info, p, a) {
+	return v_flex().id("file-note").gap(SPACE.md).pt(SPACE.md).border_t(1).border_color(p.border).child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child("A few settings are only in config.json: Claude Code's folder, and how Cockpit learns the speed limit. Edits there apply at once.")).child(mono(info.configFile, TEXT.meta, p.dim).truncate().tooltip(info.configFile)).child(h_flex().child(button("reset", "Reset to defaults", "quiet", p, (cx) => a.reset(cx))));
+}
+/** Settings' first page: its groups, each with a line on what's in it. */
+function groupList(info, p, a) {
+	return v_flex().children(SETTINGS_GROUPS.map((g, i) => {
+		const dot = g.id === "general" && info.updateWaiting;
+		return control(h_flex().id(`group-${g.id}`).px(SIZE.pad).py(SPACE.md).gap(SPACE.md).items_center().when(i > 0, (el) => el.border_t(1).border_color(p.border)).hover((s) => s.bg(p.hover)).when(dot, (el) => el.tooltip(UPDATE_WAITS)).child(v_flex().flex_1().min_w(0).gap(2).child(div$1().text_size(TEXT.body).font_medium().child(g.label)).child(div$1().text_size(TEXT.meta).text_color(p.muted).child(g.about))).when(dot, (el) => el.child(updateDot(p))).child(icon("forward", SIZE.icon, p.dim)), (cx) => a.go(`settings/${g.id}`, cx));
+	})).when(info.warnings.length > 0, (el) => el.child(div$1().px(SIZE.pad).py(SIZE.pad).border_t(1).border_color(p.border).child(problems(info.warnings, p))));
+}
+/** One group: its settings by where they show, with the cards that belong there. */
+function groupPage(group, info, p, a) {
+	const general = group.id === "general";
+	return v_flex().p(SIZE.pad).gap(20).when(general, (el) => el.child(claudeCard(info, p, a)).child(statusBarCard(info.placement, p, a))).children(group.parts.map((part) => v_flex().id(`part-${part.title}`).child(sectionTitle(part.title, p)).when(part.title === "Updates", (el) => el.child(div$1().pt(SPACE.xs).pb(SPACE.sm).child(updateCard(info.update, info.config, p, a)))).children(part.settings.flatMap((path) => {
+		const field = fieldFor(path);
+		const row = field ? fieldRow(field, info.config, p, a) : null;
+		return row ? [row] : [];
+	})))).when(group.id === "dates", (el) => el.child(ownDatesCard(info.ownDates, p, a))).when(general && info.warnings.length > 0, (el) => el.child(problems(info.warnings, p))).when(general, (el) => el.child(fileNote(info, p, a)));
+}
+/** Settings: the list of its groups, or one of them with an arrow back to the list. */
+function renderSettings(info, p, a, size) {
+	const { height } = size;
+	const group = SETTINGS_GROUPS.find((g) => g.id === info.group);
+	const body = `settings-body-${group?.id ?? "groups"}`;
+	const content = v_flex().id(`${body}-content`).flex_none().w_full().on_size_change((s, cx) => size.measured(s.height, cx)).child(group ? groupPage(group, info, p, a) : groupList(info, p, a));
+	const title = group ? h_flex().gap(SPACE.xs).items_center().ml(-SPACE.sm).child(iconButton("back", "back", "All settings", p, (cx) => a.go("settings", cx))).child(pageTitle(group.label)) : pageTitle(PAGE_NAMES.settings);
+	return v_flex().id("cockpit-settings").w_full().when(height === null, (el) => el.max_h(size.room)).when(height !== null, (el) => el.h(height ?? size.room)).bg(p.popover).rounded(RADIUS.window).text_color(p.foreground).child(topBar("settings-header", title, [div$1().flex_1()], a.close, p)).child(v_flex().relative().min_h(0).when(height === null, (el) => el.flex_initial().overflow_hidden().child(content)).when(height !== null, (el) => el.flex_1().child(v_flex().id(body).size_full().overflow_y_scroll().child(content))).when(size.scrolls, (el) => el.child(Scrollbar.vertical(body).mode("always").absolute().inset_0()))).child(pageMenu("settings", info.updateWaiting, p, (page, cx) => a.go(page, cx)));
 }
 
 // src/ui/strip.ts
@@ -9834,7 +10008,7 @@ function items(m, cfg, p, withResets, a, net, dot) {
 		key: "connect",
 		priority: PRIORITY.connect,
 		width: 17 + textWidth("connect Claude"),
-		el: control(h_flex().id("strip-connect").flex_none().gap(5).items_center().text_color(p.accent).hover((st) => st.opacity(.8)).tooltip("See your 5-hour and 7-day limits: connect Claude Code's status line").child(icon("plug", 12, p.accent)).child("connect Claude"), () => a.open("settings"))
+		el: control(h_flex().id("strip-connect").flex_none().gap(5).items_center().text_color(p.accent).hover((st) => st.opacity(.8)).tooltip("See your 5-hour and 7-day limits: connect Claude Code's status line").child(icon("plug", 12, p.accent)).child("connect Claude"), () => a.open("settings/general"))
 	});
 	if (s.sevenDay && m.sevenDay) out.push(fuelItem(m.sevenDay, p, cfg, withResets && s.resetTimes));
 	if (s.context && m.context) {
@@ -9912,8 +10086,8 @@ const PANEL_MARGIN = {
 	bottom: 40,
 	top: 8
 };
-/** How tall Settings is before Claude's page, which it's as tall as, was first drawn. */
-const SETTINGS_HEIGHT = 700;
+/** The top bar and the menu, which Settings' content scrolls between. */
+const BARS = SIZE.header + SIZE.menu;
 /** Herdr's own frame around a window, on each side. */
 const FRAME = 1;
 /** A window this far off its place opens again in it, once a second at most. */
@@ -9928,17 +10102,14 @@ const SETUP_NOTE_MS = 6e4;
 /** How long "Copied …" shows. */
 const FLASH_MS = 2500;
 /**
-* The page the panel showed last, the limit its glide chart shows and Settings'
-* tab, shared by every copy; the first two are kept across restarts (ui.json).
+* The page the panel showed last and the limit its glide chart shows, shared
+* by every copy and kept across restarts (ui.json).
 */
 let lastPage = "claude";
 let glideSpan = "fiveHour";
 /** The fuel saver hidden with its ×: the limit and reset it was for. */
 let hiddenSaver = null;
 let uiRead = false;
-let settingsTab = "general";
-/** Claude's page's height as last drawn: Settings is as tall. */
-let claudeHeight = SETTINGS_HEIGHT;
 /** Null while it's closed. */
 let panel = null;
 /** When the panel's window last moved back into its place. */
@@ -9988,7 +10159,7 @@ function dotFor(cfg) {
 }
 /** Opens the panel on `page` next time too; Settings isn't one it opens on by itself. */
 function remember(page) {
-	if (page === "settings" || page === lastPage) return;
+	if (!isHomePage(page) || page === lastPage) return;
 	lastPage = page;
 	saveUi({ panelTab: page });
 }
@@ -10029,8 +10200,12 @@ var Cockpit = class extends View {
 	inWindow = false;
 	/** Where this window opened; null when it opened unseen, to be measured. */
 	at = null;
+	/** How tall a page it opened there for, logical px. */
+	opened = null;
 	/** How tall the page was drawn, logical px; the same goes for `width`. */
 	height = null;
+	/** How tall Settings is with all of its content on screen; null until that was drawn. */
+	natural = null;
 	/**
 	* Has the keyboard once you've clicked in the panel's window, never before:
 	* it opens without taking your keys from the terminal. Esc closes it then.
@@ -10059,6 +10234,8 @@ var Cockpit = class extends View {
 		this.picked = isPage(given.page) ? given.page : null;
 		this.inWindow = given.window === true;
 		this.at = cornerFrom(given.at);
+		this.opened = typeof given.height === "number" ? given.height : null;
+		this.natural = this.opened;
 		this.overlay = typeof given.overlay === "string" ? given.overlay : null;
 		if (this.overlay !== null) {
 			if (!this.inWindow && panel !== null) {
@@ -10180,7 +10357,6 @@ var Cockpit = class extends View {
 			this.shut();
 			return;
 		}
-		if (page === "settings") settingsTab = "general";
 		this.show(page, page);
 	}
 	/** Opens the panel on `page`, or turns the open one to it; `by` is the status bar item's page. */
@@ -10196,15 +10372,10 @@ var Cockpit = class extends View {
 		closeReplaced();
 	}
 	/** Turns this panel to another page, from the menu or a link. */
-	go(page, cx, tab = null) {
+	go(page, cx) {
 		const from = this.page;
 		if (this.left || page === from) return;
-		if (from === "settings") hub.clearMessage();
-		if (page === "settings") {
-			if (tab !== null) settingsTab = tab;
-			else if (updater.waiting) settingsTab = "general";
-			else if (from === "network" || from === "dates") settingsTab = from;
-		}
+		if (from === "settings/general") hub.clearMessage();
 		this.dropdown = null;
 		remember(page);
 		if (this.inWindow) {
@@ -10212,6 +10383,7 @@ var Cockpit = class extends View {
 			return;
 		}
 		this.picked = page;
+		this.natural = null;
 		cx.notify();
 	}
 	/**
@@ -10246,7 +10418,8 @@ var Cockpit = class extends View {
 				role: "panel",
 				page,
 				window: true,
-				at
+				at,
+				height
 			}
 		});
 		const spot = panel?.spot ?? null;
@@ -10261,12 +10434,13 @@ var Cockpit = class extends View {
 			takesKeys
 		};
 	}
-	/** Where a panel `height` tall belongs: just above the status bar, or where it was dragged. */
+	/** Where a panel this tall, if there's room, belongs: just above the status bar, or where it was dragged. */
 	placeFor(height) {
-		return windowCorner({
+		const size = {
 			width: PANEL_WIDTH,
-			height
-		}, this.windowSize, this.zoom(), PANEL_MARGIN, panel?.spot ?? null);
+			height: Math.min(height, this.room())
+		};
+		return windowCorner(size, this.windowSize, this.zoom(), PANEL_MARGIN, panel?.spot ?? null);
 	}
 	lookAround() {
 		try {
@@ -10282,12 +10456,26 @@ var Cockpit = class extends View {
 		const { height } = this.windowSize;
 		return this.role === "panel" && !this.inWindow ? dialogRoom(height, this.zoom(), FRAME) : roomFor(height, this.zoom(), PANEL_MARGIN);
 	}
-	/** The page was laid out `height` tall. */
-	measured(height) {
-		if (this.dropdown !== null || this.left) return;
-		this.height = height;
-		if (this.page === "claude") claudeHeight = height;
-		if (!this.inWindow) return;
+	/** How tall the page is, logical px: a home page as it was drawn, Settings as its content. */
+	get tall() {
+		return isHomePage(this.page) ? this.height : this.natural;
+	}
+	/**
+	* How tall to draw Settings: as its content, if there's room. Null draws it
+	* without a set height, to find out. A window that has to move for another
+	* height keeps its own until it opened again: grown where it is, it would
+	* hang over the status bar.
+	*/
+	settingsHeight() {
+		const { at, opened, natural } = this;
+		if (natural === null) return null;
+		const moves = at !== null && Math.abs(this.placeFor(natural).y - at.y) > REFIT_PX;
+		return Math.min(moves && opened !== null ? opened : natural, this.room());
+	}
+	/** The page was laid out: puts its window in its place, now that its height is known. */
+	measured() {
+		const height = this.tall;
+		if (height === null || this.dropdown !== null || this.left || !this.inWindow) return;
 		if (this.unseen) {
 			this.open(this.page, height);
 			return;
@@ -10305,15 +10493,17 @@ var Cockpit = class extends View {
 	* can't move itself. Asked every second as well, for what this left undone.
 	*/
 	refit() {
-		if (this.at === null || this.height === null || this.left) return;
+		if (this.at === null || this.left) return;
 		if (this.dropdown !== null || this.pressedFrom !== null) return;
 		this.lookAround();
-		const to = this.placeFor(this.height);
+		const height = this.tall;
+		if (height === null) return;
+		const to = this.placeFor(height);
 		if (Math.max(Math.abs(to.x - this.at.x), Math.abs(to.y - this.at.y)) <= REFIT_PX) return;
 		const now = Date.now();
 		if (now - refitAt < REFIT_MS) return;
 		refitAt = now;
-		this.open(this.page, this.height);
+		this.open(this.page, height);
 	}
 	/** Opens the notes of the version just installed, or of the newest one out. */
 	whatsNew() {
@@ -10365,7 +10555,7 @@ var Cockpit = class extends View {
 			connect: (cx) => {
 				hub.job(this, cx, async (cx) => {
 					await hub.prepare("connect");
-					this.go("settings", cx, "general");
+					this.go("settings/general", cx);
 				}, () => hub.connectEnded());
 			},
 			hideSetup: (cx) => {
@@ -10487,7 +10677,7 @@ var Cockpit = class extends View {
 				open: (url) => {
 					if (!hub.demo) hub.openUrl(url);
 				},
-				settings: (cx) => this.go("settings", cx, "dates")
+				settings: (cx) => this.go("settings/dates", cx)
 			}
 		};
 	}
@@ -10505,10 +10695,6 @@ var Cockpit = class extends View {
 			},
 			close: this.inWindow ? () => this.shut() : null,
 			go: (page, cx) => this.go(page, cx),
-			tab: (tab, cx) => {
-				settingsTab = tab;
-				cx.notify();
-			},
 			set: (cx, path, value) => {
 				hub.job(this, cx, () => hub.setConfig(path, value));
 			},
@@ -10548,7 +10734,7 @@ var Cockpit = class extends View {
 		}, net.light(hub.config.net.light), dotFor(cfg)).on_size_change(onSize);
 		if (panel?.id === this.overlay) panel.page = this.page;
 		const { page, keys } = this;
-		const el = withPresses(() => keys?.focus(), () => page === "settings" ? this.settingsPage(p) : this.homePage(page, cfg, p));
+		const el = withPresses(() => keys?.focus(), () => isHomePage(page) ? this.homePage(page, cfg, p) : this.settingsPage(page, p));
 		return (keys === null ? el : el.track_focus(keys).on_key_down((e, cx) => {
 			if (e.keystroke !== "escape") return;
 			cx.stop_propagation();
@@ -10576,11 +10762,13 @@ var Cockpit = class extends View {
 			};
 		}).on_size_change((size, cx) => {
 			onSize(size, cx);
-			this.measured(size.height / zoom);
+			if (this.dropdown === null) this.height = size.height / zoom;
+			this.measured();
 		});
 	}
-	/** Settings, as tall as Claude's page. */
-	settingsPage(p) {
+	/** Settings' list, or one of its groups. */
+	settingsPage(page, p) {
+		const zoom = this.zoom();
 		return renderSettings({
 			config: hub.config,
 			warnings: hub.warnings,
@@ -10596,7 +10784,7 @@ var Cockpit = class extends View {
 				} : null,
 				busy: hub.setupBusy
 			},
-			tab: settingsTab,
+			group: groupOf(page),
 			update: updater.state,
 			updateWaiting: updater.waiting,
 			ownDates: {
@@ -10606,7 +10794,18 @@ var Cockpit = class extends View {
 				problems: hub.ownDates.problems,
 				copied: Date.now() - this.copiedAt < FLASH_MS
 			}
-		}, p, this.settingsActions(), Math.min(this.room(), claudeHeight));
+		}, p, this.settingsActions(), {
+			height: this.settingsHeight(),
+			room: this.room(),
+			scrolls: this.natural !== null && this.natural > this.room(),
+			measured: (content, cx) => {
+				const natural = Math.ceil(content / zoom) + BARS;
+				if (natural === this.natural) return;
+				this.natural = natural;
+				cx.notify();
+				this.measured();
+			}
+		});
 	}
 	/** Claude's page, Network or Dates. */
 	homePage(page, cfg, p) {

@@ -380,7 +380,7 @@ function setupCard(m: Model, s: SetupState, p: Palette, a: PanelActions): Native
           iconButton(
             "hide-setup",
             "close",
-            "Hide this card (Settings → Panel → Setup card)",
+            "Hide this card (Settings → General → Setup card)",
             p,
             (cx) => a.hideSetup(cx),
           ),

@@ -52,7 +52,7 @@ or off.
   - `7d` fuel and its reset, `ctx 64%` for the focused agent;
   - spare fuel, green like a light: "spare 58%" when at least 40% of the 5-hour limit is
     left within 30 minutes of its reset (or of the 7-day one within a day), and this speed
-    won't use it up (Settings → Fuel);
+    won't use it up (Settings → Limits);
   - lit warning lights as a colored dot and a lowercase word ("wait"; HOLD adds when its
     agent goes on: "hold 16:40"); RUNAWAY, WAIT and HOLD jump to their agent when
     clicked, STATUS opens the status page.
@@ -81,7 +81,7 @@ or off.
   - fuel: 5-hour and 7-day side by side, each with its value ("65% left"), a 6px bar, the
     reset and the pace ("empty by Sat at this pace", amber), or near a reset with fuel
     that would go unused, "58% to spare: use it before the reset" in green;
-  - fuel saver (Settings → Panel → Fuel saver, on): while a limit runs dry before its
+  - fuel saver (Settings → Limits → Fuel saver, on): while a limit runs dry before its
     reset (and isn't used up yet), a line in a faint amber box under the gauges: "Make it
     last:" and the agent using the most (by tokens a minute over the runaway window, or
     else by 5-hour share), then a button for the next model down (Fable → Opus → Sonnet →
@@ -99,7 +99,7 @@ or off.
   - the usual window: Cockpit samples the 5-hour limit as it's reported (when it moves,
     and every 5 minutes) into `data/cockpit/windows.json` (times and percentages only, the
     last 30 windows), and draws the median of the finished windows it saw from near their
-    opening, once there are 3 (Settings → Panel → Usual window);
+    opening, once there are 3 (Settings → Limits → Usual window);
   - the weekly glide path: with both limits known, a "5-hour | Weekly" segmented control
     takes the place of "· 5-hour" after the title (the last one used is kept in
     `data/cockpit/ui.json`). Weekly is the same chart over the 7-day window: a faint
@@ -110,7 +110,7 @@ or off.
     before); and the projection at the average pace since the week opened, as the 7-day
     gauge's note goes by. Before Cockpit has seen the start of the week, the line starts
     where it first saw it, and the mark's tooltip says since when;
-  - daily use (Settings → Panel → Daily use, on): a third choice, "14 days", on the same
+  - daily use (Settings → Limits → Daily use, on): a third choice, "14 days", on the same
     switch (the only one shown when no limit is known; the title then reads "Daily use",
     and the title keeps 62px either way, so the switch stays put). A bar a day for the last
     14 days, 4px apart, as tall as the day's tokens against the busiest day (counted as the
@@ -199,18 +199,32 @@ or off.
   run only when that fails. Clicking it opens the Network page.
 - **Setup card** at the top of the panel until both are done: "Put Cockpit in your status
   bar" with Add, and "Connect Claude Code" with Connect…; each turns into a tick. An ×
-  hides it (Settings → Panel → Setup card).
-- **Settings** (the menu's last page, as tall as Claude's), with tabs under its top bar:
-  General (Claude Code's connection with Connect…/Disconnect… and a preview of the change;
-  the status bar placement with Add or Remove; Updates; Display; Refresh; the config
-  file's path and "Reset to defaults"), Status bar, Panel (with Agent columns), Gauges (Speed, Fuel,
-  Context), Lights (Warning lights; Runaway, wait and status), Network (Ping chart, NET
-  light, Hide external IP, off by default) and Dates (Calendars: Persian, Swedish and UK,
-  each off until picked; Kinds of date: Days off, Flag and national days, Traditions and
-  food days (off by default), People's days; In the status bar: Dot for today and
-  tomorrow; Your own dates: Create dates.json, then the file's path with Copy path, how
-  many dates work, and "Problems in dates.json"). Every row explains itself in a tooltip.
-  Opened from the Network or Dates page, it opens on that tab.
+  hides it (Settings → General → Setup card).
+- **Settings** (the menu's last page): a list of groups, one for each thing Cockpit shows,
+  each a name, a line on what's in it and an arrow, with "Problems in config.json" under
+  them. A group is a page of its own with an arrow back to the list before its name; Settings
+  in the menu always opens the list. Its rows go by where they show, "Status bar" and
+  "Panel", then "How it works", and each explains itself in a tooltip. A group taller than
+  there's room for scrolls, with a bar that stays visible. New kinds of thing get a group of
+  their own:
+  - Speed: the tape in either place, each agent's speed, the unit, what counts, the average,
+    the tape's scale and the speed limit line;
+  - Limits: the 5-hour and 7-day gauges, glide-slope mark, range, resets, fuel saver, the
+    charts, the 5-hour share, what's left or used, the run-dry estimate, amber and red, spare
+    fuel;
+  - Agents: the agent list, its columns and order, whose context shows, amber and red for it,
+    and hiding agents' names;
+  - Warning lights: in either place, which lights, and what sets off RUNAWAY, WAIT and
+    STATUS, with Resume at reset;
+  - Network: NET light, Ping chart and Hide external IP (off by default);
+  - Dates: Calendars (Persian, Swedish and UK, each off until picked), Kinds of date (Days
+    off, Flag and national days, Traditions and food days (off by default), People's days),
+    Dot for today and tomorrow, and Your own dates: Create dates.json, then the file's path
+    with Copy path, how many dates work, and "Problems in dates.json";
+  - General: Claude Code's connection with Connect…/Disconnect… and a preview of the change,
+    the status bar placement with Add or Remove, Updates, Look (clock, reset times,
+    color-blind palette, bar animation), Smart strip, Quiet while idle, Setup card, Refresh
+    every, and the config file's path with "Reset to defaults".
 
 ## How it behaves
 
@@ -249,7 +263,7 @@ or off.
   (every 30 s when none does); limits update the moment Claude Code reports them.
 - A click on the strip opens the panel on the page of what was clicked: the gauges' is
   Claude, whatever page was shown last, the NET light's Network, the dates dot's Dates and
-  "connect Claude"'s Settings. A second click on the same item closes the panel, wherever the
+  "connect Claude"'s Settings → General. A second click on the same item closes the panel, wherever the
   menu went since, and so does a click on an item whose page is already showing. "Cockpit"
   in the command palette and `cockpit.panel` open the page shown last.
 - The panel opens without taking the keyboard from the terminal. A click anywhere in it
@@ -258,11 +272,11 @@ or off.
   agent gives it to that agent's pane.
 - The window can be dragged; its controls don't start a drag.
 - The menu stays put while pages change, though Herdr keeps a window's top edge and makes it
-  as tall as what's in it. So every page is a window of its own, opened twice: first unseen
-  (no frame, invisible) to be measured, then where that height puts its bottom edge; the
-  window before it closes once the new one shows. A dragged panel keeps its own bottom edge.
-  The panel moves back into place the same way, once a second at most, when its height,
-  Herdr's window or the zoom changes.
+  as tall as what's in it. So every page, each group of Settings too, is a window of its own,
+  opened twice: first unseen (no frame, invisible) to be measured, then where that height
+  puts its bottom edge; the window before it closes once the new one shows. A dragged panel
+  keeps its own bottom edge. The panel moves back into place the same way, once a second at
+  most, when its height, Herdr's window or the zoom changes.
 - When the 5-hour window resets, Claude Code drops it from idle sessions' status lines;
   Cockpit keeps the last window it saw (in `data/cockpit/limits.json`) and shows it full,
   "new window", until a session reports the next one.
@@ -286,8 +300,8 @@ or off.
 - Settings' card says "Cockpit 0.2.0" and "Up to date · checked 14:02", "0.3.0 is out: …",
   "Installing 0.3.0…", "Updated from 0.1.0", "Couldn't update to 0.3.0: …" (red, Try
   again), "No releases yet" or "Couldn't reach GitHub"; Check now, Update now and What's new
-  buttons. While an update waits for a click or failed, Settings in the panel's menu has an
-  amber dot, and Settings opens on General.
+  buttons. While an update waits for a click or failed, an amber dot on Settings in the
+  panel's menu and on General in its list leads there.
 - **Dates** come from rules (`when`, listed in `src/core/dates.ts`), worked out on the
   computer: a fixed date, days from Easter Sunday, a date in the Persian calendar (its new
   year worked out by Cockpit), the first such weekday on or after a date, the Nth or last
@@ -306,7 +320,7 @@ or off.
 
 - **Layout:** a `row` in place of `status`: `workspace-status`, then `cockpit` with
   `props.role = "strip"`. The panel is `openOverlay({ kind: "window", at,
-  props: { role: "panel", page, window: true, at } })`; `mod.open` shows it as a dialog.
+  props: { role: "panel", page, window: true, at, height } })`; `mod.open` shows it as a dialog.
 - **Mod:** `mods/cockpit/main.js` is built from TypeScript in `src/`. One shared engine
   (`src/host/hub.ts`) reads the data; one copy at a time owns it, and the others redraw when
   it publishes.
@@ -367,6 +381,10 @@ or off.
   a click, and then ignores `at`.
 - A dialog is cut off at 85% of the height of Herdr's window, its frame included (measured):
   the panel keeps under that, or its menu would be what's cut off.
+- A scroll area needs a set height, with none it lays out at zero: Settings is drawn without
+  one first, and then as tall as its content was. While it's open its content is measured
+  inside the scroll area, and a change of height opens the window again rather than growing
+  it over the status bar.
 - Herdr keeps a window drag's moves and its release to itself. The first mouse move after it
   tells where the window went: `position` less `local_position` is the page's corner.
 - Herdr's QuickJS has no `Intl`, `TextEncoder` or `structuredClone`, and
@@ -410,7 +428,8 @@ or off.
   connecting.
 - Clicking the strip's gauges opens the panel above it on Claude's page; a second click
   closes it.
-- Changing pages leaves the menu where it is, and there's never a moment without the panel.
+- Changing pages, groups of Settings too, leaves the menu where it is, and there's never a
+  moment without the panel.
 - The glide chart's switch shows the week day by day, at the same height, and the panel
   opens on the one picked last.
 - Switching an item off in Settings removes it at once and writes `config.json`. Editing

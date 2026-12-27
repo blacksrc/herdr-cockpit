@@ -246,7 +246,7 @@ function items(
           .tooltip("See your 5-hour and 7-day limits: connect Claude Code's status line")
           .child(icon("plug", 12, p.accent))
           .child("connect Claude"),
-        () => a.open("settings"),
+        () => a.open("settings/general"),
       ),
     });
   }

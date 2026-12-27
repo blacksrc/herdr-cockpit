@@ -49,8 +49,16 @@ import { renderStrip } from "./ui/strip.ts";
 import { withPresses } from "./ui/parts.ts";
 import { palette, type Palette } from "./ui/theme.ts";
 import { SIZE } from "./ui/tokens.ts";
-import { glideMs, type CockpitConfig, type SettingsTab } from "./core/config.ts";
-import { clickCloses, isPage, type HomePage, type Page, type Shown } from "./core/pages.ts";
+import { glideMs, type CockpitConfig } from "./core/config.ts";
+import {
+  clickCloses,
+  groupOf,
+  isHomePage,
+  isPage,
+  type HomePage,
+  type Page,
+  type Shown,
+} from "./core/pages.ts";
 import {
   cornerFrom,
   dialogRoom,
@@ -63,8 +71,8 @@ import {
 const PANEL_WIDTH = SIZE.panelWidth;
 /** Gaps between the panel window and the edges of Herdr's window: room for the status bar below it. */
 const PANEL_MARGIN = { right: 10, bottom: 40, top: 8 } as const;
-/** How tall Settings is before Claude's page, which it's as tall as, was first drawn. */
-const SETTINGS_HEIGHT = 700;
+/** The top bar and the menu, which Settings' content scrolls between. */
+const BARS = SIZE.header + SIZE.menu;
 /** Herdr's own frame around a window, on each side. */
 const FRAME = 1;
 /** A window this far off its place opens again in it, once a second at most. */
@@ -79,17 +87,14 @@ const SETUP_NOTE_MS = 60_000;
 /** How long "Copied …" shows. */
 const FLASH_MS = 2500;
 /**
- * The page the panel showed last, the limit its glide chart shows and Settings'
- * tab, shared by every copy; the first two are kept across restarts (ui.json).
+ * The page the panel showed last and the limit its glide chart shows, shared
+ * by every copy and kept across restarts (ui.json).
  */
 let lastPage: HomePage = "claude";
 let glideSpan: GlideSpan = "fiveHour";
 /** The fuel saver hidden with its ×: the limit and reset it was for. */
 let hiddenSaver: string | null = null;
 let uiRead = false;
-let settingsTab: SettingsTab = "general";
-/** Claude's page's height as last drawn: Settings is as tall. */
-let claudeHeight = SETTINGS_HEIGHT;
 /** The open panel, whichever copy draws it: what it shows, and in which overlay. */
 interface OpenPanel extends Shown {
   id: string;
@@ -158,7 +163,7 @@ function dotFor(cfg: CockpitConfig): DatesDot | null {
 
 /** Opens the panel on `page` next time too; Settings isn't one it opens on by itself. */
 function remember(page: Page): void {
-  if (page === "settings" || page === lastPage) return;
+  if (!isHomePage(page) || page === lastPage) return;
   lastPage = page;
   saveUi({ panelTab: page });
 }
@@ -202,8 +207,12 @@ export default class Cockpit extends View implements HubView {
   private inWindow = false;
   /** Where this window opened; null when it opened unseen, to be measured. */
   private at: Corner | null = null;
+  /** How tall a page it opened there for, logical px. */
+  private opened: number | null = null;
   /** How tall the page was drawn, logical px; the same goes for `width`. */
   private height: number | null = null;
+  /** How tall Settings is with all of its content on screen; null until that was drawn. */
+  private natural: number | null = null;
   /**
    * Has the keyboard once you've clicked in the panel's window, never before:
    * it opens without taking your keys from the terminal. Esc closes it then.
@@ -230,6 +239,8 @@ export default class Cockpit extends View implements HubView {
     this.picked = isPage(given.page) ? given.page : null;
     this.inWindow = given.window === true;
     this.at = cornerFrom(given.at);
+    this.opened = typeof given.height === "number" ? given.height : null;
+    this.natural = this.opened;
     this.overlay = typeof given.overlay === "string" ? given.overlay : null;
     if (this.overlay !== null) {
       // One panel at a time: the palette's dialog closes the window it's opened over.
@@ -378,8 +389,6 @@ export default class Cockpit extends View implements HubView {
       this.shut();
       return;
     }
-    // "connect Claude": its card is on General.
-    if (page === "settings") settingsTab = "general";
     this.show(page, page);
   }
 
@@ -398,16 +407,11 @@ export default class Cockpit extends View implements HubView {
   }
 
   /** Turns this panel to another page, from the menu or a link. */
-  private go(page: Page, cx: Context | AsyncContext, tab: SettingsTab | null = null): void {
+  private go(page: Page, cx: Context | AsyncContext): void {
     const from = this.page;
     if (this.left || page === from) return;
-    if (from === "settings") hub.clearMessage();
-    if (page === "settings") {
-      if (tab !== null) settingsTab = tab;
-      // The menu's dot is about an update: its card is on General.
-      else if (updater.waiting) settingsTab = "general";
-      else if (from === "network" || from === "dates") settingsTab = from;
-    }
+    // What Claude's card on it said last is old news.
+    if (from === "settings/general") hub.clearMessage();
     this.dropdown = null;
     remember(page);
     if (this.inWindow) {
@@ -415,6 +419,7 @@ export default class Cockpit extends View implements HubView {
       return;
     }
     this.picked = page;
+    this.natural = null;
     cx.notify();
   }
 
@@ -439,7 +444,7 @@ export default class Cockpit extends View implements HubView {
         ? // At the bottom, out of the pointer's way, and without a frame to see.
           { width: PANEL_WIDTH - 2 * FRAME, frame: "none", at: { x: 0, y: this.windowSize.height } }
         : { width: PANEL_WIDTH, at }),
-      props: { role: "panel", page, window: true, at },
+      props: { role: "panel", page, window: true, at, height },
     });
     const spot = panel?.spot ?? null;
     const takesKeys = panel?.keys?.is_focused() ?? panel?.takesKeys ?? false;
@@ -447,9 +452,9 @@ export default class Cockpit extends View implements HubView {
     panel = { id, page, by, spot, keys: null, takesKeys };
   }
 
-  /** Where a panel `height` tall belongs: just above the status bar, or where it was dragged. */
+  /** Where a panel this tall, if there's room, belongs: just above the status bar, or where it was dragged. */
   private placeFor(height: number): Corner {
-    const size = { width: PANEL_WIDTH, height };
+    const size = { width: PANEL_WIDTH, height: Math.min(height, this.room()) };
     return windowCorner(size, this.windowSize, this.zoom(), PANEL_MARGIN, panel?.spot ?? null);
   }
 
@@ -474,13 +479,29 @@ export default class Cockpit extends View implements HubView {
       : roomFor(height, this.zoom(), PANEL_MARGIN);
   }
 
-  /** The page was laid out `height` tall. */
-  private measured(height: number): void {
+  /** How tall the page is, logical px: a home page as it was drawn, Settings as its content. */
+  private get tall(): number | null {
+    return isHomePage(this.page) ? this.height : this.natural;
+  }
+
+  /**
+   * How tall to draw Settings: as its content, if there's room. Null draws it
+   * without a set height, to find out. A window that has to move for another
+   * height keeps its own until it opened again: grown where it is, it would
+   * hang over the status bar.
+   */
+  private settingsHeight(): number | null {
+    const { at, opened, natural } = this;
+    if (natural === null) return null;
+    const moves = at !== null && Math.abs(this.placeFor(natural).y - at.y) > REFIT_PX;
+    return Math.min(moves && opened !== null ? opened : natural, this.room());
+  }
+
+  /** The page was laid out: puts its window in its place, now that its height is known. */
+  private measured(): void {
+    const height = this.tall;
     // An open dropdown stretches a short panel for a moment.
-    if (this.dropdown !== null || this.left) return;
-    this.height = height;
-    if (this.page === "claude") claudeHeight = height;
-    if (!this.inWindow) return;
+    if (height === null || this.dropdown !== null || this.left || !this.inWindow) return;
     if (this.unseen) {
       this.open(this.page, height);
       return;
@@ -499,15 +520,17 @@ export default class Cockpit extends View implements HubView {
    * can't move itself. Asked every second as well, for what this left undone.
    */
   private refit(): void {
-    if (this.at === null || this.height === null || this.left) return;
+    if (this.at === null || this.left) return;
     if (this.dropdown !== null || this.pressedFrom !== null) return;
     this.lookAround();
-    const to = this.placeFor(this.height);
+    const height = this.tall;
+    if (height === null) return;
+    const to = this.placeFor(height);
     if (Math.max(Math.abs(to.x - this.at.x), Math.abs(to.y - this.at.y)) <= REFIT_PX) return;
     const now = Date.now();
     if (now - refitAt < REFIT_MS) return;
     refitAt = now;
-    this.open(this.page, this.height);
+    this.open(this.page, height);
   }
 
   /** Opens the notes of the version just installed, or of the newest one out. */
@@ -566,7 +589,7 @@ export default class Cockpit extends View implements HubView {
           async (cx) => {
             await hub.prepare("connect");
             // Last: a page of another height closes this copy, and its work with it.
-            this.go("settings", cx, "general");
+            this.go("settings/general", cx);
           },
           () => hub.connectEnded(),
         );
@@ -683,7 +706,7 @@ export default class Cockpit extends View implements HubView {
       open: (url) => {
         if (!hub.demo) void hub.openUrl(url);
       },
-      settings: (cx) => this.go("settings", cx, "dates"),
+      settings: (cx) => this.go("settings/dates", cx),
     };
     return { view: datesMemo.view, actions };
   }
@@ -702,10 +725,6 @@ export default class Cockpit extends View implements HubView {
       },
       close: this.inWindow ? () => this.shut() : null,
       go: (page, cx) => this.go(page, cx),
-      tab: (tab, cx) => {
-        settingsTab = tab;
-        cx.notify();
-      },
       set: (cx, path, value) => {
         hub.job(this, cx, () => hub.setConfig(path, value));
       },
@@ -771,7 +790,7 @@ export default class Cockpit extends View implements HubView {
     const { page, keys } = this;
     const el = withPresses(
       () => keys?.focus(),
-      () => (page === "settings" ? this.settingsPage(p) : this.homePage(page, cfg, p)),
+      () => (isHomePage(page) ? this.homePage(page, cfg, p) : this.settingsPage(page, p)),
     );
     const keyed =
       keys === null
@@ -806,12 +825,14 @@ export default class Cockpit extends View implements HubView {
       })
       .on_size_change((size, cx) => {
         onSize(size, cx);
-        this.measured(size.height / zoom);
+        if (this.dropdown === null) this.height = size.height / zoom;
+        this.measured();
       });
   }
 
-  /** Settings, as tall as Claude's page. */
-  private settingsPage(p: Palette): NativeElement {
+  /** Settings' list, or one of its groups. */
+  private settingsPage(page: Page, p: Palette): NativeElement {
+    const zoom = this.zoom();
     return renderSettings(
       {
         config: hub.config,
@@ -828,7 +849,7 @@ export default class Cockpit extends View implements HubView {
               : null,
           busy: hub.setupBusy,
         },
-        tab: settingsTab,
+        group: groupOf(page),
         update: updater.state,
         updateWaiting: updater.waiting,
         ownDates: {
@@ -841,7 +862,18 @@ export default class Cockpit extends View implements HubView {
       },
       p,
       this.settingsActions(),
-      Math.min(this.room(), claudeHeight),
+      {
+        height: this.settingsHeight(),
+        room: this.room(),
+        scrolls: this.natural !== null && this.natural > this.room(),
+        measured: (content, cx) => {
+          const natural = Math.ceil(content / zoom) + BARS;
+          if (natural === this.natural) return;
+          this.natural = natural;
+          cx.notify();
+          this.measured();
+        },
+      },
     );
   }
 

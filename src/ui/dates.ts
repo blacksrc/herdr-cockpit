@@ -1,6 +1,6 @@
 // The Dates page: the next four weeks of the calendars picked in Settings, a
 // lane each, and the next dates in a list. Like the Network page it isn't about
-// Claude, and it has its own Settings tab.
+// Claude, and it has its own group in Settings.
 
 import { div, type Context, type NativeElement } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -12,7 +12,7 @@ import { SPACE, TEXT } from "./tokens.ts";
 export interface DatesActions {
   /** Looks a date up on the web. */
   open(url: string): void;
-  /** Opens Settings on its Dates tab. */
+  /** Opens Settings on its Dates group. */
   settings(cx: Context): void;
 }
 

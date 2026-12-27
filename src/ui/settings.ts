@@ -1,17 +1,18 @@
-// Settings, inside the panel: connecting Claude Code, a switch for every
-// instrument, and the other options. Every change is saved to config.json at
-// once; what the screen doesn't show can be set in that file.
+// Settings, inside the panel: a list of groups, one for each thing Cockpit
+// shows, and a page for each with its switches and choices. Connecting Claude
+// Code, the status bar and updates are on General. Every change is saved to
+// config.json at once; what the screen doesn't show can be set in that file.
 
 import { div, type Context, type NativeElement } from "gpui-kit";
-import { h_flex, v_flex } from "gpui-base";
+import { h_flex, Scrollbar, v_flex } from "gpui-base";
 import {
+  fieldFor,
   getAt,
-  sections,
-  SETTINGS_TABS,
+  SETTINGS_GROUPS,
   type Choice,
   type CockpitConfig,
   type Field,
-  type SettingsTab,
+  type SettingsGroup,
 } from "../core/config.ts";
 import { stackChoices } from "../core/fit.ts";
 import { PAGE_NAMES, type Page } from "../core/pages.ts";
@@ -20,6 +21,9 @@ import type { UpdateInfo } from "../host/update.ts";
 import { formatMoment } from "../core/format.ts";
 import {
   button,
+  control,
+  icon,
+  iconButton,
   mono,
   pageMenu,
   pageTitle,
@@ -27,14 +31,15 @@ import {
   segmented,
   toggle,
   topBar,
+  UPDATE_WAITS,
+  updateDot,
 } from "./parts.ts";
 import { type Palette } from "./theme.ts";
 import { RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
 
 export interface SettingsActions {
-  /** Shows another page, from the menu. */
+  /** Shows another page: from the menu, a group, or the list of them. */
   go(page: Page, cx: Context): void;
-  tab(tab: SettingsTab, cx: Context): void;
   /** Null when the panel isn't a window (a dialog closes with Esc). */
   close: (() => void) | null;
   set(cx: Context, path: string, value: unknown): void;
@@ -80,11 +85,24 @@ export interface SettingsInfo {
   connected: boolean | null;
   configFile: string;
   placement: PlacementInfo;
-  tab: SettingsTab;
+  /** The group that's open; null for the list of them. */
+  group: SettingsGroup | null;
   update: UpdateInfo;
-  /** A Cockpit update waits for a click, or failed: a dot on Settings in the menu. */
+  /** A Cockpit update waits for a click, or failed: a dot on Settings in the menu, and on General. */
   updateWaiting: boolean;
   ownDates: OwnDatesInfo;
+}
+
+/** How tall the page is. Its content scrolls, and a scroll area needs a set height. */
+export interface SettingsSize {
+  /** Null until its content was measured: then the page is as tall as that. */
+  height: number | null;
+  /** The most there's room for. */
+  room: number;
+  /** There's more than fits: a bar beside it says so. */
+  scrolls: boolean;
+  /** Told how tall its content is, between the top bar and the menu, window px. */
+  measured(content: number, cx: Context): void;
 }
 
 function label(f: Field, p: Palette): NativeElement {
@@ -183,6 +201,7 @@ function claudeCard(info: SettingsInfo, p: Palette, a: SettingsActions): NativeE
     .bg(p.raised)
     .child(
       h_flex()
+        .min_h(SIZE.button)
         .gap(SPACE.md)
         .items_center()
         .child(
@@ -258,6 +277,7 @@ function statusBarCard(s: PlacementInfo, p: Palette, a: SettingsActions): Native
     .bg(p.raised)
     .child(
       h_flex()
+        .min_h(SIZE.button)
         .gap(SPACE.md)
         .items_center()
         .child(
@@ -385,6 +405,7 @@ function updateCard(
     .bg(p.raised)
     .child(
       h_flex()
+        .min_h(SIZE.button)
         .gap(SPACE.md)
         .items_center()
         .child(div().size(8).flex_none().rounded(4).bg(dot))
@@ -475,136 +496,180 @@ function ownDatesCard(o: OwnDatesInfo, p: Palette, a: SettingsActions): NativeEl
     );
 }
 
-/** Settings, `height` tall (the panel's own height, so the window keeps its size); the list scrolls. */
+/** What's wrong in config.json: on the list, where the line about it on Claude's page leads, and on General. */
+function problems(warnings: readonly string[], p: Palette): NativeElement {
+  return v_flex()
+    .id("warnings")
+    .gap(SPACE.xs)
+    .child(
+      div()
+        .text_size(TEXT.section)
+        .font_medium()
+        .text_color(p.warn)
+        .child("Problems in config.json"),
+    )
+    .children(
+      warnings.map((w, i) =>
+        div()
+          .id(`warning-${i}`)
+          .text_size(TEXT.meta)
+          .text_color(p.warn)
+          .whitespace_normal()
+          .child(w),
+      ),
+    );
+}
+
+/** General's foot: where the file is, what only it has, and Reset. */
+function fileNote(info: SettingsInfo, p: Palette, a: SettingsActions): NativeElement {
+  return v_flex()
+    .id("file-note")
+    .gap(SPACE.md)
+    .pt(SPACE.md)
+    .border_t(1)
+    .border_color(p.border)
+    .child(
+      div()
+        .text_size(TEXT.meta)
+        .text_color(p.muted)
+        .whitespace_normal()
+        .child(
+          "A few settings are only in config.json: Claude Code's folder, and how Cockpit learns the speed limit. Edits there apply at once.",
+        ),
+    )
+    .child(mono(info.configFile, TEXT.meta, p.dim).truncate().tooltip(info.configFile))
+    .child(h_flex().child(button("reset", "Reset to defaults", "quiet", p, (cx) => a.reset(cx))));
+}
+
+/** Settings' first page: its groups, each with a line on what's in it. */
+function groupList(info: SettingsInfo, p: Palette, a: SettingsActions): NativeElement {
+  return v_flex()
+    .children(
+      SETTINGS_GROUPS.map((g, i) => {
+        const dot = g.id === "general" && info.updateWaiting;
+        return control(
+          h_flex()
+            .id(`group-${g.id}`)
+            .px(SIZE.pad)
+            .py(SPACE.md)
+            .gap(SPACE.md)
+            .items_center()
+            .when(i > 0, (el) => el.border_t(1).border_color(p.border))
+            .hover((s) => s.bg(p.hover))
+            .when(dot, (el) => el.tooltip(UPDATE_WAITS))
+            .child(
+              v_flex()
+                .flex_1()
+                .min_w(0)
+                .gap(2)
+                .child(div().text_size(TEXT.body).font_medium().child(g.label))
+                .child(div().text_size(TEXT.meta).text_color(p.muted).child(g.about)),
+            )
+            .when(dot, (el) => el.child(updateDot(p)))
+            .child(icon("forward", SIZE.icon, p.dim)),
+          (cx) => a.go(`settings/${g.id}`, cx),
+        );
+      }),
+    )
+    .when(info.warnings.length > 0, (el) =>
+      el.child(
+        div()
+          .px(SIZE.pad)
+          .py(SIZE.pad)
+          .border_t(1)
+          .border_color(p.border)
+          .child(problems(info.warnings, p)),
+      ),
+    );
+}
+
+/** One group: its settings by where they show, with the cards that belong there. */
+function groupPage(
+  group: (typeof SETTINGS_GROUPS)[number],
+  info: SettingsInfo,
+  p: Palette,
+  a: SettingsActions,
+): NativeElement {
+  const general = group.id === "general";
+  return v_flex()
+    .p(SIZE.pad)
+    .gap(20)
+    .when(general, (el) =>
+      el.child(claudeCard(info, p, a)).child(statusBarCard(info.placement, p, a)),
+    )
+    .children(
+      group.parts.map((part) =>
+        v_flex()
+          .id(`part-${part.title}`)
+          .child(sectionTitle(part.title, p))
+          .when(part.title === "Updates", (el) =>
+            el.child(
+              div()
+                .pt(SPACE.xs)
+                .pb(SPACE.sm)
+                .child(updateCard(info.update, info.config, p, a)),
+            ),
+          )
+          .children(
+            part.settings.flatMap((path) => {
+              const field = fieldFor(path);
+              const row = field ? fieldRow(field, info.config, p, a) : null;
+              return row ? [row] : [];
+            }),
+          ),
+      ),
+    )
+    .when(group.id === "dates", (el) => el.child(ownDatesCard(info.ownDates, p, a)))
+    .when(general && info.warnings.length > 0, (el) => el.child(problems(info.warnings, p)))
+    .when(general, (el) => el.child(fileNote(info, p, a)));
+}
+
+/** Settings: the list of its groups, or one of them with an arrow back to the list. */
 export function renderSettings(
   info: SettingsInfo,
   p: Palette,
   a: SettingsActions,
-  height: number,
+  size: SettingsSize,
 ): NativeElement {
-  const tab = SETTINGS_TABS.find((t) => t.id === info.tab) ?? SETTINGS_TABS[0];
-  const shown = new Set(tab?.sections ?? []);
-  const general = info.tab === "general";
-  const order = tab?.sections ?? [];
-  const groups = sections()
-    .filter((s) => shown.has(s.title))
-    .toSorted((x, y) => order.indexOf(x.title) - order.indexOf(y.title))
-    .map((s) => ({
-      title: s.title,
-      rows: s.fields
-        .map((f) => fieldRow(f, info.config, p, a))
-        .filter((r): r is NativeElement => r !== null),
-    }))
-    .filter((g) => g.rows.length > 0);
+  const { height } = size;
+  const group = SETTINGS_GROUPS.find((g) => g.id === info.group);
+  // Named after what they show, so another group starts at its top.
+  const body = `settings-body-${group?.id ?? "groups"}`;
+  const content = v_flex()
+    .id(`${body}-content`)
+    .flex_none()
+    .w_full()
+    .on_size_change((s, cx) => size.measured(s.height, cx))
+    .child(group ? groupPage(group, info, p, a) : groupList(info, p, a));
+  const title = group
+    ? h_flex()
+        .gap(SPACE.xs)
+        .items_center()
+        // The arrow, not the button around it, lines up with what's below.
+        .ml(-SPACE.sm)
+        .child(iconButton("back", "back", "All settings", p, (cx) => a.go("settings", cx)))
+        .child(pageTitle(group.label))
+    : pageTitle(PAGE_NAMES.settings);
 
   return v_flex()
     .id("cockpit-settings")
     .w_full()
-    .h(height)
+    .when(height === null, (el) => el.max_h(size.room))
+    .when(height !== null, (el) => el.h(height ?? size.room))
     .bg(p.popover)
     .rounded(RADIUS.window)
     .text_color(p.foreground)
-    .child(topBar("settings-header", pageTitle(PAGE_NAMES.settings), [div().flex_1()], a.close, p))
-    .child(
-      h_flex()
-        .id("settings-tabs")
-        .flex_none()
-        .px(SIZE.pad)
-        .py(SPACE.md)
-        .border_b(1)
-        .border_color(p.border)
-        .child(
-          segmented(
-            "settings-tab",
-            SETTINGS_TABS.map((t) => ({ value: t.id, label: t.label })),
-            info.tab,
-            p,
-            (v, cx) => {
-              const next = SETTINGS_TABS.find((t) => t.id === v);
-              if (next) a.tab(next.id, cx);
-            },
-          ),
-        ),
-    )
+    .child(topBar("settings-header", title, [div().flex_1()], a.close, p))
     .child(
       v_flex()
-        .id("settings-body")
-        .flex_1()
+        .relative()
         .min_h(0)
-        .overflow_y_scrollbar()
-        .px(SIZE.pad)
-        .pt(SIZE.pad)
-        .pb(SIZE.pad)
-        .gap(20)
-        .when(general, (el) =>
-          el.child(claudeCard(info, p, a)).child(statusBarCard(info.placement, p, a)),
+        .when(height === null, (el) => el.flex_initial().overflow_hidden().child(content))
+        .when(height !== null, (el) =>
+          el.flex_1().child(v_flex().id(body).size_full().overflow_y_scroll().child(content)),
         )
-        .children(
-          groups.map((g) =>
-            v_flex()
-              .id(`group-${g.title}`)
-              .gap(2)
-              .child(sectionTitle(g.title, p))
-              .when(g.title === "Updates", (el) =>
-                el.child(
-                  div()
-                    .pt(SPACE.xs)
-                    .pb(SPACE.sm)
-                    .child(updateCard(info.update, info.config, p, a)),
-                ),
-              )
-              .children(g.rows),
-          ),
-        )
-        .when(info.tab === "dates", (el) => el.child(ownDatesCard(info.ownDates, p, a)))
-        .when(info.warnings.length > 0, (el) =>
-          el.child(
-            v_flex()
-              .id("warnings")
-              .gap(SPACE.xs)
-              .child(
-                div()
-                  .text_size(TEXT.section)
-                  .font_medium()
-                  .text_color(p.warn)
-                  .child("Problems in config.json"),
-              )
-              .children(
-                info.warnings.map((w, i) =>
-                  div()
-                    .id(`warning-${i}`)
-                    .text_size(TEXT.meta)
-                    .text_color(p.warn)
-                    .whitespace_normal()
-                    .child(w),
-                ),
-              ),
-          ),
-        )
-        .when(general, (el) =>
-          el.child(
-            v_flex()
-              .id("file-note")
-              .gap(SPACE.md)
-              .pt(SPACE.md)
-              .border_t(1)
-              .border_color(p.border)
-              .child(
-                div()
-                  .text_size(TEXT.meta)
-                  .text_color(p.muted)
-                  .whitespace_normal()
-                  .child(
-                    "More settings, such as the tape scale, the color thresholds and the Claude Code folder, are in config.json. Edits there apply at once.",
-                  ),
-              )
-              .child(mono(info.configFile, TEXT.meta, p.dim).truncate().tooltip(info.configFile))
-              .child(
-                h_flex().child(
-                  button("reset", "Reset to defaults", "quiet", p, (cx) => a.reset(cx)),
-                ),
-              ),
-          ),
+        .when(size.scrolls, (el) =>
+          el.child(Scrollbar.vertical(body).mode("always").absolute().inset_0()),
         ),
     )
     .child(pageMenu("settings", info.updateWaiting, p, (page, cx) => a.go(page, cx)));

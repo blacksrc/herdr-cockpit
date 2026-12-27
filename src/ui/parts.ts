@@ -15,7 +15,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { fillWidth, markLeft } from "../core/bars.ts";
 import type { Choice } from "../core/config.ts";
 import type { Level, Light } from "../core/model.ts";
-import { PAGE_NAMES, PAGES, type Page } from "../core/pages.ts";
+import { MENU, PAGE_NAMES, type MenuPage } from "../core/pages.ts";
 import { alpha, levelColor, MONO, type Palette } from "./theme.ts";
 import { RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
 
@@ -24,7 +24,7 @@ function glide<E extends NativeElement>(el: E, property: "width" | "left", p: Pa
   return p.glide > 0 ? el.transition(property, { duration: p.glide, easing: "ease-out" }) : el;
 }
 
-export type IconName = "gauge" | "back" | "plug" | "close" | "refresh";
+export type IconName = "gauge" | "back" | "forward" | "plug" | "close" | "refresh";
 
 export function icon(name: IconName, size: number, color: Color): NativeElement {
   return svg(`mods/cockpit/icons/${name}.svg`).size(size).flex_none().text_color(color);
@@ -451,18 +451,26 @@ export function aside(text: string, p: Palette): NativeElement {
   return div().min_w(0).truncate().text_size(TEXT.meta).text_color(p.dim).child(text);
 }
 
+/** Why there's a dot on Settings in the menu, and on General in its list. */
+export const UPDATE_WAITS = "A Cockpit update is waiting";
+
+/** The dot that leads to an update that waits for a click, or failed. */
+export function updateDot(p: Palette): NativeElement {
+  return div().flex_none().size(6).rounded(3).bg(p.warn);
+}
+
 /**
  * The menu along the panel's bottom edge, just above the status bar. Pages
  * differ in height, and that's the edge that stays in place, so its items are
  * always in the same spot. `updateWaiting` marks Settings with a dot.
  */
 export function pageMenu(
-  shown: Page,
+  shown: MenuPage,
   updateWaiting: boolean,
   p: Palette,
-  onPick: (page: Page, cx: Context) => void,
+  onPick: (page: MenuPage, cx: Context) => void,
 ): NativeElement {
-  const item = (page: Page): NativeElement => {
+  const item = (page: MenuPage): NativeElement => {
     const on = page === shown;
     const settings = page === "settings";
     const dot = settings && updateWaiting;
@@ -476,14 +484,14 @@ export function pageMenu(
       .justify_center()
       .text_size(TEXT.body)
       .when(settings, (it) => it.border_l(1).border_color(p.border).rounded_br(RADIUS.window))
-      .when(page === PAGES[0], (it) => it.rounded_bl(RADIUS.window))
+      .when(page === MENU[0], (it) => it.rounded_bl(RADIUS.window))
       .when(on, (it) => it.text_color(p.accent).font_medium())
       .when(!on, (it) =>
         it.text_color(p.muted).hover((s) => s.bg(p.hover).text_color(p.foreground)),
       )
-      .when(dot, (it) => it.tooltip("A Cockpit update is waiting"))
+      .when(dot, (it) => it.tooltip(UPDATE_WAITS))
       .child(PAGE_NAMES[page])
-      .when(dot, (it) => it.child(div().flex_none().size(6).rounded(3).bg(p.warn)))
+      .when(dot, (it) => it.child(updateDot(p)))
       .when(on, (it) =>
         // Over the menu's top border.
         it.child(div().absolute().top(-1).left(0).w_full().h(2).bg(p.accent)),
@@ -499,7 +507,7 @@ export function pageMenu(
     .rounded_b(RADIUS.window)
     .border_t(1)
     .border_color(p.border)
-    .children(PAGES.map(item));
+    .children(MENU.map(item));
 }
 
 export interface DropdownItem {

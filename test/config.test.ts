@@ -3,15 +3,16 @@ import {
   DEFAULT_CONFIG,
   FIELDS,
   checkValue,
+  fieldFor,
   getAt,
   glideMs,
   parseConfigText,
   resolveConfig,
-  sections,
-  SETTINGS_TABS,
+  SETTINGS_GROUPS,
   serializeConfig,
   withValue,
 } from "../src/core/config.ts";
+import { DATE_KINDS } from "../src/core/dates.ts";
 
 const values = (path: string) => {
   const f = FIELDS.find((x) => x.path === path);
@@ -184,37 +185,33 @@ describe("serializeConfig", () => {
   });
 });
 
-describe("sections", () => {
-  it("groups fields in order for the settings screen", () => {
-    const titles = sections().map((s) => s.title);
-    expect(titles).toEqual([
-      "Status bar",
-      "Panel",
-      "Agent columns",
-      "Warning lights",
-      "Runaway, wait and status",
+describe("Settings' groups", () => {
+  it("has one for each thing", () => {
+    expect(SETTINGS_GROUPS.map((g) => g.label)).toEqual([
       "Speed",
-      "Fuel",
-      "Context",
-      "Display",
-      "Refresh",
+      "Limits",
+      "Agents",
+      "Warning lights",
       "Network",
-      "Calendars",
-      "Kinds of date",
-      "In the status bar",
-      "Updates",
-      "Advanced",
+      "Dates",
+      "General",
     ]);
-    expect(sections()[0]?.fields.map((f) => f.path)).toContain("strip.speed");
   });
 
-  it("puts every section with something on screen on exactly one Settings tab", () => {
-    const onScreen = sections()
-      .filter((s) => s.fields.some((f) => f.control.kind !== "file"))
-      .map((s) => s.title);
-    const tabbed = SETTINGS_TABS.flatMap((t) => t.sections);
-    expect(tabbed.toSorted()).toEqual(onScreen.toSorted());
-    expect(new Set(tabbed).size).toBe(tabbed.length);
+  it("has every setting with something on screen in exactly one group", () => {
+    const onScreen = FIELDS.filter((f) => f.control.kind !== "file").map((f) => f.path);
+    const grouped = SETTINGS_GROUPS.flatMap((g) => g.parts.flatMap((part) => part.settings));
+    expect(grouped.toSorted()).toEqual(onScreen.toSorted());
+  });
+
+  it("tells settings with the same name apart by where they show", () => {
+    for (const g of SETTINGS_GROUPS) {
+      expect(new Set(g.parts.map((part) => part.title)).size).toBe(g.parts.length);
+      for (const part of g.parts) {
+        const labels = part.settings.map((path) => fieldFor(path)?.label);
+        expect(new Set(labels).size).toBe(labels.length);
+      }
+    }
   });
 });
 
@@ -244,7 +241,7 @@ describe("dates settings", () => {
 
   it("has a switch for each calendar, named and explained by the calendar", () => {
     const f = FIELDS.find((x) => x.path === "calendars.swedish");
-    expect(f).toMatchObject({ type: "bool", label: "Swedish", section: "Calendars" });
+    expect(f).toMatchObject({ type: "bool", label: "Swedish" });
     expect(f?.help).toContain("flag days");
   });
 
@@ -258,12 +255,13 @@ describe("dates settings", () => {
     expect(warnings).toEqual(["calendars.klingon: not a Cockpit setting (ignored)"]);
   });
 
-  it("puts them and the dot's switch on the Dates tab", () => {
-    expect(SETTINGS_TABS.find((t) => t.id === "dates")).toEqual({
-      id: "dates",
-      label: "Dates",
-      sections: ["Calendars", "Kinds of date", "In the status bar"],
+  it("lists every calendar and kind in the Dates group", () => {
+    const dates = SETTINGS_GROUPS.find((g) => g.id === "dates");
+    expect(dates?.parts[0]).toEqual({
+      title: "Calendars",
+      settings: ["calendars.persian", "calendars.swedish", "calendars.uk"],
     });
+    expect(dates?.parts[1]?.settings).toEqual(DATE_KINDS.map((k) => `dates.${k}`));
   });
 });
 

@@ -1,14 +1,20 @@
-// The panel's pages, as its menu lists them.
+// The panel's pages. Its menu lists four; Settings has a page for each of its
+// groups besides.
 
-export const PAGES = ["claude", "network", "dates", "settings"] as const;
+import { SETTINGS_GROUPS, type SettingsGroup } from "./config.ts";
+
+export const MENU = ["claude", "network", "dates", "settings"] as const;
 
 /** Claude's instruments, the network tool, the calendars' dates, and Settings. */
-export type Page = (typeof PAGES)[number];
+export type MenuPage = (typeof MENU)[number];
+
+/** Every page: "settings" is the list of its groups, "settings/speed" one of them. */
+export type Page = MenuPage | `settings/${SettingsGroup}`;
 
 /** The pages the panel opens on again: the one shown last, but never Settings. */
-export type HomePage = Exclude<Page, "settings">;
+export type HomePage = Exclude<MenuPage, "settings">;
 
-export const PAGE_NAMES: Readonly<Record<Page, string>> = {
+export const PAGE_NAMES: Readonly<Record<MenuPage, string>> = {
   claude: "Claude",
   network: "Network",
   dates: "Dates",
@@ -16,7 +22,21 @@ export const PAGE_NAMES: Readonly<Record<Page, string>> = {
 };
 
 export function isPage(v: unknown): v is Page {
-  return PAGES.some((page) => page === v);
+  return MENU.some((page) => page === v) || SETTINGS_GROUPS.some((g) => v === `settings/${g.id}`);
+}
+
+export function isHomePage(v: unknown): v is HomePage {
+  return v !== "settings" && MENU.some((page) => page === v);
+}
+
+/** A page to open the panel on again, from what was saved; Claude's for anything else. */
+export function homePage(v: unknown): HomePage {
+  return isHomePage(v) ? v : "claude";
+}
+
+/** The group of Settings a page is; null for its list, and for other pages. */
+export function groupOf(page: Page): SettingsGroup | null {
+  return SETTINGS_GROUPS.find((g) => page === `settings/${g.id}`)?.id ?? null;
 }
 
 /** What the open panel shows, and the page of the status bar item that opened it (null: a command did). */
@@ -32,9 +52,4 @@ export interface Shown {
  */
 export function clickCloses(page: Page, open: Shown | null): boolean {
   return open !== null && (open.by === page || open.page === page);
-}
-
-/** A page to open the panel on again, from what was saved; Claude's for anything else. */
-export function homePage(v: unknown): HomePage {
-  return isPage(v) && v !== "settings" ? v : "claude";
 }
