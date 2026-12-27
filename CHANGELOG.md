@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.6.0](https://github.com/blacksrc/herdr-cockpit/compare/v0.5.0...v0.6.0) (2026-12-27)
+
+
+### Features
+
+* a menu along the panel's bottom edge that stays in place, with Settings in it and the agent's name on top ([2734ab6](https://github.com/blacksrc/herdr-cockpit/commit/2734ab6159bcc644bfc4f40160f38234c61e01af))
+* an entry for Claude's page in the command palette ([7dc75d5](https://github.com/blacksrc/herdr-cockpit/commit/7dc75d51ea3856aabaab5baee64f1ea6dfd65940))
+* Esc closes the panel once you've clicked in it ([54922a0](https://github.com/blacksrc/herdr-cockpit/commit/54922a0632d20de911219a74914ce361333eba0a))
+* Settings as a list of groups, one for each thing, with a page for each ([0e29768](https://github.com/blacksrc/herdr-cockpit/commit/0e2976855dc28fe45dec3c90b3a3c70a77ba0ae2))
+* the gauges always open Claude's page, and a second click on any item in the status bar closes the panel ([b1c6669](https://github.com/blacksrc/herdr-cockpit/commit/b1c6669f42cac97010eabb763b9e26e256d9666c))
+
+
+### Bug Fixes
+
+* the palette's dialog keeps its menu when a page is taller than Herdr lets a dialog be ([b2bf89a](https://github.com/blacksrc/herdr-cockpit/commit/b2bf89a31dbe8e446e4c929926519c61ff9798a8))
+* the panel always reopens on the page it showed last ([cc608bb](https://github.com/blacksrc/herdr-cockpit/commit/cc608bb87918f48f3a265ee5d8443bb6bb430ec9))
+* the panel finds its place again when Herdr's window or zoom changes, and its charts fit when zoomed in ([6c7640f](https://github.com/blacksrc/herdr-cockpit/commit/6c7640f4fe27435c369b2945188ca99f9a62d5d3))
+* three help texts in Settings that had gone out of date ([57e1a98](https://github.com/blacksrc/herdr-cockpit/commit/57e1a98d60024d0b509d1ef18b956134b862a58a))
+
 ## [0.5.0](https://github.com/blacksrc/herdr-cockpit/compare/v0.4.0...v0.5.0) (2026-12-25)
 
 
