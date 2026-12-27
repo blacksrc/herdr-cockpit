@@ -243,7 +243,7 @@ export const FIELDS: readonly Field[] = [
     true,
     STRIP,
     "Context",
-    "How full the agent's context window is (see Context below for which agent).",
+    'How full the agent\'s context window is. "Show the context of" picks which agent.',
   ),
   bool(
     "strip.lights",
@@ -430,7 +430,7 @@ export const FIELDS: readonly Field[] = [
     true,
     "Warning lights",
     "CTX",
-    "The agent's context is nearly full (see Context below for the threshold). Claude Code compacts or stops soon after.",
+    'The agent\'s context is nearly full: over its "Amber at" setting, 80% at first. Claude Code compacts or stops soon after.',
   ),
   bool(
     "lights.cache",
@@ -479,7 +479,7 @@ export const FIELDS: readonly Field[] = [
     false,
     "Warning lights",
     "STATUS",
-    "Claude's status page reports a problem. Cockpit reads status.claude.com every 5 minutes for this; it's the only network request Cockpit makes, and it sends nothing about you. Off until you turn it on. Click the light to open the page.",
+    "Claude's status page reports a problem. Cockpit reads status.claude.com every 5 minutes for this, and sends nothing about you. Off until you turn it on. Click the light to open the page.",
     "Reads status.claude.com every 5 minutes",
   ),
 
