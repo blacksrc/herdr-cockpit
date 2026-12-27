@@ -154,8 +154,8 @@ of output) take 0.12 kWh, or about 41 g of CO₂.
 ### Where the numbers come from
 
 - **Energy:** [Watershed's white paper](https://watershed.com/blog/ai-emissions-framework)
-  (2026), which works it out from what Google publishes about Gemini: 0.29 Wh per 1,000
-  tokens of input and 0.87 of output, plus 10% for the data centre.
+  (its October 2026 update), which works it out from what Google publishes about Gemini:
+  0.29 Wh per 1,000 tokens of input and 0.87 of output, plus 10% for the data centre.
 - **The cache:** a token read again counts as a tenth of a new one, as in
   [Zeke Hausfather's study](https://www.theclimatebrink.com/p/the-real-energy-use-of-agentic-ai)
   of his own Claude Code use. Nearly all the tokens an agent uses are read again, and only
