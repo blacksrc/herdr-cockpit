@@ -1,21 +1,29 @@
-// Daily use: tokens and cost per day over the last two weeks, kept in
-// data/cockpit/days.json: dates, numbers and opaque keys only.
+// Daily use: tokens and cost per day over the last month, kept in
+// data/cockpit/days.json: dates, numbers and opaque keys only. The daily use
+// chart shows two weeks of it. The CO₂ page needs more: which size of model
+// used the tokens, the whole month, everything since counting began, and
+// today's use by session.
 //
 // Each transcript is counted from where its count stopped (a byte offset,
 // kept under a hash of its path, never the path), so nothing is counted twice
 // across restarts; the first time, from the start of every transcript of the
-// last two weeks. Transcripts reach 100 MB and more, and Herdr's QuickJS is
-// slow at JSON, so HISTORY_SCRIPT reads them outside Herdr and prints only a
-// few numbers per message. Cost is Claude Code's own estimate from its status
-// line (each session's running total), counted from when Cockpit first saw it.
+// last month (Claude Code deletes older ones). Transcripts reach 100 MB and
+// more, and Herdr's QuickJS is slow at JSON, so HISTORY_SCRIPT reads them
+// outside Herdr and prints only a few words per message. Cost is Claude Code's
+// own estimate from its status line (each session's running total), counted
+// from when Cockpit first saw it.
 
 import { pad2 } from "./format.ts";
-import type { TokenCounts, UsageEvent } from "./transcript.ts";
+import { sessionOfTranscript, type TokenCounts, type UsageEvent } from "./transcript.ts";
 
-/** Days the chart shows, today's included. */
+/** Days the charts show, today's included. */
 export const HISTORY_DAYS = 14;
+/** Days kept one by one, today's included: enough for any whole month. */
+export const KEEP_DAYS = 31;
 /** Transcripts written to this many days back are read. */
-export const SCAN_DAYS = HISTORY_DAYS + 1;
+export const SCAN_DAYS = KEEP_DAYS + 1;
+/** Transcripts and sessions not seen for this many days are forgotten. */
+const FORGET_DAYS = 15;
 /** Message ids kept per transcript: one message's lines can straddle two reads. */
 const LAST_IDS = 4;
 const DAY_SEC = 86_400;
@@ -23,16 +31,17 @@ const DAY_SEC = 86_400;
 /**
  * POSIX sh. Arguments: file, offset, cap. Prints "#SIZE <size> <start>
  * <length>", then one line per assistant message line with usage,
- * "<timestamp> <message id> <input> <cache writes> <cache reads> <output>",
- * then "#END <offset>", the offset just past the last whole line read. A file
- * shorter than the offset is read from its start.
+ * "<timestamp> <message id> <input> <cache writes> <cache reads> <output>
+ * <model>" ("-" with no model), then "#END <offset>", the offset just past the
+ * last whole line read. A file shorter than the offset is read from its start.
  *
  * Only a line whose first "role" is the assistant's counts (a user line can
  * carry a subagent's usage in its tool result). The usage is the line's last
  * "usage" object, read key by key at its own depth (its "iterations" repeat
  * the same keys); the time is the line's last "timestamp" (the top-level one
- * follows the message). Checked against Claude Code's transcripts with a
- * JSON parser: the same totals, day by day.
+ * follows the message); the model is the line's first (it comes before what
+ * the message says). Checked against Claude Code's transcripts with a JSON
+ * parser: the same totals, day by day and model by model.
  */
 export const HISTORY_SCRIPT = `f=$1; o=$2; cap=$3
 s=$(wc -c < "$f") || exit 1
@@ -88,7 +97,8 @@ function usage(p,   seg, m, i, c, d, str, esc, k0, key, v) {
   if (id == "") { i = index($0, "\\"requestId\\":\\""); if (i) id = valueAt(i + 13) }
   if (id == "") { i = index($0, "\\"uuid\\":\\""); if (i) id = valueAt(i + 8) }
   if (id == "" || ts == "") next
-  print ts, id, (ui < 0 ? 0 : ui), (uc < 0 ? 0 : uc), (ur < 0 ? 0 : ur), (uo < 0 ? 0 : uo)
+  i = index($0, "\\"model\\":\\""); m = i ? valueAt(i + 9) : ""; gsub(/[^!-~]/, "_", m)
+  print ts, id, (ui < 0 ? 0 : ui), (uc < 0 ? 0 : uc), (ur < 0 ? 0 : ur), (uo < 0 ? 0 : uo), (m == "" ? "-" : m)
 }
 END { print "#END " (o + pos) }'
 `;
@@ -101,14 +111,15 @@ function tokensOf(s: string | undefined): number {
 /** One line of HISTORY_SCRIPT's output. */
 export function parseHistoryRecord(line: string): UsageEvent | null {
   const f = line.split(" ");
-  if (f.length !== 6) return null;
+  if (f.length !== 7) return null;
   const [ts = "", id = ""] = f;
+  const model = f[6] ?? "-";
   const t = Date.parse(ts);
   if (!Number.isFinite(t) || id === "") return null;
   return {
     id,
     t,
-    model: null,
+    model: model === "-" ? null : model,
     sidechain: false,
     input: tokensOf(f[2]),
     cacheCreate: tokensOf(f[3]),
@@ -117,7 +128,49 @@ export function parseHistoryRecord(line: string): UsageEvent | null {
   };
 }
 
-export interface DayTotals extends TokenCounts {
+/** How big a model is: a smaller one takes less energy per token (see co2.ts). */
+export type ModelSize = "large" | "medium" | "small";
+
+/** Haiku is small and Sonnet medium; the rest count as large, one Cockpit doesn't know too. */
+export function sizeOf(model: string | null): ModelSize {
+  const id = model?.toLowerCase() ?? "";
+  return id.includes("haiku") ? "small" : id.includes("sonnet") ? "medium" : "large";
+}
+
+/** Tokens used, by every model; `medium` and `small` say how many of them were smaller models'. */
+export interface Use extends TokenCounts {
+  medium?: TokenCounts;
+  small?: TokenCounts;
+}
+
+const KINDS = ["input", "cacheCreate", "cacheRead", "output"] as const;
+const SMALLER = ["medium", "small"] as const;
+
+export function noUse(): Use {
+  return { input: 0, cacheCreate: 0, cacheRead: 0, output: 0 };
+}
+
+function plus(to: TokenCounts, tokens: TokenCounts): void {
+  for (const kind of KINDS) to[kind] += tokens[kind];
+}
+
+/** Adds one message's tokens. */
+function addEvent(to: Use, e: UsageEvent): void {
+  plus(to, e);
+  const size = sizeOf(e.model);
+  if (size !== "large") plus((to[size] ??= noUse()), e);
+}
+
+/** Adds all of one to another. */
+export function addUse(to: Use, more: Use): void {
+  plus(to, more);
+  for (const size of SMALLER) {
+    const part = more[size];
+    if (part) plus((to[size] ??= noUse()), part);
+  }
+}
+
+export interface DayTotals extends Use {
   /** Claude Code's estimate, from the status line; null on days before cost was counted. */
   costUsd: number | null;
 }
@@ -142,8 +195,14 @@ export interface SessionCost {
 }
 
 export interface History {
-  /** By local date, "2026-12-24". */
+  /** The last KEEP_DAYS, by local date: "2026-12-24". */
   days: Record<string, DayTotals>;
+  /** All that was used on the days before those. */
+  older: Use;
+  /** The first day anything was counted on; null before there's one. */
+  first: string | null;
+  /** The use of one day, today, by session id (its subagents' included). */
+  sessions: { day: string; use: Record<string, Use> };
   /** By pathKey(transcript). */
   files: Record<string, FileMark>;
   /** By session id. */
@@ -152,12 +211,24 @@ export interface History {
   since: number;
   /** When the last whole pass listed the transcripts (0: none yet). */
   listedAt: number;
-  /** Every transcript of the last two weeks has been read once. */
+  /** Every transcript of the last month has been read once. */
   scanned: boolean;
+  /** Until then: the days as a version before 0.7.0 counted them, without the models. */
+  before?: Record<string, TokenCounts>;
 }
 
 export function emptyHistory(now: number): History {
-  return { days: {}, files: {}, costs: {}, since: now, listedAt: 0, scanned: false };
+  return {
+    days: {},
+    older: noUse(),
+    first: null,
+    sessions: { day: dayKey(now), use: {} },
+    files: {},
+    costs: {},
+    since: now,
+    listedAt: 0,
+    scanned: false,
+  };
 }
 
 /** The local date of a moment (unix seconds): "2026-12-24". */
@@ -177,7 +248,7 @@ export function lastDays(now: number, count = HISTORY_DAYS): number[] {
 }
 
 function oldestKey(now: number): string {
-  return dayKey(lastDays(now)[0] ?? now);
+  return dayKey(lastDays(now, KEEP_DAYS)[0] ?? now);
 }
 
 /**
@@ -197,8 +268,18 @@ export function pathKey(path: string): string {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
 
+/** What a transcript goes by in days.json: its key, and the session it belongs to. */
+export interface Transcript {
+  key: string;
+  session: string | null;
+}
+
+export function transcriptAt(path: string): Transcript {
+  return { key: pathKey(path), session: sessionOfTranscript(path) };
+}
+
 function zero(): DayTotals {
-  return { input: 0, cacheCreate: 0, cacheRead: 0, output: 0, costUsd: null };
+  return { ...noUse(), costUsd: null };
 }
 
 /** Ids counted already: this run's, or this pass's. */
@@ -215,7 +296,7 @@ export interface Seen {
  */
 export function countEvents(
   h: History,
-  key: string,
+  { key, session }: Transcript,
   events: readonly UsageEvent[],
   next: number,
   now: number,
@@ -224,6 +305,7 @@ export function countEvents(
 ): void {
   const mark = h.files[key] ?? { at: 0, last: [], from, grew: now };
   const oldest = oldestKey(now);
+  const sessions = todaysSessions(h, now);
   const last = [...mark.last];
   for (const e of events) {
     if (last.includes(e.id) || seen?.has(e.id)) continue;
@@ -234,12 +316,9 @@ export function countEvents(
     if (t < mark.from) continue;
     const day = dayKey(t);
     if (day < oldest) continue;
-    const totals = h.days[day] ?? zero();
-    totals.input += e.input;
-    totals.cacheCreate += e.cacheCreate;
-    totals.cacheRead += e.cacheRead;
-    totals.output += e.output;
-    h.days[day] = totals;
+    addEvent((h.days[day] ??= zero()), e);
+    noteFirst(h, day);
+    if (session !== null && day === sessions.day) addEvent((sessions.use[session] ??= noUse()), e);
   }
   const grew = next > mark.at;
   h.files[key] = {
@@ -248,6 +327,33 @@ export function countEvents(
     from: mark.from,
     grew: grew ? now : mark.grew,
   };
+}
+
+function noteFirst(h: History, day: string): void {
+  if (h.first === null || day < h.first) h.first = day;
+}
+
+/** Today's use by session, starting anew at midnight. */
+function todaysSessions(h: History, now: number): History["sessions"] {
+  const day = dayKey(now);
+  if (h.sessions.day !== day) h.sessions = { day, use: {} };
+  return h.sessions;
+}
+
+/**
+ * Notes that a pass listed the transcripts at `now` and read them all. After
+ * the first one the days an older version counted are done with; where Claude
+ * Code has deleted transcripts since, what it had counted stays.
+ */
+export function endPass(h: History, now: number): void {
+  h.listedAt = now;
+  h.scanned = true;
+  for (const [key, was] of Object.entries(h.before ?? {})) {
+    const day = (h.days[key] ??= zero());
+    for (const kind of KINDS) day[kind] = Math.max(day[kind], was[kind]);
+    noteFirst(h, key);
+  }
+  delete h.before;
 }
 
 /**
@@ -272,11 +378,16 @@ export function addCost(h: History, sessionId: string, usd: number, at: number):
   h.days[day] = totals;
 }
 
-/** Drops days older than the chart, and transcripts and sessions not seen for two weeks. */
+/** Adds up the days older than the ones kept, and drops transcripts and sessions not seen for two weeks. */
 export function pruneHistory(h: History, now: number): void {
   const oldest = oldestKey(now);
-  const stale = now - SCAN_DAYS * DAY_SEC;
-  for (const key of Object.keys(h.days)) if (key < oldest) delete h.days[key];
+  const stale = now - FORGET_DAYS * DAY_SEC;
+  for (const [key, day] of Object.entries(h.days)) {
+    if (key >= oldest) continue;
+    addUse(h.older, day);
+    delete h.days[key];
+  }
+  todaysSessions(h, now);
   for (const [key, m] of Object.entries(h.files)) if (m.grew < stale) delete h.files[key];
   for (const [sid, c] of Object.entries(h.costs)) if (c.at < stale) delete h.costs[sid];
 }
@@ -301,7 +412,7 @@ export function historyDays(days: Readonly<Record<string, DayTotals>>, now: numb
 
 /** days.json's text. */
 export function serializeHistory(h: History): string {
-  return `${JSON.stringify({ version: 1, ...h })}\n`;
+  return `${JSON.stringify({ version: 2, ...h })}\n`;
 }
 
 type Obj = Record<string, unknown>;
@@ -318,7 +429,36 @@ function entries(v: unknown): Array<[string, Obj]> {
   return isObj(v) ? Object.entries(v).filter((e): e is [string, Obj] => isObj(e[1])) : [];
 }
 
-/** What days.json holds; null when it's missing or unreadable (counting starts over). */
+function countsOf(v: Obj): TokenCounts {
+  return {
+    input: num(v.input),
+    cacheCreate: num(v.cacheCreate),
+    cacheRead: num(v.cacheRead),
+    output: num(v.output),
+  };
+}
+
+function useOf(v: unknown): Use {
+  if (!isObj(v)) return noUse();
+  const use: Use = countsOf(v);
+  for (const size of SMALLER) {
+    const part = v[size];
+    if (isObj(part)) use[size] = countsOf(part);
+  }
+  return use;
+}
+
+const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
+
+function dayEntries(v: unknown): Array<[string, Obj]> {
+  return entries(v).filter(([key]) => DAY_KEY.test(key));
+}
+
+/**
+ * What days.json holds; null when it's missing or unreadable (counting starts
+ * over). Version 1, before 0.7.0, didn't note the models: the transcripts are
+ * read again for them. Its costs can't be read again, so they stay.
+ */
 export function parseHistory(text: string | null): History | null {
   if (text === null) return null;
   let o: unknown;
@@ -327,16 +467,24 @@ export function parseHistory(text: string | null): History | null {
   } catch {
     return null;
   }
-  if (!isObj(o) || o.version !== 1 || typeof o.since !== "number") return null;
+  if (!isObj(o) || typeof o.since !== "number") return null;
+  if (o.version !== 1 && o.version !== 2) return null;
+  const old = o.version === 1;
   const h = emptyHistory(o.since);
-  for (const [key, v] of entries(o.days)) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) continue;
-    h.days[key] = {
-      input: num(v.input),
-      cacheCreate: num(v.cacheCreate),
-      cacheRead: num(v.cacheRead),
-      output: num(v.output),
-      costUsd: typeof v.costUsd === "number" && Number.isFinite(v.costUsd) ? v.costUsd : null,
+  for (const [key, v] of dayEntries(o.days)) {
+    const costUsd = typeof v.costUsd === "number" && Number.isFinite(v.costUsd) ? v.costUsd : null;
+    if (!old) h.days[key] = { ...useOf(v), costUsd };
+    else if (costUsd !== null) h.days[key] = { ...zero(), costUsd };
+  }
+  for (const [key, v] of dayEntries(old ? o.days : o.before)) (h.before ??= {})[key] = countsOf(v);
+  for (const [sid, v] of entries(o.costs)) h.costs[sid] = { usd: num(v.usd), at: num(v.at) };
+  if (old) return h;
+  h.older = useOf(o.older);
+  if (typeof o.first === "string" && DAY_KEY.test(o.first)) h.first = o.first;
+  if (isObj(o.sessions) && typeof o.sessions.day === "string") {
+    h.sessions = {
+      day: o.sessions.day,
+      use: Object.fromEntries(entries(o.sessions.use).map(([sid, v]) => [sid, useOf(v)])),
     };
   }
   for (const [key, v] of entries(o.files)) {
@@ -345,7 +493,6 @@ export function parseHistory(text: string | null): History | null {
       : [];
     h.files[key] = { at: num(v.at), last, from: num(v.from), grew: num(v.grew) };
   }
-  for (const [sid, v] of entries(o.costs)) h.costs[sid] = { usd: num(v.usd), at: num(v.at) };
   h.listedAt = num(o.listedAt);
   h.scanned = o.scanned === true;
   return h;

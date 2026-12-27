@@ -6,6 +6,7 @@ import {
   clamp,
   formatAgo,
   formatClock,
+  formatDate,
   formatDeadline,
   formatDuration,
   formatMoment,
@@ -13,7 +14,6 @@ import {
   formatReset,
   formatTokens,
   formatWeekday,
-  MONTHS,
   niceCeil,
   type TimeStyle,
 } from "./format.ts";
@@ -29,7 +29,7 @@ import {
 } from "./glide.ts";
 import type { Action } from "./doing.ts";
 import { findWindow, usedAt, type UsualWindow, type WindowRecord } from "./ghost.ts";
-import { HISTORY_DAYS, historyDays, type History } from "./history.ts";
+import { HISTORY_DAYS, historyDays, KEEP_DAYS, type History } from "./history.ts";
 import { limitName, RESUME_DELAY_SEC, type LimitHit } from "./hold.ts";
 import type { AccountLimits } from "./limits.ts";
 import { averagePace, FIVE_HOURS, SEVEN_DAYS, speedLimit, type PaceInfo } from "./pace.ts";
@@ -1221,12 +1221,6 @@ const DAY_UNITS = {
   output: ["output tokens", "Output tokens"],
 } as const;
 
-/** "Tue 22 Dec". */
-function dayName(t: number): string {
-  const d = new Date(t * 1000);
-  return `${formatWeekday(t)} ${d.getDate()} ${MONTHS[d.getMonth()] ?? ""}`;
-}
-
 function usd(v: number): string {
   return `$${v.toFixed(2)}`;
 }
@@ -1261,13 +1255,13 @@ function dailyChart(input: ModelInput): DailyChart | null {
       label: String(new Date(day.from * 1000).getDate()),
       tokens,
       today: day.today,
-      tip: `${dayName(day.from)}${day.today ? ", today" : ""}: ${parts.join(" · ")}`,
+      tip: `${formatDate(day.from)}${day.today ? ", today" : ""}: ${parts.join(" · ")}`,
     };
   });
   const used = bars.filter((b) => b.tokens > 0);
   if (d.scanned && used.length === 0) return null;
   const avg = used.reduce((s, b) => s + b.tokens, 0) / Math.max(1, used.length);
-  const since = `${dayName(d.since)}, ${formatClock(d.since, clock)}`;
+  const since = `${formatDate(d.since)}, ${formatClock(d.since, clock)}`;
   const costNote = costKnown
     ? `Cost is Claude Code's own estimate, from its status line, counted since ${since}: ${usd(costSum)} in all.`
     : `Cost is counted from ${since} on, from Claude Code's status line.`;
@@ -1277,7 +1271,7 @@ function dailyChart(input: ModelInput): DailyChart | null {
     scanning: !d.scanned,
     label: !d.scanned ? "reading past days…" : `avg ${formatTokens(avg)} a day`,
     detail: !d.scanned
-      ? `Reading the last ${HISTORY_DAYS} days of Claude Code's transcripts, once. Only totals per day are kept, in days.json.`
+      ? `Reading the last ${KEEP_DAYS} days of Claude Code's transcripts, once. Only totals are kept, in days.json.`
       : [
           `${unitLong} per day over the last ${HISTORY_DAYS} days, read from Claude Code's transcripts, as on the speedometer.`,
           `The average is of the ${used.length} ${used.length === 1 ? "day" : "days"} with any use.`,

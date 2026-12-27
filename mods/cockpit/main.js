@@ -897,7 +897,7 @@ const FIELDS = [
 	bool("panel.saver", true, "Fuel saver", "When a limit is set to run dry before it resets (the PACE light), a line under the fuel gauges offers to step the agent using the most down one model (Opus to Sonnet, say) or one effort level. Nothing changes until you click; it types /model or /effort, as the header's menus do."),
 	bool("panel.glide", true, "Glide path chart", "A chart of the 5-hour window, or of the week (the switch beside its title): your real use against the straight line that would empty it exactly at the reset, with where this pace takes you. The week's line is drawn from what Cockpit sees, kept in weeks.json next to config.json (times and percentages only)."),
 	bool("panel.ghost", true, "Usual window", "A faint line on the glide path chart: how much of your 5-hour limit you usually use by each point of the window, the median of the last windows Cockpit saw (kept in windows.json next to config.json: times and percentages only). It shows once Cockpit has seen 3 windows.", "A faint line of your usual 5-hour window"),
-	bool("panel.days", true, "Daily use", "A chart of the last 14 days, a bar a day, as the third choice beside the glide paths. The first time, Cockpit reads two weeks of transcripts in the background; then only what's new, every few minutes. It keeps totals per day in days.json next to config.json (dates and numbers only). Cost shows from the day it's turned on: Claude Code's own estimate, from its status line.", "A bar a day for the last 14 days"),
+	bool("panel.days", true, "Daily use", "A chart of the last 14 days, a bar a day, as the third choice beside the glide paths. The first time, Cockpit reads a month of transcripts in the background; then only what's new, every few minutes. It keeps totals per day in days.json next to config.json (dates and numbers only). Cost shows from the day Cockpit first saw a session: Claude Code's own estimate, from its status line.", "A bar a day for the last 14 days"),
 	bool("panel.agents", true, "Agents", "Every Claude Code agent in Herdr, one row each. Click a row to jump to its pane."),
 	bool("panel.lights", true, "Warning lights", "Every warning light at the bottom of the panel, lit or dark, so you can see what's being watched."),
 	bool("agents.context", true, "Context", "How full each agent's context window is, as a bar and a percentage."),
@@ -1751,6 +1751,7 @@ const MONTHS = [
 function clamp(value, lo, hi) {
 	return Math.min(hi, Math.max(lo, value));
 }
+/** "2" for "2.0". */
 function trimZero(s) {
 	return s.endsWith(".0") ? s.slice(0, -2) : s;
 }
@@ -1793,6 +1794,11 @@ function formatClock(epochSec, clock = "24h") {
 /** Sun, Mon, …, in local time. */
 function formatWeekday(epochSec) {
 	return WEEKDAYS[(/* @__PURE__ */ new Date(epochSec * 1e3)).getDay()] ?? "?";
+}
+/** "Tue 22 Dec", in local time. */
+function formatDate(epochSec) {
+	const d = /* @__PURE__ */ new Date(epochSec * 1e3);
+	return `${formatWeekday(epochSec)} ${d.getDate()} ${MONTHS[d.getMonth()] ?? ""}`;
 }
 function sameLocalDay(a, b) {
 	const x = /* @__PURE__ */ new Date(a * 1e3);
@@ -2248,481 +2254,10 @@ function parseWindows(text, shape = FIVE_HOUR_SHAPE) {
 	return out.toSorted((a, b) => a.resetsAt - b.resetsAt).slice(-shape.keep);
 }
 
-// src/core/history.ts
-/** Days the chart shows, today's included. */
-const HISTORY_DAYS = 14;
-/** Transcripts written to this many days back are read. */
-const SCAN_DAYS = 15;
-/** Message ids kept per transcript: one message's lines can straddle two reads. */
-const LAST_IDS = 4;
-const DAY_SEC = 86400;
-/**
-* POSIX sh. Arguments: file, offset, cap. Prints "#SIZE <size> <start>
-* <length>", then one line per assistant message line with usage,
-* "<timestamp> <message id> <input> <cache writes> <cache reads> <output>",
-* then "#END <offset>", the offset just past the last whole line read. A file
-* shorter than the offset is read from its start.
-*
-* Only a line whose first "role" is the assistant's counts (a user line can
-* carry a subagent's usage in its tool result). The usage is the line's last
-* "usage" object, read key by key at its own depth (its "iterations" repeat
-* the same keys); the time is the line's last "timestamp" (the top-level one
-* follows the message). Checked against Claude Code's transcripts with a
-* JSON parser: the same totals, day by day.
-*/
-const HISTORY_SCRIPT = `f=$1; o=$2; cap=$3
-s=$(wc -c < "$f") || exit 1
-s=\${s##* }
-[ "$s" -lt "$o" ] && o=0
-n=$((s - o)); [ "$n" -gt "$cap" ] && n=$cap; [ "$n" -lt 0 ] && n=0
-printf '#SIZE %s %s %s\\n' "$s" "$o" "$n"
-[ "$n" -le 0 ] && exit 0
-tail -c +$((o + 1)) "$f" | head -c "$n" | LC_ALL=C awk -v o="$o" -v n="$n" '
-function lastAt(t,   i, j, rest) {
-  i = 0; rest = $0
-  while ((j = index(rest, t)) > 0) { i += j; rest = substr(rest, j + 1) }
-  return i
-}
-function valueAt(i,   v) { v = substr($0, i, 200); return substr(v, 1, index(v, "\\"") - 1) }
-function usage(p,   seg, m, i, c, d, str, esc, k0, key, v) {
-  seg = substr($0, p, 4000); m = length(seg)
-  d = 0; str = 0; esc = 0; key = ""
-  ui = uc = ur = uo = -1
-  for (i = 1; i <= m; i++) {
-    c = substr(seg, i, 1)
-    if (str) {
-      if (esc) esc = 0
-      else if (c == "\\\\") esc = 1
-      else if (c == "\\"") { str = 0; if (d == 1) key = substr(seg, k0, i - k0) }
-      continue
-    }
-    if (c == "\\"") { str = 1; k0 = i + 1 }
-    else if (c == "{" || c == "[") d++
-    else if (c == "}" || c == "]") { d--; if (d == 0) return 1 }
-    else if (c == ":" && d == 1 && key != "") {
-      v = substr(seg, i + 1, 24); sub(/^ +/, "", v)
-      if (match(v, /^[0-9]+/)) {
-        v = substr(v, 1, RLENGTH) + 0
-        if (key == "input_tokens") ui = v
-        else if (key == "cache_creation_input_tokens") uc = v
-        else if (key == "cache_read_input_tokens") ur = v
-        else if (key == "output_tokens") uo = v
-      }
-      key = ""
-    }
-    else if (c == ",") key = ""
-  }
-  return 0
-}
-{ len = length($0) + 1; if (pos + len > n) exit; pos += len
-  if (!index($0, "\\"usage\\"") || !index($0, "\\"assistant\\"")) next
-  r = index($0, "\\"role\\":\\""); if (!r || substr($0, r + 8, 10) != "assistant\\"") next
-  u = lastAt("\\"usage\\":{"); if (!u || !usage(u + 8) || (ui < 0 && uo < 0)) next
-  t = lastAt("\\"timestamp\\":\\""); if (!t) next
-  ts = valueAt(t + 13)
-  i = index($0, "\\"id\\":\\"msg_"); id = i ? valueAt(i + 6) : ""
-  if (id == "") { i = index($0, "\\"requestId\\":\\""); if (i) id = valueAt(i + 13) }
-  if (id == "") { i = index($0, "\\"uuid\\":\\""); if (i) id = valueAt(i + 8) }
-  if (id == "" || ts == "") next
-  print ts, id, (ui < 0 ? 0 : ui), (uc < 0 ? 0 : uc), (ur < 0 ? 0 : ur), (uo < 0 ? 0 : uo)
-}
-END { print "#END " (o + pos) }'
-`;
-function tokensOf(s) {
-	const v = Number(s);
-	return Number.isFinite(v) && v > 0 ? v : 0;
-}
-/** One line of HISTORY_SCRIPT's output. */
-function parseHistoryRecord(line) {
-	const f = line.split(" ");
-	if (f.length !== 6) return null;
-	const [ts = "", id = ""] = f;
-	const t = Date.parse(ts);
-	if (!Number.isFinite(t) || id === "") return null;
-	return {
-		id,
-		t,
-		model: null,
-		sidechain: false,
-		input: tokensOf(f[2]),
-		cacheCreate: tokensOf(f[3]),
-		cacheRead: tokensOf(f[4]),
-		output: tokensOf(f[5])
-	};
-}
-function emptyHistory(now) {
-	return {
-		days: {},
-		files: {},
-		costs: {},
-		since: now,
-		listedAt: 0,
-		scanned: false
-	};
-}
-/** The local date of a moment (unix seconds): "2026-12-24". */
-function dayKey(t) {
-	const d = /* @__PURE__ */ new Date(t * 1e3);
-	return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-}
-/** The local midnights of the last `count` days, oldest first, today's last (unix seconds). */
-function lastDays(now, count = 14) {
-	const d = /* @__PURE__ */ new Date(now * 1e3);
-	const out = [];
-	for (let back = count - 1; back >= 0; back--) out.push(new Date(d.getFullYear(), d.getMonth(), d.getDate() - back).getTime() / 1e3);
-	return out;
-}
-function oldestKey(now) {
-	return dayKey(lastDays(now)[0] ?? now);
-}
-/**
-* A short key for a transcript's path, so days.json names no folders
-* (cyrb53: 53 bits, base 36).
-*/
-function pathKey(path) {
-	let h1 = 0xdeadbeef;
-	let h2 = 0x41c6ce57;
-	for (let i = 0; i < path.length; i++) {
-		const c = path.charCodeAt(i);
-		h1 = Math.imul(h1 ^ c, 0x9e3779b1);
-		h2 = Math.imul(h2 ^ c, 0x5f356495);
-	}
-	h1 = Math.imul(h1 ^ h1 >>> 16, 0x85ebca6b) ^ Math.imul(h2 ^ h2 >>> 13, 0xc2b2ae35);
-	h2 = Math.imul(h2 ^ h2 >>> 16, 0x85ebca6b) ^ Math.imul(h1 ^ h1 >>> 13, 0xc2b2ae35);
-	return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
-}
-function zero() {
-	return {
-		input: 0,
-		cacheCreate: 0,
-		cacheRead: 0,
-		output: 0,
-		costUsd: null
-	};
-}
-/**
-* Counts what a read of a transcript found and moves its mark to `next`.
-* A message counted before (its other lines, or `seen`), one older than the
-* days kept, and one before the mark's `from` are left out. `from` is set
-* when the mark is made.
-*/
-function countEvents(h, key, events, next, now, from, seen) {
-	const mark = h.files[key] ?? {
-		at: 0,
-		last: [],
-		from,
-		grew: now
-	};
-	const oldest = oldestKey(now);
-	const last = [...mark.last];
-	for (const e of events) {
-		if (last.includes(e.id) || seen?.has(e.id)) continue;
-		seen?.add(e.id);
-		last.push(e.id);
-		if (last.length > LAST_IDS) last.shift();
-		const t = e.t / 1e3;
-		if (t < mark.from) continue;
-		const day = dayKey(t);
-		if (day < oldest) continue;
-		const totals = h.days[day] ?? zero();
-		totals.input += e.input;
-		totals.cacheCreate += e.cacheCreate;
-		totals.cacheRead += e.cacheRead;
-		totals.output += e.output;
-		h.days[day] = totals;
-	}
-	const grew = next > mark.at;
-	h.files[key] = {
-		at: Math.max(mark.at, next),
-		last,
-		from: mark.from,
-		grew: grew ? now : mark.grew
-	};
-}
-/**
-* Adds what a session spent since it was last seen to the day it was seen.
-* A session seen for the first time only sets where it starts from (its
-* total may hold days of work); a lower total after a later reading means
-* Claude Code started it over, so all of it is new. A reading older than the
-* one kept is ignored.
-*/
-function addCost(h, sessionId, usd, at) {
-	if (!Number.isFinite(usd) || usd < 0 || !Number.isFinite(at)) return;
-	const before = h.costs[sessionId];
-	if (before !== void 0 && at <= before.at) return;
-	h.costs[sessionId] = {
-		usd,
-		at
-	};
-	if (before === void 0) return;
-	const spent = usd < before.usd ? usd : usd - before.usd;
-	if (spent <= 0) return;
-	const day = dayKey(at);
-	if (day < oldestKey(at)) return;
-	const totals = h.days[day] ?? zero();
-	totals.costUsd = (totals.costUsd ?? 0) + spent;
-	h.days[day] = totals;
-}
-/** Drops days older than the chart, and transcripts and sessions not seen for two weeks. */
-function pruneHistory(h, now) {
-	const oldest = oldestKey(now);
-	const stale = now - 15 * DAY_SEC;
-	for (const key of Object.keys(h.days)) if (key < oldest) delete h.days[key];
-	for (const [key, m] of Object.entries(h.files)) if (m.grew < stale) delete h.files[key];
-	for (const [sid, c] of Object.entries(h.costs)) if (c.at < stale) delete h.costs[sid];
-}
-/** The chart's days, oldest first: a day with nothing used is all zeros. */
-function historyDays(days, now) {
-	const all = lastDays(now);
-	return all.map((from, i) => ({
-		from,
-		totals: days[dayKey(from)] ?? zero(),
-		today: i === all.length - 1
-	}));
-}
-/** days.json's text. */
-function serializeHistory(h) {
-	return `${JSON.stringify({
-		version: 1,
-		...h
-	})}\n`;
-}
-function isObj$8(v) {
-	return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-function num$3(v) {
-	return typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 0;
-}
-function entries(v) {
-	return isObj$8(v) ? Object.entries(v).filter((e) => isObj$8(e[1])) : [];
-}
-/** What days.json holds; null when it's missing or unreadable (counting starts over). */
-function parseHistory(text) {
-	if (text === null) return null;
-	let o;
-	try {
-		o = JSON.parse(text);
-	} catch {
-		return null;
-	}
-	if (!isObj$8(o) || o.version !== 1 || typeof o.since !== "number") return null;
-	const h = emptyHistory(o.since);
-	for (const [key, v] of entries(o.days)) {
-		if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) continue;
-		h.days[key] = {
-			input: num$3(v.input),
-			cacheCreate: num$3(v.cacheCreate),
-			cacheRead: num$3(v.cacheRead),
-			output: num$3(v.output),
-			costUsd: typeof v.costUsd === "number" && Number.isFinite(v.costUsd) ? v.costUsd : null
-		};
-	}
-	for (const [key, v] of entries(o.files)) {
-		const last = Array.isArray(v.last) ? v.last.filter((x) => typeof x === "string").slice(-4) : [];
-		h.files[key] = {
-			at: num$3(v.at),
-			last,
-			from: num$3(v.from),
-			grew: num$3(v.grew)
-		};
-	}
-	for (const [sid, v] of entries(o.costs)) h.costs[sid] = {
-		usd: num$3(v.usd),
-		at: num$3(v.at)
-	};
-	h.listedAt = num$3(o.listedAt);
-	h.scanned = o.scanned === true;
-	return h;
-}
-
-// src/core/hold.ts
-/** What Cockpit types into an agent when its limit resets. */
-const RESUME_TEXT = "continue";
-/**
-* How long after the reset Cockpit waits before typing it. Newer Claude Code
-* carries on by itself about a minute and a half after the reset (it looks
-* every 30 s): Cockpit only steps in for an agent that hasn't, so it never
-* gets "continue" twice.
-*/
-const RESUME_DELAY_SEC = 300;
-/**
-* Past this long after the reset, a stop counts as missed (the computer
-* slept through it, say) and Cockpit leaves it to you.
-*/
-const RESUME_WITHIN_SEC = 1800;
-/** Another try this long after one that didn't take (too early, or hc failed). */
-const RETRY_SEC = 180;
-const MAX_TRIES$1 = 2;
-function isObj$7(v) {
-	return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-/** Unix seconds from seconds or milliseconds. */
-function seconds(v) {
-	if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) return null;
-	return v > 1e12 ? v / 1e3 : v;
-}
-function text$1(v) {
-	return typeof v === "string" && v !== "" ? v : null;
-}
-/** The usage limit a transcript entry says a request ran into, or null. */
-function limitHit(o) {
-	if (o.type !== "assistant") return null;
-	if (o.apiError === "usage_limit_reached") {
-		const params = isObj$7(o.apiErrorParams) ? o.apiErrorParams : {};
-		const info = isObj$7(params.rate_limit_info) ? params.rate_limit_info : {};
-		const quota = isObj$7(o.quotaLimits) ? o.quotaLimits : {};
-		const resetsAt = seconds(info.resetsAt) ?? seconds(quota.resetsAt);
-		if (resetsAt === null) return null;
-		return {
-			resetsAt,
-			kind: text$1(info.rateLimitType) ?? text$1(quota.rateLimitType)
-		};
-	}
-	if (o.isApiErrorMessage !== true) return null;
-	const message = isObj$7(o.message) ? o.message : {};
-	const parts = Array.isArray(message.content) ? message.content : [];
-	for (const part of parts) {
-		if (!isObj$7(part) || typeof part.text !== "string") continue;
-		const old = /usage limit reached\|(\d{9,13})/i.exec(part.text);
-		const resetsAt = old ? seconds(Number(old[1])) : null;
-		if (resetsAt !== null) return {
-			resetsAt,
-			kind: null
-		};
-	}
-	return null;
-}
-/** A limit in words: "5-hour", "weekly", "weekly Opus"; "usage" when unknown. */
-function limitName(kind) {
-	switch (kind) {
-		case "five_hour": return "5-hour";
-		case "seven_day": return "weekly";
-		case "seven_day_opus": return "weekly Opus";
-		case "seven_day_sonnet": return "weekly Sonnet";
-		default: return "usage";
-	}
-}
-/**
-* The limit an agent waits at: its last turn ran into one and it hasn't
-* worked since. Null when it hasn't, or the reset passed long enough ago to
-* count as missed.
-*/
-function heldAt(last, working, now) {
-	if (!last?.limit || working) return null;
-	if (now > last.limit.resetsAt + 1800) return null;
-	return last.limit;
-}
-/**
-* Whether the bottom of an agent's screen (`hc read`) shows a menu. Claude
-* Code marks the chosen option "❯ 1.", and at a usage limit it may open one
-* whose first option is "Switch to usage credits" or "Upgrade your plan":
-* Enter would pick it, so Cockpit never types into a screen with a menu.
-*/
-function menuShowing(screen) {
-	return screen.split("\n").filter((line) => line.trim() !== "").slice(-20).some((line) => /❯\s*\d+\./.test(line));
-}
-/** Whether to type "continue" into an agent held at `hit` now, given the tries so far. */
-function resumeDue(hit, now, tries) {
-	if (now < hit.resetsAt + 300 || now > hit.resetsAt + 1800) return false;
-	return !tries || tries.count < 2 && now - tries.at >= 180;
-}
-
-// src/core/pace.ts
-const FIVE_HOURS$1 = 18e3;
-const SEVEN_DAYS$1 = 604800;
-/** Too early to tell during the first 5% of a window. */
-const MIN_ELAPSED_SHARE = .05;
-const SAME_WINDOW_SEC = 120;
-function averagePace(usedPct, resetsAt, windowSec, now) {
-	if (resetsAt === null || resetsAt <= now) return null;
-	const elapsed = now - (resetsAt - windowSec);
-	if (elapsed < windowSec * MIN_ELAPSED_SHARE || elapsed > windowSec) return null;
-	const pctPerMin = usedPct / (elapsed / 60);
-	if (usedPct >= 100) return {
-		pctPerMin,
-		dryAt: now,
-		alarm: true
-	};
-	if (pctPerMin <= 0) return {
-		pctPerMin: 0,
-		dryAt: null,
-		alarm: false
-	};
-	const dryAt = now + (100 - usedPct) / pctPerMin * 60;
-	return {
-		pctPerMin,
-		dryAt,
-		alarm: dryAt < resetsAt
-	};
-}
-/** The 5-hour percentage over time, one sample per change. */
-var LimitHistory = class {
-	keepSec;
-	samples = [];
-	constructor(keepSec = 21600) {
-		this.keepSec = keepSec;
-	}
-	add(s) {
-		const last = this.samples[this.samples.length - 1];
-		if (last && Math.abs(last.resetsAt - s.resetsAt) <= SAME_WINDOW_SEC && last.usedPct === s.usedPct) return;
-		let i = this.samples.length;
-		while (i > 0 && (this.samples[i - 1]?.t ?? 0) > s.t) i--;
-		this.samples.splice(i, 0, s);
-	}
-	prune(now) {
-		const cutoff = now - this.keepSec;
-		this.samples = this.samples.filter((s) => s.t >= cutoff);
-	}
-	/** Samples from the last `windowSec` that belong to the latest window. */
-	recent(now, windowSec) {
-		const latest = this.samples[this.samples.length - 1];
-		if (!latest) return [];
-		return this.samples.filter((s) => s.t >= now - windowSec && Math.abs(s.resetsAt - latest.resetsAt) <= SAME_WINDOW_SEC);
-	}
-	get size() {
-		return this.samples.length;
-	}
-};
-/**
-* Tokens per percentage point of the 5-hour window, from samples that moved
-* at least `minDeltaPct`. `tokensBetween` counts transcript tokens in
-* (from, to], in unix seconds.
-*/
-function calibrate(samples, tokensBetween, minDeltaPct) {
-	const first = samples[0];
-	const last = samples[samples.length - 1];
-	if (!first || !last || last.t <= first.t) return null;
-	const delta = last.usedPct - first.usedPct;
-	if (delta < minDeltaPct) return null;
-	const tokens = tokensBetween(first.t, last.t);
-	return tokens > 0 ? tokens / delta : null;
-}
-/**
-* Tokens per percentage point over the whole current window: every token
-* since it opened over everything used. Ready as soon as the transcripts have
-* been read back to the window's start (`coveredFrom`, unix seconds), so the
-* speed limit shows right after Herdr starts. Other devices' usage only makes
-* it more cautious. Null below `minUsedPct`, where a point is too coarse.
-*/
-function windowCalibration(usedPct, resetsAt, windowSec, coveredFrom, tokensBetween, now, minUsedPct = 3) {
-	if (resetsAt === null || coveredFrom === null || usedPct < minUsedPct) return null;
-	const opened = resetsAt - windowSec;
-	if (coveredFrom > opened || opened >= now) return null;
-	const tokens = tokensBetween(opened, now);
-	return tokens > 0 ? tokens / usedPct : null;
-}
-/** Tokens per minute that would use exactly what's left of the window by its reset. */
-function speedLimit(tokensPerPct, usedPct, resetsAt, now) {
-	if (tokensPerPct === null || resetsAt === null) return null;
-	const minutes = (resetsAt - now) / 60;
-	if (minutes <= 0) return null;
-	return Math.max(0, 100 - usedPct) * tokensPerPct / minutes;
-}
-
 // src/core/doing.ts
 /** Longest a phrase's own words get, before an ellipsis. */
 const MAX_WORDS = 60;
-function isObj$6(v) {
+function isObj$8(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 /** One line of text, at most MAX_WORDS characters; null when empty. */
@@ -2826,13 +2361,13 @@ function toolAction(name, input) {
 /** The action a transcript entry's last content block starts, or null. */
 function actionOf(o, t) {
 	if (o.isApiErrorMessage === true) return null;
-	const message = isObj$6(o.message) ? o.message : null;
+	const message = isObj$8(o.message) ? o.message : null;
 	const blocks = message && Array.isArray(message.content) ? message.content : [];
 	for (const block of blocks.toReversed()) {
-		if (!isObj$6(block)) continue;
+		if (!isObj$8(block)) continue;
 		if (block.type === "tool_use" && typeof block.name === "string") return {
 			t,
-			...toolAction(block.name, isObj$6(block.input) ? block.input : {})
+			...toolAction(block.name, isObj$8(block.input) ? block.input : {})
 		};
 		if (block.type === "text") return {
 			t,
@@ -2846,6 +2381,98 @@ function actionOf(o, t) {
 		};
 	}
 	return null;
+}
+
+// src/core/hold.ts
+/** What Cockpit types into an agent when its limit resets. */
+const RESUME_TEXT = "continue";
+/**
+* How long after the reset Cockpit waits before typing it. Newer Claude Code
+* carries on by itself about a minute and a half after the reset (it looks
+* every 30 s): Cockpit only steps in for an agent that hasn't, so it never
+* gets "continue" twice.
+*/
+const RESUME_DELAY_SEC = 300;
+/**
+* Past this long after the reset, a stop counts as missed (the computer
+* slept through it, say) and Cockpit leaves it to you.
+*/
+const RESUME_WITHIN_SEC = 1800;
+/** Another try this long after one that didn't take (too early, or hc failed). */
+const RETRY_SEC = 180;
+const MAX_TRIES$1 = 2;
+function isObj$7(v) {
+	return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+/** Unix seconds from seconds or milliseconds. */
+function seconds(v) {
+	if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) return null;
+	return v > 1e12 ? v / 1e3 : v;
+}
+function text$1(v) {
+	return typeof v === "string" && v !== "" ? v : null;
+}
+/** The usage limit a transcript entry says a request ran into, or null. */
+function limitHit(o) {
+	if (o.type !== "assistant") return null;
+	if (o.apiError === "usage_limit_reached") {
+		const params = isObj$7(o.apiErrorParams) ? o.apiErrorParams : {};
+		const info = isObj$7(params.rate_limit_info) ? params.rate_limit_info : {};
+		const quota = isObj$7(o.quotaLimits) ? o.quotaLimits : {};
+		const resetsAt = seconds(info.resetsAt) ?? seconds(quota.resetsAt);
+		if (resetsAt === null) return null;
+		return {
+			resetsAt,
+			kind: text$1(info.rateLimitType) ?? text$1(quota.rateLimitType)
+		};
+	}
+	if (o.isApiErrorMessage !== true) return null;
+	const message = isObj$7(o.message) ? o.message : {};
+	const parts = Array.isArray(message.content) ? message.content : [];
+	for (const part of parts) {
+		if (!isObj$7(part) || typeof part.text !== "string") continue;
+		const old = /usage limit reached\|(\d{9,13})/i.exec(part.text);
+		const resetsAt = old ? seconds(Number(old[1])) : null;
+		if (resetsAt !== null) return {
+			resetsAt,
+			kind: null
+		};
+	}
+	return null;
+}
+/** A limit in words: "5-hour", "weekly", "weekly Opus"; "usage" when unknown. */
+function limitName(kind) {
+	switch (kind) {
+		case "five_hour": return "5-hour";
+		case "seven_day": return "weekly";
+		case "seven_day_opus": return "weekly Opus";
+		case "seven_day_sonnet": return "weekly Sonnet";
+		default: return "usage";
+	}
+}
+/**
+* The limit an agent waits at: its last turn ran into one and it hasn't
+* worked since. Null when it hasn't, or the reset passed long enough ago to
+* count as missed.
+*/
+function heldAt(last, working, now) {
+	if (!last?.limit || working) return null;
+	if (now > last.limit.resetsAt + 1800) return null;
+	return last.limit;
+}
+/**
+* Whether the bottom of an agent's screen (`hc read`) shows a menu. Claude
+* Code marks the chosen option "❯ 1.", and at a usage limit it may open one
+* whose first option is "Switch to usage credits" or "Upgrade your plan":
+* Enter would pick it, so Cockpit never types into a screen with a menu.
+*/
+function menuShowing(screen) {
+	return screen.split("\n").filter((line) => line.trim() !== "").slice(-20).some((line) => /❯\s*\d+\./.test(line));
+}
+/** Whether to type "continue" into an agent held at `hit` now, given the tries so far. */
+function resumeDue(hit, now, tries) {
+	if (now < hit.resetsAt + 300 || now > hit.resetsAt + 1800) return false;
+	return !tries || tries.count < 2 && now - tries.at >= 180;
 }
 
 // src/core/transcript.ts
@@ -2906,7 +2533,7 @@ function nextOffset(chunk, cap) {
 function n(v) {
 	return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0;
 }
-function isObj$5(v) {
+function isObj$6(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 function parseAssistantLine(line) {
@@ -2916,7 +2543,7 @@ function parseAssistantLine(line) {
 	} catch {
 		return null;
 	}
-	if (!isObj$5(o) || o.type !== "assistant") return null;
+	if (!isObj$6(o) || o.type !== "assistant") return null;
 	const t = typeof o.timestamp === "string" ? Date.parse(o.timestamp) : NaN;
 	const main = Number.isFinite(t) && o.isSidechain !== true;
 	const turn = main ? {
@@ -2931,7 +2558,7 @@ function parseAssistantLine(line) {
 }
 function usageOf(o, t) {
 	const m = o.message;
-	if (!isObj$5(m) || !isObj$5(m.usage)) return null;
+	if (!isObj$6(m) || !isObj$6(m.usage)) return null;
 	const u = m.usage;
 	if (!Number.isFinite(t)) return null;
 	const id = typeof m.id === "string" ? m.id : typeof o.requestId === "string" ? o.requestId : typeof o.uuid === "string" ? o.uuid : null;
@@ -2995,6 +2622,502 @@ function sessionOfTranscript(path) {
 function isTranscriptPath(path, claudeDir) {
 	const projects = `${claudeDir.replace(/\/+$/, "")}/projects/`;
 	return path.startsWith(projects) && path.endsWith(".jsonl") && !path.split("/").some((part) => part === ".." || part === ".");
+}
+
+// src/core/history.ts
+/** Days the charts show, today's included. */
+const HISTORY_DAYS = 14;
+/** Days kept one by one, today's included: enough for any whole month. */
+const KEEP_DAYS = 31;
+/** Transcripts and sessions not seen for this many days are forgotten. */
+const FORGET_DAYS = 15;
+/** Message ids kept per transcript: one message's lines can straddle two reads. */
+const LAST_IDS = 4;
+const DAY_SEC = 86400;
+/**
+* POSIX sh. Arguments: file, offset, cap. Prints "#SIZE <size> <start>
+* <length>", then one line per assistant message line with usage,
+* "<timestamp> <message id> <input> <cache writes> <cache reads> <output>
+* <model>" ("-" with no model), then "#END <offset>", the offset just past the
+* last whole line read. A file shorter than the offset is read from its start.
+*
+* Only a line whose first "role" is the assistant's counts (a user line can
+* carry a subagent's usage in its tool result). The usage is the line's last
+* "usage" object, read key by key at its own depth (its "iterations" repeat
+* the same keys); the time is the line's last "timestamp" (the top-level one
+* follows the message); the model is the line's first (it comes before what
+* the message says). Checked against Claude Code's transcripts with a JSON
+* parser: the same totals, day by day and model by model.
+*/
+const HISTORY_SCRIPT = `f=$1; o=$2; cap=$3
+s=$(wc -c < "$f") || exit 1
+s=\${s##* }
+[ "$s" -lt "$o" ] && o=0
+n=$((s - o)); [ "$n" -gt "$cap" ] && n=$cap; [ "$n" -lt 0 ] && n=0
+printf '#SIZE %s %s %s\\n' "$s" "$o" "$n"
+[ "$n" -le 0 ] && exit 0
+tail -c +$((o + 1)) "$f" | head -c "$n" | LC_ALL=C awk -v o="$o" -v n="$n" '
+function lastAt(t,   i, j, rest) {
+  i = 0; rest = $0
+  while ((j = index(rest, t)) > 0) { i += j; rest = substr(rest, j + 1) }
+  return i
+}
+function valueAt(i,   v) { v = substr($0, i, 200); return substr(v, 1, index(v, "\\"") - 1) }
+function usage(p,   seg, m, i, c, d, str, esc, k0, key, v) {
+  seg = substr($0, p, 4000); m = length(seg)
+  d = 0; str = 0; esc = 0; key = ""
+  ui = uc = ur = uo = -1
+  for (i = 1; i <= m; i++) {
+    c = substr(seg, i, 1)
+    if (str) {
+      if (esc) esc = 0
+      else if (c == "\\\\") esc = 1
+      else if (c == "\\"") { str = 0; if (d == 1) key = substr(seg, k0, i - k0) }
+      continue
+    }
+    if (c == "\\"") { str = 1; k0 = i + 1 }
+    else if (c == "{" || c == "[") d++
+    else if (c == "}" || c == "]") { d--; if (d == 0) return 1 }
+    else if (c == ":" && d == 1 && key != "") {
+      v = substr(seg, i + 1, 24); sub(/^ +/, "", v)
+      if (match(v, /^[0-9]+/)) {
+        v = substr(v, 1, RLENGTH) + 0
+        if (key == "input_tokens") ui = v
+        else if (key == "cache_creation_input_tokens") uc = v
+        else if (key == "cache_read_input_tokens") ur = v
+        else if (key == "output_tokens") uo = v
+      }
+      key = ""
+    }
+    else if (c == ",") key = ""
+  }
+  return 0
+}
+{ len = length($0) + 1; if (pos + len > n) exit; pos += len
+  if (!index($0, "\\"usage\\"") || !index($0, "\\"assistant\\"")) next
+  r = index($0, "\\"role\\":\\""); if (!r || substr($0, r + 8, 10) != "assistant\\"") next
+  u = lastAt("\\"usage\\":{"); if (!u || !usage(u + 8) || (ui < 0 && uo < 0)) next
+  t = lastAt("\\"timestamp\\":\\""); if (!t) next
+  ts = valueAt(t + 13)
+  i = index($0, "\\"id\\":\\"msg_"); id = i ? valueAt(i + 6) : ""
+  if (id == "") { i = index($0, "\\"requestId\\":\\""); if (i) id = valueAt(i + 13) }
+  if (id == "") { i = index($0, "\\"uuid\\":\\""); if (i) id = valueAt(i + 8) }
+  if (id == "" || ts == "") next
+  i = index($0, "\\"model\\":\\""); m = i ? valueAt(i + 9) : ""; gsub(/[^!-~]/, "_", m)
+  print ts, id, (ui < 0 ? 0 : ui), (uc < 0 ? 0 : uc), (ur < 0 ? 0 : ur), (uo < 0 ? 0 : uo), (m == "" ? "-" : m)
+}
+END { print "#END " (o + pos) }'
+`;
+function tokensOf(s) {
+	const v = Number(s);
+	return Number.isFinite(v) && v > 0 ? v : 0;
+}
+/** One line of HISTORY_SCRIPT's output. */
+function parseHistoryRecord(line) {
+	const f = line.split(" ");
+	if (f.length !== 7) return null;
+	const [ts = "", id = ""] = f;
+	const model = f[6] ?? "-";
+	const t = Date.parse(ts);
+	if (!Number.isFinite(t) || id === "") return null;
+	return {
+		id,
+		t,
+		model: model === "-" ? null : model,
+		sidechain: false,
+		input: tokensOf(f[2]),
+		cacheCreate: tokensOf(f[3]),
+		cacheRead: tokensOf(f[4]),
+		output: tokensOf(f[5])
+	};
+}
+/** Haiku is small and Sonnet medium; the rest count as large, one Cockpit doesn't know too. */
+function sizeOf(model) {
+	const id = model?.toLowerCase() ?? "";
+	return id.includes("haiku") ? "small" : id.includes("sonnet") ? "medium" : "large";
+}
+const KINDS = [
+	"input",
+	"cacheCreate",
+	"cacheRead",
+	"output"
+];
+const SMALLER = ["medium", "small"];
+function noUse() {
+	return {
+		input: 0,
+		cacheCreate: 0,
+		cacheRead: 0,
+		output: 0
+	};
+}
+function plus(to, tokens) {
+	for (const kind of KINDS) to[kind] += tokens[kind];
+}
+/** Adds one message's tokens. */
+function addEvent(to, e) {
+	plus(to, e);
+	const size = sizeOf(e.model);
+	if (size !== "large") plus(to[size] ??= noUse(), e);
+}
+/** Adds all of one to another. */
+function addUse(to, more) {
+	plus(to, more);
+	for (const size of SMALLER) {
+		const part = more[size];
+		if (part) plus(to[size] ??= noUse(), part);
+	}
+}
+function emptyHistory(now) {
+	return {
+		days: {},
+		older: noUse(),
+		first: null,
+		sessions: {
+			day: dayKey(now),
+			use: {}
+		},
+		files: {},
+		costs: {},
+		since: now,
+		listedAt: 0,
+		scanned: false
+	};
+}
+/** The local date of a moment (unix seconds): "2026-12-24". */
+function dayKey(t) {
+	const d = /* @__PURE__ */ new Date(t * 1e3);
+	return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+/** The local midnights of the last `count` days, oldest first, today's last (unix seconds). */
+function lastDays(now, count = 14) {
+	const d = /* @__PURE__ */ new Date(now * 1e3);
+	const out = [];
+	for (let back = count - 1; back >= 0; back--) out.push(new Date(d.getFullYear(), d.getMonth(), d.getDate() - back).getTime() / 1e3);
+	return out;
+}
+function oldestKey(now) {
+	return dayKey(lastDays(now, 31)[0] ?? now);
+}
+/**
+* A short key for a transcript's path, so days.json names no folders
+* (cyrb53: 53 bits, base 36).
+*/
+function pathKey(path) {
+	let h1 = 0xdeadbeef;
+	let h2 = 0x41c6ce57;
+	for (let i = 0; i < path.length; i++) {
+		const c = path.charCodeAt(i);
+		h1 = Math.imul(h1 ^ c, 0x9e3779b1);
+		h2 = Math.imul(h2 ^ c, 0x5f356495);
+	}
+	h1 = Math.imul(h1 ^ h1 >>> 16, 0x85ebca6b) ^ Math.imul(h2 ^ h2 >>> 13, 0xc2b2ae35);
+	h2 = Math.imul(h2 ^ h2 >>> 16, 0x85ebca6b) ^ Math.imul(h1 ^ h1 >>> 13, 0xc2b2ae35);
+	return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+function transcriptAt(path) {
+	return {
+		key: pathKey(path),
+		session: sessionOfTranscript(path)
+	};
+}
+function zero() {
+	return {
+		...noUse(),
+		costUsd: null
+	};
+}
+/**
+* Counts what a read of a transcript found and moves its mark to `next`.
+* A message counted before (its other lines, or `seen`), one older than the
+* days kept, and one before the mark's `from` are left out. `from` is set
+* when the mark is made.
+*/
+function countEvents(h, { key, session }, events, next, now, from, seen) {
+	const mark = h.files[key] ?? {
+		at: 0,
+		last: [],
+		from,
+		grew: now
+	};
+	const oldest = oldestKey(now);
+	const sessions = todaysSessions(h, now);
+	const last = [...mark.last];
+	for (const e of events) {
+		if (last.includes(e.id) || seen?.has(e.id)) continue;
+		seen?.add(e.id);
+		last.push(e.id);
+		if (last.length > LAST_IDS) last.shift();
+		const t = e.t / 1e3;
+		if (t < mark.from) continue;
+		const day = dayKey(t);
+		if (day < oldest) continue;
+		addEvent(h.days[day] ??= zero(), e);
+		noteFirst(h, day);
+		if (session !== null && day === sessions.day) addEvent(sessions.use[session] ??= noUse(), e);
+	}
+	const grew = next > mark.at;
+	h.files[key] = {
+		at: Math.max(mark.at, next),
+		last,
+		from: mark.from,
+		grew: grew ? now : mark.grew
+	};
+}
+function noteFirst(h, day) {
+	if (h.first === null || day < h.first) h.first = day;
+}
+/** Today's use by session, starting anew at midnight. */
+function todaysSessions(h, now) {
+	const day = dayKey(now);
+	if (h.sessions.day !== day) h.sessions = {
+		day,
+		use: {}
+	};
+	return h.sessions;
+}
+/**
+* Notes that a pass listed the transcripts at `now` and read them all. After
+* the first one the days an older version counted are done with; where Claude
+* Code has deleted transcripts since, what it had counted stays.
+*/
+function endPass(h, now) {
+	h.listedAt = now;
+	h.scanned = true;
+	for (const [key, was] of Object.entries(h.before ?? {})) {
+		const day = h.days[key] ??= zero();
+		for (const kind of KINDS) day[kind] = Math.max(day[kind], was[kind]);
+		noteFirst(h, key);
+	}
+	delete h.before;
+}
+/**
+* Adds what a session spent since it was last seen to the day it was seen.
+* A session seen for the first time only sets where it starts from (its
+* total may hold days of work); a lower total after a later reading means
+* Claude Code started it over, so all of it is new. A reading older than the
+* one kept is ignored.
+*/
+function addCost(h, sessionId, usd, at) {
+	if (!Number.isFinite(usd) || usd < 0 || !Number.isFinite(at)) return;
+	const before = h.costs[sessionId];
+	if (before !== void 0 && at <= before.at) return;
+	h.costs[sessionId] = {
+		usd,
+		at
+	};
+	if (before === void 0) return;
+	const spent = usd < before.usd ? usd : usd - before.usd;
+	if (spent <= 0) return;
+	const day = dayKey(at);
+	if (day < oldestKey(at)) return;
+	const totals = h.days[day] ?? zero();
+	totals.costUsd = (totals.costUsd ?? 0) + spent;
+	h.days[day] = totals;
+}
+/** Adds up the days older than the ones kept, and drops transcripts and sessions not seen for two weeks. */
+function pruneHistory(h, now) {
+	const oldest = oldestKey(now);
+	const stale = now - FORGET_DAYS * DAY_SEC;
+	for (const [key, day] of Object.entries(h.days)) {
+		if (key >= oldest) continue;
+		addUse(h.older, day);
+		delete h.days[key];
+	}
+	todaysSessions(h, now);
+	for (const [key, m] of Object.entries(h.files)) if (m.grew < stale) delete h.files[key];
+	for (const [sid, c] of Object.entries(h.costs)) if (c.at < stale) delete h.costs[sid];
+}
+/** The chart's days, oldest first: a day with nothing used is all zeros. */
+function historyDays(days, now) {
+	const all = lastDays(now);
+	return all.map((from, i) => ({
+		from,
+		totals: days[dayKey(from)] ?? zero(),
+		today: i === all.length - 1
+	}));
+}
+/** days.json's text. */
+function serializeHistory(h) {
+	return `${JSON.stringify({
+		version: 2,
+		...h
+	})}\n`;
+}
+function isObj$5(v) {
+	return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+function num$3(v) {
+	return typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 0;
+}
+function entries(v) {
+	return isObj$5(v) ? Object.entries(v).filter((e) => isObj$5(e[1])) : [];
+}
+function countsOf(v) {
+	return {
+		input: num$3(v.input),
+		cacheCreate: num$3(v.cacheCreate),
+		cacheRead: num$3(v.cacheRead),
+		output: num$3(v.output)
+	};
+}
+function useOf(v) {
+	if (!isObj$5(v)) return noUse();
+	const use = countsOf(v);
+	for (const size of SMALLER) {
+		const part = v[size];
+		if (isObj$5(part)) use[size] = countsOf(part);
+	}
+	return use;
+}
+const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
+function dayEntries(v) {
+	return entries(v).filter(([key]) => DAY_KEY.test(key));
+}
+/**
+* What days.json holds; null when it's missing or unreadable (counting starts
+* over). Version 1, before 0.7.0, didn't note the models: the transcripts are
+* read again for them. Its costs can't be read again, so they stay.
+*/
+function parseHistory(text) {
+	if (text === null) return null;
+	let o;
+	try {
+		o = JSON.parse(text);
+	} catch {
+		return null;
+	}
+	if (!isObj$5(o) || typeof o.since !== "number") return null;
+	if (o.version !== 1 && o.version !== 2) return null;
+	const old = o.version === 1;
+	const h = emptyHistory(o.since);
+	for (const [key, v] of dayEntries(o.days)) {
+		const costUsd = typeof v.costUsd === "number" && Number.isFinite(v.costUsd) ? v.costUsd : null;
+		if (!old) h.days[key] = {
+			...useOf(v),
+			costUsd
+		};
+		else if (costUsd !== null) h.days[key] = {
+			...zero(),
+			costUsd
+		};
+	}
+	for (const [key, v] of dayEntries(old ? o.days : o.before)) (h.before ??= {})[key] = countsOf(v);
+	for (const [sid, v] of entries(o.costs)) h.costs[sid] = {
+		usd: num$3(v.usd),
+		at: num$3(v.at)
+	};
+	if (old) return h;
+	h.older = useOf(o.older);
+	if (typeof o.first === "string" && DAY_KEY.test(o.first)) h.first = o.first;
+	if (isObj$5(o.sessions) && typeof o.sessions.day === "string") h.sessions = {
+		day: o.sessions.day,
+		use: Object.fromEntries(entries(o.sessions.use).map(([sid, v]) => [sid, useOf(v)]))
+	};
+	for (const [key, v] of entries(o.files)) {
+		const last = Array.isArray(v.last) ? v.last.filter((x) => typeof x === "string").slice(-4) : [];
+		h.files[key] = {
+			at: num$3(v.at),
+			last,
+			from: num$3(v.from),
+			grew: num$3(v.grew)
+		};
+	}
+	h.listedAt = num$3(o.listedAt);
+	h.scanned = o.scanned === true;
+	return h;
+}
+
+// src/core/pace.ts
+const FIVE_HOURS$1 = 18e3;
+const SEVEN_DAYS$1 = 604800;
+/** Too early to tell during the first 5% of a window. */
+const MIN_ELAPSED_SHARE = .05;
+const SAME_WINDOW_SEC = 120;
+function averagePace(usedPct, resetsAt, windowSec, now) {
+	if (resetsAt === null || resetsAt <= now) return null;
+	const elapsed = now - (resetsAt - windowSec);
+	if (elapsed < windowSec * MIN_ELAPSED_SHARE || elapsed > windowSec) return null;
+	const pctPerMin = usedPct / (elapsed / 60);
+	if (usedPct >= 100) return {
+		pctPerMin,
+		dryAt: now,
+		alarm: true
+	};
+	if (pctPerMin <= 0) return {
+		pctPerMin: 0,
+		dryAt: null,
+		alarm: false
+	};
+	const dryAt = now + (100 - usedPct) / pctPerMin * 60;
+	return {
+		pctPerMin,
+		dryAt,
+		alarm: dryAt < resetsAt
+	};
+}
+/** The 5-hour percentage over time, one sample per change. */
+var LimitHistory = class {
+	keepSec;
+	samples = [];
+	constructor(keepSec = 21600) {
+		this.keepSec = keepSec;
+	}
+	add(s) {
+		const last = this.samples[this.samples.length - 1];
+		if (last && Math.abs(last.resetsAt - s.resetsAt) <= SAME_WINDOW_SEC && last.usedPct === s.usedPct) return;
+		let i = this.samples.length;
+		while (i > 0 && (this.samples[i - 1]?.t ?? 0) > s.t) i--;
+		this.samples.splice(i, 0, s);
+	}
+	prune(now) {
+		const cutoff = now - this.keepSec;
+		this.samples = this.samples.filter((s) => s.t >= cutoff);
+	}
+	/** Samples from the last `windowSec` that belong to the latest window. */
+	recent(now, windowSec) {
+		const latest = this.samples[this.samples.length - 1];
+		if (!latest) return [];
+		return this.samples.filter((s) => s.t >= now - windowSec && Math.abs(s.resetsAt - latest.resetsAt) <= SAME_WINDOW_SEC);
+	}
+	get size() {
+		return this.samples.length;
+	}
+};
+/**
+* Tokens per percentage point of the 5-hour window, from samples that moved
+* at least `minDeltaPct`. `tokensBetween` counts transcript tokens in
+* (from, to], in unix seconds.
+*/
+function calibrate(samples, tokensBetween, minDeltaPct) {
+	const first = samples[0];
+	const last = samples[samples.length - 1];
+	if (!first || !last || last.t <= first.t) return null;
+	const delta = last.usedPct - first.usedPct;
+	if (delta < minDeltaPct) return null;
+	const tokens = tokensBetween(first.t, last.t);
+	return tokens > 0 ? tokens / delta : null;
+}
+/**
+* Tokens per percentage point over the whole current window: every token
+* since it opened over everything used. Ready as soon as the transcripts have
+* been read back to the window's start (`coveredFrom`, unix seconds), so the
+* speed limit shows right after Herdr starts. Other devices' usage only makes
+* it more cautious. Null below `minUsedPct`, where a point is too coarse.
+*/
+function windowCalibration(usedPct, resetsAt, windowSec, coveredFrom, tokensBetween, now, minUsedPct = 3) {
+	if (resetsAt === null || coveredFrom === null || usedPct < minUsedPct) return null;
+	const opened = resetsAt - windowSec;
+	if (coveredFrom > opened || opened >= now) return null;
+	const tokens = tokensBetween(opened, now);
+	return tokens > 0 ? tokens / usedPct : null;
+}
+/** Tokens per minute that would use exactly what's left of the window by its reset. */
+function speedLimit(tokensPerPct, usedPct, resetsAt, now) {
+	if (tokensPerPct === null || resetsAt === null) return null;
+	const minutes = (resetsAt - now) / 60;
+	if (minutes <= 0) return null;
+	return Math.max(0, 100 - usedPct) * tokensPerPct / minutes;
 }
 
 // src/core/speed.ts
@@ -3911,11 +4034,6 @@ const DAY_UNITS = {
 	all: ["tokens", "Tokens (cache reads included)"],
 	output: ["output tokens", "Output tokens"]
 };
-/** "Tue 22 Dec". */
-function dayName(t) {
-	const d = /* @__PURE__ */ new Date(t * 1e3);
-	return `${formatWeekday(t)} ${d.getDate()} ${MONTHS[d.getMonth()] ?? ""}`;
-}
 function usd(v) {
 	return `$${v.toFixed(2)}`;
 }
@@ -3945,20 +4063,20 @@ function dailyChart(input) {
 			label: String((/* @__PURE__ */ new Date(day.from * 1e3)).getDate()),
 			tokens,
 			today: day.today,
-			tip: `${dayName(day.from)}${day.today ? ", today" : ""}: ${parts.join(" · ")}`
+			tip: `${formatDate(day.from)}${day.today ? ", today" : ""}: ${parts.join(" · ")}`
 		};
 	});
 	const used = bars.filter((b) => b.tokens > 0);
 	if (d.scanned && used.length === 0) return null;
 	const avg = used.reduce((s, b) => s + b.tokens, 0) / Math.max(1, used.length);
-	const since = `${dayName(d.since)}, ${formatClock(d.since, clock)}`;
+	const since = `${formatDate(d.since)}, ${formatClock(d.since, clock)}`;
 	const costNote = costKnown ? `Cost is Claude Code's own estimate, from its status line, counted since ${since}: ${usd(costSum)} in all.` : `Cost is counted from ${since} on, from Claude Code's status line.`;
 	return {
 		bars,
 		max: Math.max(1, ...bars.map((b) => b.tokens)),
 		scanning: !d.scanned,
 		label: !d.scanned ? "reading past days…" : `avg ${formatTokens(avg)} a day`,
-		detail: !d.scanned ? `Reading the last ${14} days of Claude Code's transcripts, once. Only totals per day are kept, in days.json.` : [
+		detail: !d.scanned ? `Reading the last ${31} days of Claude Code's transcripts, once. Only totals are kept, in days.json.` : [
 			`${unitLong} per day over the last ${14} days, read from Claude Code's transcripts, as on the speedometer.`,
 			`The average is of the ${used.length} ${used.length === 1 ? "day" : "days"} with any use.`,
 			costNote
@@ -5333,13 +5451,13 @@ const RETRY_MS = 6e4;
 /** Slack on when the last pass listed the transcripts. */
 const LIST_SLACK_SEC = 120;
 var DailyUse = class {
-	/** What days.json held after the last pass, for the chart; null before the first load. */
+	/** What days.json held after the last pass, for the charts; null before the first load. */
 	history = null;
 	/** A pass is running (cleared by the job that runs it, however it stops). */
 	busy = false;
 	next = 0;
 	/** Message ids counted in this run, against one message counted from two transcripts. */
-	counted = new BoundedSet(2e4);
+	counted = new BoundedSet(4e4);
 	/** Session totals seen since the last save, oldest first. */
 	costs = [];
 	file() {
@@ -5374,7 +5492,7 @@ var DailyUse = class {
 		const file = this.file();
 		const text = await readTextFile(file).catch(() => null);
 		const h = parseHistory(text) ?? emptyHistory(now);
-		const minutes = h.scanned ? Math.min(15 * 1440, Math.ceil((now - h.listedAt + LIST_SLACK_SEC) / 60)) : 15 * 1440;
+		const minutes = h.scanned ? Math.min(32 * 1440, Math.ceil((now - h.listedAt + LIST_SLACK_SEC) / 60)) : 32 * 1440;
 		const found = await exec("find", [
 			`${claudeDir}/projects`,
 			"-type",
@@ -5404,10 +5522,7 @@ var DailyUse = class {
 			budget -= await this.readFile(h, path, now, budget, seen);
 		}
 		if (budget <= 0) whole = false;
-		if (whole) {
-			h.listedAt = now;
-			h.scanned = true;
-		}
+		if (whole) endPass(h, now);
 		const costs = this.costs;
 		this.costs = [];
 		for (const c of costs) addCost(h, c.sid, c.usd, c.at);
@@ -5428,7 +5543,8 @@ var DailyUse = class {
 	}
 	/** Counts one transcript from its mark, up to `budget` bytes; the bytes read. */
 	async readFile(h, path, now, budget, seen) {
-		const key = pathKey(path);
+		const transcript = transcriptAt(path);
+		const { key } = transcript;
 		const from = h.scanned ? h.listedAt - LIST_SLACK_SEC : 0;
 		let read = 0;
 		for (;;) {
@@ -5449,7 +5565,7 @@ var DailyUse = class {
 			if (chunk.start < at) delete h.files[key];
 			const events = chunk.lines.map(parseHistoryRecord).filter((e) => e !== null);
 			const next = nextOffset(chunk, READ_CAP$1);
-			countEvents(h, key, events, next, now, from, seen);
+			countEvents(h, transcript, events, next, now, from, seen);
 			read += Math.max(chunk.length, 1);
 			if (next <= chunk.start || next >= chunk.size) return read;
 		}
@@ -5617,7 +5733,7 @@ var Hub = class {
 	usual = null;
 	/** The weekly windows seen, for the weekly chart's line (weeks.json). */
 	weeks = new WindowFile("weeks.json", WEEK_SHAPE);
-	/** Tokens and cost per day (days.json), for the daily use chart. */
+	/** Tokens and cost per day (days.json), for the daily use chart and the CO₂ page. */
 	daily = new DailyUse();
 	/** Where the transcripts beyond one pass's share take turns from. */
 	readTurn = 0;
@@ -5718,7 +5834,7 @@ var Hub = class {
 		this.resumeHeld(view, cx);
 		const hidden = window$1()?.visible === false;
 		if (hidden && !this.mayHold(now / 1e3)) return;
-		if (!hidden && this.config.panel.days && this.daily.due(now)) {
+		if (!hidden && this.daily.due(now)) {
 			this.daily.busy = true;
 			this.job(view, cx, () => this.daily.pass(this.claudeDir()), () => {
 				this.daily.busy = false;

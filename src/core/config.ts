@@ -293,7 +293,7 @@ export const FIELDS: readonly Field[] = [
     "panel.days",
     true,
     "Daily use",
-    "A chart of the last 14 days, a bar a day, as the third choice beside the glide paths. The first time, Cockpit reads two weeks of transcripts in the background; then only what's new, every few minutes. It keeps totals per day in days.json next to config.json (dates and numbers only). Cost shows from the day it's turned on: Claude Code's own estimate, from its status line.",
+    "A chart of the last 14 days, a bar a day, as the third choice beside the glide paths. The first time, Cockpit reads a month of transcripts in the background; then only what's new, every few minutes. It keeps totals per day in days.json next to config.json (dates and numbers only). Cost shows from the day Cockpit first saw a session: Claude Code's own estimate, from its status line.",
     "A bar a day for the last 14 days",
   ),
   bool(

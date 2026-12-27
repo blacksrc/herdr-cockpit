@@ -11,13 +11,14 @@ import {
   countEvents,
   dayKey,
   emptyHistory,
+  endPass,
   HISTORY_SCRIPT,
   parseHistory,
   parseHistoryRecord,
-  pathKey,
   pruneHistory,
   SCAN_DAYS,
   serializeHistory,
+  transcriptAt,
   type History,
 } from "../core/history.ts";
 import { BoundedSet } from "../core/speed.ts";
@@ -43,13 +44,13 @@ interface CostSeen {
 }
 
 export class DailyUse {
-  /** What days.json held after the last pass, for the chart; null before the first load. */
+  /** What days.json held after the last pass, for the charts; null before the first load. */
   history: History | null = null;
   /** A pass is running (cleared by the job that runs it, however it stops). */
   busy = false;
   private next = 0;
   /** Message ids counted in this run, against one message counted from two transcripts. */
-  private readonly counted = new BoundedSet<string>(20_000);
+  private readonly counted = new BoundedSet<string>(40_000);
   /** Session totals seen since the last save, oldest first. */
   private costs: CostSeen[] = [];
 
@@ -86,7 +87,7 @@ export class DailyUse {
     const file = this.file();
     const text = await readTextFile(file).catch(() => null);
     const h = parseHistory(text) ?? emptyHistory(now);
-    // The first time, two weeks of transcripts; then those written since the last pass.
+    // The first time, a month of transcripts; then those written since the last pass.
     const minutes = h.scanned
       ? Math.min(SCAN_DAYS * 1440, Math.ceil((now - h.listedAt + LIST_SLACK_SEC) / 60))
       : SCAN_DAYS * 1440;
@@ -115,10 +116,7 @@ export class DailyUse {
       budget -= await this.readFile(h, path, now, budget, seen);
     }
     if (budget <= 0) whole = false;
-    if (whole) {
-      h.listedAt = now;
-      h.scanned = true;
-    }
+    if (whole) endPass(h, now);
     const costs = this.costs;
     this.costs = [];
     for (const c of costs) addCost(h, c.sid, c.usd, c.at);
@@ -147,7 +145,8 @@ export class DailyUse {
     budget: number,
     seen: { has(id: string): boolean; add(id: string): unknown },
   ): Promise<number> {
-    const key = pathKey(path);
+    const transcript = transcriptAt(path);
+    const { key } = transcript;
     // Found after the first scan, a transcript counts from when the last pass
     // looked: what it holds from before was copied from another (a fork).
     const from = h.scanned ? h.listedAt - LIST_SLACK_SEC : 0;
@@ -166,7 +165,7 @@ export class DailyUse {
       if (chunk.start < at) delete h.files[key];
       const events = chunk.lines.map(parseHistoryRecord).filter((e): e is UsageEvent => e !== null);
       const next = nextOffset(chunk, READ_CAP);
-      countEvents(h, key, events, next, now, from, seen);
+      countEvents(h, transcript, events, next, now, from, seen);
       read += Math.max(chunk.length, 1);
       if (next <= chunk.start || next >= chunk.size) return read;
     }

@@ -116,19 +116,22 @@ or off.
     14 days, 4px apart, as tall as the day's tokens against the busiest day (counted as the
     speedometer counts them), today's in the accent color and the rest fainter, each day's
     date under its bar (today's brighter) and on hover "Tue 22 Dec: 1.2M new tokens ·
-    $14.20". On the right, "avg 1.2M a day" (the average of the days with any use). The
-    first time, Cockpit reads every transcript written to in the last 15 days, in the
-    background ("reading past days…" until done), through a shell script that prints only
-    each assistant message's time, id and four token counts (Herdr's QuickJS would choke
-    on the JSON); then, every 5 minutes while the window shows, only what was written
-    since. It keeps per day the four token counts and the cost, per transcript how far it
-    was read (under a hash of its path, never the path), and per session its last cost, in
-    `data/cockpit/days.json`, written only if nobody else wrote it since it was read (so
-    two Herdr windows never count anything twice). Each message counts once (by its id);
-    a transcript first seen after that first read counts only from then on (a fork starts
-    with copies). Cost is Claude Code's own estimate from its status line: each session's
-    running total, the rise since it was last seen added to that day, counted from when
-    daily use began (that day's tooltip says "since 09:00");
+    $14.20". On the right, "avg 1.2M a day" (the average of the days with any use). Cost is
+    Claude Code's own estimate from its status line: each session's running total, the rise
+    since it was last seen added to that day, counted from when Cockpit first saw one (that
+    day's tooltip says "since 09:00").
+    The counting behind it always runs (the CO₂ page needs it too). The first time, Cockpit
+    reads every transcript written to in the last 32 days, in the background ("reading past
+    days…" until done), through a shell script that prints only each assistant message's
+    time, id, model and four token counts (Herdr's QuickJS would choke on the JSON); then,
+    every 5 minutes while the window shows, only what was written since. In
+    `data/cockpit/days.json` it keeps, for each of the last 31 days, the four token counts,
+    how many of them were Sonnet's and Haiku's, and the cost; one sum of the days before
+    those, and the first day it counted; today's tokens by session id; per transcript how
+    far it was read (under a hash of its path, never the path); and per session its last
+    cost. The file is written only if nobody else wrote it since it was read (so two Herdr
+    windows never count anything twice). Each message counts once (by its id); a transcript
+    first seen after that first read counts only from then on (a fork starts with copies);
   - agents: column heads, then a row per Claude Code agent (40px, 8px corners, the focused
     one highlighted): a status dot, its name with "now doing" under it, and the chosen
     columns: context (bar and percent), prompt cache, speed, 5h share, cost, lines changed,

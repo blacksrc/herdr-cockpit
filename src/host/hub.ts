@@ -187,7 +187,7 @@ class Hub {
   private usual: UsualWindow | null = null;
   /** The weekly windows seen, for the weekly chart's line (weeks.json). */
   private readonly weeks = new WindowFile("weeks.json", WEEK_SHAPE);
-  /** Tokens and cost per day (days.json), for the daily use chart. */
+  /** Tokens and cost per day (days.json), for the daily use chart and the CO₂ page. */
   private readonly daily = new DailyUse();
   /** Where the transcripts beyond one pass's share take turns from. */
   private readTurn = 0;
@@ -305,7 +305,7 @@ class Hub {
     const hidden = herdrWindow()?.visible === false;
     if (hidden && !this.mayHold(now / 1000)) return;
     // Daily use reads only what's new since its last look, so it can wait while hidden.
-    if (!hidden && this.config.panel.days && this.daily.due(now)) {
+    if (!hidden && this.daily.due(now)) {
       this.daily.busy = true;
       this.job(
         view,

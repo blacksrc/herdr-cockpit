@@ -17,11 +17,27 @@ export const MONTHS = [
   "Dec",
 ] as const;
 
+export const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+] as const;
+
 export function clamp(value: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, value));
 }
 
-function trimZero(s: string): string {
+/** "2" for "2.0". */
+export function trimZero(s: string): string {
   return s.endsWith(".0") ? s.slice(0, -2) : s;
 }
 
@@ -71,6 +87,12 @@ export function formatClock(epochSec: number, clock: Clock = "24h"): string {
 /** Sun, Mon, …, in local time. */
 export function formatWeekday(epochSec: number): string {
   return WEEKDAYS[new Date(epochSec * 1000).getDay()] ?? "?";
+}
+
+/** "Tue 22 Dec", in local time. */
+export function formatDate(epochSec: number): string {
+  const d = new Date(epochSec * 1000);
+  return `${formatWeekday(epochSec)} ${d.getDate()} ${MONTHS[d.getMonth()] ?? ""}`;
 }
 
 function sameLocalDay(a: number, b: number): boolean {
