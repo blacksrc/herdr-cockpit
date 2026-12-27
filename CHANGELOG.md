@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.7.0](https://github.com/blacksrc/herdr-cockpit/compare/v0.6.0...v0.7.0) (2026-12-27)
+
+
+### Features
+
+* a CO₂ page, an estimate of what your Claude Code use puts out ([89c13fc](https://github.com/blacksrc/herdr-cockpit/commit/89c13fc8eb3fe607727954fe6ee3da029d41d26e))
+* days.json keeps a month, with how much each size of model used, for the CO₂ page to come ([be8e7eb](https://github.com/blacksrc/herdr-cockpit/commit/be8e7ebc0f3d4c09fae84c01c3217ae34648c6c5))
+* today's CO₂ in the status bar, off until you switch it on ([f499c12](https://github.com/blacksrc/herdr-cockpit/commit/f499c121713081770cf00de8da955eefddbe5ef6))
+
 ## [0.6.0](https://github.com/blacksrc/herdr-cockpit/compare/v0.5.0...v0.6.0) (2026-12-27)
 
 
