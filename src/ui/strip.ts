@@ -31,9 +31,9 @@ interface Item {
 
 export interface StripActions {
   open(cx: Context, page: "main" | "settings"): void;
-  /** Opens the panel on its Network tab, for the NET light. */
+  /** Opens the panel on its Network page, for the NET light. */
   network(cx: Context): void;
-  /** Opens the panel on its Dates tab, for the dates dot. */
+  /** Opens the panel on its Dates page, for the dates dot. */
   dates(cx: Context): void;
   /** What a lit light does when clicked: jump to an agent, or open a page. */
   act(action: LightAction): void;
@@ -304,7 +304,7 @@ function items(
           .flex_none()
           .gap(5)
           .items_center()
-          .tooltip(`${net.detail} Click for the Network tab.`)
+          .tooltip(`${net.detail} Click for the Network page.`)
           .hover((st) => st.opacity(0.8))
           .child(div().size(6).rounded(3).bg(color))
           .child(div().text_color(color).child(word)),

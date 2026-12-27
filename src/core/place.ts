@@ -1,58 +1,62 @@
 // Sizing and placing the panel. Herdr makes a dialog or a window as tall as
-// what's in it, and keeps a window's top edge where it opened. The panel opens
-// just above the status bar, so whoever opens it works out first how tall it
-// will be: from its last measured height, give or take the agents since.
+// what's in it, and keeps a window's top edge where it opened. The panel's
+// bottom edge, with the menu on it, is the one that should stay in place, so
+// a page is measured first and then opened where its height puts it.
 
 /** Agent rows the panel shows; with more, the list scrolls. */
 export const MAX_ROWS = 6;
 
-/** Rows' worth of height the agent list takes: the "no agent" line is one row tall. */
-export function rowSlots(agents: number): number {
-  return agents <= 0 ? 1 : Math.min(agents, MAX_ROWS);
+/** A window's top left corner, window px. */
+export interface Corner {
+  x: number;
+  y: number;
 }
 
-/** The panel's main page as last measured. */
-export interface PanelFit {
-  /** Its height, logical px. */
-  height: number;
-  /** The agent list's row slots at the time (0 with the list switched off). */
-  rows: number;
+/** Where the panel was dragged to, window px: its left edge, and the bottom edge it keeps. */
+export interface Spot {
+  x: number;
+  bottom: number;
+}
+
+/** Gaps between the panel and the edges of Herdr's window, logical px. */
+export interface Margins {
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** A `Corner` from a window's props, or null. */
+export function cornerFrom(v: unknown): Corner | null {
+  if (typeof v !== "object" || v === null) return null;
+  const { x, y } = v as { x?: unknown; y?: unknown };
+  return typeof x === "number" && typeof y === "number" ? { x, y } : null;
 }
 
 /**
- * How tall the main page will be with `rows` row slots: its last measured
- * height, give or take the rows that came or went since, or `base` plus the
- * rows before it was ever measured.
+ * Where a panel of this size (logical px) puts its top left corner in a Herdr
+ * window of `room` (window px): in the bottom right corner, less the margins,
+ * or with its bottom edge where it was dragged to. Its top never leaves the window.
  */
-export function expectedHeight(
-  fit: PanelFit | null,
-  rows: number,
-  rowPx: number,
-  base: number,
-): number {
-  return fit ? fit.height + (rows - fit.rows) * rowPx : base + rows * rowPx;
-}
-
-/**
- * Where a window `height` tall (logical px) puts its top edge, in window px,
- * to end `bottom` above the bottom of Herdr's window; never above `margin`.
- */
-export function topFor(
-  viewportHeight: number,
-  height: number,
+export function windowCorner(
+  size: { width: number; height: number },
+  room: { width: number; height: number },
   zoom: number,
-  bottom: number,
-  margin: number,
-): number {
-  return Math.max(margin, Math.round(viewportHeight - (height + bottom) * zoom));
+  margins: Margins,
+  spot: Spot | null,
+): Corner {
+  const height = size.height * zoom;
+  if (spot !== null) return { x: spot.x, y: Math.max(0, Math.round(spot.bottom - height)) };
+  return {
+    x: Math.max(margins.top, Math.round(room.width - (size.width + margins.right) * zoom)),
+    y: Math.max(margins.top, Math.round(room.height - margins.bottom * zoom - height)),
+  };
 }
 
-/** The tallest the panel can be between `margin` at the top and `bottom`, logical px. */
+/** The tallest the panel can be between the margins above and below it, logical px. */
 export function roomFor(
-  viewportHeight: number,
+  windowHeight: number,
   zoom: number,
-  bottom: number,
-  margin: number,
+  margins: Omit<Margins, "right">,
 ): number {
-  return Math.max(160, Math.floor(viewportHeight / zoom - bottom - margin));
+  return Math.max(160, Math.floor(windowHeight / zoom - margins.bottom - margins.top));
 }

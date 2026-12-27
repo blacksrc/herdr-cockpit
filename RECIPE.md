@@ -3,11 +3,12 @@
 An instrument strip at the right end of Herdr's status bar for Claude Code usage: a speed
 tape of tokens per minute against a red speed-limit line, fuel gauges for the 5-hour and
 7-day limits, the focused agent's context, warning lights, and a dot on a date's day and
-the day before. Clicking it opens a small window with three tabs: Claude (every instrument
-at full size, each agent's context and prompt cache), Network (a plain network tool:
-online or not and where it breaks, a speed test, a ping chart and the connection's
-details) and Dates (days off, flag days and people's days from the calendars picked, and
-the person's own, four weeks ahead). Settings, in tabs, switches every item on or off.
+the day before. Clicking it opens a small window with a menu along its bottom edge: Claude
+(every instrument at full size, each agent's context and prompt cache), Network (a plain
+network tool: online or not and where it breaks, a speed test, a ping chart and the
+connection's details), Dates (days off, flag days and people's days from the calendars
+picked, and the person's own, four weeks ahead) and Settings, which switches every item on
+or off.
 
 ![Cockpit](preview.png)
 
@@ -16,12 +17,12 @@ the person's own, four weeks ahead). Settings, in tabs, switches every item on o
 1. Copy `mods/cockpit` to `~/.config/herdr-app/mods/cockpit` (rename it if the name is
    taken) and run `herdr-app check` on it.
 2. Tell the person: Cockpit runs `sh`, `tail`, `awk`, `wc`, `find`, `mkdir` and `hc`
-   (only when they pick a model or effort in its header); reads
+   (only when they pick a model or effort in its panel); reads
    `~/.claude/projects/**/*.jsonl` and `~/.claude/settings.json`; edits
-   `~/.claude/settings.json` only when they connect it. Its Network tab runs `ip`,
+   `~/.claude/settings.json` only when they connect it. Its Network page runs `ip`,
    `nmcli`, `iw`, `resolvectl` (Linux) or `route`, `ifconfig`, `networksetup`, `ipconfig`,
    `scutil` (macOS), plus `ping`, `getent`/`dscacheutil` and `curl`. It reaches the
-   network only while the Network tab is open (Cloudflare's 1.1.1.1 every 30 s, a DNS
+   network only while the Network page is open (Cloudflare's 1.1.1.1 every 30 s, a DNS
    lookup, pings to the router and 1.1.1.1 once a second), when they press Run test
    (speed.cloudflare.com, about 60 MB), when they turn on the STATUS light
    (status.claude.com) or the NET light (1.1.1.1 once a minute), and once a day to ask
@@ -58,7 +59,7 @@ the person's own, four weeks ahead). Settings, in tabs, switches every item on o
   - a date today or tomorrow (Settings → Dates → Dot for today and tomorrow, on by
     default): a dot and "Juldagen & Rudaki Day today" in the accent, or "Nyårsafton
     tomorrow" dimmer; three or more name two and count the rest ("+1"), days off first.
-    Hover lists every one with its calendar; a click opens the Dates tab. Short of room it
+    Hover lists every one with its calendar; a click opens the Dates page. Short of room it
     drops its second name with the reset times ("Juldagen +2 today"), then the 7-day gauge
     goes, then it shows the first name alone, cut short if need be; only then does it go
     (and the 7-day gauge comes back).
@@ -66,12 +67,11 @@ the person's own, four weeks ahead). Settings, in tabs, switches every item on o
   - Smart strip (a setting): only the instrument that matters most right now. Quiet (a
     setting): only the icon and lit lights while no agent works.
 - **Panel** (a 460px-wide window just above the strip, as tall as what it shows), top to bottom:
-  - a 44px header bar with a divider below: gauge icon, the tabs "Claude | Network |
-    Dates" (a segmented control; the last one used is kept in `data/cockpit/ui.json`),
-    then on the Claude tab the model and the effort as dropdowns ("Opus 5.5 ▾", "effort
-    max ▾"), or "updated 12s ago" when there are none, then settings (sliders) and close
-    icon buttons. On the Network tab: "checked 12:04" and a ↻ button instead; on the Dates
-    tab, today ("Fri 25 Dec"). A dropdown lists Fable, Opus, Sonnet and Haiku, or auto,
+  - a 44px top bar with a divider below: the name of the agent whose numbers these are
+    ("Claude" when there's none), its model and effort as dropdowns ("Opus 5.5 ▾", "effort
+    max ▾"), or "updated 12s ago" when there are none, and a close button. On the other
+    pages the page's name, then on Network "checked 12:04" and a ↻ button, and on Dates
+    today ("Fri 25 Dec"). A dropdown lists Fable, Opus, Sonnet and Haiku, or auto,
     low, medium, high, xhigh and max, the current one ticked; picking one types `/model
     <alias>` or `/effort <level>` into that agent with `hc send`.
     While the agent waits on a question the list is disabled and says why;
@@ -88,7 +88,7 @@ the person's own, four weeks ahead). Settings, in tabs, switches every item on o
     Haiku, dearest first by price per token), one for the next effort down (max → xhigh →
     high → medium → low; none for auto) and a × that hides it until that limit resets. An
     agent already on the cheapest of both gives way to the next one. The buttons type
-    `/model <alias>` or `/effort <level>` as the header's menus do, with the same checks;
+    `/model <alias>` or `/effort <level>` as the top bar's dropdowns do, with the same checks;
     their tooltips say a new model starts its own prompt cache (its next reply re-reads
     the whole context once);
   - glide path: "Glide path · 5-hour" with "▲ 8 pts above" on the right, then a 64px chart
@@ -144,8 +144,13 @@ the person's own, four weeks ahead). Settings, in tabs, switches every item on o
     a reply" or "thinking", with how long past a minute ("· 2m"); "waiting for you · 3m",
     "finished 4m ago", "idle for 25m" otherwise, and a stop at a limit ("resumes 16:40")
     first. Privacy mode leaves out names ("editing a file"). Off: 28px one-line rows;
-  - a footer with a divider above: every enabled light as a pill, lit ones tinted.
-- **Network tab** (nothing in it is about Claude), top to bottom:
+  - a footer with a divider above: every enabled light as a pill, lit ones tinted;
+  - the menu, on every page and always in the same place: "Claude | Network | Dates |
+    Settings", four equal cells 40px high along the bottom edge on the window's chrome
+    color. The open page's is in the accent with a 2px line on its top edge; Settings stands
+    behind a divider, with an amber dot while an update waits. The page used last (never
+    Settings) is kept in `data/cockpit/ui.json`.
+- **Network page** (nothing in it is about Claude), top to bottom:
   - the verdict with a colored dot: "Online · 18 ms to the internet", "No internet",
     "Offline · no network", "A sign-in page is in the way", "Online, but DNS isn't
     answering"; under it the steps Link ✓ Router ✓ DNS ✓ Internet ✓ (? when it can't
@@ -172,7 +177,7 @@ the person's own, four weeks ahead). Settings, in tabs, switches every item on o
     and source address; `nmcli` the kind, Wi-Fi and DNS (`iw`, `resolvectl` and
     resolv.conf without it). macOS: `route -n get`, `ifconfig`, `networksetup`,
     `ipconfig getsummary` (newer macOS may hide the Wi-Fi name) and `scutil --dns`.
-- **Dates tab**, top to bottom:
+- **Dates page**, top to bottom:
   - Next four weeks: a lane per calendar picked (Settings → Dates → Calendars) in Settings'
     order, then Mine (the person's own dates) last, each 18px with its label on the left;
     28 day columns from today, today's tinted in the accent and weekends faintly shaded; a
@@ -190,12 +195,12 @@ the person's own, four weeks ahead). Settings, in tabs, switches every item on o
     kind of date is turned off in Settings → Dates."
 - **NET light** (Settings → Network, off by default): "net no internet" / "net offline" /
   "net sign in" in the strip after two failed checks in a row; a Herdr toast "Back online"
-  when it goes out. With the tab closed its check is one HTTPS request a minute; the steps
-  run only when that fails. Clicking it opens the Network tab.
+  when it goes out. With the page closed its check is one HTTPS request a minute; the steps
+  run only when that fails. Clicking it opens the Network page.
 - **Setup card** at the top of the panel until both are done: "Put Cockpit in your status
   bar" with Add, and "Connect Claude Code" with Connect…; each turns into a tick. An ×
   hides it (Settings → Panel → Setup card).
-- **Settings** (in the same window, as tall as the panel), with tabs under its header:
+- **Settings** (the menu's last page, as tall as Claude's), with tabs under its top bar:
   General (Claude Code's connection with Connect…/Disconnect… and a preview of the change;
   the status bar placement with Add or Remove; Updates; Display; Refresh; the config
   file's path and "Reset to defaults"), Status bar, Panel (with Agent columns), Gauges (Speed, Fuel,
@@ -205,7 +210,7 @@ the person's own, four weeks ahead). Settings, in tabs, switches every item on o
   food days (off by default), People's days; In the status bar: Dot for today and
   tomorrow; Your own dates: Create dates.json, then the file's path with Copy path, how
   many dates work, and "Problems in dates.json"). Every row explains itself in a tooltip.
-  Opened from the Network or Dates tab, it opens on that one.
+  Opened from the Network or Dates page, it opens on that tab.
 
 ## How it behaves
 
@@ -244,6 +249,12 @@ the person's own, four weeks ahead). Settings, in tabs, switches every item on o
   (every 30 s when none does); limits update the moment Claude Code reports them.
 - Clicking the strip opens the panel; clicking it again closes it. The window can be dragged;
   its controls don't start a drag. Clicking an agent focuses its pane.
+- The menu stays put while pages change, though Herdr keeps a window's top edge and makes it
+  as tall as what's in it. So every page is a window of its own, opened twice: first unseen
+  (no frame, invisible) to be measured, then where that height puts its bottom edge; the
+  window before it closes once the new one shows. A dragged panel keeps its own bottom edge.
+  The panel moves back into place the same way, once a second at most, when its height
+  changes.
 - When the 5-hour window resets, Claude Code drops it from idle sessions' status lines;
   Cockpit keeps the last window it saw (in `data/cockpit/limits.json`) and shows it full,
   "new window", until a session reports the next one.
@@ -279,15 +290,15 @@ the person's own, four weeks ahead). Settings, in tabs, switches every item on o
   They show whichever kinds are picked; `kind` only sets the look. A date or field that
   can't be used is skipped and named under "Problems in dates.json". Create dates.json
   writes one example date and never writes over a file that's there.
-- The panel remembers its tab and its glide chart's limit in `data/cockpit/ui.json`
+- The panel remembers its page and its glide chart's limit in `data/cockpit/ui.json`
   (Herdr's localStorage keeps one store per set of props, and the panel's props change with
   its height). Each save reads the file first and changes only its own field.
 
 ## Built from
 
 - **Layout:** a `row` in place of `status`: `workspace-status`, then `cockpit` with
-  `props.role = "strip"`. The panel is `openOverlay({ kind: "window", key: "cockpit-panel",
-  at, props: { role: "panel", window: true } })`; `mod.open` shows it as a dialog.
+  `props.role = "strip"`. The panel is `openOverlay({ kind: "window", at,
+  props: { role: "panel", page, window: true, at } })`; `mod.open` shows it as a dialog.
 - **Mod:** `mods/cockpit/main.js` is built from TypeScript in `src/`. One shared engine
   (`src/host/hub.ts`) reads the data; one copy at a time owns it, and the others redraw when
   it publishes.
@@ -302,7 +313,7 @@ the person's own, four weeks ahead). Settings, in tabs, switches every item on o
     `context_window`, `prompt_cache`, `model`, `effort`, `fast_mode`, `cost` (USD, lines
     added and removed, API time), `session_id`, `transcript_path`.
   - STATUS only: `fetch("https://status.claude.com/api/v2/summary.json")` every 5 minutes.
-  - Network tab: see above; curl when it's there, else `fetch` (timed as a whole, and no
+  - Network page: see above; curl when it's there, else `fetch` (timed as a whole, and no
     speed test).
   - Dates: a file per calendar in `src/core/calendars/` (its sources named at the top;
     days that celebrate a dictatorship, a regime or its ideology left out), and the
@@ -312,7 +323,7 @@ the person's own, four weeks ahead). Settings, in tabs, switches every item on o
   `nextCommand`, `props`, `run("pane.focus")`, `checking`, `window`, `fetch`, `notify`,
   `cx.write_to_clipboard`, and `fs/promises` (`mkdir`, `readdir`, `unlink`).
 - **Commands:** `cockpit.panel`, `cockpit.settings`, `cockpit.connect`, `cockpit.disconnect`,
-  `cockpit.claude`, `cockpit.network` and `cockpit.dates` (the panel on that tab), `cockpit.speedtest`,
+  `cockpit.claude`, `cockpit.network` and `cockpit.dates` (the panel on that page), `cockpit.speedtest`,
   `cockpit.update` (check now and install a newer version), `cockpit.whatsnew` (the notes).
 - **Releases:** release-please (`.github/workflows/release.yml`,
   `release-please-config.json`) bumps `package.json` and `mods/cockpit/mod.json` in a release
@@ -385,11 +396,12 @@ the person's own, four weeks ahead). Settings, in tabs, switches every item on o
 - The strip shows a moving speed while an agent works, and fuel gauges within a reply of
   connecting.
 - Clicking the strip opens the panel above it; a second click closes it.
+- Changing pages leaves the menu where it is, and there's never a moment without the panel.
 - The glide chart's switch shows the week day by day, at the same height, and the panel
   opens on the one picked last.
 - Switching an item off in Settings removes it at once and writes `config.json`. Editing
   `config.json` by hand changes the strip within a second.
-- The Dates tab shows a lane per calendar picked; a date added to `dates.json` shows in
+- The Dates page shows a lane per calendar picked; a date added to `dates.json` shows in
   its Mine lane within a second, and one it can't read is named in Settings → Dates.
 - Connect shows the change, writes a backup, and the person's status line still prints the
   same. Disconnect puts back the original command, byte for byte.

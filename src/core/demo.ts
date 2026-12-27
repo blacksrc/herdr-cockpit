@@ -279,7 +279,7 @@ export function demoInput(now: number): ModelInput {
 }
 
 /**
- * The Network tab's sample: a Wi-Fi connection with made-up addresses (a
+ * The Network page's sample: a Wi-Fi connection with made-up addresses (a
  * private range, and ranges set aside for documentation), a finished speed
  * test and three minutes of pings.
  */

@@ -15,6 +15,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { fillWidth, markLeft } from "../core/bars.ts";
 import type { Choice } from "../core/config.ts";
 import type { Level, Light } from "../core/model.ts";
+import { PAGE_NAMES, PAGES, type Page } from "../core/pages.ts";
 import { alpha, levelColor, MONO, type Palette } from "./theme.ts";
 import { RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
 
@@ -23,7 +24,7 @@ function glide<E extends NativeElement>(el: E, property: "width" | "left", p: Pa
   return p.glide > 0 ? el.transition(property, { duration: p.glide, easing: "ease-out" }) : el;
 }
 
-export type IconName = "gauge" | "sliders" | "back" | "plug" | "close" | "refresh";
+export type IconName = "gauge" | "back" | "plug" | "close" | "refresh";
 
 export function icon(name: IconName, size: number, color: Color): NativeElement {
   return svg(`mods/cockpit/icons/${name}.svg`).size(size).flex_none().text_color(color);
@@ -43,19 +44,17 @@ export function control(el: NativeElement, onClick: (cx: Context) => void): Nati
     });
 }
 
-/** A square icon button, dim until hovered, as in Herdr's own lists; `dot` marks it for attention. */
+/** A square icon button, dim until hovered, as in Herdr's own lists. */
 export function iconButton(
   id: string,
   name: IconName,
   tip: string,
   p: Palette,
   onClick: (cx: Context) => void,
-  dot: Color | null = null,
 ): NativeElement {
   return control(
     h_flex()
       .id(id)
-      .relative()
       .flex_none()
       .size(SIZE.iconButton)
       .items_center()
@@ -64,20 +63,7 @@ export function iconButton(
       .text_color(p.muted)
       .hover((s) => s.bg(p.hover).text_color(p.foreground))
       .tooltip(tip)
-      .child(svg(`mods/cockpit/icons/${name}.svg`).size(SIZE.icon).flex_none())
-      .when(dot !== null, (el) =>
-        el.child(
-          div()
-            .absolute()
-            .top(3)
-            .right(3)
-            .size(7)
-            .rounded(3.5)
-            .border_1()
-            .border_color(p.popover)
-            .bg(dot ?? p.warn),
-        ),
-      ),
+      .child(svg(`mods/cockpit/icons/${name}.svg`).size(SIZE.icon).flex_none()),
     onClick,
   );
 }
@@ -410,7 +396,96 @@ export function segmented(
     );
 }
 
-export interface MenuItem {
+/**
+ * A page's top bar: what it's about, what goes with that, then the page's
+ * buttons and × (null in a dialog, which closes with Esc).
+ */
+export function topBar(
+  id: string,
+  title: NativeElement,
+  rest: readonly NativeElement[],
+  close: (() => void) | null,
+  p: Palette,
+): NativeElement {
+  return h_flex()
+    .id(id)
+    .flex_none()
+    .h(SIZE.header)
+    .pl(SIZE.pad)
+    .pr(SPACE.md + 2)
+    .gap(SPACE.md)
+    .items_center()
+    .border_b(1)
+    .border_color(p.border)
+    .child(title)
+    .children([...rest])
+    .when(close !== null, (el) =>
+      el.child(iconButton("close-panel", "close", "Close", p, () => close?.())),
+    );
+}
+
+/** A top bar's title: the page's name, or on Claude's page the agent's. */
+export function pageTitle(text: string): NativeElement {
+  return div().text_size(TEXT.title).font_semibold().whitespace_nowrap().child(text);
+}
+
+/** A top bar's small print at its right end: when a page last looked, or today's date. */
+export function aside(text: string, p: Palette): NativeElement {
+  return div().min_w(0).truncate().text_size(TEXT.meta).text_color(p.dim).child(text);
+}
+
+/**
+ * The menu along the panel's bottom edge, just above the status bar. Pages
+ * differ in height, and that's the edge that stays in place, so its items are
+ * always in the same spot. `updateWaiting` marks Settings with a dot.
+ */
+export function pageMenu(
+  shown: Page,
+  updateWaiting: boolean,
+  p: Palette,
+  onPick: (page: Page, cx: Context) => void,
+): NativeElement {
+  const item = (page: Page): NativeElement => {
+    const on = page === shown;
+    const settings = page === "settings";
+    const dot = settings && updateWaiting;
+    const el = h_flex()
+      .id(`menu-${page}`)
+      .relative()
+      .flex_1()
+      .h_full()
+      .gap(SPACE.sm)
+      .items_center()
+      .justify_center()
+      .text_size(TEXT.body)
+      .when(settings, (it) => it.border_l(1).border_color(p.border).rounded_br(RADIUS.window))
+      .when(page === PAGES[0], (it) => it.rounded_bl(RADIUS.window))
+      .when(on, (it) => it.text_color(p.accent).font_medium())
+      .when(!on, (it) =>
+        it.text_color(p.muted).hover((s) => s.bg(p.hover).text_color(p.foreground)),
+      )
+      .when(dot, (it) => it.tooltip("A Cockpit update is waiting"))
+      .child(PAGE_NAMES[page])
+      .when(dot, (it) => it.child(div().flex_none().size(6).rounded(3).bg(p.warn)))
+      .when(on, (it) =>
+        // Over the menu's top border.
+        it.child(div().absolute().top(-1).left(0).w_full().h(2).bg(p.accent)),
+      );
+    return control(el, (cx) => onPick(page, cx));
+  };
+  return h_flex()
+    .id("panel-menu")
+    .flex_none()
+    .w_full()
+    .h(SIZE.menu)
+    .bg(p.chrome)
+    .rounded_b(RADIUS.window)
+    .border_t(1)
+    .border_color(p.border)
+    .children(PAGES.map(item));
+}
+
+export interface DropdownItem {
   value: string;
   label: string;
   checked: boolean;
@@ -421,10 +496,10 @@ export interface MenuItem {
  * line underneath saying what picking one does. `disabled` says why nothing
  * can be picked right now instead.
  */
-export function menu(
+export function dropdown(
   id: string,
   title: string,
-  items: readonly MenuItem[],
+  items: readonly DropdownItem[],
   footer: string,
   disabled: string | null,
   p: Palette,
@@ -433,7 +508,7 @@ export function menu(
   return control(
     v_flex()
       .id(id)
-      .w(SIZE.menuWidth)
+      .w(SIZE.dropdownWidth)
       .p(SPACE.xs)
       .gap(1)
       .rounded(RADIUS.lg)

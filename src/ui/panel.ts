@@ -1,7 +1,7 @@
 // The panel: every instrument at full size, in a small window above the strip
-// (or a dialog from the palette). A header bar, a body, and the warning lights
-// in a footer. Each section can be switched off in Settings, and the panel is
-// only as tall as what it shows.
+// (or a dialog from the palette). A page has a top bar, its body, on Claude's
+// page the warning lights, and the menu along the bottom edge. Each section can
+// be switched off in Settings, and the panel is only as tall as what it shows.
 
 import { div, type Color, type Context, type NativeElement } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -20,21 +20,26 @@ import type {
   Model,
   SaverModel,
 } from "../core/model.ts";
+import { PAGE_NAMES, type HomePage, type Page } from "../core/pages.ts";
 import {
+  aside,
   bar,
   button,
   control,
+  dropdown,
   glideChart,
   icon,
   iconButton,
   lightPill,
-  menu,
   mono,
+  pageMenu,
+  pageTitle,
   sectionTitle,
   segmented,
   tape,
   tapeTicks,
-  type MenuItem,
+  topBar,
+  type DropdownItem,
 } from "./parts.ts";
 import type { DatesView } from "../core/dates.ts";
 import { renderDates, type DatesActions } from "./dates.ts";
@@ -46,7 +51,7 @@ import { baselineLift, RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
  * The height an open dropdown needs from the panel's top, so a short panel
  * grows for it rather than cutting it off (six choices, a title and a note).
  */
-const MENU_ROOM = 300;
+const DROPDOWN_ROOM = 300;
 
 /** The readout's small words on the big number's baseline. */
 const HERO_LIFT = baselineLift(TEXT.hero, TEXT.meta);
@@ -55,31 +60,31 @@ const CHART_HEIGHT = 64;
 /** The note toast's height. */
 const NOTE_HEIGHT = 30;
 
-export type MenuKind = "model" | "effort";
-/** The panel's tabs: Claude's instruments, the network tool, and the calendars' dates. */
-export type PanelTab = "claude" | "network" | "dates";
+export type DropdownKind = "model" | "effort";
 /** What the chart under the fuel gauges shows: a limit's glide path, or daily use. */
 export type GlideSpan = "fiveHour" | "sevenDay" | "days";
 
 export interface PanelActions {
-  settings(cx: Context): void;
-  tab(tab: PanelTab, cx: Context): void;
+  /** Shows another page, from the menu. */
+  go(page: Page, cx: Context): void;
   /** The chart's switch: the 5-hour limit, the weekly one, or daily use. */
   glideSpan(span: GlideSpan, cx: Context): void;
   /** The fuel saver's ×: hides it until that limit resets. */
   hideSaver(key: string, cx: Context): void;
-  /** The Network tab's ↻: check again now. */
+  /** The Network page's ↻: check again now. */
   refresh(cx: Context): void;
   /** Null when the panel isn't a window (a dialog closes with Esc). */
   close: (() => void) | null;
   focusAgent(pane: string): void;
   /** Opens a dropdown, or closes the open one (null). */
-  toggleMenu(kind: MenuKind | null, cx: Context): void;
-  /** Types /model or /effort into the header's agent. */
-  pick(kind: MenuKind, value: string, target: HeaderTarget, cx: Context): void;
+  toggleDropdown(kind: DropdownKind | null, cx: Context): void;
+  /** Types /model or /effort into the top bar's agent. */
+  pick(kind: DropdownKind, value: string, target: HeaderTarget, cx: Context): void;
+  /** The top bar's agent name was drawn this wide, which places the dropdowns after it. */
+  nameWidth(width: number, cx: Context): void;
   /** What a lit warning light does when clicked. */
   act(action: LightAction): void;
-  /** The setup card's buttons. */
+  /** The setup card's buttons; connecting shows the change in Settings first. */
   addToStatusBar(cx: Context): void;
   connect(cx: Context): void;
   hideSetup(cx: Context): void;
@@ -97,21 +102,23 @@ export interface PanelState {
   width: number;
   /** The tallest the panel may be on this screen; beyond it, the agent list gives way. */
   maxHeight: number;
-  menu: MenuKind | null;
-  /** Under the header for a few seconds: what was typed into an agent, or why it couldn't be. */
+  dropdown: DropdownKind | null;
+  /** How wide the top bar's agent name was drawn, logical px; null before it was. */
+  nameWidth: number | null;
+  /** Over the panel's foot for a few seconds: what was typed into an agent, or why it couldn't be. */
   note: { text: string; error: boolean } | null;
   /** The setup card, while there's something left to set up; null hides it. */
   setup: SetupState | null;
-  tab: PanelTab;
+  page: HomePage;
   /** What the chart shows, when there's more than one to pick from. */
   glideSpan: GlideSpan;
   /** The fuel saver hidden with its ×, by its key, until that limit resets. */
   hiddenSaver: string | null;
-  /** A Cockpit update waits for a click, or failed: a dot on the Settings icon. */
+  /** A Cockpit update waits for a click, or failed: a dot on Settings in the menu. */
   updateWaiting: boolean;
-  /** The Network tab's facts and controls, and when it last checked; null on the other tabs. */
+  /** The Network page's facts and controls, and when it last checked; null on the other pages. */
   network: { info: NetworkInfo; actions: NetworkActions; checked: string | null } | null;
-  /** The Dates tab's view and controls; null on the other tabs. */
+  /** The Dates page's view and controls; null on the other pages. */
   dates: { view: DatesView; actions: DatesActions } | null;
 }
 
@@ -133,9 +140,9 @@ function levelText(p: Palette, level: Level): Color {
   return level === "ok" ? p.muted : level === "idle" ? p.dim : levelColor(p, level);
 }
 
-// ---- header ------------------------------------------------------------------
+// ---- top bar -----------------------------------------------------------------
 
-/** A word in the header that opens a dropdown, on the title's baseline. */
+/** A word in the top bar that opens a dropdown. */
 function chip(
   id: string,
   text: string,
@@ -169,57 +176,45 @@ function chip(
   );
 }
 
-interface HeaderLayout {
-  modelLeft: number;
-  effortLeft: number;
+/** Where the top bar's dropdowns open: the left edge of the word each belongs to. */
+interface DropdownSpots {
+  model: number;
+  effort: number;
 }
 
-const TABS: readonly Choice[] = [
-  { value: "claude", label: "Claude" },
-  { value: "network", label: "Network" },
-  { value: "dates", label: "Dates" },
-];
-
-/** About how wide the tabs are: their labels, padding and the gaps between. */
-function tabsWidth(): number {
-  const labels = TABS.reduce(
-    (w, t) => w + textWidth(t.label, TEXT.meta + 0.5) + 2 * (SPACE.md + 1),
-    0,
-  );
-  return labels + 2 * (TABS.length - 1) + 2 * 2 + 2;
-}
-
-function header(
+/**
+ * Claude's top bar: whose model and effort these are, then both as dropdowns.
+ * With no agent to name, the page's name and what the last session ran on.
+ */
+function claudeBar(
   m: Model,
   p: Palette,
   state: PanelState,
   a: PanelActions,
-): { el: NativeElement; layout: HeaderLayout } {
-  const claude = state.tab === "claude";
+): { el: NativeElement; spots: DropdownSpots } {
   const t = m.header.target;
   const modelText = m.header.model;
   const effortText = m.header.effort ? `effort ${m.header.effort}` : null;
-  const who = t ? t.name : "";
-  const modelLeft = SIZE.pad + SIZE.icon + SPACE.md + tabsWidth() + SPACE.md;
-  const effortLeft =
-    modelLeft + (modelText ? textWidth(modelText, TEXT.meta) + 10 + 3 + 6 + SPACE.xs : 0);
+  const name = t ? t.name : PAGE_NAMES.claude;
+  const nameWidth = state.nameWidth ?? textWidth(name, TEXT.title);
+  const model = SIZE.pad + nameWidth + SPACE.md;
+  const effort = model + (modelText ? textWidth(modelText, TEXT.meta) + 10 + 3 + 6 + SPACE.xs : 0);
 
-  let group = h_flex()
-    .flex_1()
+  const title = div()
+    .id("header-agent")
+    .flex_initial()
     .min_w(0)
-    .items_center()
-    .gap(SPACE.md)
-    .child(
-      segmented("panel-tabs", TABS, state.tab, p, (v, cx) =>
-        a.tab(v === "network" ? "network" : v === "dates" ? "dates" : "claude", cx),
-      ),
-    );
-  const small = (text: string) =>
-    div().min_w(0).truncate().text_size(TEXT.meta).text_color(p.muted).child(text);
+    .truncate()
+    .text_size(TEXT.title)
+    .font_semibold()
+    .when(t !== null, (el) => el.tooltip(`${name}: the agent you're in, or the last to report`))
+    .on_size_change((size, cx) => a.nameWidth(size.width, cx))
+    .child(name);
 
-  const chips = claude && t !== null && (modelText !== null || effortText !== null);
+  const rest: NativeElement[] = [];
+  const chips = t !== null && (modelText !== null || effortText !== null);
   if (chips) {
-    group = group.child(
+    rest.push(
       h_flex()
         .flex_none()
         .items_center()
@@ -229,10 +224,10 @@ function header(
             chip(
               "header-model",
               modelText ?? "",
-              state.menu === "model",
-              `${who}'s model: click to change it`,
+              state.dropdown === "model",
+              `${name}'s model: click to change it`,
               p,
-              (cx) => a.toggleMenu(state.menu === "model" ? null : "model", cx),
+              (cx) => a.toggleDropdown(state.dropdown === "model" ? null : "model", cx),
             ),
           ),
         )
@@ -241,79 +236,61 @@ function header(
             chip(
               "header-effort",
               effortText ?? "",
-              state.menu === "effort",
-              `${who}'s effort: click to change it`,
+              state.dropdown === "effort",
+              `${name}'s effort: click to change it`,
               p,
-              (cx) => a.toggleMenu(state.menu === "effort" ? null : "effort", cx),
+              (cx) => a.toggleDropdown(state.dropdown === "effort" ? null : "effort", cx),
             ),
           ),
         ),
+      div().flex_1(),
     );
-  } else if (claude) {
+  } else {
     const sub = [modelText, effortText].filter(Boolean).join(" · ");
-    if (sub !== "") group = group.child(small(sub));
+    if (sub !== "")
+      rest.push(div().min_w(0).truncate().text_size(TEXT.meta).text_color(p.muted).child(sub));
+    rest.push(div().flex_1());
+    if (m.header.updated !== null) rest.push(aside(`updated ${m.header.updated}`, p));
   }
-  group = group.child(div().flex_1());
-  // Beside the tabs and the dropdowns there's no room for when it updated.
-  const aside = claude
-    ? m.header.updated === null || chips
-      ? null
-      : `updated ${m.header.updated}`
-    : state.tab === "network"
-      ? (state.network?.checked ?? null)
-      : (state.dates?.view.today ?? null);
-  if (aside !== null) {
-    group = group.child(
-      div().min_w(0).truncate().text_size(TEXT.meta).text_color(p.dim).child(aside),
-    );
-  }
-
-  const headerBar = h_flex()
-    .id("panel-header")
-    .flex_none()
-    .h(SIZE.header)
-    .pl(SIZE.pad)
-    .pr(SPACE.md + 2)
-    .gap(SPACE.md)
-    .items_center()
-    .border_b(1)
-    .border_color(p.border)
-    .child(icon("gauge", SIZE.icon, p.foreground))
-    .child(group)
-    .child(
-      h_flex()
-        .flex_none()
-        .gap(2)
-        .when(state.tab === "network", (el) =>
-          el.child(iconButton("net-refresh", "refresh", "Check again", p, (cx) => a.refresh(cx))),
-        )
-        .child(
-          iconButton(
-            "open-settings",
-            "sliders",
-            state.updateWaiting ? "Settings: a Cockpit update is waiting" : "Settings",
-            p,
-            (cx) => a.settings(cx),
-            state.updateWaiting ? p.warn : null,
-          ),
-        )
-        .when(a.close !== null, (el) =>
-          el.child(iconButton("close-panel", "close", "Close", p, () => a.close?.())),
-        ),
-    );
-  return { el: headerBar, layout: { modelLeft, effortLeft } };
+  return { el: topBar("panel-header", title, rest, a.close, p), spots: { model, effort } };
 }
 
-/** The open dropdown, under its word in the header. */
-function headerMenu(
-  kind: MenuKind,
+/** The Network page's top bar: when it last looked, and ↻. */
+function networkBar(checked: string | null, p: Palette, a: PanelActions): NativeElement {
+  return topBar(
+    "panel-header",
+    pageTitle(PAGE_NAMES.network),
+    [
+      div().flex_1(),
+      ...(checked === null ? [] : [aside(checked, p)]),
+      iconButton("net-refresh", "refresh", "Check again", p, (cx) => a.refresh(cx)),
+    ],
+    a.close,
+    p,
+  );
+}
+
+/** The Dates page's top bar: today. */
+function datesBar(today: string, p: Palette, a: PanelActions): NativeElement {
+  return topBar(
+    "panel-header",
+    pageTitle(PAGE_NAMES.dates),
+    [div().flex_1(), aside(today, p)],
+    a.close,
+    p,
+  );
+}
+
+/** The open dropdown, under its word in the top bar. */
+function headerDropdown(
+  kind: DropdownKind,
   t: HeaderTarget,
-  layout: HeaderLayout,
+  spots: DropdownSpots,
   width: number,
   p: Palette,
   a: PanelActions,
 ): NativeElement {
-  const items: MenuItem[] =
+  const items: DropdownItem[] =
     kind === "model"
       ? MODELS.map(([value, label]) => ({ value, label, checked: t.modelKey === value }))
       : EFFORTS.map((value) => ({ value, label: value, checked: t.effort === value }));
@@ -322,20 +299,14 @@ function headerMenu(
     t.status === blocked
       ? `${t.name} is waiting for you. Answer it first: Enter there would answer its question.`
       : null;
-  const left = Math.max(
-    SPACE.md,
-    Math.min(
-      width - SIZE.menuWidth - SPACE.md,
-      kind === "model" ? layout.modelLeft : layout.effortLeft,
-    ),
-  );
+  const left = Math.max(SPACE.md, Math.min(width - SIZE.dropdownWidth - SPACE.md, spots[kind]));
   return div()
     .absolute()
     .top(SIZE.header - 4)
     .left(left)
     .child(
-      menu(
-        `menu-${kind}`,
+      dropdown(
+        `dropdown-${kind}`,
         kind === "model" ? `Model for ${t.name}` : `Effort for ${t.name}`,
         items,
         `Types /${kind} <choice> into ${t.name}, as if you had. It takes effect from its next reply.`,
@@ -598,7 +569,7 @@ function fuel(m: Model, p: Palette, width: number, a: PanelActions): NativeEleme
           .whitespace_normal()
           .child("Your 5-hour and 7-day limits come from Claude Code's status line."),
       )
-      .child(button("panel-connect", "Connect…", "solid", p, (cx) => a.settings(cx)));
+      .child(button("panel-connect", "Connect…", "solid", p, (cx) => a.connect(cx)));
   }
   return div()
     .id("panel-fuel")
@@ -635,7 +606,7 @@ const DAY_LABEL_MIN = 26;
 
 /**
  * The fuel saver: while a limit runs dry before its reset, one step down for
- * the agent using the most. Each button types into it, as the header's menus do.
+ * the agent using the most. Each button types into it, as the top bar's dropdowns do.
  */
 function saverRow(s: SaverModel, p: Palette, a: PanelActions): NativeElement {
   const { model, effort, target } = s;
@@ -1253,14 +1224,14 @@ function agents(m: Model, cfg: CockpitConfig, p: Palette, a: PanelActions): Nati
 
 /**
  * For a few seconds after typing into an agent: what was typed, or why it
- * couldn't be. A toast floating over the panel's foot, so the panel keeps its
+ * couldn't be. A toast floating just above the menu, so the panel keeps its
  * height; only the toast itself takes clicks.
  */
 function noteToast(note: { text: string; error: boolean }, p: Palette): NativeElement {
   return h_flex()
     .absolute()
     .left(0)
-    .bottom(SPACE.md)
+    .bottom(SIZE.menu + SPACE.md)
     .w_full()
     .px(SIZE.pad)
     .justify_center()
@@ -1319,11 +1290,11 @@ export function renderPanel(
 ): NativeElement {
   const width = state.width || SIZE.panelWidth;
   const inner = Math.max(240, width - SIZE.pad * 2);
-  const claudeTab = state.tab === "claude";
-  const net = state.tab === "network" ? state.network : null;
-  const dates = state.tab === "dates" ? state.dates : null;
-  const lights = cfg.panel.lights && claudeTab ? m.lights : [];
-  const top = header(m, p, state, a);
+  const claude = state.page === "claude";
+  const net = state.page === "network" ? state.network : null;
+  const dates = state.page === "dates" ? state.dates : null;
+  const lights = cfg.panel.lights && claude ? m.lights : [];
+  const top = claudeBar(m, p, state, a);
   const target = m.header.target;
   const glideSection = glide(m, p, inner, state.glideSpan, a, cfg);
   const saver = m.saver !== null && m.saver.key !== state.hiddenSaver ? m.saver : null;
@@ -1336,10 +1307,11 @@ export function renderPanel(
     .relative()
     .w_full()
     .max_h(state.maxHeight)
-    .when(state.menu !== null, (el) => el.min_h(Math.min(MENU_ROOM, state.maxHeight)))
+    .when(state.dropdown !== null, (el) => el.min_h(Math.min(DROPDOWN_ROOM, state.maxHeight)))
     .bg(p.popover)
+    .rounded(RADIUS.window)
     .text_color(p.foreground)
-    .child(top.el)
+    .child(net ? networkBar(net.checked, p, a) : dates ? datesBar(dates.view.today, p, a) : top.el)
     .child(
       v_flex()
         .id("panel-body")
@@ -1356,16 +1328,16 @@ export function renderPanel(
         .when(dates !== null, (el) =>
           el.child(dates ? renderDates(dates.view, inner, p, dates.actions) : div()),
         )
-        .when(claudeTab && state.setup !== null, (el) =>
+        .when(claude && state.setup !== null, (el) =>
           el.child(setupCard(m, state.setup ?? { placed: true, note: null, busy: false }, p, a)),
         )
-        .when(claudeTab && cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner)))
-        .when(claudeTab && rangeAlone !== null, (el) => el.child(rangeAlone ?? div()))
-        .when(claudeTab && cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a)))
-        .when(claudeTab && saver !== null, (el) => el.child(saver ? saverRow(saver, p, a) : div()))
-        .when(claudeTab && glideSection !== null, (el) => el.child(glideSection ?? div()))
-        .when(claudeTab && cfg.panel.agents, (el) => el.child(agents(m, cfg, p, a)))
-        .when(claudeTab && warnings.length > 0, (el) =>
+        .when(claude && cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner)))
+        .when(claude && rangeAlone !== null, (el) => el.child(rangeAlone ?? div()))
+        .when(claude && cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a)))
+        .when(claude && saver !== null, (el) => el.child(saver ? saverRow(saver, p, a) : div()))
+        .when(claude && glideSection !== null, (el) => el.child(glideSection ?? div()))
+        .when(claude && cfg.panel.agents, (el) => el.child(agents(m, cfg, p, a)))
+        .when(claude && warnings.length > 0, (el) =>
           el.child(
             control(
               div()
@@ -1377,24 +1349,27 @@ export function renderPanel(
                 .child(
                   `config.json has ${warnings.length === 1 ? "a problem" : `${warnings.length} problems`}: see Settings`,
                 ),
-              (cx) => a.settings(cx),
+              (cx) => a.go("settings", cx),
             ),
           ),
         ),
     )
     .when(lights.length > 0, (el) => el.child(lightsFooter(lights, p, a)))
+    .child(pageMenu(state.page, state.updateWaiting, p, (page, cx) => a.go(page, cx)))
     .when(state.note !== null, (el) =>
       el.child(noteToast(state.note ?? { text: "", error: false }, p)),
     )
-    .when(claudeTab && state.menu !== null && target !== null, (el) =>
+    .when(claude && state.dropdown !== null && target !== null, (el) =>
       el
         // A click anywhere else closes the dropdown.
         .child(
-          control(div().id("menu-backdrop").absolute().top(0).left(0).size_full(), (cx) =>
-            a.toggleMenu(null, cx),
+          control(div().id("dropdown-backdrop").absolute().top(0).left(0).size_full(), (cx) =>
+            a.toggleDropdown(null, cx),
           ),
         )
-        .child(headerMenu(state.menu ?? "model", target ?? NO_TARGET, top.layout, width, p, a)),
+        .child(
+          headerDropdown(state.dropdown ?? "model", target ?? NO_TARGET, top.spots, width, p, a),
+        ),
     );
 }
 

@@ -75,7 +75,6 @@ import {
   windowCalibration,
 } from "../core/pace.ts";
 import { BoundedSet, SpeedMeter, tapeScale } from "../core/speed.ts";
-import type { PanelFit } from "../core/place.ts";
 import { parseStatusSummary, STATUS_SUMMARY } from "../core/status.ts";
 import { parseTapFile, type TapReading } from "../core/tap.ts";
 import { trackTurn, turnAction, type TurnTrack } from "../core/turn.ts";
@@ -168,10 +167,6 @@ class Hub {
   connect: ConnectState = { busy: false, pending: null, message: null, error: false };
   /** The open panel's overlay id, so a second click on the strip closes it. */
   panelOverlay: string | null = null;
-  /** The panel's main page as last measured, to open the next one in the right place. */
-  panelFit: PanelFit | null = null;
-  /** When the panel window last moved to fit its height, so a height that keeps changing can't keep it moving. */
-  panelRefits: number[] = [];
 
   private configText: string | null = null;
   /** The person's own dates (dates.json): the "Mine" lane, what's wrong, whether the file is there. */
@@ -231,7 +226,7 @@ class Hub {
   private setupAt = 0;
   /** What the last Add or Remove did, or why it couldn't. */
   setupNote: { text: string; ok: boolean; at: number } | null = null;
-  /** A note under the panel's header after typing into an agent, or why it failed. */
+  /** A note above the panel's menu after typing into an agent, or why it failed. */
   agentNote: { text: string; error: boolean; at: number } | null = null;
   private readonly seen = new BoundedSet<string>(50_000);
   private readonly offsets = new Map<string, number>();

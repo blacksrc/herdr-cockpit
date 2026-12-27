@@ -179,7 +179,7 @@ class Updater {
     return this.info;
   }
 
-  /** A newer version waits for a click (or failed): the panel's Settings icon shows a dot. */
+  /** A newer version waits for a click (or failed): Settings in the panel's menu shows a dot. */
   get waiting(): boolean {
     return !this.info.dev && (this.info.status === "available" || this.info.status === "failed");
   }

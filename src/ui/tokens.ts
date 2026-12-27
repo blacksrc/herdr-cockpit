@@ -23,13 +23,14 @@ export const TEXT = {
 /** Spacing, px. */
 export const SPACE = { xs: 4, sm: 6, md: 8, lg: 12, xl: 16 } as const;
 
-/** Corner radii, px. */
-export const RADIUS = { sm: 4, md: 6, lg: 8 } as const;
+/** Corner radii, px. `window` is the inside of Herdr's own frame around the panel. */
+export const RADIUS = { sm: 4, md: 6, lg: 8, window: 7 } as const;
 
 /** Fixed sizes, px. */
 export const SIZE = {
-  /** Height of the panel's and Settings' header bar. */
+  /** Height of a page's top bar, and of the menu along the panel's bottom edge. */
   header: 44,
+  menu: 40,
   /** Square of an icon button, and the icon in it. */
   iconButton: 26,
   icon: 15,
@@ -45,7 +46,7 @@ export const SIZE = {
   /** The tallest the panel gets when the screen's size isn't known. */
   panelHeight: 640,
   /** The model and effort dropdowns. */
-  menuWidth: 220,
+  dropdownWidth: 220,
 } as const;
 
 /**

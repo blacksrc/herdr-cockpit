@@ -1,58 +1,62 @@
 import { describe, expect, it } from "vitest";
-import { expectedHeight, MAX_ROWS, roomFor, rowSlots, topFor } from "../src/core/place.ts";
+import { cornerFrom, roomFor, windowCorner } from "../src/core/place.ts";
 
-describe("rowSlots", () => {
-  it("counts the agents up to six", () => {
-    expect(rowSlots(1)).toBe(1);
-    expect(rowSlots(4)).toBe(4);
-    expect(rowSlots(MAX_ROWS)).toBe(6);
-    expect(rowSlots(11)).toBe(6);
+const MARGINS = { top: 8, right: 10, bottom: 40 };
+const ROOM = { width: 1920, height: 1200 };
+const panel = (height: number) => ({ width: 460, height });
+
+describe("windowCorner", () => {
+  it("puts the panel in the bottom right corner, just above the status bar", () => {
+    expect(windowCorner(panel(500), ROOM, 1, MARGINS, null)).toEqual({ x: 1450, y: 660 });
   });
 
-  it("gives the no-agent line a row", () => {
-    expect(rowSlots(0)).toBe(1);
-  });
-});
-
-describe("expectedHeight", () => {
-  it("adds the rows to a guess before the panel was measured", () => {
-    expect(expectedHeight(null, 3, 28, 470)).toBe(470 + 3 * 28);
-  });
-
-  it("adjusts the last measured height for agents that came or went", () => {
-    const fit = { height: 560, rows: 4 };
-    expect(expectedHeight(fit, 4, 28, 470)).toBe(560);
-    expect(expectedHeight(fit, 6, 28, 470)).toBe(616);
-    expect(expectedHeight(fit, 1, 28, 470)).toBe(476);
-  });
-
-  it("leaves rows out when the list is switched off", () => {
-    expect(expectedHeight({ height: 300, rows: 0 }, 0, 28, 470)).toBe(300);
-  });
-});
-
-describe("topFor", () => {
-  it("puts the bottom edge just above the status bar", () => {
-    // 1200px window, a 500px panel ending 40px above the bottom.
-    expect(topFor(1200, 500, 1, 40, 8)).toBe(660);
+  it("keeps the bottom edge in place whatever the page's height", () => {
+    for (const h of [200, 468.4, 802, 1152]) {
+      const { x, y } = windowCorner(panel(h), ROOM, 1, MARGINS, null);
+      expect(x).toBe(1450);
+      expect(Math.abs(y + h - 1160)).toBeLessThanOrEqual(0.5);
+    }
   });
 
   it("scales with Herdr's zoom", () => {
-    expect(topFor(1200, 500, 1.5, 40, 8)).toBe(390);
+    expect(windowCorner(panel(500), ROOM, 1.5, MARGINS, null)).toEqual({ x: 1215, y: 390 });
   });
 
-  it("never goes above the margin", () => {
-    expect(topFor(400, 640, 1, 40, 8)).toBe(8);
+  it("never goes above or left of the margin", () => {
+    const small = { width: 400, height: 400 };
+    expect(windowCorner(panel(640), small, 1, MARGINS, null)).toEqual({ x: 8, y: 8 });
+  });
+
+  it("keeps a dragged panel's left and bottom edge", () => {
+    const spot = { x: 300, bottom: 900 };
+    expect(windowCorner(panel(500), ROOM, 1, MARGINS, spot)).toEqual({ x: 300, y: 400 });
+    expect(windowCorner(panel(800), ROOM, 1, MARGINS, spot)).toEqual({ x: 300, y: 100 });
+    expect(windowCorner(panel(500), ROOM, 1.5, MARGINS, spot)).toEqual({ x: 300, y: 150 });
+  });
+
+  it("keeps a dragged panel's top in the window when its next page is too tall to end there", () => {
+    expect(windowCorner(panel(950), ROOM, 1, MARGINS, { x: 300, bottom: 900 }).y).toBe(0);
+  });
+});
+
+describe("cornerFrom", () => {
+  it("reads where a window opened from its props", () => {
+    expect(cornerFrom({ x: 120, y: 90 })).toEqual({ x: 120, y: 90 });
+  });
+
+  it("takes anything else for a window that opened unseen", () => {
+    for (const v of [null, undefined, 7, "x", {}, { x: 1 }, { x: "1", y: 2 }])
+      expect(cornerFrom(v)).toBeNull();
   });
 });
 
 describe("roomFor", () => {
   it("is the height between the margins", () => {
-    expect(roomFor(1200, 1, 40, 8)).toBe(1152);
-    expect(roomFor(1200, 2, 40, 8)).toBe(552);
+    expect(roomFor(1200, 1, MARGINS)).toBe(1152);
+    expect(roomFor(1200, 2, MARGINS)).toBe(552);
   });
 
   it("never shrinks to nothing", () => {
-    expect(roomFor(100, 1, 40, 8)).toBe(160);
+    expect(roomFor(100, 1, MARGINS)).toBe(160);
   });
 });

@@ -1,7 +1,7 @@
-// The Network tab's engine, apart from Claude's. It reads the connection
+// The Network page's engine, apart from Claude's. It reads the connection
 // from this computer's own tools, checks whether the internet answers, and
 // runs the speed test and the ping chart. Nothing reaches the network unless
-// the Network tab is open, you press Run test, or the NET light is on.
+// the Network page is open, you press Run test, or the NET light is on.
 //
 // Like the Claude hub, one copy of the view (the owner) does the work, and
 // every copy redraws when the engine publishes.
@@ -57,13 +57,13 @@ import {
 } from "../core/speedtest.ts";
 import { Jobs } from "./jobs.ts";
 
-/** While the tab is open: the connection's details this often, the online check this often. */
+/** While the page is open: the connection's details this often, the online check this often. */
 const GATHER_MS = 10_000;
 const CHECK_MS = 30_000;
 /** The NET light's own check, and how soon a failed one is checked again before it lights. */
 const LIGHT_MS = 60_000;
 const CONFIRM_MS = 10_000;
-/** The tab counts as open this long after it was last drawn. */
+/** The page counts as open this long after it was last drawn. */
 const LOOK_MS = 3000;
 /** Samples older than this when the chart starts again are from another look: dropped. */
 const STALE_PING_MS = 10_000;
@@ -103,7 +103,7 @@ class NetHub {
   private lastLightCheck = 0;
   private gathering = false;
   private checking = false;
-  /** The last check was the NET light's quick one: the open tab wants the full one. */
+  /** The last check was the NET light's quick one: the open page wants the full one. */
   private quick = false;
   private pinging = false;
   private testing = false;
@@ -127,7 +127,7 @@ class NetHub {
     if (this.owner === view) this.owner = null;
   }
 
-  /** The Network tab was drawn: keep its facts fresh while it shows. */
+  /** The Network page was drawn: keep its facts fresh while it shows. */
   looking(): void {
     this.lookingAt = Date.now();
   }
@@ -210,7 +210,7 @@ class NetHub {
       this.checking = true;
       this.lastCheck = now;
       this.lastLightCheck = now;
-      // With the tab closed, the light's check is one request unless it fails.
+      // With the page closed, the light's check is one request unless it fails.
       const quick = !open;
       this.jobs.run(
         view,
@@ -320,7 +320,7 @@ class NetHub {
 
   /**
    * Link → router → DNS → internet, plus what Cloudflare sees. `quick` (the
-   * NET light's check with the tab closed) asks Cloudflare once, and goes
+   * NET light's check with the page closed) asks Cloudflare once, and goes
    * through the steps only when that fails.
    */
   private async checkOnline(cx: AsyncContext, quick: boolean): Promise<void> {

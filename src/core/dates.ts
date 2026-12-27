@@ -345,7 +345,7 @@ export function checkCalendar(calendar: Calendar): string[] {
   return out;
 }
 
-// ---- the Dates tab -------------------------------------------------------------
+// ---- the Dates page ------------------------------------------------------------
 
 /** How many days the chart shows, from today. */
 export const CHART_DAYS = 28;
@@ -388,7 +388,7 @@ export interface DatesRow {
 }
 
 export interface DatesView {
-  /** The header's "Fri 25 Dec". */
+  /** The top bar's "Fri 25 Dec". */
   today: string;
   /** No calendar is picked in Settings. */
   noCalendars: boolean;
@@ -441,7 +441,7 @@ function whenOn(day: number, today: number): string {
 }
 
 /**
- * The Dates tab: the next four weeks on a lane per calendar, and the next
+ * The Dates page: the next four weeks on a lane per calendar, and the next
  * dates in a list, keeping only the kinds picked.
  */
 export function datesView(
@@ -574,7 +574,7 @@ export function datesDot(
   const tip = [
     now.length > 0 ? `Today: ${hitList(now)}.` : null,
     next.length > 0 ? `Tomorrow: ${hitList(next)}.` : null,
-    "Click for the Dates tab.",
+    "Click for the Dates page.",
   ];
   return {
     word: `${names.slice(0, DOT_NAMES).join(" & ")}${more(DOT_NAMES)} ${when}`,

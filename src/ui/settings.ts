@@ -14,15 +14,26 @@ import {
   type SettingsTab,
 } from "../core/config.ts";
 import { stackChoices } from "../core/fit.ts";
+import { PAGE_NAMES, type Page } from "../core/pages.ts";
 import type { ConnectState } from "../host/hub.ts";
 import type { UpdateInfo } from "../host/update.ts";
 import { formatMoment } from "../core/format.ts";
-import { button, iconButton, mono, sectionTitle, segmented, toggle } from "./parts.ts";
+import {
+  button,
+  mono,
+  pageMenu,
+  pageTitle,
+  sectionTitle,
+  segmented,
+  toggle,
+  topBar,
+} from "./parts.ts";
 import { type Palette } from "./theme.ts";
 import { RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
 
 export interface SettingsActions {
-  back(cx: Context): void;
+  /** Shows another page, from the menu. */
+  go(page: Page, cx: Context): void;
   tab(tab: SettingsTab, cx: Context): void;
   /** Null when the panel isn't a window (a dialog closes with Esc). */
   close: (() => void) | null;
@@ -71,6 +82,8 @@ export interface SettingsInfo {
   placement: PlacementInfo;
   tab: SettingsTab;
   update: UpdateInfo;
+  /** A Cockpit update waits for a click, or failed: a dot on Settings in the menu. */
+  updateWaiting: boolean;
   ownDates: OwnDatesInfo;
 }
 
@@ -489,25 +502,9 @@ export function renderSettings(
     .w_full()
     .h(height)
     .bg(p.popover)
+    .rounded(RADIUS.window)
     .text_color(p.foreground)
-    .child(
-      h_flex()
-        .id("settings-header")
-        .flex_none()
-        .h(SIZE.header)
-        .pl(SPACE.md + 2)
-        .pr(SPACE.md + 2)
-        .gap(SPACE.xs)
-        .items_center()
-        .border_b(1)
-        .border_color(p.border)
-        .child(iconButton("back", "back", "Back to the instruments", p, (cx) => a.back(cx)))
-        .child(div().text_size(TEXT.title).font_semibold().child("Settings"))
-        .child(div().flex_1())
-        .when(a.close !== null, (el) =>
-          el.child(iconButton("close-settings", "close", "Close", p, () => a.close?.())),
-        ),
-    )
+    .child(topBar("settings-header", pageTitle(PAGE_NAMES.settings), [div().flex_1()], a.close, p))
     .child(
       h_flex()
         .id("settings-tabs")
@@ -609,5 +606,6 @@ export function renderSettings(
               ),
           ),
         ),
-    );
+    )
+    .child(pageMenu("settings", info.updateWaiting, p, (page, cx) => a.go(page, cx)));
 }

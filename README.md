@@ -39,13 +39,14 @@ Or tell your Herdr agent: "Add herdr.dev/mods/blacksrc/herdr-cockpit".
 - **Resume at reset:** when a usage limit stops an agent and it hasn't carried on by itself
   5 minutes after the limit resets, Cockpit types "continue" into it (HOLD shows when).
   Never into an agent asking you something or showing a menu. Switch it off in Settings.
-- **The panel** (click the strip) has three tabs:
+- **The panel** (click the strip) has a menu along its bottom edge: Claude, Network, Dates
+  and Settings.
   - **Claude:** everything at full size, a glide path chart of the 5-hour window with your
     usual one faintly behind it, or of the week, day by day, or your daily use over the
     last 14 days, a bar a day with its tokens and cost on hover (a switch picks which), and
     each agent's context, prompt cache, share of the 5-hour window (which one is using up
     your limit) and what it's doing right now ("editing hub.ts", "waiting for you · 3m").
-    Click an agent to jump to it, or the model or effort in the header to change them.
+    Click an agent to jump to it, or the model or effort at the top to change them.
   - **Network:** a plain network tool, nothing about Claude. Whether you're online and
     where it breaks (link, router, DNS, internet, or a sign-in page in the way), a speed
     test, a live ping chart of your router and the internet, and the connection: Wi-Fi
@@ -56,9 +57,9 @@ Or tell your Herdr agent: "Add herdr.dev/mods/blacksrc/herdr-cockpit".
 - **NET light** (off until you turn it on): "net no internet" in the status bar when the
   internet is down, and a note when it's back.
 - **Dates dot:** "● Juldagen & Christmas Day today" in the status bar on a date's day and
-  the day before. Hover for every date; click for the Dates tab.
+  the day before. Hover for every date; click for the Dates page.
 
-Settings are behind the sliders icon in the panel, in tabs: General, Status bar, Panel,
+Settings are the last item in the panel's menu, in tabs: General, Status bar, Panel,
 Gauges, Lights, Network and Dates. Hover over any of them for what it does. They're saved
 in `~/.config/herdr-app/data/cockpit/config.json`.
 
@@ -69,7 +70,7 @@ everything else.
 
 ![Cockpit's Dates tab on 25 December: a lane each for the Persian, Swedish and UK calendars and for your own dates (Mine) over the next four weeks, then the next eight dates (sample data)](dates.png)
 
-The Dates tab shows the calendars you pick in Settings → Dates (Persian, Swedish and UK so
+The Dates page shows the calendars you pick in Settings → Dates (Persian, Swedish and UK so
 far) and your own dates. Settings → Dates also picks the kinds of date: days off, flag and
 national days, traditions and food days (off at first), and people's days.
 
@@ -129,7 +130,7 @@ credentials and keeps its files private.
 It reaches the network only in these cases:
 
 - **STATUS light**, when you turn it on: status.claude.com every 5 minutes.
-- **Network tab**, while it's open:
+- **Network page**, while it's open:
   - Cloudflare's 1.1.1.1 over HTTPS every 30 s, which also tells your external IP.
   - A lookup of cloudflare.com through your own DNS.
   - With the ping chart on, a ping a second to your router and to 1.1.1.1.
@@ -166,7 +167,7 @@ pnpm verify                       # lint, format, typecheck, test, build
 ```
 
 `herdr-app do cockpit.demo` switches to sample data (that's `preview.png` and `dates.png`).
-`cockpit.claude`, `cockpit.network`, `cockpit.dates` and `cockpit.speedtest` open the panel on a tab.
+`cockpit.claude`, `cockpit.network`, `cockpit.dates` and `cockpit.speedtest` open the panel on a page.
 [RECIPE.md](RECIPE.md) describes the whole thing for an agent to rebuild or install.
 
 ### Releases

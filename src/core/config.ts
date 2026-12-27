@@ -93,7 +93,7 @@ export interface CockpitConfig {
   pollSec: number;
   animation: Animation;
   net: { ping: boolean; light: boolean; hideIp: boolean };
-  /** The kinds of date the Dates tab shows, and its dot in the status bar. */
+  /** The kinds of date the Dates page shows, and its dot in the status bar. */
   dates: Record<DateKind, boolean> & { dot: boolean };
   /** The calendars it shows, by id (see calendars/index.ts). */
   calendars: Record<string, boolean>;
@@ -785,7 +785,7 @@ export const FIELDS: readonly Field[] = [
     true,
     "Network",
     "Ping chart",
-    "While the Network tab is open, pings your router and Cloudflare (1.1.1.1) once a second and charts the last 3 minutes. Spikes on the router's line are your Wi-Fi or cable; on the internet's alone, something past your router.",
+    "While the Network page is open, pings your router and Cloudflare (1.1.1.1) once a second and charts the last 3 minutes. Spikes on the router's line are your Wi-Fi or cable; on the internet's alone, something past your router.",
   ),
   bool(
     "net.light",
@@ -838,7 +838,7 @@ export const FIELDS: readonly Field[] = [
     true,
     DATES_DOT,
     "Dot for today and tomorrow",
-    'A dot in the status bar on the day of a date and the day before: "● Juldagen & Rudaki Day today". Hover for every date; click for the Dates tab.',
+    'A dot in the status bar on the day of a date and the day before: "● Juldagen & Rudaki Day today". Hover for every date; click for the Dates page.',
   ),
 
   bool(

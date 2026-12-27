@@ -33,68 +33,68 @@ import {
 import type { DatesActions } from "./ui/dates.ts";
 import {
   renderPanel,
+  type DropdownKind,
   type GlideSpan,
-  type MenuKind,
   type PanelActions,
-  type PanelTab,
   type SetupState,
 } from "./ui/panel.ts";
 import { renderSettings, type SettingsActions } from "./ui/settings.ts";
 import { renderStrip } from "./ui/strip.ts";
-import { palette } from "./ui/theme.ts";
+import { palette, type Palette } from "./ui/theme.ts";
 import { SIZE } from "./ui/tokens.ts";
 import { glideMs, type CockpitConfig, type SettingsTab } from "./core/config.ts";
-import { expectedHeight, roomFor, rowSlots, topFor } from "./core/place.ts";
-
-type Page = "main" | "settings";
+import { isPage, type HomePage, type Page } from "./core/pages.ts";
+import { cornerFrom, roomFor, windowCorner, type Corner, type Spot } from "./core/place.ts";
 
 const PANEL_WIDTH = SIZE.panelWidth;
 /** Gaps between the panel window and the edges of Herdr's window: room for the status bar below it. */
 const PANEL_MARGIN = { right: 10, bottom: 40, top: 8 } as const;
-/** Room a dialog leaves above and below it. */
-const DIALOG_MARGIN = 24;
-/**
- * The main page's height besides its agent rows before it has been measured:
- * the default sections and lights (measured). A wrong guess costs one move.
- */
-const FIRST_GUESS = 479;
-/** A window placed for a height this far off opens again in the right place. */
+/** The same for a dialog, which Herdr centres. */
+const DIALOG_MARGIN = { bottom: 24, top: 24 } as const;
+/** How tall Settings is before Claude's page, which it's as tall as, was first drawn. */
+const SETTINGS_HEIGHT = 700;
+/** Herdr's own frame around a window, on each side. */
+const FRAME = 1;
+/** A window this far off its place opens again in it, once a second at most. */
 const REFIT_PX = 4;
+const REFIT_MS = 1000;
+/** A window that another took over from closes after this long, even if that one never showed. */
+const HANDOVER_MS = 1000;
 /** How long the panel says what it typed into an agent. */
 const NOTE_MS = 8000;
 /** How long the setup card and Settings say what adding or removing did. */
 const SETUP_NOTE_MS = 60_000;
 /** How long "Copied …" shows. */
 const FLASH_MS = 2500;
-/** The Network tab's height before it has been measured (measured). */
-const NET_GUESS = 560;
-/** The Dates tab's height before it has been measured, with three calendars (measured). */
-const DATES_GUESS = 400;
 /**
- * The panel's tab, the limit its glide chart shows and Settings' tab, shared
- * by every copy; the panel's two are kept across restarts (ui.json).
+ * The page the panel showed last, the limit its glide chart shows and Settings'
+ * tab, shared by every copy; the first two are kept across restarts (ui.json).
  */
-let panelTab: PanelTab = "claude";
+let lastPage: HomePage = "claude";
 let glideSpan: GlideSpan = "fiveHour";
 /** The fuel saver hidden with its ×: the limit and reset it was for. */
 let hiddenSaver: string | null = null;
-let tabRead = false;
+let uiRead = false;
 let settingsTab: SettingsTab = "general";
-/** The Network tab's height as last measured, to open it in the right place. */
-let netFit: number | null = null;
-/** The same for the Dates tab. */
-let datesFit: number | null = null;
-/** The Dates tab's view, worked out again when the day or its settings change. */
+/** Claude's page's height as last drawn: Settings is as tall. */
+let claudeHeight = SETTINGS_HEIGHT;
+/** Where the open panel was dragged to; null while it's above the status bar. */
+let spot: Spot | null = null;
+/** When the panel's window last moved back into its place. */
+let refitAt = 0;
+/** Windows another has taken over from, and since when: they close once that one shows. */
+const replaced = new Map<string, number>();
+/** The Dates page's view, worked out again when the day or its settings change. */
 let datesMemo: { key: string; view: DatesView } | null = null;
 /** The same for the status bar's dot. */
 let dotMemo: { key: string; dot: DatesDot | null } | null = null;
 
 /** Reads what the panel showed last, once per start; meanwhile tidies what the old way left. */
-function readTab(cx: AsyncContext): void {
-  if (tabRead) return;
-  tabRead = true;
+function readUi(cx: AsyncContext): void {
+  if (uiRead) return;
+  uiRead = true;
   cx.spawn(async (cx) => {
-    ({ panelTab, glideSpan } = await loadUi());
+    ({ panelTab: lastPage, glideSpan } = await loadUi());
     cx.notify();
     await removeOldTabStores();
   });
@@ -134,10 +134,21 @@ function dotFor(cfg: CockpitConfig): DatesDot | null {
   return dotMemo.dot;
 }
 
-function useTab(tab: PanelTab): void {
-  if (tab === panelTab) return;
-  panelTab = tab;
-  saveUi({ panelTab: tab });
+/** Opens the panel on `page` next time too; Settings isn't one it opens on by itself. */
+function remember(page: Page): void {
+  if (page === "settings" || page === lastPage) return;
+  lastPage = page;
+  saveUi({ panelTab: page });
+}
+
+/** Closes the windows another has taken over from: all, or those that wait longer than `ms`. */
+function closeReplaced(ms = 0): void {
+  const now = Date.now();
+  for (const [id, since] of replaced) {
+    if (now - since < ms) continue;
+    replaced.delete(id);
+    closeOverlay(id);
+  }
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -150,28 +161,37 @@ function modName(): string {
   return dir.slice(dir.lastIndexOf("/") + 1) || "cockpit";
 }
 
+/** Where the page's top left corner is in Herdr's window, from a mouse event on it. */
+function cornerOf(e: { position: Corner; local_position?: Corner }): Corner | null {
+  const inside = e.local_position;
+  return inside ? { x: e.position.x - inside.x, y: e.position.y - inside.y } : null;
+}
+
 let serials = 0;
 
 export default class Cockpit extends View implements HubView {
   role: Role = "panel";
   readonly serial = ++serials;
-  private page: Page = "main";
+  /** The page picked for this panel; without one it shows the page shown last. */
+  private picked: Page | null = null;
   private width = 0;
   private overlay: string | null = null;
   /** Opened from the strip as a window, which needs its own close button. */
   private inWindow = false;
-  /** The height (logical px) this window was placed for: its bottom edge sits just above the status bar. */
-  private placedFor: number | null = null;
-  /** Where a press on the panel began, and whether it has dragged the window since. */
-  private pressedAt: { x: number; y: number } | null = null;
-  private dragged = false;
-  /** The header's open dropdown, if any. */
-  private menu: MenuKind | null = null;
-  /** Herdr's window's drawable size at the last render, to place and size the panel. */
-  private viewport: { width: number; height: number } | null = null;
+  /** Where this window opened; null when it opened unseen, to be measured. */
+  private at: Corner | null = null;
+  /** How tall the page was drawn, logical px; the same goes for `width`. */
+  private height: number | null = null;
+  /** Where the page's corner was when a press that may drag the window began. */
+  private pressedFrom: Corner | null = null;
+  /** The top bar's open dropdown, if any, and how wide the agent's name before them was drawn. */
+  private dropdown: DropdownKind | null = null;
+  private nameWidth: number | null = null;
+  /** Herdr's window's drawable size when last looked at, to place and size the panel. */
+  private windowSize = { width: 1280, height: 800 };
   /** The external IP was clicked to show, in this panel. */
   private revealed = false;
-  /** A word under the header for a moment: "Copied 192.168.1.24". */
+  /** A word above the menu for a moment: "Copied 192.168.1.24". */
   private flash: { text: string; error: boolean; at: number } | null = null;
   /** When Settings copied the path of dates.json, for its button's "Copied". */
   private copiedAt = 0;
@@ -180,13 +200,21 @@ export default class Cockpit extends View implements HubView {
     const p: unknown = props();
     const given = isRecord(p) ? p : {};
     this.role = given.role === "strip" ? "strip" : "panel";
-    this.page = given.page === "settings" ? "settings" : "main";
+    this.picked = isPage(given.page) ? given.page : null;
     this.inWindow = given.window === true;
-    this.placedFor = typeof given.placedFor === "number" ? given.placedFor : null;
+    this.at = cornerFrom(given.at);
     this.overlay = typeof given.overlay === "string" ? given.overlay : null;
-    if (this.overlay) hub.panelOverlay = this.overlay;
-    if (checking()) return;
-    readTab(cx);
+    if (this.overlay !== null && !this.inWindow) {
+      // One panel at a time: the palette's dialog closes the window it's opened over.
+      if (hub.panelOverlay !== null) closeOverlay(hub.panelOverlay);
+      hub.panelOverlay = this.overlay;
+      spot = null;
+    }
+    // One of our own windows is known already, unless it was still open when the mod loaded again.
+    hub.panelOverlay ??= this.overlay;
+    // One that opened unseen only gets measured, and is gone a moment later.
+    if (checking() || this.unseen) return;
+    readUi(cx);
     if (this.role === "strip") hub.strips.add(this);
 
     cx.spawn(async (cx) => {
@@ -195,7 +223,7 @@ export default class Cockpit extends View implements HubView {
         cx.notify();
       }
     });
-    // The updater's news is for the panel: Settings' card and its icon's dot.
+    // The updater's news is for the panel: Settings' card and the dot in the menu.
     if (this.role === "panel") {
       cx.spawn(async (cx) => {
         for (;;) {
@@ -205,7 +233,7 @@ export default class Cockpit extends View implements HubView {
       });
     }
     // The network's news redraws the strip only when its light changes, and
-    // the panel only while it shows the Network tab.
+    // the panel only while it shows the Network page.
     cx.spawn(async (cx) => {
       for (;;) {
         const light = JSON.stringify(net.light(hub.config.net.light));
@@ -213,7 +241,7 @@ export default class Cockpit extends View implements HubView {
         const wanted =
           this.role === "strip"
             ? JSON.stringify(net.light(hub.config.net.light)) !== light
-            : this.page === "main" && panelTab === "network";
+            : this.page === "network";
         if (wanted) cx.notify();
       }
     });
@@ -233,7 +261,11 @@ export default class Cockpit extends View implements HubView {
     };
     tick(cx);
     // Every second: the hubs only work when their intervals have passed.
-    cx.timer.every(1000, tick);
+    cx.timer.every(1000, (cx) => {
+      tick(cx);
+      closeReplaced(HANDOVER_MS);
+      this.refit();
+    });
     // Reset countdowns and "updated … ago" are text that ages.
     cx.timer.every(this.role === "strip" ? 30_000 : 5000, (cx) => cx.notify());
   }
@@ -244,8 +276,26 @@ export default class Cockpit extends View implements HubView {
     net.detach(this);
     updater.detach(this);
     detachUi(this);
-    if (this.role === "panel") hub.clearMessage();
-    if (this.overlay !== null && hub.panelOverlay === this.overlay) hub.panelOverlay = null;
+    if (this.overlay === null || this.left) return;
+    // Closed, not handed over to another window: what Settings said last is old news.
+    hub.clearMessage();
+    hub.panelOverlay = null;
+    spot = null;
+  }
+
+  /** The page this copy shows. */
+  private get page(): Page {
+    return this.picked ?? lastPage;
+  }
+
+  /** In a window that opened unseen, to be measured. */
+  private get unseen(): boolean {
+    return this.inWindow && this.at === null;
+  }
+
+  /** Another window has taken over from this one, which is about to close. */
+  private get left(): boolean {
+    return this.overlay !== null && hub.panelOverlay !== null && hub.panelOverlay !== this.overlay;
   }
 
   /** Commands from keys.json, the palette or `herdr-app do cockpit.<command>`. */
@@ -255,28 +305,16 @@ export default class Cockpit extends View implements HubView {
       this.setup(c === "setup" ? "add" : "remove", cx);
       return;
     }
-    if (this.role === "panel") {
-      if (c === "settings") {
-        this.page = "settings";
-        return;
-      }
-      const tab = c === "network" || c === "speedtest" || c === "claude" || c === "dates";
-      if (tab && hub.strips.size > 0) return;
-      // With a strip showing, it answers the rest; without one, the panel does
-      // (except opening a panel, which it is).
-      if (hub.strips.size > 0 || c === "panel") return;
-    }
-    if (c === "network") this.openNetwork();
-    else if (c === "dates") this.openDates();
-    else if (c === "claude") {
-      useTab("claude");
-      this.open("main", true);
-    } else if (c === "speedtest") {
-      net.startTest();
-      this.openNetwork();
-    } else if (c === "panel") this.open("main");
-    else if (c === "settings") this.open("settings", true);
-    else if (c === "demo") hub.toggleDemo();
+    // With a strip showing, it answers; without one, the panel does.
+    if (this.role === "panel" && hub.strips.size > 0) return;
+    if (c === "speedtest") net.startTest();
+    const page = c === "speedtest" ? "network" : c;
+    if (isPage(page)) {
+      if (this.role === "panel") this.go(page, cx);
+      else this.show(page);
+    } else if (c === "panel") {
+      if (this.role === "strip") this.toggle();
+    } else if (c === "demo") hub.toggleDemo();
     else if (c === "update") updater.checkNow(true);
     else if (c === "whatsnew") this.whatsNew();
     else if (c === "connect" || c === "disconnect") {
@@ -293,46 +331,86 @@ export default class Cockpit extends View implements HubView {
     }
   }
 
-  /**
-   * Opens the panel as a small window just above the strip, or closes it when
-   * it's open. A window, unlike a popup, opens where it's told even when a key
-   * or the palette opened it. People can drag it; it opens above the strip
-   * again next time (a window `key` would remember the spot instead, and its
-   * top edge with it, leaving a panel that changed height hanging off it).
-   */
-  private open(page: Page, keepOpen = false): void {
-    if (hub.panelOverlay !== null) {
-      closeOverlay(hub.panelOverlay);
-      hub.panelOverlay = null;
-      if (page === "main" && !keepOpen) return;
+  /** Opens the panel on the page it showed last, or closes it when it's open. */
+  private toggle(): void {
+    if (hub.panelOverlay !== null) this.shut();
+    else this.show(lastPage);
+  }
+
+  /** Opens the panel on `page`, in place of an open one. */
+  private show(page: Page): void {
+    remember(page);
+    this.open(page);
+  }
+
+  /** Closes the panel. */
+  private shut(): void {
+    if (hub.panelOverlay !== null) closeOverlay(hub.panelOverlay);
+    hub.panelOverlay = null;
+    spot = null;
+    closeReplaced();
+  }
+
+  /** Turns this panel to another page, from the menu or a link. */
+  private go(page: Page, cx: Context | AsyncContext, tab: SettingsTab | null = null): void {
+    const from = this.page;
+    if (this.left || page === from) return;
+    if (from === "settings") hub.clearMessage();
+    if (page === "settings") {
+      if (tab !== null) settingsTab = tab;
+      // The menu's dot is about an update: its card is on General.
+      else if (updater.waiting) settingsTab = "general";
+      else if (from === "network" || from === "dates") settingsTab = from;
     }
-    this.place(page, page === "settings" ? this.settingsHeight() : this.expectedHeight());
+    this.dropdown = null;
+    remember(page);
+    if (this.inWindow) {
+      this.open(page);
+      return;
+    }
+    this.picked = page;
+    cx.notify();
   }
 
   /**
-   * Opens the panel window on `page`, placed for `height`: Herdr makes the
-   * window as tall as the panel but keeps its top edge where it opened, so the
-   * top goes `height` above the status bar.
+   * Opens a window with `page`. Herdr makes a window as tall as what's in it
+   * and keeps its top edge, but it's the bottom edge, with the menu on it, that
+   * should stay in place. So each page opens twice: first without a height, to
+   * be measured unseen, then where that height puts it. A window it takes over
+   * from stays until this one shows, so there's always one to see.
+   *
+   * A window, unlike a popup, opens where it's told even when a key or the
+   * palette opened it. It has no window `key`: that would remember where it
+   * was dropped, and its top edge with it, leaving a panel that changed height
+   * hanging off that.
    */
-  private place(page: Page, height: number): void {
-    const vp = this.viewport;
-    const zoom = this.zoom();
-    const at = vp
-      ? {
-          x: Math.max(
-            PANEL_MARGIN.top,
-            Math.round(vp.width - (PANEL_WIDTH + PANEL_MARGIN.right) * zoom),
-          ),
-          y: topFor(vp.height, height, zoom, PANEL_MARGIN.bottom, PANEL_MARGIN.top),
-        }
-      : undefined;
+  private open(page: Page, height: number | null = null): void {
+    const at = height === null ? null : this.placeFor(height);
+    const old = hub.panelOverlay;
     hub.panelOverlay = openOverlay({
       mod: modName(),
       kind: "window",
-      width: PANEL_WIDTH,
-      ...(at ? { at } : {}),
-      props: { role: "panel", page, window: true, placedFor: height },
+      ...(at === null
+        ? // At the bottom, out of the pointer's way, and without a frame to see.
+          { width: PANEL_WIDTH - 2 * FRAME, frame: "none", at: { x: 0, y: this.windowSize.height } }
+        : { width: PANEL_WIDTH, at }),
+      props: { role: "panel", page, window: true, at },
     });
+    if (old !== null) replaced.set(old, Date.now());
+  }
+
+  /** Where a panel `height` tall belongs: just above the status bar, or where it was dragged. */
+  private placeFor(height: number): Corner {
+    const size = { width: PANEL_WIDTH, height };
+    return windowCorner(size, this.windowSize, this.zoom(), PANEL_MARGIN, spot);
+  }
+
+  private lookAround(): void {
+    try {
+      this.windowSize = window.viewport_size();
+    } catch {
+      // There's no window in `herdr-app mod check`.
+    }
   }
 
   private zoom(): number {
@@ -342,100 +420,39 @@ export default class Cockpit extends View implements HubView {
 
   /** The tallest the panel may be on this screen, logical px. */
   private room(): number {
-    const vp = this.viewport;
-    if (!vp) return SIZE.panelHeight;
-    return this.role === "panel" && !this.inWindow
-      ? roomFor(vp.height, this.zoom(), DIALOG_MARGIN, DIALOG_MARGIN)
-      : roomFor(vp.height, this.zoom(), PANEL_MARGIN.bottom, PANEL_MARGIN.top);
+    const dialog = this.role === "panel" && !this.inWindow;
+    return roomFor(this.windowSize.height, this.zoom(), dialog ? DIALOG_MARGIN : PANEL_MARGIN);
   }
 
-  /** Rows' worth of height the panel's agent list takes now. */
-  private rowSlots(): number {
-    return hub.shownConfig().panel.agents ? rowSlots(hub.model().agents.length) : 0;
-  }
-
-  /** Opens the panel on its Network tab (the NET light, `cockpit.network`). */
-  private openNetwork(): void {
-    useTab("network");
-    this.open("main", true);
-  }
-
-  /** Opens the panel on its Dates tab (`cockpit.dates`). */
-  private openDates(): void {
-    useTab("dates");
-    this.open("main", true);
-  }
-
-  /** How tall the panel's main page will be, from its last measured height. */
-  private expectedHeight(): number {
-    if (panelTab === "network") return Math.min(this.room(), netFit ?? NET_GUESS);
-    if (panelTab === "dates") return Math.min(this.room(), datesFit ?? DATES_GUESS);
-    return this.instrumentsHeight();
-  }
-
-  /** How tall the Claude tab will be. */
-  private instrumentsHeight(): number {
-    const rowPx = hub.shownConfig().agents.doing ? SIZE.row2 : SIZE.row;
-    return Math.min(this.room(), expectedHeight(hub.panelFit, this.rowSlots(), rowPx, FIRST_GUESS));
+  /** The page was laid out `height` tall. */
+  private measured(height: number): void {
+    // An open dropdown stretches a short panel for a moment.
+    if (this.dropdown !== null || this.left) return;
+    this.height = height;
+    if (this.page === "claude") claudeHeight = height;
+    if (!this.inWindow) return;
+    if (this.unseen) {
+      this.open(this.page, height);
+      return;
+    }
+    closeReplaced();
+    this.refit();
   }
 
   /**
-   * How tall Settings opens: as tall as the tab it opens from, so the window
-   * keeps its size, but never shorter than the Claude tab. The Dates tab
-   * before a calendar is picked would squeeze it.
+   * Opens the window again in its place when that has changed: its page grew
+   * or shrank (agents came or went), or Herdr's window or zoom did. A window
+   * can't move itself. Asked every second as well, for what this left undone.
    */
-  private settingsHeight(): number {
-    return Math.max(this.expectedHeight(), this.instrumentsHeight());
-  }
-
-  /**
-   * Turns this panel to Settings. A window placed for a shorter tab opens
-   * again as tall as Settings: Herdr keeps a window's top edge, so it can't
-   * grow upward by itself.
-   */
-  private toSettings(cx: Context): void {
-    this.page = "settings";
-    this.menu = null;
-    cx.notify();
-    if (!this.inWindow || this.placedFor === null || this.dragged) return;
-    const height = this.settingsHeight();
-    if (height - this.placedFor <= REFIT_PX) return;
-    cx.spawn(async () => {
-      if (this.overlay === null || hub.panelOverlay !== this.overlay) return;
-      closeOverlay(this.overlay);
-      hub.panelOverlay = null;
-      this.place("settings", height);
-    });
-  }
-
-  /**
-   * The main page measured `height` tall. Keeps it for the next panel and,
-   * when this window was placed for another height (a guess, or agents came
-   * or went), opens it again in the right place: a window can't move itself.
-   */
-  private measured(height: number, cx: Context): void {
-    if (this.menu !== null) return; // An open dropdown stretches a short panel for a moment.
-    if (panelTab === "network") netFit = height;
-    else if (panelTab === "dates") datesFit = height;
-    else hub.panelFit = { height, rows: this.rowSlots() };
-    // Once dragged, the window stays where it was put.
-    if (!this.inWindow || this.placedFor === null || this.dragged) return;
-    if (Math.abs(height - this.placedFor) <= REFIT_PX) return;
+  private refit(): void {
+    if (this.at === null || this.height === null || this.left) return;
+    if (this.dropdown !== null || this.pressedFrom !== null) return;
+    const to = this.placeFor(this.height);
+    if (Math.max(Math.abs(to.x - this.at.x), Math.abs(to.y - this.at.y)) <= REFIT_PX) return;
     const now = Date.now();
-    hub.panelRefits = hub.panelRefits.filter((t) => now - t < 5000);
-    if (hub.panelRefits.length >= 3) return;
-    hub.panelRefits.push(now);
-    this.placedFor = height;
-    cx.spawn(async () => {
-      if (this.overlay === null || hub.panelOverlay !== this.overlay) return;
-      closeOverlay(this.overlay);
-      hub.panelOverlay = null;
-      this.place("main", Math.min(this.room(), height));
-    });
-  }
-
-  private closeSelf(): void {
-    if (this.overlay !== null) closeOverlay(this.overlay);
+    if (now - refitAt < REFIT_MS) return;
+    refitAt = now;
+    this.open(this.page, this.height);
   }
 
   /** Opens the notes of the version just installed, or of the newest one out. */
@@ -453,19 +470,7 @@ export default class Cockpit extends View implements HubView {
 
   private panelActions(): PanelActions {
     return {
-      settings: (cx) => {
-        // The dot on the icon is about an update: its card is on General.
-        if (updater.waiting) settingsTab = "general";
-        else if (panelTab === "network") settingsTab = "network";
-        else if (panelTab === "dates") settingsTab = "dates";
-        this.toSettings(cx);
-      },
-      tab: (tab, cx) => {
-        if (tab === panelTab) return;
-        useTab(tab);
-        this.menu = null;
-        cx.notify();
-      },
+      go: (page, cx) => this.go(page, cx),
       hideSaver: (key, cx) => {
         hiddenSaver = key;
         cx.notify();
@@ -480,16 +485,19 @@ export default class Cockpit extends View implements HubView {
         net.refresh();
         cx.notify();
       },
-      close: this.inWindow ? () => this.closeSelf() : null,
+      close: this.inWindow ? () => this.shut() : null,
       focusAgent: (pane) => {
         if (!hub.demo) run("pane.focus", { pane });
       },
-      toggleMenu: (kind, cx) => {
-        this.menu = kind;
+      toggleDropdown: (kind, cx) => {
+        this.dropdown = kind;
         cx.notify();
       },
+      nameWidth: (width) => {
+        this.nameWidth = width / this.zoom();
+      },
       pick: (kind, value, target, cx) => {
-        this.menu = null;
+        this.dropdown = null;
         cx.notify();
         if (hub.demo) return;
         hub.job(this, cx, () => hub.typeInto(target.terminal, `/${kind} ${value}`, target.name));
@@ -497,12 +505,14 @@ export default class Cockpit extends View implements HubView {
       act: (action) => this.act(action),
       addToStatusBar: (cx) => this.setup("add", cx),
       connect: (cx) => {
-        this.page = "settings";
-        cx.notify();
         hub.job(
           this,
           cx,
-          () => hub.prepare("connect"),
+          async (cx) => {
+            await hub.prepare("connect");
+            // Last: a page of another height closes this copy, and its work with it.
+            this.go("settings", cx, "general");
+          },
           () => hub.connectEnded(),
         );
       },
@@ -546,7 +556,7 @@ export default class Cockpit extends View implements HubView {
     };
   }
 
-  /** The note under the panel's header: what was typed into an agent, or "Copied …". */
+  /** The note over the panel's foot: what was typed into an agent, or "Copied …". */
   private note(): { text: string; error: boolean } | null {
     const now = Date.now();
     const n = hub.agentNote && now - hub.agentNote.at < NOTE_MS ? hub.agentNote : null;
@@ -555,7 +565,7 @@ export default class Cockpit extends View implements HubView {
     return newest ? { text: newest.text, error: newest.error } : null;
   }
 
-  /** The Network tab's facts (the sample's in demo mode) and what its controls do. */
+  /** The Network page's facts (the sample's in demo mode) and what its controls do. */
   private network(cfg: CockpitConfig): {
     info: NetworkInfo;
     actions: NetworkActions;
@@ -610,7 +620,7 @@ export default class Cockpit extends View implements HubView {
     return { info, actions, checked: checkedWords(check, cfg.display.clock) };
   }
 
-  /** The Dates tab: the calendars and kinds picked in Settings. */
+  /** The Dates page: the calendars and kinds picked in Settings. */
   private dates(cfg: CockpitConfig): { view: DatesView; actions: DatesActions } {
     const { today, calendars, kinds, key } = datePicks(cfg);
     if (datesMemo?.key !== key) datesMemo = { key, view: datesView(calendars, kinds, today) };
@@ -618,10 +628,7 @@ export default class Cockpit extends View implements HubView {
       open: (url) => {
         if (!hub.demo) void hub.openUrl(url);
       },
-      settings: (cx) => {
-        settingsTab = "dates";
-        this.toSettings(cx);
-      },
+      settings: (cx) => this.go("settings", cx, "dates"),
     };
     return { view: datesMemo.view, actions };
   }
@@ -638,12 +645,8 @@ export default class Cockpit extends View implements HubView {
           cx.notify();
         });
       },
-      close: this.inWindow ? () => this.closeSelf() : null,
-      back: (cx) => {
-        hub.clearMessage();
-        this.page = "main";
-        cx.notify();
-      },
+      close: this.inWindow ? () => this.shut() : null,
+      go: (page, cx) => this.go(page, cx),
       tab: (tab, cx) => {
         settingsTab = tab;
         cx.notify();
@@ -684,16 +687,14 @@ export default class Cockpit extends View implements HubView {
   override render(_cx: Context): NativeElement {
     const cfg = hub.shownConfig();
     const p = palette(glideMs(cfg.animation), cfg.display.colorBlind);
-    try {
-      this.viewport = window.viewport_size();
-    } catch {
-      this.viewport = null;
-    }
-    const onSize = (size: { width: number; height: number }, cx: Context) => {
-      if (Math.round(size.width) !== Math.round(this.width)) {
-        this.width = size.width;
-        cx.notify();
-      }
+    this.lookAround();
+    // Sizes come in window px.
+    const zoom = this.zoom();
+    const onSize = (size: { width: number }, cx: Context) => {
+      const { width } = size;
+      if (Math.round(width) === Math.round(this.width)) return;
+      this.width = width;
+      cx.notify();
     };
 
     if (this.role === "strip") {
@@ -703,48 +704,88 @@ export default class Cockpit extends View implements HubView {
         p,
         this.width,
         {
-          open: (_cx, page) => this.open(page),
+          open: (_cx, page) => {
+            if (page === "main") {
+              this.toggle();
+              return;
+            }
+            // "connect Claude": its card is on General.
+            settingsTab = "general";
+            this.show("settings");
+          },
           act: (action) => this.act(action),
-          network: () => this.openNetwork(),
-          dates: () => this.openDates(),
+          network: () => this.show("network"),
+          dates: () => this.show("dates"),
         },
         net.light(hub.config.net.light),
         dotFor(cfg),
       ).on_size_change(onSize);
     }
-    if (this.page === "settings") {
-      return renderSettings(
-        {
-          config: hub.config,
-          warnings: hub.warnings,
-          connect: hub.connect,
-          connected: hub.connected,
-          configFile: paths().configFile,
-          placement: {
-            placed: inStatusBar(modName()),
-            layout: shownLayout(),
-            note:
-              hub.setupNote && Date.now() - hub.setupNote.at < SETUP_NOTE_MS
-                ? { text: hub.setupNote.text, ok: hub.setupNote.ok }
-                : null,
-            busy: hub.setupBusy,
-          },
-          tab: settingsTab,
-          update: updater.state,
-          ownDates: {
-            file: paths().datesFile,
-            exists: hub.ownDates.exists,
-            count: hub.ownDates.calendar?.dates.length ?? 0,
-            problems: hub.ownDates.problems,
-            copied: Date.now() - this.copiedAt < FLASH_MS,
-          },
+    const page = this.page === "settings" ? this.settingsPage(p) : this.homePage(this.page, cfg, p);
+    return page
+      .when(this.unseen, (el) => el.invisible())
+      .on_mouse_down("left", (e) => {
+        // Presses on the panel's controls stop before they get here.
+        this.pressedFrom = cornerOf(e);
+      })
+      .on_mouse_up("left", () => {
+        this.pressedFrom = null;
+      })
+      .on_mouse_move((e) => {
+        const from = this.pressedFrom;
+        if (from === null || e.pressed_button === "left") return;
+        this.pressedFrom = null;
+        // Herdr keeps a drag's moves and its release to itself: the first move
+        // after it tells that the window went elsewhere, and where to.
+        const at = cornerOf(e);
+        if (at === null || Math.abs(at.x - from.x) + Math.abs(at.y - from.y) <= 2) return;
+        const frame = FRAME * zoom;
+        this.at = { x: at.x - frame, y: at.y - frame };
+        spot = { x: this.at.x, bottom: this.at.y + e.bounds.height };
+      })
+      .on_size_change((size, cx) => {
+        onSize(size, cx);
+        this.measured(size.height / zoom);
+      });
+  }
+
+  /** Settings, as tall as Claude's page. */
+  private settingsPage(p: Palette): NativeElement {
+    return renderSettings(
+      {
+        config: hub.config,
+        warnings: hub.warnings,
+        connect: hub.connect,
+        connected: hub.connected,
+        configFile: paths().configFile,
+        placement: {
+          placed: inStatusBar(modName()),
+          layout: shownLayout(),
+          note:
+            hub.setupNote && Date.now() - hub.setupNote.at < SETUP_NOTE_MS
+              ? { text: hub.setupNote.text, ok: hub.setupNote.ok }
+              : null,
+          busy: hub.setupBusy,
         },
-        p,
-        this.settingsActions(),
-        // As tall as the window, so switching pages keeps its size (a dialog has no placed height).
-        Math.min(this.room(), this.placedFor ?? this.settingsHeight()),
-      ).on_size_change(onSize);
-    }
+        tab: settingsTab,
+        update: updater.state,
+        updateWaiting: updater.waiting,
+        ownDates: {
+          file: paths().datesFile,
+          exists: hub.ownDates.exists,
+          count: hub.ownDates.calendar?.dates.length ?? 0,
+          problems: hub.ownDates.problems,
+          copied: Date.now() - this.copiedAt < FLASH_MS,
+        },
+      },
+      p,
+      this.settingsActions(),
+      Math.min(this.room(), claudeHeight),
+    );
+  }
+
+  /** Claude's page, Network or Dates. */
+  private homePage(page: HomePage, cfg: CockpitConfig, p: Palette): NativeElement {
     return renderPanel(
       hub.model(),
       cfg,
@@ -753,45 +794,18 @@ export default class Cockpit extends View implements HubView {
       {
         width: this.width,
         maxHeight: this.room(),
-        menu: this.menu,
+        dropdown: this.dropdown,
+        nameWidth: this.nameWidth,
         note: this.note(),
         setup: this.setupState(),
-        tab: panelTab,
+        page,
         glideSpan,
         hiddenSaver,
-        network: panelTab === "network" ? this.network(cfg) : null,
-        dates: panelTab === "dates" ? this.dates(cfg) : null,
+        network: page === "network" ? this.network(cfg) : null,
+        dates: page === "dates" ? this.dates(cfg) : null,
         updateWaiting: updater.waiting,
       },
       this.panelActions(),
-    )
-      .on_mouse_down("left", (e) => {
-        // Presses on the panel's controls stop before they get here.
-        this.pressedAt = e.position;
-      })
-      .on_mouse_up("left", () => {
-        this.pressedAt = null;
-      })
-      .on_mouse_move((e) => {
-        // A press that has ended (its release may land outside, after a
-        // drag) must not count toward a later one: a shaky click on a
-        // button would read as a drag and stop the panel fitting itself.
-        if (e.pressed_button !== "left") {
-          this.pressedAt = null;
-          return;
-        }
-        const from = this.pressedAt;
-        if (from === null) return;
-        if (Math.abs(e.position.x - from.x) + Math.abs(e.position.y - from.y) > 4)
-          this.dragged = true;
-      })
-      .on_size_change((size, cx) => {
-        onSize(size, cx);
-        // Sizes come in window px when zoomed: the width tells which.
-        const zoom = this.zoom();
-        const px =
-          Math.abs(size.width - PANEL_WIDTH * zoom) < Math.abs(size.width - PANEL_WIDTH) ? zoom : 1;
-        this.measured(size.height / px, cx);
-      });
+    );
   }
 }

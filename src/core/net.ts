@@ -1,4 +1,4 @@
-// The Network tab's facts: how this computer reaches the internet (from its
+// The Network page's facts: how this computer reaches the internet (from its
 // own tools, nothing sent anywhere), whether the internet answers, and what
 // Cloudflare sees. Separate from Claude: nothing here knows about agents.
 //

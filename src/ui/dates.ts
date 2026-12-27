@@ -1,5 +1,5 @@
-// The Dates tab: the next four weeks of the calendars picked in Settings, a
-// lane each, and the next dates in a list. Like the Network tab it isn't about
+// The Dates page: the next four weeks of the calendars picked in Settings, a
+// lane each, and the next dates in a list. Like the Network page it isn't about
 // Claude, and it has its own Settings tab.
 
 import { div, type Context, type NativeElement } from "gpui-kit";
@@ -194,7 +194,7 @@ function empty(text: string, p: Palette, a: DatesActions): NativeElement {
     .child(button("dates-settings", "Open Settings", "solid", p, (cx) => a.settings(cx)));
 }
 
-/** The Dates tab's body. */
+/** The Dates page's body. */
 export function renderDates(
   v: DatesView,
   width: number,

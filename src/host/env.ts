@@ -13,7 +13,7 @@ export interface Paths {
   tapDir: string;
   configDir: string;
   configFile: string;
-  /** The person's own dates, the Dates tab's "Mine" lane. */
+  /** The person's own dates, the Dates page's "Mine" lane. */
   datesFile: string;
   /** Herdr's layouts, one file each. */
   layoutsDir: string;

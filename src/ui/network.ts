@@ -1,4 +1,4 @@
-// The panel's Network tab: whether this computer is online and where it
+// The panel's Network page: whether this computer is online and where it
 // breaks, a speed test, a live ping chart, and the connection's details. It
 // is a plain network tool: nothing in it is about Claude.
 
@@ -401,7 +401,7 @@ function connection(info: NetworkInfo, p: Palette, a: NetworkActions): NativeEle
     .children(rows);
 }
 
-/** The Network tab's body. */
+/** The Network page's body. */
 export function renderNetwork(
   info: NetworkInfo,
   width: number,
@@ -414,7 +414,7 @@ export function renderNetwork(
       .text_size(TEXT.body)
       .text_color(p.muted)
       .whitespace_normal()
-      .child("The Network tab works on Linux and macOS for now.");
+      .child("The Network page works on Linux and macOS for now.");
   }
   return v_flex()
     .id("net-body")
@@ -425,7 +425,7 @@ export function renderNetwork(
     .child(connection(info, p, a));
 }
 
-/** The header's right side on the Network tab: when it last looked. */
+/** The top bar's right side on the Network page: when it last looked. */
 export function checkedWords(check: OnlineCheck | null, clock: ClockStyle): string | null {
   return check ? `checked ${formatClock(check.at / 1000, clock)}` : null;
 }

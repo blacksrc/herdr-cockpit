@@ -536,7 +536,7 @@ describe("the status bar's dot", () => {
       word: "Juldagen & Rudaki Day today",
       short: { name: "Juldagen", rest: "+1 today" },
       today: true,
-      tip: "Today: Juldagen (Christmas Day, Swedish), Rudaki Day (poet, Persian). Tomorrow: Annandag jul (Boxing Day, Swedish). Click for the Dates tab.",
+      tip: "Today: Juldagen (Christmas Day, Swedish), Rudaki Day (poet, Persian). Tomorrow: Annandag jul (Boxing Day, Swedish). Click for the Dates page.",
     });
   });
 
@@ -553,10 +553,10 @@ describe("the status bar's dot", () => {
       word: "Nyårsafton tomorrow",
       short: { name: "Nyårsafton", rest: "tomorrow" },
       today: false,
-      tip: "Tomorrow: Nyårsafton (New Year's Eve, Swedish). Click for the Dates tab.",
+      tip: "Tomorrow: Nyårsafton (New Year's Eve, Swedish). Click for the Dates page.",
     });
     expect(datesDot([UK], picked, day("2026-12-27"))?.tip).toBe(
-      "Tomorrow: Boxing Day (substitute day, UK). Click for the Dates tab.",
+      "Tomorrow: Boxing Day (substitute day, UK). Click for the Dates page.",
     );
   });
 

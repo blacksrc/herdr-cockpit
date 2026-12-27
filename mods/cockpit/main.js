@@ -1019,7 +1019,7 @@ const FIELDS = [
 		["quick", "Quick"],
 		["smooth", "Smooth"]
 	]),
-	bool("net.ping", true, "Network", "Ping chart", "While the Network tab is open, pings your router and Cloudflare (1.1.1.1) once a second and charts the last 3 minutes. Spikes on the router's line are your Wi-Fi or cable; on the internet's alone, something past your router."),
+	bool("net.ping", true, "Network", "Ping chart", "While the Network page is open, pings your router and Cloudflare (1.1.1.1) once a second and charts the last 3 minutes. Spikes on the router's line are your Wi-Fi or cable; on the internet's alone, something past your router."),
 	bool("net.light", false, "Network", "NET light", "A light in the status bar when the internet is down or a sign-in page is in the way, and a note when it's back. It checks once a minute with a tiny request to Cloudflare (1.1.1.1), only while this is on.", "Checks once a minute while on"),
 	bool("net.hideIp", false, "Network", "Hide external IP", "Shows the address the internet sees as dots until you click it, so it doesn't end up in a screen share or a screenshot."),
 	...CALENDARS.map((c) => bool(`calendars.${c.id}`, false, "Calendars", c.label, c.about)),
@@ -1027,7 +1027,7 @@ const FIELDS = [
 	bool("dates.flag", true, KINDS, "Flag and national days", "National days and official flag days: Sveriges nationaldag, Persian Gulf Day, St George's Day."),
 	bool("dates.tradition", false, KINDS, "Traditions and food days", "Festivals, traditions and food days: Yalda Night, Kanelbullens dag, Pancake Day, Halloween."),
 	bool("dates.people", true, KINDS, "People's days", "Days for poets, scientists, royals and other famous people: Hafez Day, Burns Night, the King's birthday."),
-	bool("dates.dot", true, DATES_DOT, "Dot for today and tomorrow", "A dot in the status bar on the day of a date and the day before: \"● Juldagen & Rudaki Day today\". Hover for every date; click for the Dates tab."),
+	bool("dates.dot", true, DATES_DOT, "Dot for today and tomorrow", "A dot in the status bar on the day of a date and the day before: \"● Juldagen & Rudaki Day today\". Hover for every date; click for the Dates page."),
 	bool("updates.check", true, "Updates", "Check for updates", "Once a day Cockpit asks GitHub (api.github.com) for its newest release: one small request. Off, it only looks when you click Check now."),
 	bool("updates.auto", true, "Updates", "Install updates by themselves", "A newer release is downloaded, checked against its SHA-256 sum and installed as soon as it's found, and a note says so. Off, Settings shows an Update button instead. A developer's copy (a link or a git checkout) never updates itself."),
 	{
@@ -4257,7 +4257,7 @@ function whenOn(day, today) {
 	return n === 0 ? "today" : n === 1 ? "tomorrow" : untilLabel(n);
 }
 /**
-* The Dates tab: the next four weeks on a lane per calendar, and the next
+* The Dates page: the next four weeks on a lane per calendar, and the next
 * dates in a list, keeping only the kinds picked.
 */
 function datesView(calendars, kinds, today) {
@@ -4361,7 +4361,7 @@ function datesDot(calendars, kinds, today) {
 	const tip = [
 		now.length > 0 ? `Today: ${hitList(now)}.` : null,
 		next.length > 0 ? `Tomorrow: ${hitList(next)}.` : null,
-		"Click for the Dates tab."
+		"Click for the Dates page."
 	];
 	return {
 		word: `${names.slice(0, DOT_NAMES).join(" & ")}${more(DOT_NAMES)} ${when}`,
@@ -4984,7 +4984,7 @@ function demoInput(now) {
 	};
 }
 /**
-* The Network tab's sample: a Wi-Fi connection with made-up addresses (a
+* The Network page's sample: a Wi-Fi connection with made-up addresses (a
 * private range, and ranges set aside for documentation), a finished speed
 * test and three minutes of pings.
 */
@@ -5452,10 +5452,6 @@ var Hub = class {
 	};
 	/** The open panel's overlay id, so a second click on the strip closes it. */
 	panelOverlay = null;
-	/** The panel's main page as last measured, to open the next one in the right place. */
-	panelFit = null;
-	/** When the panel window last moved to fit its height, so a height that keeps changing can't keep it moving. */
-	panelRefits = [];
 	configText = null;
 	/** The person's own dates (dates.json): the "Mine" lane, what's wrong, whether the file is there. */
 	ownDates = {
@@ -5514,7 +5510,7 @@ var Hub = class {
 	setupAt = 0;
 	/** What the last Add or Remove did, or why it couldn't. */
 	setupNote = null;
-	/** A note under the panel's header after typing into an agent, or why it failed. */
+	/** A note above the panel's menu after typing into an agent, or why it failed. */
 	agentNote = null;
 	seen = new BoundedSet(5e4);
 	offsets = /* @__PURE__ */ new Map();
@@ -7277,13 +7273,13 @@ function nextLight(state, check) {
 }
 
 // src/host/net.ts
-/** While the tab is open: the connection's details this often, the online check this often. */
+/** While the page is open: the connection's details this often, the online check this often. */
 const GATHER_MS = 1e4;
 const CHECK_MS = 3e4;
 /** The NET light's own check, and how soon a failed one is checked again before it lights. */
 const LIGHT_MS = 6e4;
 const CONFIRM_MS = 1e4;
-/** The tab counts as open this long after it was last drawn. */
+/** The page counts as open this long after it was last drawn. */
 const LOOK_MS = 3e3;
 /** Samples older than this when the chart starts again are from another look: dropped. */
 const STALE_PING_MS = 1e4;
@@ -7309,7 +7305,7 @@ var NetHub = class {
 	lastLightCheck = 0;
 	gathering = false;
 	checking = false;
-	/** The last check was the NET light's quick one: the open tab wants the full one. */
+	/** The last check was the NET light's quick one: the open page wants the full one. */
 	quick = false;
 	pinging = false;
 	testing = false;
@@ -7332,7 +7328,7 @@ var NetHub = class {
 		this.jobs.release(view);
 		if (this.owner === view) this.owner = null;
 	}
-	/** The Network tab was drawn: keep its facts fresh while it shows. */
+	/** The Network page was drawn: keep its facts fresh while it shows. */
 	looking() {
 		this.lookingAt = Date.now();
 	}
@@ -7507,7 +7503,7 @@ var NetHub = class {
 	}
 	/**
 	* Link → router → DNS → internet, plus what Cloudflare sees. `quick` (the
-	* NET light's check with the tab closed) asks Cloudflare once, and goes
+	* NET light's check with the page closed) asks Cloudflare once, and goes
 	* through the steps only when that fails.
 	*/
 	async checkOnline(cx, quick) {
@@ -8006,7 +8002,7 @@ var Updater = class {
 	get state() {
 		return this.info;
 	}
-	/** A newer version waits for a click (or failed): the panel's Settings icon shows a dot. */
+	/** A newer version waits for a click (or failed): Settings in the panel's menu shows a dot. */
 	get waiting() {
 		return !this.info.dev && (this.info.status === "available" || this.info.status === "failed");
 	}
@@ -8403,6 +8399,12 @@ const PAGES = [
 	"dates",
 	"settings"
 ];
+const PAGE_NAMES = {
+	claude: "Claude",
+	network: "Network",
+	dates: "Dates",
+	settings: "Settings"
+};
 function isPage(v) {
 	return PAGES.some((page) => page === v);
 }
@@ -8660,16 +8662,18 @@ const SPACE = {
 	lg: 12,
 	xl: 16
 };
-/** Corner radii, px. */
+/** Corner radii, px. `window` is the inside of Herdr's own frame around the panel. */
 const RADIUS = {
 	sm: 4,
 	md: 6,
-	lg: 8
+	lg: 8,
+	window: 7
 };
 /** Fixed sizes, px. */
 const SIZE = {
-	/** Height of the panel's and Settings' header bar. */
+	/** Height of a page's top bar, and of the menu along the panel's bottom edge. */
 	header: 44,
+	menu: 40,
 	/** Square of an icon button, and the icon in it. */
 	iconButton: 26,
 	icon: 15,
@@ -8685,7 +8689,7 @@ const SIZE = {
 	/** The tallest the panel gets when the screen's size isn't known. */
 	panelHeight: 640,
 	/** The model and effort dropdowns. */
-	menuWidth: 220
+	dropdownWidth: 220
 };
 /**
 * Lines up a smaller text with a bigger one in a row. GPUI gives each line a
@@ -8718,9 +8722,9 @@ function control(el, onClick) {
 		onClick(cx);
 	});
 }
-/** A square icon button, dim until hovered, as in Herdr's own lists; `dot` marks it for attention. */
-function iconButton(id, name, tip, p, onClick, dot = null) {
-	return control(h_flex().id(id).relative().flex_none().size(SIZE.iconButton).items_center().justify_center().rounded(RADIUS.md).text_color(p.muted).hover((s) => s.bg(p.hover).text_color(p.foreground)).tooltip(tip).child(svg(`mods/cockpit/icons/${name}.svg`).size(SIZE.icon).flex_none()).when(dot !== null, (el) => el.child(div$1().absolute().top(3).right(3).size(7).rounded(3.5).border_1().border_color(p.popover).bg(dot ?? p.warn))), onClick);
+/** A square icon button, dim until hovered, as in Herdr's own lists. */
+function iconButton(id, name, tip, p, onClick) {
+	return control(h_flex().id(id).flex_none().size(SIZE.iconButton).items_center().justify_center().rounded(RADIUS.md).text_color(p.muted).hover((s) => s.bg(p.hover).text_color(p.foreground)).tooltip(tip).child(svg(`mods/cockpit/icons/${name}.svg`).size(SIZE.icon).flex_none()), onClick);
 }
 function sectionTitle(text, p) {
 	return div$1().text_size(TEXT.section).font_medium().text_color(p.dim).child(text);
@@ -8805,12 +8809,41 @@ function segmented(id, choices, value, p, onPick) {
 	}));
 }
 /**
+* A page's top bar: what it's about, what goes with that, then the page's
+* buttons and × (null in a dialog, which closes with Esc).
+*/
+function topBar(id, title, rest, close, p) {
+	return h_flex().id(id).flex_none().h(SIZE.header).pl(SIZE.pad).pr(SPACE.md + 2).gap(SPACE.md).items_center().border_b(1).border_color(p.border).child(title).children([...rest]).when(close !== null, (el) => el.child(iconButton("close-panel", "close", "Close", p, () => close?.())));
+}
+/** A top bar's title: the page's name, or on Claude's page the agent's. */
+function pageTitle(text) {
+	return div$1().text_size(TEXT.title).font_semibold().whitespace_nowrap().child(text);
+}
+/** A top bar's small print at its right end: when a page last looked, or today's date. */
+function aside(text, p) {
+	return div$1().min_w(0).truncate().text_size(TEXT.meta).text_color(p.dim).child(text);
+}
+/**
+* The menu along the panel's bottom edge, just above the status bar. Pages
+* differ in height, and that's the edge that stays in place, so its items are
+* always in the same spot. `updateWaiting` marks Settings with a dot.
+*/
+function pageMenu(shown, updateWaiting, p, onPick) {
+	const item = (page) => {
+		const on = page === shown;
+		const settings = page === "settings";
+		const dot = settings && updateWaiting;
+		return control(h_flex().id(`menu-${page}`).relative().flex_1().h_full().gap(SPACE.sm).items_center().justify_center().text_size(TEXT.body).when(settings, (it) => it.border_l(1).border_color(p.border).rounded_br(RADIUS.window)).when(page === PAGES[0], (it) => it.rounded_bl(RADIUS.window)).when(on, (it) => it.text_color(p.accent).font_medium()).when(!on, (it) => it.text_color(p.muted).hover((s) => s.bg(p.hover).text_color(p.foreground))).when(dot, (it) => it.tooltip("A Cockpit update is waiting")).child(PAGE_NAMES[page]).when(dot, (it) => it.child(div$1().flex_none().size(6).rounded(3).bg(p.warn))).when(on, (it) => it.child(div$1().absolute().top(-1).left(0).w_full().h(2).bg(p.accent))), (cx) => onPick(page, cx));
+	};
+	return h_flex().id("panel-menu").flex_none().w_full().h(SIZE.menu).bg(p.chrome).rounded_b(RADIUS.window).border_t(1).border_color(p.border).children(PAGES.map(item));
+}
+/**
 * A small dropdown list: a title, the items (the current one ticked), and a
 * line underneath saying what picking one does. `disabled` says why nothing
 * can be picked right now instead.
 */
-function menu(id, title, items, footer, disabled, p, onPick) {
-	return control(v_flex().id(id).w(SIZE.menuWidth).p(SPACE.xs).gap(1).rounded(RADIUS.lg).bg(p.popover).border_1().border_color(p.input).shadow_lg().child(div$1().px(SPACE.md).pt(SPACE.xs).pb(SPACE.xs).text_size(TEXT.meta).text_color(p.dim).child(title)).children(items.map((item) => {
+function dropdown(id, title, items, footer, disabled, p, onPick) {
+	return control(v_flex().id(id).w(SIZE.dropdownWidth).p(SPACE.xs).gap(1).rounded(RADIUS.lg).bg(p.popover).border_1().border_color(p.input).shadow_lg().child(div$1().px(SPACE.md).pt(SPACE.xs).pb(SPACE.xs).text_size(TEXT.meta).text_color(p.dim).child(title)).children(items.map((item) => {
 		const row = h_flex().id(`${id}-${item.value}`).h(SIZE.row - 2).px(SPACE.md).gap(SPACE.md).items_center().rounded(RADIUS.md).text_size(TEXT.body).text_color(disabled ? p.dim : p.foreground).when(item.checked, (el) => el.bg(p.selected)).child(div$1().flex_1().min_w(0).truncate().child(item.label)).child(div$1().w(12).flex_none().text_color(p.accent).child(item.checked ? "✓" : ""));
 		return disabled ? row : control(row.hover((st) => st.bg(p.hover)), (cx) => onPick(item.value, cx));
 	})).child(div$1().px(SPACE.md).pt(SPACE.xs + 2).pb(SPACE.xs).mt(2).border_t(1).border_color(p.border).text_size(TEXT.micro).text_color(disabled ? p.warn : p.dim).whitespace_normal().child(disabled ?? footer)), () => void 0);
@@ -9030,41 +9063,45 @@ function connection(info, p, a) {
 	}
 	return v_flex().id("net-connection").gap(2).child(div$1().pb(SPACE.xs).child(sectionTitle("Connection", p))).children(rows);
 }
-/** The Network tab's body. */
+/** The Network page's body. */
 function renderNetwork(info, width, p, a) {
-	if (!info.supported) return div$1().id("net-unsupported").text_size(TEXT.body).text_color(p.muted).whitespace_normal().child("The Network tab works on Linux and macOS for now.");
+	if (!info.supported) return div$1().id("net-unsupported").text_size(TEXT.body).text_color(p.muted).whitespace_normal().child("The Network page works on Linux and macOS for now.");
 	return v_flex().id("net-body").gap(20).child(status(info, p)).child(speedTest(info, width, p, a)).when(info.ping.on, (el) => el.child(pings(info, width, p))).child(connection(info, p, a));
 }
-/** The header's right side on the Network tab: when it last looked. */
+/** The top bar's right side on the Network page: when it last looked. */
 function checkedWords(check, clock) {
 	return check ? `checked ${formatClock(check.at / 1e3, clock)}` : null;
 }
 
 // src/core/place.ts
-/** Agent rows the panel shows; with more, the list scrolls. */
-const MAX_ROWS = 6;
-/** Rows' worth of height the agent list takes: the "no agent" line is one row tall. */
-function rowSlots(agents) {
-	return agents <= 0 ? 1 : Math.min(agents, 6);
+/** A `Corner` from a window's props, or null. */
+function cornerFrom(v) {
+	if (typeof v !== "object" || v === null) return null;
+	const { x, y } = v;
+	return typeof x === "number" && typeof y === "number" ? {
+		x,
+		y
+	} : null;
 }
 /**
-* How tall the main page will be with `rows` row slots: its last measured
-* height, give or take the rows that came or went since, or `base` plus the
-* rows before it was ever measured.
+* Where a panel of this size (logical px) puts its top left corner in a Herdr
+* window of `room` (window px): in the bottom right corner, less the margins,
+* or with its bottom edge where it was dragged to. Its top never leaves the window.
 */
-function expectedHeight(fit, rows, rowPx, base) {
-	return fit ? fit.height + (rows - fit.rows) * rowPx : base + rows * rowPx;
+function windowCorner(size, room, zoom, margins, spot) {
+	const height = size.height * zoom;
+	if (spot !== null) return {
+		x: spot.x,
+		y: Math.max(0, Math.round(spot.bottom - height))
+	};
+	return {
+		x: Math.max(margins.top, Math.round(room.width - (size.width + margins.right) * zoom)),
+		y: Math.max(margins.top, Math.round(room.height - margins.bottom * zoom - height))
+	};
 }
-/**
-* Where a window `height` tall (logical px) puts its top edge, in window px,
-* to end `bottom` above the bottom of Herdr's window; never above `margin`.
-*/
-function topFor(viewportHeight, height, zoom, bottom, margin) {
-	return Math.max(margin, Math.round(viewportHeight - (height + bottom) * zoom));
-}
-/** The tallest the panel can be between `margin` at the top and `bottom`, logical px. */
-function roomFor(viewportHeight, zoom, bottom, margin) {
-	return Math.max(160, Math.floor(viewportHeight / zoom - bottom - margin));
+/** The tallest the panel can be between the margins above and below it, logical px. */
+function roomFor(windowHeight, zoom, margins) {
+	return Math.max(160, Math.floor(windowHeight / zoom - margins.bottom - margins.top));
 }
 
 // src/ui/dates.ts
@@ -9107,7 +9144,7 @@ function list(v, p, a) {
 function empty(text, p, a) {
 	return v_flex().id("dates-empty").gap(SPACE.lg).items_start().child(div$1().text_size(TEXT.body).text_color(p.muted).whitespace_normal().child(text)).child(button("dates-settings", "Open Settings", "solid", p, (cx) => a.settings(cx)));
 }
-/** The Dates tab's body. */
+/** The Dates page's body. */
 function renderDates(v, width, p, a) {
 	if (v.noCalendars) return empty("Pick the calendars you follow in Settings → Dates, or add dates of your own there. Their days off, flag days and people's days show here, four weeks ahead.", p, a);
 	if (v.noKinds) return empty("Every kind of date is turned off in Settings → Dates.", p, a);
@@ -9119,7 +9156,7 @@ function renderDates(v, width, p, a) {
 * The height an open dropdown needs from the panel's top, so a short panel
 * grows for it rather than cutting it off (six choices, a title and a note).
 */
-const MENU_ROOM = 300;
+const DROPDOWN_ROOM = 300;
 /** The readout's small words on the big number's baseline. */
 const HERO_LIFT = baselineLift(TEXT.hero, TEXT.meta);
 const CHART_HEIGHT = 64;
@@ -9147,57 +9184,53 @@ function textWidth$1(text, size, em = .56) {
 function levelText(p, level) {
 	return level === "ok" ? p.muted : level === "idle" ? p.dim : levelColor(p, level);
 }
-/** A word in the header that opens a dropdown, on the title's baseline. */
+/** A word in the top bar that opens a dropdown. */
 function chip(id, text, open, tip, p, onClick) {
 	return control(h_flex().id(id).flex_none().px(5).py(2).gap(3).items_center().rounded(RADIUS.sm).text_size(TEXT.meta).text_color(open ? p.foreground : p.muted).when(open, (el) => el.bg(p.selected)).hover((s) => s.bg(p.hover).text_color(p.foreground)).tooltip(tip).child(text).child(div$1().text_size(TEXT.micro - 2).text_color(p.dim).child("▼")), onClick);
 }
-const TABS = [
-	{
-		value: "claude",
-		label: "Claude"
-	},
-	{
-		value: "network",
-		label: "Network"
-	},
-	{
-		value: "dates",
-		label: "Dates"
-	}
-];
-/** About how wide the tabs are: their labels, padding and the gaps between. */
-function tabsWidth() {
-	return TABS.reduce((w, t) => w + textWidth$1(t.label, TEXT.meta + .5) + 2 * (SPACE.md + 1), 0) + 2 * (TABS.length - 1) + 4 + 2;
-}
-function header(m, p, state, a) {
-	const claude = state.tab === "claude";
+/**
+* Claude's top bar: whose model and effort these are, then both as dropdowns.
+* With no agent to name, the page's name and what the last session ran on.
+*/
+function claudeBar(m, p, state, a) {
 	const t = m.header.target;
 	const modelText = m.header.model;
 	const effortText = m.header.effort ? `effort ${m.header.effort}` : null;
-	const who = t ? t.name : "";
-	const modelLeft = SIZE.pad + SIZE.icon + SPACE.md + tabsWidth() + SPACE.md;
-	const effortLeft = modelLeft + (modelText ? textWidth$1(modelText, TEXT.meta) + 10 + 3 + 6 + SPACE.xs : 0);
-	let group = h_flex().flex_1().min_w(0).items_center().gap(SPACE.md).child(segmented("panel-tabs", TABS, state.tab, p, (v, cx) => a.tab(v === "network" ? "network" : v === "dates" ? "dates" : "claude", cx)));
-	const small = (text) => div$1().min_w(0).truncate().text_size(TEXT.meta).text_color(p.muted).child(text);
-	const chips = claude && t !== null && (modelText !== null || effortText !== null);
-	if (chips) group = group.child(h_flex().flex_none().items_center().gap(SPACE.xs).when(modelText !== null, (el) => el.child(chip("header-model", modelText ?? "", state.menu === "model", `${who}'s model: click to change it`, p, (cx) => a.toggleMenu(state.menu === "model" ? null : "model", cx)))).when(effortText !== null, (el) => el.child(chip("header-effort", effortText ?? "", state.menu === "effort", `${who}'s effort: click to change it`, p, (cx) => a.toggleMenu(state.menu === "effort" ? null : "effort", cx)))));
-	else if (claude) {
+	const name = t ? t.name : PAGE_NAMES.claude;
+	const nameWidth = state.nameWidth ?? textWidth$1(name, TEXT.title);
+	const model = SIZE.pad + nameWidth + SPACE.md;
+	const effort = model + (modelText ? textWidth$1(modelText, TEXT.meta) + 10 + 3 + 6 + SPACE.xs : 0);
+	const title = div$1().id("header-agent").flex_initial().min_w(0).truncate().text_size(TEXT.title).font_semibold().when(t !== null, (el) => el.tooltip(`${name}: the agent you're in, or the last to report`)).on_size_change((size, cx) => a.nameWidth(size.width, cx)).child(name);
+	const rest = [];
+	if (t !== null && (modelText !== null || effortText !== null)) rest.push(h_flex().flex_none().items_center().gap(SPACE.xs).when(modelText !== null, (el) => el.child(chip("header-model", modelText ?? "", state.dropdown === "model", `${name}'s model: click to change it`, p, (cx) => a.toggleDropdown(state.dropdown === "model" ? null : "model", cx)))).when(effortText !== null, (el) => el.child(chip("header-effort", effortText ?? "", state.dropdown === "effort", `${name}'s effort: click to change it`, p, (cx) => a.toggleDropdown(state.dropdown === "effort" ? null : "effort", cx)))), div$1().flex_1());
+	else {
 		const sub = [modelText, effortText].filter(Boolean).join(" · ");
-		if (sub !== "") group = group.child(small(sub));
+		if (sub !== "") rest.push(div$1().min_w(0).truncate().text_size(TEXT.meta).text_color(p.muted).child(sub));
+		rest.push(div$1().flex_1());
+		if (m.header.updated !== null) rest.push(aside(`updated ${m.header.updated}`, p));
 	}
-	group = group.child(div$1().flex_1());
-	const aside = claude ? m.header.updated === null || chips ? null : `updated ${m.header.updated}` : state.tab === "network" ? state.network?.checked ?? null : state.dates?.view.today ?? null;
-	if (aside !== null) group = group.child(div$1().min_w(0).truncate().text_size(TEXT.meta).text_color(p.dim).child(aside));
 	return {
-		el: h_flex().id("panel-header").flex_none().h(SIZE.header).pl(SIZE.pad).pr(SPACE.md + 2).gap(SPACE.md).items_center().border_b(1).border_color(p.border).child(icon("gauge", SIZE.icon, p.foreground)).child(group).child(h_flex().flex_none().gap(2).when(state.tab === "network", (el) => el.child(iconButton("net-refresh", "refresh", "Check again", p, (cx) => a.refresh(cx)))).child(iconButton("open-settings", "sliders", state.updateWaiting ? "Settings: a Cockpit update is waiting" : "Settings", p, (cx) => a.settings(cx), state.updateWaiting ? p.warn : null)).when(a.close !== null, (el) => el.child(iconButton("close-panel", "close", "Close", p, () => a.close?.())))),
-		layout: {
-			modelLeft,
-			effortLeft
+		el: topBar("panel-header", title, rest, a.close, p),
+		spots: {
+			model,
+			effort
 		}
 	};
 }
-/** The open dropdown, under its word in the header. */
-function headerMenu(kind, t, layout, width, p, a) {
+/** The Network page's top bar: when it last looked, and ↻. */
+function networkBar(checked, p, a) {
+	return topBar("panel-header", pageTitle(PAGE_NAMES.network), [
+		div$1().flex_1(),
+		...checked === null ? [] : [aside(checked, p)],
+		iconButton("net-refresh", "refresh", "Check again", p, (cx) => a.refresh(cx))
+	], a.close, p);
+}
+/** The Dates page's top bar: today. */
+function datesBar(today, p, a) {
+	return topBar("panel-header", pageTitle(PAGE_NAMES.dates), [div$1().flex_1(), aside(today, p)], a.close, p);
+}
+/** The open dropdown, under its word in the top bar. */
+function headerDropdown(kind, t, spots, width, p, a) {
 	const items = kind === "model" ? MODELS.map(([value, label]) => ({
 		value,
 		label,
@@ -9208,8 +9241,8 @@ function headerMenu(kind, t, layout, width, p, a) {
 		checked: t.effort === value
 	}));
 	const disabled = t.status === "blocked" ? `${t.name} is waiting for you. Answer it first: Enter there would answer its question.` : null;
-	const left = Math.max(SPACE.md, Math.min(width - SIZE.menuWidth - SPACE.md, kind === "model" ? layout.modelLeft : layout.effortLeft));
-	return div$1().absolute().top(SIZE.header - 4).left(left).child(menu(`menu-${kind}`, kind === "model" ? `Model for ${t.name}` : `Effort for ${t.name}`, items, `Types /${kind} <choice> into ${t.name}, as if you had. It takes effect from its next reply.`, disabled, p, (value, cx) => a.pick(kind, value, t, cx)));
+	const left = Math.max(SPACE.md, Math.min(width - SIZE.dropdownWidth - SPACE.md, spots[kind]));
+	return div$1().absolute().top(SIZE.header - 4).left(left).child(dropdown(`dropdown-${kind}`, kind === "model" ? `Model for ${t.name}` : `Effort for ${t.name}`, items, `Types /${kind} <choice> into ${t.name}, as if you had. It takes effect from its next reply.`, disabled, p, (value, cx) => a.pick(kind, value, t, cx)));
 }
 function setupStep(id, done, doneText, title, hint, action, p) {
 	return h_flex().id(id).gap(SPACE.md).items_center().child(div$1().size(16).flex_none().rounded(8).text_size(TEXT.micro).text_center().when(done, (el) => el.bg(alpha(p.ok, "33")).text_color(p.ok).child("✓")).when(!done, (el) => el.border_1().border_color(p.input))).child(v_flex().flex_1().min_w(0).gap(1).child(div$1().text_size(TEXT.body).text_color(done ? p.muted : p.foreground).child(title)).child(div$1().text_size(TEXT.meta).text_color(p.dim).whitespace_normal().child(done ? doneText : hint))).when(!done, (el) => el.child(action));
@@ -9250,7 +9283,7 @@ function fuel(m, p, width, a) {
 		const colWidth = Math.floor((width - gap * (cols.length - 1)) / cols.length);
 		return h_flex().id("panel-fuel").items_start().gap(gap).children(cols.map((f) => fuelColumn(f, p, colWidth)));
 	}
-	if (m.connected === false) return h_flex().id("panel-fuel").gap(SPACE.lg).items_center().p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(icon("plug", SIZE.icon, p.accent)).child(div$1().flex_1().min_w(0).text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child("Your 5-hour and 7-day limits come from Claude Code's status line.")).child(button("panel-connect", "Connect…", "solid", p, (cx) => a.settings(cx)));
+	if (m.connected === false) return h_flex().id("panel-fuel").gap(SPACE.lg).items_center().p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(icon("plug", SIZE.icon, p.accent)).child(div$1().flex_1().min_w(0).text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child("Your 5-hour and 7-day limits come from Claude Code's status line.")).child(button("panel-connect", "Connect…", "solid", p, (cx) => a.connect(cx)));
 	return div$1().id("panel-fuel").text_size(TEXT.meta).text_color(p.dim).child(m.connected === null ? "Looking for Claude Code…" : "Your limits show after Claude Code's next reply (Pro, Max and Ultra plans).");
 }
 /** The chart's choices, picked with the switch beside its title. */
@@ -9282,7 +9315,7 @@ const BAR_GAP = 4;
 const DAY_LABEL_MIN = 26;
 /**
 * The fuel saver: while a limit runs dry before its reset, one step down for
-* the agent using the most. Each button types into it, as the header's menus do.
+* the agent using the most. Each button types into it, as the top bar's dropdowns do.
 */
 function saverRow(s, p, a) {
 	const { model, effort, target } = s;
@@ -9434,11 +9467,11 @@ function agents(m, cfg, p, a) {
 }
 /**
 * For a few seconds after typing into an agent: what was typed, or why it
-* couldn't be. A toast floating over the panel's foot, so the panel keeps its
+* couldn't be. A toast floating just above the menu, so the panel keeps its
 * height; only the toast itself takes clicks.
 */
 function noteToast(note, p) {
-	return h_flex().absolute().left(0).bottom(SPACE.md).w_full().px(SIZE.pad).justify_center().child(h_flex().id("agent-note").min_w(0).h(NOTE_HEIGHT).px(SPACE.lg).items_center().rounded(RADIUS.lg).bg(p.popover).border_1().border_color(note.error ? alpha(p.crit, "99") : p.border).shadow_lg().tooltip(note.text).child(div$1().min_w(0).truncate().text_size(TEXT.meta).text_color(note.error ? p.crit : p.foreground).child(note.text)));
+	return h_flex().absolute().left(0).bottom(SIZE.menu + SPACE.md).w_full().px(SIZE.pad).justify_center().child(h_flex().id("agent-note").min_w(0).h(NOTE_HEIGHT).px(SPACE.lg).items_center().rounded(RADIUS.lg).bg(p.popover).border_1().border_color(note.error ? alpha(p.crit, "99") : p.border).shadow_lg().tooltip(note.text).child(div$1().min_w(0).truncate().text_size(TEXT.meta).text_color(note.error ? p.crit : p.foreground).child(note.text)));
 }
 function lightsFooter(lights, p, a) {
 	return h_flex().id("panel-lights").flex_none().flex_wrap().gap(SPACE.xs).px(SIZE.pad).py(SPACE.md + 2).border_t(1).border_color(p.border).children(lights.map((l) => {
@@ -9449,23 +9482,23 @@ function lightsFooter(lights, p, a) {
 function renderPanel(m, cfg, warnings, p, state, a) {
 	const width = state.width || SIZE.panelWidth;
 	const inner = Math.max(240, width - SIZE.pad * 2);
-	const claudeTab = state.tab === "claude";
-	const net = state.tab === "network" ? state.network : null;
-	const dates = state.tab === "dates" ? state.dates : null;
-	const lights = cfg.panel.lights && claudeTab ? m.lights : [];
-	const top = header(m, p, state, a);
+	const claude = state.page === "claude";
+	const net = state.page === "network" ? state.network : null;
+	const dates = state.page === "dates" ? state.dates : null;
+	const lights = cfg.panel.lights && claude ? m.lights : [];
+	const top = claudeBar(m, p, state, a);
 	const target = m.header.target;
 	const glideSection = glide(m, p, inner, state.glideSpan, a, cfg);
 	const saver = m.saver !== null && m.saver.key !== state.hiddenSaver ? m.saver : null;
 	const rangeAlone = !cfg.panel.speed && cfg.panel.range ? rangeRow(m, p) : null;
-	return v_flex().id("cockpit-panel").relative().w_full().max_h(state.maxHeight).when(state.menu !== null, (el) => el.min_h(Math.min(MENU_ROOM, state.maxHeight))).bg(p.popover).text_color(p.foreground).child(top.el).child(v_flex().id("panel-body").flex_initial().min_h(0).overflow_hidden().px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).when(net !== null, (el) => el.child(net ? renderNetwork(net.info, inner, p, net.actions) : div$1())).when(dates !== null, (el) => el.child(dates ? renderDates(dates.view, inner, p, dates.actions) : div$1())).when(claudeTab && state.setup !== null, (el) => el.child(setupCard(m, state.setup ?? {
+	return v_flex().id("cockpit-panel").relative().w_full().max_h(state.maxHeight).when(state.dropdown !== null, (el) => el.min_h(Math.min(DROPDOWN_ROOM, state.maxHeight))).bg(p.popover).rounded(RADIUS.window).text_color(p.foreground).child(net ? networkBar(net.checked, p, a) : dates ? datesBar(dates.view.today, p, a) : top.el).child(v_flex().id("panel-body").flex_initial().min_h(0).overflow_hidden().px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).when(net !== null, (el) => el.child(net ? renderNetwork(net.info, inner, p, net.actions) : div$1())).when(dates !== null, (el) => el.child(dates ? renderDates(dates.view, inner, p, dates.actions) : div$1())).when(claude && state.setup !== null, (el) => el.child(setupCard(m, state.setup ?? {
 		placed: true,
 		note: null,
 		busy: false
-	}, p, a))).when(claudeTab && cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner))).when(claudeTab && rangeAlone !== null, (el) => el.child(rangeAlone ?? div$1())).when(claudeTab && cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a))).when(claudeTab && saver !== null, (el) => el.child(saver ? saverRow(saver, p, a) : div$1())).when(claudeTab && glideSection !== null, (el) => el.child(glideSection ?? div$1())).when(claudeTab && cfg.panel.agents, (el) => el.child(agents(m, cfg, p, a))).when(claudeTab && warnings.length > 0, (el) => el.child(control(div$1().id("panel-warnings").self_start().text_size(TEXT.meta).text_color(p.warn).hover((s) => s.opacity(.8)).child(`config.json has ${warnings.length === 1 ? "a problem" : `${warnings.length} problems`}: see Settings`), (cx) => a.settings(cx))))).when(lights.length > 0, (el) => el.child(lightsFooter(lights, p, a))).when(state.note !== null, (el) => el.child(noteToast(state.note ?? {
+	}, p, a))).when(claude && cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner))).when(claude && rangeAlone !== null, (el) => el.child(rangeAlone ?? div$1())).when(claude && cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a))).when(claude && saver !== null, (el) => el.child(saver ? saverRow(saver, p, a) : div$1())).when(claude && glideSection !== null, (el) => el.child(glideSection ?? div$1())).when(claude && cfg.panel.agents, (el) => el.child(agents(m, cfg, p, a))).when(claude && warnings.length > 0, (el) => el.child(control(div$1().id("panel-warnings").self_start().text_size(TEXT.meta).text_color(p.warn).hover((s) => s.opacity(.8)).child(`config.json has ${warnings.length === 1 ? "a problem" : `${warnings.length} problems`}: see Settings`), (cx) => a.go("settings", cx))))).when(lights.length > 0, (el) => el.child(lightsFooter(lights, p, a))).child(pageMenu(state.page, state.updateWaiting, p, (page, cx) => a.go(page, cx))).when(state.note !== null, (el) => el.child(noteToast(state.note ?? {
 		text: "",
 		error: false
-	}, p))).when(claudeTab && state.menu !== null && target !== null, (el) => el.child(control(div$1().id("menu-backdrop").absolute().top(0).left(0).size_full(), (cx) => a.toggleMenu(null, cx))).child(headerMenu(state.menu ?? "model", target ?? NO_TARGET, top.layout, width, p, a)));
+	}, p))).when(claude && state.dropdown !== null && target !== null, (el) => el.child(control(div$1().id("dropdown-backdrop").absolute().top(0).left(0).size_full(), (cx) => a.toggleDropdown(null, cx))).child(headerDropdown(state.dropdown ?? "model", target ?? NO_TARGET, top.spots, width, p, a)));
 }
 const NO_TARGET = {
 	terminal: "",
@@ -9663,13 +9696,13 @@ function renderSettings(info, p, a, height) {
 		title: s.title,
 		rows: s.fields.map((f) => fieldRow(f, info.config, p, a)).filter((r) => r !== null)
 	})).filter((g) => g.rows.length > 0);
-	return v_flex().id("cockpit-settings").w_full().h(height).bg(p.popover).text_color(p.foreground).child(h_flex().id("settings-header").flex_none().h(SIZE.header).pl(SPACE.md + 2).pr(SPACE.md + 2).gap(SPACE.xs).items_center().border_b(1).border_color(p.border).child(iconButton("back", "back", "Back to the instruments", p, (cx) => a.back(cx))).child(div$1().text_size(TEXT.title).font_semibold().child("Settings")).child(div$1().flex_1()).when(a.close !== null, (el) => el.child(iconButton("close-settings", "close", "Close", p, () => a.close?.())))).child(h_flex().id("settings-tabs").flex_none().px(SIZE.pad).py(SPACE.md).border_b(1).border_color(p.border).child(segmented("settings-tab", SETTINGS_TABS.map((t) => ({
+	return v_flex().id("cockpit-settings").w_full().h(height).bg(p.popover).rounded(RADIUS.window).text_color(p.foreground).child(topBar("settings-header", pageTitle(PAGE_NAMES.settings), [div$1().flex_1()], a.close, p)).child(h_flex().id("settings-tabs").flex_none().px(SIZE.pad).py(SPACE.md).border_b(1).border_color(p.border).child(segmented("settings-tab", SETTINGS_TABS.map((t) => ({
 		value: t.id,
 		label: t.label
 	})), info.tab, p, (v, cx) => {
 		const next = SETTINGS_TABS.find((t) => t.id === v);
 		if (next) a.tab(next.id, cx);
-	}))).child(v_flex().id("settings-body").flex_1().min_h(0).overflow_y_scrollbar().px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).when(general, (el) => el.child(claudeCard(info, p, a)).child(statusBarCard(info.placement, p, a))).children(groups.map((g) => v_flex().id(`group-${g.title}`).gap(2).child(sectionTitle(g.title, p)).when(g.title === "Updates", (el) => el.child(div$1().pt(SPACE.xs).pb(SPACE.sm).child(updateCard(info.update, info.config, p, a)))).children(g.rows))).when(info.tab === "dates", (el) => el.child(ownDatesCard(info.ownDates, p, a))).when(info.warnings.length > 0, (el) => el.child(v_flex().id("warnings").gap(SPACE.xs).child(div$1().text_size(TEXT.section).font_medium().text_color(p.warn).child("Problems in config.json")).children(info.warnings.map((w, i) => div$1().id(`warning-${i}`).text_size(TEXT.meta).text_color(p.warn).whitespace_normal().child(w))))).when(general, (el) => el.child(v_flex().id("file-note").gap(SPACE.md).pt(SPACE.md).border_t(1).border_color(p.border).child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child("More settings, such as the tape scale, the color thresholds and the Claude Code folder, are in config.json. Edits there apply at once.")).child(mono(info.configFile, TEXT.meta, p.dim).truncate().tooltip(info.configFile)).child(h_flex().child(button("reset", "Reset to defaults", "quiet", p, (cx) => a.reset(cx)))))));
+	}))).child(v_flex().id("settings-body").flex_1().min_h(0).overflow_y_scrollbar().px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).when(general, (el) => el.child(claudeCard(info, p, a)).child(statusBarCard(info.placement, p, a))).children(groups.map((g) => v_flex().id(`group-${g.title}`).gap(2).child(sectionTitle(g.title, p)).when(g.title === "Updates", (el) => el.child(div$1().pt(SPACE.xs).pb(SPACE.sm).child(updateCard(info.update, info.config, p, a)))).children(g.rows))).when(info.tab === "dates", (el) => el.child(ownDatesCard(info.ownDates, p, a))).when(info.warnings.length > 0, (el) => el.child(v_flex().id("warnings").gap(SPACE.xs).child(div$1().text_size(TEXT.section).font_medium().text_color(p.warn).child("Problems in config.json")).children(info.warnings.map((w, i) => div$1().id(`warning-${i}`).text_size(TEXT.meta).text_color(p.warn).whitespace_normal().child(w))))).when(general, (el) => el.child(v_flex().id("file-note").gap(SPACE.md).pt(SPACE.md).border_t(1).border_color(p.border).child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child("More settings, such as the tape scale, the color thresholds and the Claude Code folder, are in config.json. Edits there apply at once.")).child(mono(info.configFile, TEXT.meta, p.dim).truncate().tooltip(info.configFile)).child(h_flex().child(button("reset", "Reset to defaults", "quiet", p, (cx) => a.reset(cx))))))).child(pageMenu("settings", info.updateWaiting, p, (page, cx) => a.go(page, cx)));
 }
 
 // src/ui/strip.ts
@@ -9801,7 +9834,7 @@ function items(m, cfg, p, withResets, a, net, dot) {
 			key: "light-net",
 			priority: PRIORITY.light,
 			width: 11 + textWidth(word),
-			el: control(h_flex().id("strip-light-net").flex_none().gap(5).items_center().tooltip(`${net.detail} Click for the Network tab.`).hover((st) => st.opacity(.8)).child(div$1().size(6).rounded(3).bg(color)).child(div$1().text_color(color).child(word)), (cx) => a.network(cx))
+			el: control(h_flex().id("strip-light-net").flex_none().gap(5).items_center().tooltip(`${net.detail} Click for the Network page.`).hover((st) => st.opacity(.8)).child(div$1().size(6).rounded(3).bg(color)).child(div$1().text_color(color).child(word)), (cx) => a.network(cx))
 		});
 	}
 	if (dot) out.push(dotItem(dot, withResets, p, a));
@@ -9850,49 +9883,54 @@ const PANEL_MARGIN = {
 	bottom: 40,
 	top: 8
 };
-/** Room a dialog leaves above and below it. */
-const DIALOG_MARGIN = 24;
-/**
-* The main page's height besides its agent rows before it has been measured:
-* the default sections and lights (measured). A wrong guess costs one move.
-*/
-const FIRST_GUESS = 479;
-/** A window placed for a height this far off opens again in the right place. */
+/** The same for a dialog, which Herdr centres. */
+const DIALOG_MARGIN = {
+	bottom: 24,
+	top: 24
+};
+/** How tall Settings is before Claude's page, which it's as tall as, was first drawn. */
+const SETTINGS_HEIGHT = 700;
+/** Herdr's own frame around a window, on each side. */
+const FRAME = 1;
+/** A window this far off its place opens again in it, once a second at most. */
 const REFIT_PX = 4;
+const REFIT_MS = 1e3;
+/** A window that another took over from closes after this long, even if that one never showed. */
+const HANDOVER_MS = 1e3;
 /** How long the panel says what it typed into an agent. */
 const NOTE_MS = 8e3;
 /** How long the setup card and Settings say what adding or removing did. */
 const SETUP_NOTE_MS = 6e4;
 /** How long "Copied …" shows. */
 const FLASH_MS = 2500;
-/** The Network tab's height before it has been measured (measured). */
-const NET_GUESS = 560;
-/** The Dates tab's height before it has been measured, with three calendars (measured). */
-const DATES_GUESS = 400;
 /**
-* The panel's tab, the limit its glide chart shows and Settings' tab, shared
-* by every copy; the panel's two are kept across restarts (ui.json).
+* The page the panel showed last, the limit its glide chart shows and Settings'
+* tab, shared by every copy; the first two are kept across restarts (ui.json).
 */
-let panelTab = "claude";
+let lastPage = "claude";
 let glideSpan = "fiveHour";
 /** The fuel saver hidden with its ×: the limit and reset it was for. */
 let hiddenSaver = null;
-let tabRead = false;
+let uiRead = false;
 let settingsTab = "general";
-/** The Network tab's height as last measured, to open it in the right place. */
-let netFit = null;
-/** The same for the Dates tab. */
-let datesFit = null;
-/** The Dates tab's view, worked out again when the day or its settings change. */
+/** Claude's page's height as last drawn: Settings is as tall. */
+let claudeHeight = SETTINGS_HEIGHT;
+/** Where the open panel was dragged to; null while it's above the status bar. */
+let spot = null;
+/** When the panel's window last moved back into its place. */
+let refitAt = 0;
+/** Windows another has taken over from, and since when: they close once that one shows. */
+const replaced = /* @__PURE__ */ new Map();
+/** The Dates page's view, worked out again when the day or its settings change. */
 let datesMemo = null;
 /** The same for the status bar's dot. */
 let dotMemo = null;
 /** Reads what the panel showed last, once per start; meanwhile tidies what the old way left. */
-function readTab(cx) {
-	if (tabRead) return;
-	tabRead = true;
+function readUi(cx) {
+	if (uiRead) return;
+	uiRead = true;
 	cx.spawn(async (cx) => {
-		({panelTab, glideSpan} = await loadUi());
+		({panelTab: lastPage, glideSpan} = await loadUi());
 		cx.notify();
 		await removeOldTabStores();
 	});
@@ -9924,10 +9962,20 @@ function dotFor(cfg) {
 	};
 	return dotMemo.dot;
 }
-function useTab(tab) {
-	if (tab === panelTab) return;
-	panelTab = tab;
-	saveUi({ panelTab: tab });
+/** Opens the panel on `page` next time too; Settings isn't one it opens on by itself. */
+function remember(page) {
+	if (page === "settings" || page === lastPage) return;
+	lastPage = page;
+	saveUi({ panelTab: page });
+}
+/** Closes the windows another has taken over from: all, or those that wait longer than `ms`. */
+function closeReplaced(ms = 0) {
+	const now = Date.now();
+	for (const [id, since] of replaced) {
+		if (now - since < ms) continue;
+		replaced.delete(id);
+		closeOverlay(id);
+	}
 }
 function isRecord(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -9937,27 +9985,41 @@ function modName() {
 	const dir = paths().modDir;
 	return dir.slice(dir.lastIndexOf("/") + 1) || "cockpit";
 }
+/** Where the page's top left corner is in Herdr's window, from a mouse event on it. */
+function cornerOf(e) {
+	const inside = e.local_position;
+	return inside ? {
+		x: e.position.x - inside.x,
+		y: e.position.y - inside.y
+	} : null;
+}
 let serials = 0;
 var Cockpit = class extends View {
 	role = "panel";
 	serial = ++serials;
-	page = "main";
+	/** The page picked for this panel; without one it shows the page shown last. */
+	picked = null;
 	width = 0;
 	overlay = null;
 	/** Opened from the strip as a window, which needs its own close button. */
 	inWindow = false;
-	/** The height (logical px) this window was placed for: its bottom edge sits just above the status bar. */
-	placedFor = null;
-	/** Where a press on the panel began, and whether it has dragged the window since. */
-	pressedAt = null;
-	dragged = false;
-	/** The header's open dropdown, if any. */
-	menu = null;
-	/** Herdr's window's drawable size at the last render, to place and size the panel. */
-	viewport = null;
+	/** Where this window opened; null when it opened unseen, to be measured. */
+	at = null;
+	/** How tall the page was drawn, logical px; the same goes for `width`. */
+	height = null;
+	/** Where the page's corner was when a press that may drag the window began. */
+	pressedFrom = null;
+	/** The top bar's open dropdown, if any, and how wide the agent's name before them was drawn. */
+	dropdown = null;
+	nameWidth = null;
+	/** Herdr's window's drawable size when last looked at, to place and size the panel. */
+	windowSize = {
+		width: 1280,
+		height: 800
+	};
 	/** The external IP was clicked to show, in this panel. */
 	revealed = false;
-	/** A word under the header for a moment: "Copied 192.168.1.24". */
+	/** A word above the menu for a moment: "Copied 192.168.1.24". */
 	flash = null;
 	/** When Settings copied the path of dates.json, for its button's "Copied". */
 	copiedAt = 0;
@@ -9965,13 +10027,18 @@ var Cockpit = class extends View {
 		const p = props();
 		const given = isRecord(p) ? p : {};
 		this.role = given.role === "strip" ? "strip" : "panel";
-		this.page = given.page === "settings" ? "settings" : "main";
+		this.picked = isPage(given.page) ? given.page : null;
 		this.inWindow = given.window === true;
-		this.placedFor = typeof given.placedFor === "number" ? given.placedFor : null;
+		this.at = cornerFrom(given.at);
 		this.overlay = typeof given.overlay === "string" ? given.overlay : null;
-		if (this.overlay) hub.panelOverlay = this.overlay;
-		if (checking()) return;
-		readTab(cx);
+		if (this.overlay !== null && !this.inWindow) {
+			if (hub.panelOverlay !== null) closeOverlay(hub.panelOverlay);
+			hub.panelOverlay = this.overlay;
+			spot = null;
+		}
+		hub.panelOverlay ??= this.overlay;
+		if (checking() || this.unseen) return;
+		readUi(cx);
 		if (this.role === "strip") hub.strips.add(this);
 		cx.spawn(async (cx) => {
 			for (;;) {
@@ -9989,7 +10056,7 @@ var Cockpit = class extends View {
 			for (;;) {
 				const light = JSON.stringify(net.light(hub.config.net.light));
 				await net.changed();
-				if (this.role === "strip" ? JSON.stringify(net.light(hub.config.net.light)) !== light : this.page === "main" && panelTab === "network") cx.notify();
+				if (this.role === "strip" ? JSON.stringify(net.light(hub.config.net.light)) !== light : this.page === "network") cx.notify();
 			}
 		});
 		cx.spawn(async (cx) => {
@@ -10013,7 +10080,11 @@ var Cockpit = class extends View {
 			tickUi(this, cx);
 		};
 		tick(cx);
-		cx.timer.every(1e3, tick);
+		cx.timer.every(1e3, (cx) => {
+			tick(cx);
+			closeReplaced(HANDOVER_MS);
+			this.refit();
+		});
 		cx.timer.every(this.role === "strip" ? 3e4 : 5e3, (cx) => cx.notify());
 	}
 	close() {
@@ -10022,8 +10093,22 @@ var Cockpit = class extends View {
 		net.detach(this);
 		updater.detach(this);
 		detachUi(this);
-		if (this.role === "panel") hub.clearMessage();
-		if (this.overlay !== null && hub.panelOverlay === this.overlay) hub.panelOverlay = null;
+		if (this.overlay === null || this.left) return;
+		hub.clearMessage();
+		hub.panelOverlay = null;
+		spot = null;
+	}
+	/** The page this copy shows. */
+	get page() {
+		return this.picked ?? lastPage;
+	}
+	/** In a window that opened unseen, to be measured. */
+	get unseen() {
+		return this.inWindow && this.at === null;
+	}
+	/** Another window has taken over from this one, which is about to close. */
+	get left() {
+		return this.overlay !== null && hub.panelOverlay !== null && hub.panelOverlay !== this.overlay;
 	}
 	/** Commands from keys.json, the palette or `herdr-app do cockpit.<command>`. */
 	command(c, cx) {
@@ -10031,25 +10116,15 @@ var Cockpit = class extends View {
 			this.setup(c === "setup" ? "add" : "remove", cx);
 			return;
 		}
-		if (this.role === "panel") {
-			if (c === "settings") {
-				this.page = "settings";
-				return;
-			}
-			if ((c === "network" || c === "speedtest" || c === "claude" || c === "dates") && hub.strips.size > 0) return;
-			if (hub.strips.size > 0 || c === "panel") return;
-		}
-		if (c === "network") this.openNetwork();
-		else if (c === "dates") this.openDates();
-		else if (c === "claude") {
-			useTab("claude");
-			this.open("main", true);
-		} else if (c === "speedtest") {
-			net.startTest();
-			this.openNetwork();
-		} else if (c === "panel") this.open("main");
-		else if (c === "settings") this.open("settings", true);
-		else if (c === "demo") hub.toggleDemo();
+		if (this.role === "panel" && hub.strips.size > 0) return;
+		if (c === "speedtest") net.startTest();
+		const page = c === "speedtest" ? "network" : c;
+		if (isPage(page)) {
+			if (this.role === "panel") this.go(page, cx);
+			else this.show(page);
+		} else if (c === "panel") {
+			if (this.role === "strip") this.toggle();
+		} else if (c === "demo") hub.toggleDemo();
 		else if (c === "update") updater.checkNow(true);
 		else if (c === "whatsnew") this.whatsNew();
 		else if (c === "connect" || c === "disconnect") hub.job(this, cx, () => hub.now(c), () => hub.connectEnded());
@@ -10057,45 +10132,91 @@ var Cockpit = class extends View {
 			await hub.writeDiagnostics();
 		});
 	}
-	/**
-	* Opens the panel as a small window just above the strip, or closes it when
-	* it's open. A window, unlike a popup, opens where it's told even when a key
-	* or the palette opened it. People can drag it; it opens above the strip
-	* again next time (a window `key` would remember the spot instead, and its
-	* top edge with it, leaving a panel that changed height hanging off it).
-	*/
-	open(page, keepOpen = false) {
-		if (hub.panelOverlay !== null) {
-			closeOverlay(hub.panelOverlay);
-			hub.panelOverlay = null;
-			if (page === "main" && !keepOpen) return;
+	/** Opens the panel on the page it showed last, or closes it when it's open. */
+	toggle() {
+		if (hub.panelOverlay !== null) this.shut();
+		else this.show(lastPage);
+	}
+	/** Opens the panel on `page`, in place of an open one. */
+	show(page) {
+		remember(page);
+		this.open(page);
+	}
+	/** Closes the panel. */
+	shut() {
+		if (hub.panelOverlay !== null) closeOverlay(hub.panelOverlay);
+		hub.panelOverlay = null;
+		spot = null;
+		closeReplaced();
+	}
+	/** Turns this panel to another page, from the menu or a link. */
+	go(page, cx, tab = null) {
+		const from = this.page;
+		if (this.left || page === from) return;
+		if (from === "settings") hub.clearMessage();
+		if (page === "settings") {
+			if (tab !== null) settingsTab = tab;
+			else if (updater.waiting) settingsTab = "general";
+			else if (from === "network" || from === "dates") settingsTab = from;
 		}
-		this.place(page, page === "settings" ? this.settingsHeight() : this.expectedHeight());
+		this.dropdown = null;
+		remember(page);
+		if (this.inWindow) {
+			this.open(page);
+			return;
+		}
+		this.picked = page;
+		cx.notify();
 	}
 	/**
-	* Opens the panel window on `page`, placed for `height`: Herdr makes the
-	* window as tall as the panel but keeps its top edge where it opened, so the
-	* top goes `height` above the status bar.
+	* Opens a window with `page`. Herdr makes a window as tall as what's in it
+	* and keeps its top edge, but it's the bottom edge, with the menu on it, that
+	* should stay in place. So each page opens twice: first without a height, to
+	* be measured unseen, then where that height puts it. A window it takes over
+	* from stays until this one shows, so there's always one to see.
+	*
+	* A window, unlike a popup, opens where it's told even when a key or the
+	* palette opened it. It has no window `key`: that would remember where it
+	* was dropped, and its top edge with it, leaving a panel that changed height
+	* hanging off that.
 	*/
-	place(page, height) {
-		const vp = this.viewport;
-		const zoom = this.zoom();
-		const at = vp ? {
-			x: Math.max(PANEL_MARGIN.top, Math.round(vp.width - (PANEL_WIDTH + PANEL_MARGIN.right) * zoom)),
-			y: topFor(vp.height, height, zoom, PANEL_MARGIN.bottom, PANEL_MARGIN.top)
-		} : void 0;
+	open(page, height = null) {
+		const at = height === null ? null : this.placeFor(height);
+		const old = hub.panelOverlay;
 		hub.panelOverlay = openOverlay({
 			mod: modName(),
 			kind: "window",
-			width: PANEL_WIDTH,
-			...at ? { at } : {},
+			...at === null ? {
+				width: PANEL_WIDTH - 2,
+				frame: "none",
+				at: {
+					x: 0,
+					y: this.windowSize.height
+				}
+			} : {
+				width: PANEL_WIDTH,
+				at
+			},
 			props: {
 				role: "panel",
 				page,
 				window: true,
-				placedFor: height
+				at
 			}
 		});
+		if (old !== null) replaced.set(old, Date.now());
+	}
+	/** Where a panel `height` tall belongs: just above the status bar, or where it was dragged. */
+	placeFor(height) {
+		return windowCorner({
+			width: PANEL_WIDTH,
+			height
+		}, this.windowSize, this.zoom(), PANEL_MARGIN, spot);
+	}
+	lookAround() {
+		try {
+			this.windowSize = window.viewport_size();
+		} catch {}
 	}
 	zoom() {
 		const z = settings().zoom;
@@ -10103,91 +10224,36 @@ var Cockpit = class extends View {
 	}
 	/** The tallest the panel may be on this screen, logical px. */
 	room() {
-		const vp = this.viewport;
-		if (!vp) return SIZE.panelHeight;
-		return this.role === "panel" && !this.inWindow ? roomFor(vp.height, this.zoom(), DIALOG_MARGIN, DIALOG_MARGIN) : roomFor(vp.height, this.zoom(), PANEL_MARGIN.bottom, PANEL_MARGIN.top);
+		const dialog = this.role === "panel" && !this.inWindow;
+		return roomFor(this.windowSize.height, this.zoom(), dialog ? DIALOG_MARGIN : PANEL_MARGIN);
 	}
-	/** Rows' worth of height the panel's agent list takes now. */
-	rowSlots() {
-		return hub.shownConfig().panel.agents ? rowSlots(hub.model().agents.length) : 0;
-	}
-	/** Opens the panel on its Network tab (the NET light, `cockpit.network`). */
-	openNetwork() {
-		useTab("network");
-		this.open("main", true);
-	}
-	/** Opens the panel on its Dates tab (`cockpit.dates`). */
-	openDates() {
-		useTab("dates");
-		this.open("main", true);
-	}
-	/** How tall the panel's main page will be, from its last measured height. */
-	expectedHeight() {
-		if (panelTab === "network") return Math.min(this.room(), netFit ?? NET_GUESS);
-		if (panelTab === "dates") return Math.min(this.room(), datesFit ?? DATES_GUESS);
-		return this.instrumentsHeight();
-	}
-	/** How tall the Claude tab will be. */
-	instrumentsHeight() {
-		const rowPx = hub.shownConfig().agents.doing ? SIZE.row2 : SIZE.row;
-		return Math.min(this.room(), expectedHeight(hub.panelFit, this.rowSlots(), rowPx, FIRST_GUESS));
+	/** The page was laid out `height` tall. */
+	measured(height) {
+		if (this.dropdown !== null || this.left) return;
+		this.height = height;
+		if (this.page === "claude") claudeHeight = height;
+		if (!this.inWindow) return;
+		if (this.unseen) {
+			this.open(this.page, height);
+			return;
+		}
+		closeReplaced();
+		this.refit();
 	}
 	/**
-	* How tall Settings opens: as tall as the tab it opens from, so the window
-	* keeps its size, but never shorter than the Claude tab. The Dates tab
-	* before a calendar is picked would squeeze it.
+	* Opens the window again in its place when that has changed: its page grew
+	* or shrank (agents came or went), or Herdr's window or zoom did. A window
+	* can't move itself. Asked every second as well, for what this left undone.
 	*/
-	settingsHeight() {
-		return Math.max(this.expectedHeight(), this.instrumentsHeight());
-	}
-	/**
-	* Turns this panel to Settings. A window placed for a shorter tab opens
-	* again as tall as Settings: Herdr keeps a window's top edge, so it can't
-	* grow upward by itself.
-	*/
-	toSettings(cx) {
-		this.page = "settings";
-		this.menu = null;
-		cx.notify();
-		if (!this.inWindow || this.placedFor === null || this.dragged) return;
-		const height = this.settingsHeight();
-		if (height - this.placedFor <= REFIT_PX) return;
-		cx.spawn(async () => {
-			if (this.overlay === null || hub.panelOverlay !== this.overlay) return;
-			closeOverlay(this.overlay);
-			hub.panelOverlay = null;
-			this.place("settings", height);
-		});
-	}
-	/**
-	* The main page measured `height` tall. Keeps it for the next panel and,
-	* when this window was placed for another height (a guess, or agents came
-	* or went), opens it again in the right place: a window can't move itself.
-	*/
-	measured(height, cx) {
-		if (this.menu !== null) return;
-		if (panelTab === "network") netFit = height;
-		else if (panelTab === "dates") datesFit = height;
-		else hub.panelFit = {
-			height,
-			rows: this.rowSlots()
-		};
-		if (!this.inWindow || this.placedFor === null || this.dragged) return;
-		if (Math.abs(height - this.placedFor) <= REFIT_PX) return;
+	refit() {
+		if (this.at === null || this.height === null || this.left) return;
+		if (this.dropdown !== null || this.pressedFrom !== null) return;
+		const to = this.placeFor(this.height);
+		if (Math.max(Math.abs(to.x - this.at.x), Math.abs(to.y - this.at.y)) <= REFIT_PX) return;
 		const now = Date.now();
-		hub.panelRefits = hub.panelRefits.filter((t) => now - t < 5e3);
-		if (hub.panelRefits.length >= 3) return;
-		hub.panelRefits.push(now);
-		this.placedFor = height;
-		cx.spawn(async () => {
-			if (this.overlay === null || hub.panelOverlay !== this.overlay) return;
-			closeOverlay(this.overlay);
-			hub.panelOverlay = null;
-			this.place("main", Math.min(this.room(), height));
-		});
-	}
-	closeSelf() {
-		if (this.overlay !== null) closeOverlay(this.overlay);
+		if (now - refitAt < REFIT_MS) return;
+		refitAt = now;
+		this.open(this.page, this.height);
 	}
 	/** Opens the notes of the version just installed, or of the newest one out. */
 	whatsNew() {
@@ -10202,18 +10268,7 @@ var Cockpit = class extends View {
 	}
 	panelActions() {
 		return {
-			settings: (cx) => {
-				if (updater.waiting) settingsTab = "general";
-				else if (panelTab === "network") settingsTab = "network";
-				else if (panelTab === "dates") settingsTab = "dates";
-				this.toSettings(cx);
-			},
-			tab: (tab, cx) => {
-				if (tab === panelTab) return;
-				useTab(tab);
-				this.menu = null;
-				cx.notify();
-			},
+			go: (page, cx) => this.go(page, cx),
 			hideSaver: (key, cx) => {
 				hiddenSaver = key;
 				cx.notify();
@@ -10228,16 +10283,19 @@ var Cockpit = class extends View {
 				net.refresh();
 				cx.notify();
 			},
-			close: this.inWindow ? () => this.closeSelf() : null,
+			close: this.inWindow ? () => this.shut() : null,
 			focusAgent: (pane) => {
 				if (!hub.demo) run("pane.focus", { pane });
 			},
-			toggleMenu: (kind, cx) => {
-				this.menu = kind;
+			toggleDropdown: (kind, cx) => {
+				this.dropdown = kind;
 				cx.notify();
 			},
+			nameWidth: (width) => {
+				this.nameWidth = width / this.zoom();
+			},
 			pick: (kind, value, target, cx) => {
-				this.menu = null;
+				this.dropdown = null;
 				cx.notify();
 				if (hub.demo) return;
 				hub.job(this, cx, () => hub.typeInto(target.terminal, `/${kind} ${value}`, target.name));
@@ -10245,9 +10303,10 @@ var Cockpit = class extends View {
 			act: (action) => this.act(action),
 			addToStatusBar: (cx) => this.setup("add", cx),
 			connect: (cx) => {
-				this.page = "settings";
-				cx.notify();
-				hub.job(this, cx, () => hub.prepare("connect"), () => hub.connectEnded());
+				hub.job(this, cx, async (cx) => {
+					await hub.prepare("connect");
+					this.go("settings", cx, "general");
+				}, () => hub.connectEnded());
 			},
 			hideSetup: (cx) => {
 				hub.job(this, cx, () => hub.setConfig("panel.setup", false));
@@ -10288,7 +10347,7 @@ var Cockpit = class extends View {
 			busy: hub.setupBusy
 		};
 	}
-	/** The note under the panel's header: what was typed into an agent, or "Copied …". */
+	/** The note over the panel's foot: what was typed into an agent, or "Copied …". */
 	note() {
 		const now = Date.now();
 		const n = hub.agentNote && now - hub.agentNote.at < NOTE_MS ? hub.agentNote : null;
@@ -10299,7 +10358,7 @@ var Cockpit = class extends View {
 			error: newest.error
 		} : null;
 	}
-	/** The Network tab's facts (the sample's in demo mode) and what its controls do. */
+	/** The Network page's facts (the sample's in demo mode) and what its controls do. */
 	network(cfg) {
 		const sample = hub.demo ? demoNetwork(Date.now()) : null;
 		if (!sample) net.looking();
@@ -10355,7 +10414,7 @@ var Cockpit = class extends View {
 			checked: checkedWords(check, cfg.display.clock)
 		};
 	}
-	/** The Dates tab: the calendars and kinds picked in Settings. */
+	/** The Dates page: the calendars and kinds picked in Settings. */
 	dates(cfg) {
 		const { today, calendars, kinds, key } = datePicks(cfg);
 		if (datesMemo?.key !== key) datesMemo = {
@@ -10368,10 +10427,7 @@ var Cockpit = class extends View {
 				open: (url) => {
 					if (!hub.demo) hub.openUrl(url);
 				},
-				settings: (cx) => {
-					settingsTab = "dates";
-					this.toSettings(cx);
-				}
+				settings: (cx) => this.go("settings", cx, "dates")
 			}
 		};
 	}
@@ -10387,12 +10443,8 @@ var Cockpit = class extends View {
 					cx.notify();
 				});
 			},
-			close: this.inWindow ? () => this.closeSelf() : null,
-			back: (cx) => {
-				hub.clearMessage();
-				this.page = "main";
-				cx.notify();
-			},
+			close: this.inWindow ? () => this.shut() : null,
+			go: (page, cx) => this.go(page, cx),
 			tab: (tab, cx) => {
 				settingsTab = tab;
 				cx.notify();
@@ -10422,24 +10474,54 @@ var Cockpit = class extends View {
 	render(_cx) {
 		const cfg = hub.shownConfig();
 		const p = palette(glideMs(cfg.animation), cfg.display.colorBlind);
-		try {
-			this.viewport = window.viewport_size();
-		} catch {
-			this.viewport = null;
-		}
+		this.lookAround();
+		const zoom = this.zoom();
 		const onSize = (size, cx) => {
-			if (Math.round(size.width) !== Math.round(this.width)) {
-				this.width = size.width;
-				cx.notify();
-			}
+			const { width } = size;
+			if (Math.round(width) === Math.round(this.width)) return;
+			this.width = width;
+			cx.notify();
 		};
 		if (this.role === "strip") return renderStrip(hub.model(), cfg, p, this.width, {
-			open: (_cx, page) => this.open(page),
+			open: (_cx, page) => {
+				if (page === "main") {
+					this.toggle();
+					return;
+				}
+				settingsTab = "general";
+				this.show("settings");
+			},
 			act: (action) => this.act(action),
-			network: () => this.openNetwork(),
-			dates: () => this.openDates()
+			network: () => this.show("network"),
+			dates: () => this.show("dates")
 		}, net.light(hub.config.net.light), dotFor(cfg)).on_size_change(onSize);
-		if (this.page === "settings") return renderSettings({
+		return (this.page === "settings" ? this.settingsPage(p) : this.homePage(this.page, cfg, p)).when(this.unseen, (el) => el.invisible()).on_mouse_down("left", (e) => {
+			this.pressedFrom = cornerOf(e);
+		}).on_mouse_up("left", () => {
+			this.pressedFrom = null;
+		}).on_mouse_move((e) => {
+			const from = this.pressedFrom;
+			if (from === null || e.pressed_button === "left") return;
+			this.pressedFrom = null;
+			const at = cornerOf(e);
+			if (at === null || Math.abs(at.x - from.x) + Math.abs(at.y - from.y) <= 2) return;
+			const frame = FRAME * zoom;
+			this.at = {
+				x: at.x - frame,
+				y: at.y - frame
+			};
+			spot = {
+				x: this.at.x,
+				bottom: this.at.y + e.bounds.height
+			};
+		}).on_size_change((size, cx) => {
+			onSize(size, cx);
+			this.measured(size.height / zoom);
+		});
+	}
+	/** Settings, as tall as Claude's page. */
+	settingsPage(p) {
+		return renderSettings({
 			config: hub.config,
 			warnings: hub.warnings,
 			connect: hub.connect,
@@ -10456,6 +10538,7 @@ var Cockpit = class extends View {
 			},
 			tab: settingsTab,
 			update: updater.state,
+			updateWaiting: updater.waiting,
 			ownDates: {
 				file: paths().datesFile,
 				exists: hub.ownDates.exists,
@@ -10463,37 +10546,24 @@ var Cockpit = class extends View {
 				problems: hub.ownDates.problems,
 				copied: Date.now() - this.copiedAt < FLASH_MS
 			}
-		}, p, this.settingsActions(), Math.min(this.room(), this.placedFor ?? this.settingsHeight())).on_size_change(onSize);
+		}, p, this.settingsActions(), Math.min(this.room(), claudeHeight));
+	}
+	/** Claude's page, Network or Dates. */
+	homePage(page, cfg, p) {
 		return renderPanel(hub.model(), cfg, hub.warnings, p, {
 			width: this.width,
 			maxHeight: this.room(),
-			menu: this.menu,
+			dropdown: this.dropdown,
+			nameWidth: this.nameWidth,
 			note: this.note(),
 			setup: this.setupState(),
-			tab: panelTab,
+			page,
 			glideSpan,
 			hiddenSaver,
-			network: panelTab === "network" ? this.network(cfg) : null,
-			dates: panelTab === "dates" ? this.dates(cfg) : null,
+			network: page === "network" ? this.network(cfg) : null,
+			dates: page === "dates" ? this.dates(cfg) : null,
 			updateWaiting: updater.waiting
-		}, this.panelActions()).on_mouse_down("left", (e) => {
-			this.pressedAt = e.position;
-		}).on_mouse_up("left", () => {
-			this.pressedAt = null;
-		}).on_mouse_move((e) => {
-			if (e.pressed_button !== "left") {
-				this.pressedAt = null;
-				return;
-			}
-			const from = this.pressedAt;
-			if (from === null) return;
-			if (Math.abs(e.position.x - from.x) + Math.abs(e.position.y - from.y) > 4) this.dragged = true;
-		}).on_size_change((size, cx) => {
-			onSize(size, cx);
-			const zoom = this.zoom();
-			const px = Math.abs(size.width - PANEL_WIDTH * zoom) < Math.abs(size.width - PANEL_WIDTH) ? zoom : 1;
-			this.measured(size.height / px, cx);
-		});
+		}, this.panelActions());
 	}
 };
 
