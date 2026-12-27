@@ -253,8 +253,8 @@ or off.
   as tall as what's in it. So every page is a window of its own, opened twice: first unseen
   (no frame, invisible) to be measured, then where that height puts its bottom edge; the
   window before it closes once the new one shows. A dragged panel keeps its own bottom edge.
-  The panel moves back into place the same way, once a second at most, when its height
-  changes.
+  The panel moves back into place the same way, once a second at most, when its height,
+  Herdr's window or the zoom changes.
 - When the 5-hour window resets, Claude Code drops it from idle sessions' status lines;
   Cockpit keeps the last window it saw (in `data/cockpit/limits.json`) and shows it full,
   "new window", until a session reports the next one.

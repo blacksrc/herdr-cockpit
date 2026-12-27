@@ -10248,6 +10248,7 @@ var Cockpit = class extends View {
 	refit() {
 		if (this.at === null || this.height === null || this.left) return;
 		if (this.dropdown !== null || this.pressedFrom !== null) return;
+		this.lookAround();
 		const to = this.placeFor(this.height);
 		if (Math.max(Math.abs(to.x - this.at.x), Math.abs(to.y - this.at.y)) <= REFIT_PX) return;
 		const now = Date.now();
@@ -10477,7 +10478,7 @@ var Cockpit = class extends View {
 		this.lookAround();
 		const zoom = this.zoom();
 		const onSize = (size, cx) => {
-			const { width } = size;
+			const width = size.width / zoom;
 			if (Math.round(width) === Math.round(this.width)) return;
 			this.width = width;
 			cx.notify();
