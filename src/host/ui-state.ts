@@ -1,32 +1,32 @@
-// What the panel remembers between runs, in data/cockpit/ui.json: the tab it
+// What the panel remembers between runs, in data/cockpit/ui.json: the page it
 // showed last (Claude, Network or Dates) and what its chart showed (a limit's
 // glide path, or daily use). Herdr's localStorage keeps one store per set of a
 // copy's props, and the panel's props change with its height, so it left a
 // file per height and read back a different one after a restart.
 
 import * as fs from "fs/promises";
+import type { AsyncContext } from "gpui-kit";
 import { readTextFile, writeTextFile } from "herdr";
+import { homePage, type HomePage } from "../core/pages.ts";
+import { Unsaved } from "../core/unsaved.ts";
 import { paths } from "./env.ts";
+import { Jobs } from "./jobs.ts";
 
-export type RememberedTab = "claude" | "network" | "dates";
 export type RememberedSpan = "fiveHour" | "sevenDay" | "days";
 
 export interface UiState {
-  panelTab: RememberedTab;
+  /** Named for the tabs the pages once were. */
+  panelTab: HomePage;
   glideSpan: RememberedSpan;
 }
 
 const file = () => `${paths().configDir}/ui.json`;
 
-function tabOf(v: unknown): RememberedTab {
-  return v === "network" || v === "dates" ? v : "claude";
-}
-
 function spanOf(v: unknown): RememberedSpan {
   return v === "sevenDay" || v === "days" ? v : "fiveHour";
 }
 
-/** ui.json's fields that make sense; Claude's tab and the 5-hour chart otherwise. */
+/** ui.json's fields that make sense; Claude's page and the 5-hour chart otherwise. */
 export function parseUi(text: string | null): UiState {
   let v: unknown = null;
   try {
@@ -37,7 +37,7 @@ export function parseUi(text: string | null): UiState {
   const field = (key: string): unknown =>
     typeof v === "object" && v !== null ? Object.getOwnPropertyDescriptor(v, key)?.value : null;
   return {
-    panelTab: tabOf(field("panelTab")),
+    panelTab: homePage(field("panelTab")),
     glideSpan: spanOf(field("glideSpan")),
   };
 }
@@ -47,20 +47,42 @@ export async function loadUi(): Promise<UiState> {
   return parseUi(await readTextFile(file()).catch(() => null));
 }
 
-let saving: Promise<void> = Promise.resolve();
+async function write(change: Partial<UiState>): Promise<void> {
+  await fs.mkdir(paths().configDir, { recursive: true });
+  const current = await readTextFile(file()).catch(() => null);
+  const next = { ...parseUi(current), ...change };
+  await writeTextFile(file(), `${JSON.stringify(next, null, 2)}\n`, current);
+}
 
-/** Remembers part of what the panel shows; saves run one after another, each on the file as it is. */
+const unsaved = new Unsaved<UiState>();
+const jobs = new Jobs();
+
+/** Remembers part of what the panel shows, for `tickUi` to save. */
 export function saveUi(change: Partial<UiState>): void {
-  saving = saving.then(async () => {
-    try {
-      await fs.mkdir(paths().configDir, { recursive: true });
-      const current = await readTextFile(file()).catch(() => null);
-      const next = { ...parseUi(current), ...change };
-      await writeTextFile(file(), `${JSON.stringify(next, null, 2)}\n`, current);
-    } catch {
-      // Remembered for this run only.
-    }
-  });
+  unsaved.add(change);
+}
+
+/**
+ * Called by every copy when it opens and every second: writes what's waiting.
+ * If this copy closes first, the next one does.
+ */
+export function tickUi(view: object, cx: AsyncContext): void {
+  const change = unsaved.take();
+  if (change === null) return;
+  jobs.run(
+    view,
+    cx,
+    async () => {
+      await write(change);
+      unsaved.written(change);
+    },
+    () => unsaved.ended(),
+  );
+}
+
+/** The copy `view` closed: a save it was doing is over. */
+export function detachUi(view: object): void {
+  jobs.release(view);
 }
 
 /** The key the panel's tab was kept under in localStorage, before ui.json. */

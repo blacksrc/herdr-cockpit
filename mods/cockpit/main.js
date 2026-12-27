@@ -1474,7 +1474,7 @@ function readSettings(text) {
 		root
 	};
 }
-function write(root) {
+function write$1(root) {
 	return `${JSON.stringify(root, null, 2)}\n`;
 }
 /** Puts cockpit-tap in front of the current status line, keeping every other setting. */
@@ -1491,7 +1491,7 @@ function planConnect(text, pathExpr) {
 		};
 		return {
 			ok: true,
-			text: write(root),
+			text: write$1(root),
 			before: null,
 			after
 		};
@@ -1521,7 +1521,7 @@ function planConnect(text, pathExpr) {
 	};
 	return {
 		ok: true,
-		text: write(root),
+		text: write$1(root),
 		before,
 		after
 	};
@@ -1548,7 +1548,7 @@ function planDisconnect(text) {
 		delete root.statusLine;
 		return {
 			ok: true,
-			text: write(root),
+			text: write$1(root),
 			before: command,
 			after: null
 		};
@@ -1559,7 +1559,7 @@ function planDisconnect(text) {
 	};
 	return {
 		ok: true,
-		text: write(root),
+		text: write$1(root),
 		before: command,
 		after: parsed.original
 	};
@@ -2406,7 +2406,7 @@ const RESUME_DELAY_SEC = 300;
 const RESUME_WITHIN_SEC = 1800;
 /** Another try this long after one that didn't take (too early, or hc failed). */
 const RETRY_SEC = 180;
-const MAX_TRIES = 2;
+const MAX_TRIES$1 = 2;
 function isObj$7(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
@@ -8396,15 +8396,63 @@ var Updater = class {
 };
 const updater = new Updater();
 
+// src/core/pages.ts
+const PAGES = [
+	"claude",
+	"network",
+	"dates",
+	"settings"
+];
+function isPage(v) {
+	return PAGES.some((page) => page === v);
+}
+/** A page to open the panel on again, from what was saved; Claude's for anything else. */
+function homePage(v) {
+	return isPage(v) && v !== "settings" ? v : "claude";
+}
+
+// src/core/unsaved.ts
+/** Failed or cut-short saves in a row before it waits for the next change. */
+const MAX_TRIES = 5;
+var Unsaved = class {
+	waiting = {};
+	writing = false;
+	tries = 0;
+	/** Keeps a change until it's written; a newer value for the same thing wins. */
+	add(change) {
+		this.waiting = {
+			...this.waiting,
+			...change
+		};
+		this.tries = 0;
+	}
+	/**
+	* What to write now, or null: nothing waits, a save is under way, or saving
+	* keeps failing. After it, call `ended` however the save stops.
+	*/
+	take() {
+		if (this.writing || this.tries >= MAX_TRIES) return null;
+		if (Object.keys(this.waiting).length === 0) return null;
+		this.writing = true;
+		this.tries++;
+		return this.waiting;
+	}
+	/** `change` is in the file. What came in while it was written still waits. */
+	written(change) {
+		if (this.waiting === change) this.waiting = {};
+	}
+	/** The save stopped: done, failed, or cut short by its copy closing. */
+	ended() {
+		this.writing = false;
+	}
+};
+
 // src/host/ui-state.ts
 const file = () => `${paths().configDir}/ui.json`;
-function tabOf(v) {
-	return v === "network" || v === "dates" ? v : "claude";
-}
 function spanOf(v) {
 	return v === "sevenDay" || v === "days" ? v : "fiveHour";
 }
-/** ui.json's fields that make sense; Claude's tab and the 5-hour chart otherwise. */
+/** ui.json's fields that make sense; Claude's page and the 5-hour chart otherwise. */
 function parseUi(text) {
 	let v = null;
 	try {
@@ -8412,7 +8460,7 @@ function parseUi(text) {
 	} catch {}
 	const field = (key) => typeof v === "object" && v !== null ? Object.getOwnPropertyDescriptor(v, key)?.value : null;
 	return {
-		panelTab: tabOf(field("panelTab")),
+		panelTab: homePage(field("panelTab")),
 		glideSpan: spanOf(field("glideSpan"))
 	};
 }
@@ -8420,20 +8468,36 @@ function parseUi(text) {
 async function loadUi() {
 	return parseUi(await readTextFile(file()).catch(() => null));
 }
-let saving = Promise.resolve();
-/** Remembers part of what the panel shows; saves run one after another, each on the file as it is. */
+async function write(change) {
+	await fs.mkdir(paths().configDir, { recursive: true });
+	const current = await readTextFile(file()).catch(() => null);
+	const next = {
+		...parseUi(current),
+		...change
+	};
+	await writeTextFile(file(), `${JSON.stringify(next, null, 2)}\n`, current);
+}
+const unsaved = new Unsaved();
+const jobs = new Jobs();
+/** Remembers part of what the panel shows, for `tickUi` to save. */
 function saveUi(change) {
-	saving = saving.then(async () => {
-		try {
-			await fs.mkdir(paths().configDir, { recursive: true });
-			const current = await readTextFile(file()).catch(() => null);
-			const next = {
-				...parseUi(current),
-				...change
-			};
-			await writeTextFile(file(), `${JSON.stringify(next, null, 2)}\n`, current);
-		} catch {}
-	});
+	unsaved.add(change);
+}
+/**
+* Called by every copy when it opens and every second: writes what's waiting.
+* If this copy closes first, the next one does.
+*/
+function tickUi(view, cx) {
+	const change = unsaved.take();
+	if (change === null) return;
+	jobs.run(view, cx, async () => {
+		await write(change);
+		unsaved.written(change);
+	}, () => unsaved.ended());
+}
+/** The copy `view` closed: a save it was doing is over. */
+function detachUi(view) {
+	jobs.release(view);
 }
 /** The key the panel's tab was kept under in localStorage, before ui.json. */
 const OLD_KEY = "cockpit.panelTab";
@@ -9946,6 +10010,7 @@ var Cockpit = class extends View {
 				check: u.check,
 				auto: u.auto
 			}, modName());
+			tickUi(this, cx);
 		};
 		tick(cx);
 		cx.timer.every(1e3, tick);
@@ -9956,6 +10021,7 @@ var Cockpit = class extends View {
 		hub.detach(this);
 		net.detach(this);
 		updater.detach(this);
+		detachUi(this);
 		if (this.role === "panel") hub.clearMessage();
 		if (this.overlay !== null && hub.panelOverlay === this.overlay) hub.panelOverlay = null;
 	}

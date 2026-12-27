@@ -14,7 +14,7 @@ import { addToStatusBar, inStatusBar, removeFromStatusBar, shownLayout } from ".
 import type { LightAction } from "./core/model.ts";
 import { net } from "./host/net.ts";
 import { updater } from "./host/update.ts";
-import { loadUi, removeOldTabStores, saveUi } from "./host/ui-state.ts";
+import { detachUi, loadUi, removeOldTabStores, saveUi, tickUi } from "./host/ui-state.ts";
 import { demoNetwork, demoOwnDates } from "./core/demo.ts";
 import { verdict } from "./core/net.ts";
 import { PingSeries } from "./core/ping.ts";
@@ -229,6 +229,7 @@ export default class Cockpit extends View implements HubView {
       net.tick(this, cx, { ping: n.ping, light: n.light });
       const u = hub.config.updates;
       updater.tick(this, cx, { check: u.check, auto: u.auto }, modName());
+      tickUi(this, cx);
     };
     tick(cx);
     // Every second: the hubs only work when their intervals have passed.
@@ -242,6 +243,7 @@ export default class Cockpit extends View implements HubView {
     hub.detach(this);
     net.detach(this);
     updater.detach(this);
+    detachUi(this);
     if (this.role === "panel") hub.clearMessage();
     if (this.overlay !== null && hub.panelOverlay === this.overlay) hub.panelOverlay = null;
   }
