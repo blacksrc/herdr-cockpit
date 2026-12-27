@@ -9120,9 +9120,17 @@ function windowCorner(size, room, zoom, margins, spot) {
 		y: Math.max(margins.top, Math.round(room.height - margins.bottom * zoom - height))
 	};
 }
+/** The least the panel is drawn at, however low Herdr's window is. */
+const LEAST = 160;
+/** Herdr cuts off a dialog, its frame included, at this much of the window's height. */
+const DIALOG_SHARE = .85;
 /** The tallest the panel can be between the margins above and below it, logical px. */
 function roomFor(windowHeight, zoom, margins) {
-	return Math.max(160, Math.floor(windowHeight / zoom - margins.bottom - margins.top));
+	return Math.max(LEAST, Math.floor(windowHeight / zoom - margins.bottom - margins.top));
+}
+/** The tallest it can be in a dialog, inside a frame of `frame` on each side, logical px. */
+function dialogRoom(windowHeight, zoom, frame) {
+	return Math.max(LEAST, Math.floor(windowHeight * DIALOG_SHARE / zoom - 2 * frame));
 }
 
 // src/ui/dates.ts
@@ -9904,11 +9912,6 @@ const PANEL_MARGIN = {
 	bottom: 40,
 	top: 8
 };
-/** The same for a dialog, which Herdr centres. */
-const DIALOG_MARGIN = {
-	bottom: 24,
-	top: 24
-};
 /** How tall Settings is before Claude's page, which it's as tall as, was first drawn. */
 const SETTINGS_HEIGHT = 700;
 /** Herdr's own frame around a window, on each side. */
@@ -10276,8 +10279,8 @@ var Cockpit = class extends View {
 	}
 	/** The tallest the panel may be on this screen, logical px. */
 	room() {
-		const dialog = this.role === "panel" && !this.inWindow;
-		return roomFor(this.windowSize.height, this.zoom(), dialog ? DIALOG_MARGIN : PANEL_MARGIN);
+		const { height } = this.windowSize;
+		return this.role === "panel" && !this.inWindow ? dialogRoom(height, this.zoom(), FRAME) : roomFor(height, this.zoom(), PANEL_MARGIN);
 	}
 	/** The page was laid out `height` tall. */
 	measured(height) {

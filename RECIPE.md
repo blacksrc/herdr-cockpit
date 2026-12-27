@@ -365,6 +365,8 @@ or off.
   view, so one that's only there to be measured has to be `invisible()` as well. The window
   has no `key`: a key remembers where it was last dropped (`windows.json`), even 2px off by
   a click, and then ignores `at`.
+- A dialog is cut off at 85% of the height of Herdr's window, its frame included (measured):
+  the panel keeps under that, or its menu would be what's cut off.
 - Herdr keeps a window drag's moves and its release to itself. The first mouse move after it
   tells where the window went: `position` less `local_position` is the page's corner.
 - Herdr's QuickJS has no `Intl`, `TextEncoder` or `structuredClone`, and

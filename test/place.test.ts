@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cornerFrom, roomFor, windowCorner } from "../src/core/place.ts";
+import { cornerFrom, dialogRoom, roomFor, windowCorner } from "../src/core/place.ts";
 
 const MARGINS = { top: 8, right: 10, bottom: 40 };
 const ROOM = { width: 1920, height: 1200 };
@@ -58,5 +58,18 @@ describe("roomFor", () => {
 
   it("never shrinks to nothing", () => {
     expect(roomFor(100, 1, MARGINS)).toBe(160);
+  });
+});
+
+describe("dialogRoom", () => {
+  it("is what Herdr leaves a dialog, less its frame", () => {
+    // Measured: a dialog that wants more is 425 px tall in a window of 500, and 890 in one of 1048.
+    expect(dialogRoom(500, 1, 1)).toBe(423);
+    expect(dialogRoom(1048, 1, 1)).toBe(888);
+    expect(dialogRoom(1048, 1.3, 1)).toBe(683);
+  });
+
+  it("stays drawable in a tiny window", () => {
+    expect(dialogRoom(100, 1, 1)).toBe(160);
   });
 });

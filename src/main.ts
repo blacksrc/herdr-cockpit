@@ -51,13 +51,18 @@ import { palette, type Palette } from "./ui/theme.ts";
 import { SIZE } from "./ui/tokens.ts";
 import { glideMs, type CockpitConfig, type SettingsTab } from "./core/config.ts";
 import { clickCloses, isPage, type HomePage, type Page, type Shown } from "./core/pages.ts";
-import { cornerFrom, roomFor, windowCorner, type Corner, type Spot } from "./core/place.ts";
+import {
+  cornerFrom,
+  dialogRoom,
+  roomFor,
+  windowCorner,
+  type Corner,
+  type Spot,
+} from "./core/place.ts";
 
 const PANEL_WIDTH = SIZE.panelWidth;
 /** Gaps between the panel window and the edges of Herdr's window: room for the status bar below it. */
 const PANEL_MARGIN = { right: 10, bottom: 40, top: 8 } as const;
-/** The same for a dialog, which Herdr centres. */
-const DIALOG_MARGIN = { bottom: 24, top: 24 } as const;
 /** How tall Settings is before Claude's page, which it's as tall as, was first drawn. */
 const SETTINGS_HEIGHT = 700;
 /** Herdr's own frame around a window, on each side. */
@@ -463,8 +468,10 @@ export default class Cockpit extends View implements HubView {
 
   /** The tallest the panel may be on this screen, logical px. */
   private room(): number {
-    const dialog = this.role === "panel" && !this.inWindow;
-    return roomFor(this.windowSize.height, this.zoom(), dialog ? DIALOG_MARGIN : PANEL_MARGIN);
+    const { height } = this.windowSize;
+    return this.role === "panel" && !this.inWindow
+      ? dialogRoom(height, this.zoom(), FRAME)
+      : roomFor(height, this.zoom(), PANEL_MARGIN);
   }
 
   /** The page was laid out `height` tall. */

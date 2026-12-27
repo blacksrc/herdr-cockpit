@@ -52,11 +52,21 @@ export function windowCorner(
   };
 }
 
+/** The least the panel is drawn at, however low Herdr's window is. */
+const LEAST = 160;
+/** Herdr cuts off a dialog, its frame included, at this much of the window's height. */
+const DIALOG_SHARE = 0.85;
+
 /** The tallest the panel can be between the margins above and below it, logical px. */
 export function roomFor(
   windowHeight: number,
   zoom: number,
   margins: Omit<Margins, "right">,
 ): number {
-  return Math.max(160, Math.floor(windowHeight / zoom - margins.bottom - margins.top));
+  return Math.max(LEAST, Math.floor(windowHeight / zoom - margins.bottom - margins.top));
+}
+
+/** The tallest it can be in a dialog, inside a frame of `frame` on each side, logical px. */
+export function dialogRoom(windowHeight: number, zoom: number, frame: number): number {
+  return Math.max(LEAST, Math.floor((windowHeight * DIALOG_SHARE) / zoom - 2 * frame));
 }
