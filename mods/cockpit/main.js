@@ -2318,6 +2318,11 @@ const SPEED_STYLES = [
 		id: "snake",
 		name: "Snake",
 		about: "As long as your speed. A finished request is an apple, and you can watch it go down. Past the speed limit it turns into a dragon."
+	},
+	{
+		id: "hamster",
+		name: "Hamster",
+		about: "Its wheel powers a string of lights, up to your speed. A finished request sends a flash along it. Past the speed limit the wheel takes the hamster for a ride."
 	}
 ];
 function styleInfo(style) {
@@ -2364,7 +2369,8 @@ const PASSING = /* @__PURE__ */ new Set([
 	"tide",
 	"stars",
 	"waves",
-	"snake"
+	"snake",
+	"hamster"
 ]);
 /**
 * How long an accent's first moment lasts, ms. Herdr glides from what was drawn
@@ -10424,7 +10430,7 @@ function palette(glide = 600, colorBlind = false) {
 	};
 	const base = paletteFrom(pick, glide);
 	if (!colorBlind) return base;
-	const set = lightness(base.background) > .5 ? COLOR_BLIND.light : COLOR_BLIND.dark;
+	const set = isLight(base) ? COLOR_BLIND.light : COLOR_BLIND.dark;
 	return {
 		...base,
 		ok: set.ok,
@@ -10432,6 +10438,8 @@ function palette(glide = 600, colorBlind = false) {
 		crit: set.crit
 	};
 }
+/** Is this a light theme? */
+const isLight = (p) => lightness(p.background) > .5;
 function paletteFrom(pick, glide) {
 	return {
 		background: pick("background", "#17191d"),
@@ -11192,6 +11200,18 @@ const NECK = {
 	...SNAKE,
 	x: 65
 };
+/** The hamster's wheel, with 0, 0 at its hub. */
+const WHEEL = {
+	width: 34,
+	height: 36,
+	x: 17,
+	y: 18,
+	parts: {
+		spokes: "tint",
+		body: "own",
+		rim: "tint"
+	}
+};
 const FILMS = {
 	"snake-body": {
 		...SNAKE,
@@ -11281,6 +11301,34 @@ const FILMS = {
 		poses: 1,
 		parts: { fruit: "own" }
 	},
+	"hamster-runs": {
+		...WHEEL,
+		poses: 8
+	},
+	"hamster-rides": {
+		...WHEEL,
+		poses: 20
+	},
+	"hamster-asleep": {
+		...WHEEL,
+		poses: 1
+	},
+	bulb: {
+		width: 24,
+		height: 24,
+		x: 12,
+		y: 5,
+		poses: 6,
+		parts: { light: "tint" }
+	},
+	"bulb-flash": {
+		width: 36,
+		height: 36,
+		x: 18,
+		y: 11,
+		poses: 1,
+		parts: { light: "tint" }
+	},
 	zz: {
 		width: 14,
 		height: 14,
@@ -11339,18 +11387,27 @@ function upTo$1(s, id, width, picture) {
 function reachOf(s) {
 	return Math.max(s.fraction, s.state.reach);
 }
-/**
-* The two layers a change of pace or color fades between; with animations off
-* it changes at once. An empty one costs nothing.
-*/
+/** Adds a circle to a path, or an ellipse. */
+function round(path, x, y, across, down = across) {
+	return path.move_to(x - across, y).arc_to(across, down, 0, true, true, x + across, y).arc_to(across, down, 0, true, true, x - across, y).close();
+}
+/** Adds a box to a path. */
+function block(path, x, y, width, height) {
+	return path.move_to(x, y).line_to(x + width, y).line_to(x + width, y + height).line_to(x, y + height).close();
+}
+/** A layer that's there while `shows`; it fades in and out, with animations off at once. */
+function layer(s, id, shows) {
+	const el = div$1().id(id).absolute().top(0).left(0).size_full().opacity(shows ? 1 : 0);
+	return s.p.glide > 0 ? el.transition("opacity", {
+		duration: 450,
+		easing: "linear"
+	}) : el;
+}
+/** The two layers a change of pace or color fades between. An empty one costs nothing. */
 function layers(s, id, draw) {
 	return s.state.layers.map((look, i) => {
-		const el = div$1().id(`${id}-${i}`).absolute().top(0).left(0).size_full().opacity(s.state.front === i ? 1 : 0);
-		const layer = s.p.glide > 0 ? el.transition("opacity", {
-			duration: 450,
-			easing: "linear"
-		}) : el;
-		return look === null ? layer : layer.children([...draw(look)]);
+		const el = layer(s, `${id}-${i}`, s.state.front === i);
+		return look === null ? el : el.children([...draw(look)]);
 	});
 }
 function gridOf(height) {
@@ -11383,12 +11440,13 @@ function film(s, name, spec) {
 	const k = z * (spec.size ?? 1);
 	const [width, height] = [f.width * k, f.height * k];
 	const last = f.poses - 1;
-	const counts = (spec.order ?? upTo(f.poses)).map((pose) => last - pose);
-	const poses = (look) => h_flex().absolute().top(0).left(-last * width).w((last + f.poses) * width).h(height).child(push(look, spec.beat, width, counts)).child(div$1().relative().flex_none().w(width * f.poses).h(height).children(Object.entries(f.parts).map(([part, kind]) => {
+	const order = spec.order ?? upTo(f.poses);
+	const sheet = (look) => div$1().relative().flex_none().w(width * f.poses).h(height).children(Object.entries(f.parts).map(([part, kind]) => {
 		const file = `mods/cockpit/looks/${filmFile(name, part)}`;
 		const color = kind === "tint" ? spec.tint?.(look.level, part) : void 0;
 		return (color === void 0 ? image(file) : svg(file).text_color(color)).absolute().top(0).left(0).size_full();
-	})));
+	}));
+	const poses = (look) => last === 0 ? sheet(look) : h_flex().absolute().top(0).left(-last * width).w((last + f.poses) * width).h(height).child(push(look, spec.beat, width, order.map((pose) => last - pose))).child(sheet(look));
 	return div$1().id(spec.id ?? name).absolute().left(spec.x * z - f.x * k).top(spec.y * z - f.y * k).w(width).h(height).overflow_hidden().children(spec.look === void 0 ? layers(s, "look", (look) => [poses(look)]) : [poses(spec.look)]);
 }
 /** Scenery that goes by to the left: `picture` is as wide as what's to be filled, and a period more. */
@@ -11396,6 +11454,169 @@ function roll(s, { id, period, step, beat }, picture) {
 	const px = step * (s.height / SIZE.band);
 	const times = period / step;
 	return layers(s, id, (look) => [h_flex().absolute().top(0).left(-(times - 1) * px).w(s.width + 2 * times * px).h(s.height).child(push(look, beat, px, upTo(times).toReversed())).child(picture(look).flex_none())]);
+}
+/**
+* What an accent shows for a moment. Herdr doesn't draw what's in a box that
+* can't be seen, nor move it: so the outer box falls, and the inner one rises.
+* A motion belongs to its element's id, so both need one of their own.
+*/
+function shine(a, id, { at, rise, stay = 0, fall }, el) {
+	const box = (part) => div$1().id(`${id}-${a.id}-${part}`).absolute().top(0).left(0).size_full();
+	return box("falls").opacity(a.first ? 1 : 0).transition("opacity", {
+		delay: at + rise + stay,
+		duration: fall
+	}).child(box("rises").opacity(a.first ? 0 : 1).transition("opacity", {
+		delay: at,
+		duration: rise
+	}).child(el));
+}
+
+// src/ui/looks/hamster.ts
+const beat$1 = [
+	80,
+	60,
+	45
+];
+const HUB = {
+	x: 19,
+	y: 18
+};
+/** The string hangs between posts, the first one next to the wheel, with this many bulbs from one to the next. */
+const POST = 44;
+const SPAN = 64;
+const BULBS = 5;
+/** How far down the cable is, `u` of the way from one post to the next. */
+const hang = (u) => 3 + 40 * u * (1 - u);
+/** A bulb's middle, below the cable. */
+const GLASS = 6.8;
+/** The light flickers a little; past the limit there's too much power in the string. */
+const STEADY = [
+	0,
+	0,
+	1,
+	1,
+	2,
+	3,
+	2,
+	2,
+	1,
+	0,
+	0,
+	1
+];
+const WILD = [
+	0,
+	1,
+	0,
+	4,
+	0,
+	2,
+	5,
+	1,
+	0,
+	0,
+	3,
+	0,
+	4,
+	5,
+	0,
+	1
+];
+/** How fast a flash runs along the string, px/s. */
+const RUNS = 430;
+function hamster(s) {
+	const { width: w, height: h, p } = s;
+	const z = h / SIZE.band;
+	const wide = w / z;
+	const awake = s.energy > 0;
+	const spans = Math.ceil((wide - POST) / SPAN);
+	const bulbs = Array.from({ length: spans * BULBS }, (_, i) => {
+		const u = (i % BULBS + .5) / BULBS;
+		return {
+			x: POST + SPAN * (Math.floor(i / BULBS) + u),
+			y: hang(u)
+		};
+	}).filter((b) => b.x < wide - 2);
+	const far = isLight(p) ? "#000000" : "#ffffff";
+	const party = [
+		p.accent,
+		p.ok,
+		mix("#a06be0", far, .25),
+		p.warn,
+		mix("#e8647f", far, .25)
+	];
+	let posts = PathBuilder.stroke(1.4 * z);
+	let cable = PathBuilder.stroke(.9 * z).move_to(28 * z, 5 * z).line_to(POST * z, 3 * z);
+	for (let i = 0; i <= spans; i++) {
+		const x = POST + i * SPAN;
+		posts = posts.move_to(x * z, 2.4 * z).line_to(x * z, 35 * z);
+		for (let k = i < spans ? 1 : 11; k <= 10; k++) cable = cable.line_to((x + SPAN * k / 10) * z, hang(k / 10) * z);
+	}
+	let glass = PathBuilder.fill();
+	let sockets = PathBuilder.fill();
+	for (const { x, y } of bulbs) {
+		glass = round(glass, x * z, (y + GLASS) * z, 3.5 * z, 4.5 * z);
+		sockets = block(sockets, (x - 1.4) * z, y * z, 2.8 * z, 3 * z);
+	}
+	/** Lit up to the speed: the last ones only a little. */
+	const lit = (x) => Math.min(1, Math.max(0, (wide * s.fraction - x + 13) / 26));
+	const light = (look, i, x, y) => {
+		const color = look.level === "ok" ? party[i % party.length] ?? p.accent : tint(p, look.level);
+		const flicker = look.level === "crit" ? WILD : STEADY;
+		const el = film(s, "bulb", {
+			id: `bulb${i}`,
+			look,
+			x,
+			y,
+			beat: beat$1,
+			order: flicker.map((_, j) => flicker[(j + i * 5) % flicker.length] ?? 0),
+			tint: () => color
+		}).opacity(awake ? lit(x) : 0);
+		return p.glide > 0 ? el.transition("opacity", { duration: 300 + 90 * (i % 4) }) : el;
+	};
+	/** A flash that begins at the wheel: each bulb has its moment. */
+	const flash = (a) => [{
+		x: HUB.x,
+		y: HUB.y - GLASS
+	}, ...bulbs].map(({ x, y }, i) => {
+		const color = mix(party[(i + 4) % party.length] ?? p.accent, far, .45);
+		return shine(a, `flash${i}`, {
+			at: 1e3 * (x - HUB.x) / RUNS,
+			rise: 70,
+			fall: 320
+		}, film(s, "bulb-flash", {
+			x,
+			y,
+			size: .8 + .35 * a.size,
+			tint: () => color
+		}));
+	});
+	const wheel = (level, part) => part === "rim" ? mix(p.foreground, tint(p, level), .5) : p.foreground;
+	const line = alpha(p.foreground, "33");
+	return band(s, [
+		painted(posts.build(), line),
+		div$1().absolute().bottom(0).left(0).w(w).h(1.4 * z).bg(alpha(p.foreground, "24")),
+		painted(cable.build(), alpha(p.foreground, "66")),
+		painted(glass.build(), alpha(p.foreground, "26")),
+		...layers(s, "lights", (look) => bulbs.map((b, i) => light(look, i, b.x, b.y))),
+		...s.state.accents.flatMap(flash),
+		painted(sockets.build(), alpha(p.foreground, "8c")),
+		layer(s, "asleep", !awake).child(film(s, "hamster-asleep", {
+			...HUB,
+			tint: () => p.muted
+		})).child(film(s, "zz", {
+			x: 35,
+			y: 30,
+			size: .8,
+			tint: () => p.muted
+		})),
+		layer(s, "awake", awake).children(layers(s, "wheel", (look) => [film(s, look.level === "crit" ? "hamster-rides" : "hamster-runs", {
+			look,
+			...HUB,
+			beat: beat$1,
+			tint: wheel
+		})]))
+	]);
 }
 
 // src/ui/looks/snake.ts
@@ -11495,15 +11716,14 @@ function snake(s) {
 		duration: 40
 	})];
 	let dots = PathBuilder.fill();
-	const r = 1.4 * z;
-	for (let x = DOTS / 2; x < wide + DOTS; x += DOTS) dots = dots.move_to(x * z - r, MIDDLE * z).arc_to(r, r, 0, true, true, x * z + r, MIDDLE * z).arc_to(r, r, 0, true, true, x * z - r, MIDDLE * z).close();
+	for (let x = DOTS / 2; x < wide + DOTS; x += DOTS) dots = round(dots, x * z, MIDDLE * z, 1.4 * z);
 	const ahead = div$1().absolute().top(0).left(14 * z).w(w).h(h).overflow_hidden().children(roll(s, {
 		id: "dots",
 		period: DOTS,
 		step: LONG / SNAKE_WAVE.poses,
 		beat
 	}, () => window.paint_path(dots.build(), alpha(p.foreground, "4d")).w(w + DOTS * z).h(h))).child(div$1().absolute().top(0).left(0).w(DOTS * z).h(h).child(fade(over(s.behind, p.hover), "ff", "00")));
-	const body = follow(div$1().id("snake").absolute().top(0).left(head * z).w(z).h(h).opacity(awake ? 1 : 0).when(p.glide > 0, (el) => el.transition("opacity", { duration: 400 })).child(ahead).children(whenDragon("far-wing", (look) => [wing(look, "far", -28, 2, false)])).children(back.map((x) => film(s, "snake-body", {
+	const body = follow(div$1().id("snake").absolute().top(0).left(head * z).w(z).h(h).child(ahead).children(whenDragon("far-wing", (look) => [wing(look, "far", -28, 2, false)])).children(back.map((x) => film(s, "snake-body", {
 		id: `body${x}`,
 		x,
 		y: 0,
@@ -11548,16 +11768,15 @@ function snake(s) {
 		order: TONGUE$1,
 		tint: skin
 	})).children(state.accents.flatMap(bite)), "left", p);
-	const asleep = div$1().id("snake-asleep").absolute().top(0).left(4 * z).w(w).h(h).opacity(awake ? 0 : 1).when(p.glide > 0, (el) => el.transition("opacity", { duration: 400 })).child(film(s, "snake-asleep", {
-		x: 0,
+	return band(s, [layer(s, "asleep", !awake).child(film(s, "snake-asleep", {
+		x: 4,
 		y: 0,
 		tint: () => p.accent
 	})).child(film(s, "zz", {
-		x: 54,
+		x: 58,
 		y: 17,
 		tint: () => p.muted
-	}));
-	return band(s, [asleep, body]);
+	})), layer(s, "awake", awake).child(body)]);
 }
 
 // src/ui/scenes.ts
@@ -12001,6 +12220,7 @@ function scene(style, s) {
 		case "waves": return waves(s);
 		case "heartbeat": return heartbeat(s);
 		case "snake": return snake(s);
+		case "hamster": return hamster(s);
 		default: return null;
 	}
 }

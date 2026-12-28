@@ -8,7 +8,7 @@ import type { Level } from "../../core/model.ts";
 import type { Accent, SceneLook } from "../../core/scenes.ts";
 import { film, roll, type Beat } from "../films.ts";
 import { follow } from "../parts.ts";
-import { band, fade, layers, reachOf, tint, type SceneSpec } from "../scene-parts.ts";
+import { band, fade, layer, layers, reachOf, round, tint, type SceneSpec } from "../scene-parts.ts";
 import { alpha, mix, over } from "../theme.ts";
 import { SIZE } from "../tokens.ts";
 
@@ -86,13 +86,7 @@ export function snake(s: SceneSpec): NativeElement {
   ];
 
   let dots = PathBuilder.fill();
-  const r = 1.4 * z;
-  for (let x = DOTS / 2; x < wide + DOTS; x += DOTS)
-    dots = dots
-      .move_to(x * z - r, MIDDLE * z)
-      .arc_to(r, r, 0, true, true, x * z + r, MIDDLE * z)
-      .arc_to(r, r, 0, true, true, x * z - r, MIDDLE * z)
-      .close();
+  for (let x = DOTS / 2; x < wide + DOTS; x += DOTS) dots = round(dots, x * z, MIDDLE * z, 1.4 * z);
   const ahead = div()
     .absolute()
     .top(0)
@@ -126,8 +120,6 @@ export function snake(s: SceneSpec): NativeElement {
       .left(head * z)
       .w(z)
       .h(h)
-      .opacity(awake ? 1 : 0)
-      .when(p.glide > 0, (el) => el.transition("opacity", { duration: 400 }))
       .child(ahead)
       .children(whenDragon("far-wing", (look) => [wing(look, "far", -28, 2, false)]))
       .children(
@@ -163,16 +155,10 @@ export function snake(s: SceneSpec): NativeElement {
     "left",
     p,
   );
-  const asleep = div()
-    .id("snake-asleep")
-    .absolute()
-    .top(0)
-    .left(4 * z)
-    .w(w)
-    .h(h)
-    .opacity(awake ? 0 : 1)
-    .when(p.glide > 0, (el) => el.transition("opacity", { duration: 400 }))
-    .child(film(s, "snake-asleep", { x: 0, y: 0, tint: () => p.accent }))
-    .child(film(s, "zz", { x: 54, y: 17, tint: () => p.muted }));
-  return band(s, [asleep, body]);
+  return band(s, [
+    layer(s, "asleep", !awake)
+      .child(film(s, "snake-asleep", { x: 4, y: 0, tint: () => p.accent }))
+      .child(film(s, "zz", { x: 58, y: 17, tint: () => p.muted })),
+    layer(s, "awake", awake).child(body),
+  ]);
 }

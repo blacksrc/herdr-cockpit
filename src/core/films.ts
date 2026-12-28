@@ -25,6 +25,15 @@ const SNAKE = { width: 66, height: 36, x: 1, y: 0, poses: SNAKE_WAVE.poses } as 
 /** The last of them, that ends at its head. */
 const NECK = { ...SNAKE, x: 65 } as const;
 
+/** The hamster's wheel, with 0, 0 at its hub. */
+const WHEEL = {
+  width: 34,
+  height: 36,
+  x: 17,
+  y: 18,
+  parts: { spokes: "tint", body: "own", rim: "tint" },
+} as const;
+
 export const FILMS = {
   "snake-body": { ...SNAKE, parts: { skin: "tint", marks: "own" } },
   "snake-neck": { ...NECK, parts: { skin: "tint", marks: "own" } },
@@ -59,6 +68,12 @@ export const FILMS = {
   },
   flame: { width: 56, height: 18, x: 1, y: 9, poses: 12, parts: { fire: "own" } },
   apple: { width: 12, height: 14, x: 6, y: 8, poses: 1, parts: { fruit: "own" } },
+  "hamster-runs": { ...WHEEL, poses: 8 },
+  "hamster-rides": { ...WHEEL, poses: 20 },
+  "hamster-asleep": { ...WHEEL, poses: 1 },
+  // From bright to almost out.
+  bulb: { width: 24, height: 24, x: 12, y: 5, poses: 6, parts: { light: "tint" } },
+  "bulb-flash": { width: 36, height: 36, x: 18, y: 11, poses: 1, parts: { light: "tint" } },
   zz: { width: 14, height: 14, x: 1, y: 12, poses: 1, parts: { letters: "tint" } },
 } as const satisfies Record<string, Film>;
 

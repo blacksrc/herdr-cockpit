@@ -68,9 +68,12 @@ export function palette(glide = 600, colorBlind = false): Palette {
   };
   const base = paletteFrom(pick, glide);
   if (!colorBlind) return base;
-  const set = lightness(base.background) > 0.5 ? COLOR_BLIND.light : COLOR_BLIND.dark;
+  const set = isLight(base) ? COLOR_BLIND.light : COLOR_BLIND.dark;
   return { ...base, ok: set.ok, warn: set.warn, crit: set.crit };
 }
+
+/** Is this a light theme? */
+export const isLight = (p: Palette): boolean => lightness(p.background) > 0.5;
 
 function paletteFrom(pick: (key: string, fallback: Color) => Color, glide: number): Palette {
   return {

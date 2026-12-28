@@ -8,7 +8,7 @@ import { div, image, svg, type Color, type NativeElement } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { filmFile, FILMS, type Film, type FilmName } from "../core/films.ts";
 import type { Level } from "../core/model.ts";
-import type { Pace, SceneLook } from "../core/scenes.ts";
+import type { Accent, Pace, SceneLook } from "../core/scenes.ts";
 import { layers, type SceneSpec } from "./scene-parts.ts";
 import { MONO } from "./theme.ts";
 import { SIZE } from "./tokens.ts";
@@ -67,30 +67,39 @@ export function film(s: SceneSpec, name: FilmName, spec: FilmSpec): NativeElemen
   const k = z * (spec.size ?? 1);
   const [width, height] = [f.width * k, f.height * k];
   const last = f.poses - 1;
-  const counts = (spec.order ?? upTo(f.poses)).map((pose) => last - pose);
-  const poses = (look: SceneLook) =>
-    h_flex()
-      .absolute()
-      .top(0)
-      .left(-last * width)
-      .w((last + f.poses) * width)
+  const order = spec.order ?? upTo(f.poses);
+  const sheet = (look: SceneLook) =>
+    div()
+      .relative()
+      .flex_none()
+      .w(width * f.poses)
       .h(height)
-      .child(push(look, spec.beat, width, counts))
-      .child(
-        div()
-          .relative()
-          .flex_none()
-          .w(width * f.poses)
-          .h(height)
-          .children(
-            Object.entries(f.parts).map(([part, kind]) => {
-              const file = `mods/cockpit/looks/${filmFile(name, part)}`;
-              const color = kind === "tint" ? spec.tint?.(look.level, part) : undefined;
-              const el = color === undefined ? image(file) : svg(file).text_color(color);
-              return el.absolute().top(0).left(0).size_full();
-            }),
-          ),
+      .children(
+        Object.entries(f.parts).map(([part, kind]) => {
+          const file = `mods/cockpit/looks/${filmFile(name, part)}`;
+          const color = kind === "tint" ? spec.tint?.(look.level, part) : undefined;
+          const el = color === undefined ? image(file) : svg(file).text_color(color);
+          return el.absolute().top(0).left(0).size_full();
+        }),
       );
+  const poses = (look: SceneLook) =>
+    last === 0
+      ? sheet(look)
+      : h_flex()
+          .absolute()
+          .top(0)
+          .left(-last * width)
+          .w((last + f.poses) * width)
+          .h(height)
+          .child(
+            push(
+              look,
+              spec.beat,
+              width,
+              order.map((pose) => last - pose),
+            ),
+          )
+          .child(sheet(look));
   return div()
     .id(spec.id ?? name)
     .absolute()
@@ -130,4 +139,36 @@ export function roll(
       .child(push(look, beat, px, upTo(times).toReversed()))
       .child(picture(look).flex_none()),
   ]);
+}
+
+/** When something shows for a moment, ms from the start: it rises and falls again. */
+export interface Moment {
+  at: number;
+  rise: number;
+  stay?: number;
+  fall: number;
+}
+
+/**
+ * What an accent shows for a moment. Herdr doesn't draw what's in a box that
+ * can't be seen, nor move it: so the outer box falls, and the inner one rises.
+ * A motion belongs to its element's id, so both need one of their own.
+ */
+export function shine(
+  a: Accent,
+  id: string,
+  { at, rise, stay = 0, fall }: Moment,
+  el: NativeElement,
+): NativeElement {
+  const box = (part: string) =>
+    div().id(`${id}-${a.id}-${part}`).absolute().top(0).left(0).size_full();
+  return box("falls")
+    .opacity(a.first ? 1 : 0)
+    .transition("opacity", { delay: at + rise + stay, duration: fall })
+    .child(
+      box("rises")
+        .opacity(a.first ? 0 : 1)
+        .transition("opacity", { delay: at, duration: rise })
+        .child(el),
+    );
 }

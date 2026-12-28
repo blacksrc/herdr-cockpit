@@ -154,26 +154,58 @@ export function reachOf(s: SceneSpec): number {
   return Math.max(s.fraction, s.state.reach);
 }
 
-/**
- * The two layers a change of pace or color fades between; with animations off
- * it changes at once. An empty one costs nothing.
- */
+/** Adds a circle to a path, or an ellipse. */
+export function round(
+  path: PathBuilder,
+  x: number,
+  y: number,
+  across: number,
+  down = across,
+): PathBuilder {
+  return path
+    .move_to(x - across, y)
+    .arc_to(across, down, 0, true, true, x + across, y)
+    .arc_to(across, down, 0, true, true, x - across, y)
+    .close();
+}
+
+/** Adds a box to a path. */
+export function block(
+  path: PathBuilder,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): PathBuilder {
+  return path
+    .move_to(x, y)
+    .line_to(x + width, y)
+    .line_to(x + width, y + height)
+    .line_to(x, y + height)
+    .close();
+}
+
+/** A layer that's there while `shows`; it fades in and out, with animations off at once. */
+export function layer(s: SceneSpec, id: string, shows: boolean): NativeElement {
+  const el = div()
+    .id(id)
+    .absolute()
+    .top(0)
+    .left(0)
+    .size_full()
+    .opacity(shows ? 1 : 0);
+  return s.p.glide > 0 ? el.transition("opacity", { duration: FADE_MS, easing: "linear" }) : el;
+}
+
+/** The two layers a change of pace or color fades between. An empty one costs nothing. */
 export function layers(
   s: SceneSpec,
   id: string,
   draw: (look: SceneLook) => readonly NativeElement[],
 ): NativeElement[] {
   return s.state.layers.map((look, i) => {
-    const el = div()
-      .id(`${id}-${i}`)
-      .absolute()
-      .top(0)
-      .left(0)
-      .size_full()
-      .opacity(s.state.front === i ? 1 : 0);
-    const layer =
-      s.p.glide > 0 ? el.transition("opacity", { duration: FADE_MS, easing: "linear" }) : el;
-    return look === null ? layer : layer.children([...draw(look)]);
+    const el = layer(s, `${id}-${i}`, s.state.front === i);
+    return look === null ? el : el.children([...draw(look)]);
   });
 }
 

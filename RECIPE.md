@@ -114,6 +114,9 @@ item.
     - Snake: as long as the speed, and it crawls faster with it, over dots that go by; it
       eats an apple that you can watch go down. Past the limit it's a dragon with wings,
       spikes and fire; with nobody at work it sleeps, coiled up;
+    - Hamster: a hamster in a wheel powers a string of lights that's lit up to the speed; a
+      flash runs along all of it. Past the limit the lights are red and flicker, and the
+      wheel takes the hamster around; with nobody at work it sleeps in there;
     - Bar: a plain 10px tape.
 
     The motion has three paces (it's faster from 40% and from 85% of the limit), and stops 8
