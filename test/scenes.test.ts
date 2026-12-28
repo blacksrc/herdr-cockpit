@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { Level } from "../src/core/model.ts";
 import {
   CREST_COLUMNS,
   dancingBars,
@@ -10,6 +11,7 @@ import {
   FLIGHT_MS,
   holdMs,
   landscape,
+  lowSea,
   nextStyle,
   paceOf,
   requestSize,
@@ -20,14 +22,18 @@ import {
   seaLift,
   sparksOf,
   SPEED_STYLES,
+  STAR_MS,
+  starRows,
   styleInfo,
   type FinishedRequest,
   type Pace,
   type SpeedStyle,
+  type StarRow,
 } from "../src/core/scenes.ts";
 
 const T0 = 1_798_440_000_000;
 const done = (ago: number, tokens = 1000): FinishedRequest => ({ t: T0 - ago, tokens });
+const speedAt = (energy: number, level: Level = "ok") => ({ energy, fraction: energy / 2, level });
 
 /** How high a frame of blocks is at each column, 0 to 16. */
 const levels = (low: string, high: string) =>
@@ -38,6 +44,12 @@ const rows = (list: string[]) => list.flatMap((l) => levels(l, ""));
 
 const tallest = (row: 0 | 1 | 2, pace: Pace) =>
   Math.max(...flames(row, 428, pace).map((f) => f.high));
+
+const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
+
+/** The longest star of a row, in columns. */
+const longest = (row: StarRow) =>
+  Math.max(...(row.list[0]?.split(" ") ?? []).map((star) => star.length));
 
 /** How many columns differ between two frames. */
 const change = (list: readonly string[], a: number, b: number) =>
@@ -123,13 +135,13 @@ describe("SceneMemory", () => {
     expect(m.see([done(9000)], "new", T0)).toBe(false);
     expect(m.see([done(9000)], "new", T0)).toBe(false);
     expect(m.see([done(9000), done(800, 4000), done(200, 6000)], "new", T0)).toBe(true);
-    const { accents } = m.show(0.5, "ok", true, T0);
+    const { accents } = m.show(speedAt(0.5, "ok"), true, T0);
     expect(accents).toEqual([
       { id: T0 - 200, size: requestSize(10_000, "new"), since: T0, first: true },
     ]);
     m.start();
-    expect(m.show(0.5, "ok", true, T0 + 40).accents[0]?.first).toBe(false);
-    expect(m.show(0.5, "ok", true, T0 + 5000).accents).toEqual([]);
+    expect(m.show(speedAt(0.5, "ok"), true, T0 + 40).accents[0]?.first).toBe(false);
+    expect(m.show(speedAt(0.5, "ok"), true, T0 + 5000).accents).toEqual([]);
   });
 
   it("gives none for a request that was only read late", () => {
@@ -142,21 +154,42 @@ describe("SceneMemory", () => {
     const m = new SceneMemory();
     const calm = { pace: 0, level: "ok", moves: true };
     const fast = { pace: 2, level: "warn", moves: true };
-    expect(m.show(0.2, "ok", true, T0)).toMatchObject({ layers: [calm, null], front: 0 });
-    expect(m.show(0.25, "ok", true, T0 + 1000)).toMatchObject({ layers: [calm, null], front: 0 });
-    expect(m.show(0.9, "warn", true, T0 + 2000)).toMatchObject({ layers: [calm, fast], front: 1 });
-    expect(m.show(0.9, "warn", true, T0 + 2100)).toMatchObject({ layers: [calm, fast], front: 1 });
-    expect(m.show(0.9, "warn", true, T0 + 2100 + FADE_MS)).toMatchObject({
+    expect(m.show(speedAt(0.2, "ok"), true, T0)).toMatchObject({ layers: [calm, null], front: 0 });
+    expect(m.show(speedAt(0.25, "ok"), true, T0 + 1000)).toMatchObject({
+      layers: [calm, null],
+      front: 0,
+    });
+    expect(m.show(speedAt(0.9, "warn"), true, T0 + 2000)).toMatchObject({
+      layers: [calm, fast],
+      front: 1,
+    });
+    expect(m.show(speedAt(0.9, "warn"), true, T0 + 2100)).toMatchObject({
+      layers: [calm, fast],
+      front: 1,
+    });
+    expect(m.show(speedAt(0.9, "warn"), true, T0 + 2100 + FADE_MS)).toMatchObject({
       layers: [null, fast],
       front: 1,
     });
+  });
+
+  it("reaches to where it glides back from until it's there", () => {
+    const m = new SceneMemory();
+    const reach = (energy: number, ms: number) => m.show(speedAt(energy), true, T0 + ms).reach;
+    expect(reach(0.8, 0)).toBe(0.4);
+    expect(reach(1, 1000)).toBe(0.5);
+    expect(reach(0.6, 2000)).toBe(0.5);
+    expect(reach(0.6, 2300)).toBe(0.5);
+    expect(reach(0.6, 3000)).toBe(0.3);
+    // It falls a little with every redraw, a second apart.
+    expect([4000, 5000, 6000].map((ms, i) => reach(0.5 - i / 10, ms))).toEqual([0.3, 0.25, 0.2]);
   });
 
   it("drops its accents when it stands still", () => {
     const m = new SceneMemory();
     m.see([], "new", T0);
     m.see([done(100)], "new", T0);
-    expect(m.show(0, "ok", false, T0)).toMatchObject({
+    expect(m.show(speedAt(0, "ok"), false, T0)).toMatchObject({
       layers: [{ moves: false }, null],
       accents: [],
     });
@@ -171,9 +204,11 @@ describe("SceneMemory", () => {
 
 describe("Tide", () => {
   it("fills every column of every frame with water", () => {
-    for (const pace of [0, 1, 2, "rest"] as const) {
+    for (const pace of [0, 1, 2] as const) {
       const sea = seaFrames(52, pace);
-      expect(sea.low).toHaveLength(120);
+      expect(sea.low.length).toBeGreaterThan(20);
+      expect(sea.high).toHaveLength(sea.low.length);
+      expect(sea.foam).toHaveLength(sea.low.length);
       for (const [k, low] of sea.low.entries()) {
         const at = levels(low, sea.high[k] ?? "");
         expect(at).toHaveLength(52);
@@ -185,24 +220,20 @@ describe("Tide", () => {
   it("goes round without a jump, faster and higher at a faster pace", () => {
     const steps = ([0, 1, 2] as const).map((pace) => {
       const { low, high } = seaFrames(52, pace);
-      const all = low.map((_, k) => change(low, k, (k + 1) % 120) + change(high, k, (k + 1) % 120));
-      expect(all[119]).toBeLessThanOrEqual(Math.max(...all.slice(0, 119)));
-      const mean = low.map((l, k) => levels(l, high[k] ?? "").reduce((a, b) => a + b, 0) / 52);
-      return {
-        change: all.reduce((a, b) => a + b, 0),
-        height: mean.reduce((a, b) => a + b, 0) / 120,
-      };
+      const n = low.length;
+      const all = low.map((_, k) => change(low, k, (k + 1) % n) + change(high, k, (k + 1) % n));
+      expect(all.at(-1)).toBeLessThanOrEqual(Math.max(...all.slice(0, -1)));
+      return { change: mean(all), height: mean(low.flatMap((l, k) => levels(l, high[k] ?? ""))) };
     });
-    expect(steps.map((s) => s.change)).toEqual(
-      steps.map((s) => s.change).toSorted((a, b) => a - b),
-    );
-    expect(steps.map((s) => s.height)).toEqual(
-      steps.map((s) => s.height).toSorted((a, b) => a - b),
-    );
+    const [changes, heights] = [steps.map((s) => s.change), steps.map((s) => s.height)];
+    expect(changes).toEqual(changes.toSorted((a, b) => a - b));
+    expect(heights).toEqual(heights.toSorted((a, b) => a - b));
   });
 
   it("stays low beyond the speed", () => {
-    expect(seaFrames(52, "rest").high.every((l) => l.trim() === "")).toBe(true);
+    const low = rows(lowSea(52));
+    expect(Math.min(...low)).toBeGreaterThanOrEqual(1);
+    expect(Math.max(...low)).toBeLessThanOrEqual(4);
   });
 
   it("is made once for each width and pace", () => {
@@ -258,10 +289,13 @@ describe("Flight", () => {
 });
 
 describe("Fire", () => {
-  it("has flames over the whole width that flicker, each in its own time", () => {
+  it("has flames as far as the fire goes that flicker, each in its own time", () => {
+    expect(flames(0, 0, 0)).toEqual([]);
+    expect(flames(0, 100, 0)).toHaveLength(8);
     for (const row of [0, 1, 2] as const) {
       const list = flames(row, 428, 2);
       expect(list.at(-1)?.x).toBeGreaterThan(428 - FLAME_STEP);
+      expect(list.at(-1)?.x).toBeLessThan(428);
       for (const f of list) {
         expect(f.low).toBeGreaterThan(0);
         expect(f.low).toBeLessThan(f.high);
@@ -279,7 +313,7 @@ describe("Fire", () => {
     expect(tallest(2, 2)).toBeLessThan(tallest(1, 2));
   });
 
-  it("sinks a flame with less speed, before the end of the fire, and all of it beyond", () => {
+  it("sinks a flame with less speed, and near the end of the fire", () => {
     const [flame] = flames(0, 428, 1);
     if (flame === undefined) throw new Error("no flame");
     expect(flameSink(flame, 200, 0.85, 1)).toBeCloseTo(0);
@@ -287,8 +321,7 @@ describe("Fire", () => {
     expect(flameSink(flame, 200, 0.5, 1)).toBeLessThan(flame.low);
     expect(flameSink(flame, 5, 0.85, 1)).toBeGreaterThan(flameSink(flame, 20, 0.85, 1));
     expect(flameSink(flame, 5, 0.85, 1)).toBeLessThan(flame.low);
-    expect(flameSink(flame, 0, 0.85, 1)).toBe(1);
-    expect(flameSink(flame, -40, 1.25, 2)).toBe(1);
+    expect(flameSink(flame, 200, 1.25, 2)).toBe(0);
   });
 
   it("sends up more sparks for a bigger request", () => {
@@ -323,5 +356,38 @@ describe("Equalizer", () => {
     const highs = ([0, 1, 2] as const).map((pace) => dancingBars(428, 36, pace)[3]?.high ?? 0);
     expect(highs).toEqual(highs.toSorted((a, b) => a - b));
     expect(new Set(highs).size).toBe(3);
+  });
+});
+
+describe("Stars", () => {
+  it("fly to the left, the near ones faster", () => {
+    // Whole columns a frame at the fastest pace: 3 near, 1.5 in between, 0.75 far.
+    for (const { depth, list } of starRows(205, 2)) {
+      const by = [3, 1.5, 0.75][depth] ?? 0;
+      const [first = "", fourth = ""] = [list[0], list[4]];
+      expect(first).toHaveLength(205);
+      expect(fourth.slice(0, 205 - by * 4)).toBe(first.slice(by * 4));
+      expect(first.trim()).not.toBe("");
+    }
+  });
+
+  it("stretch the faster you go, the near ones most", () => {
+    const at = ([0, 1, 2] as const).map((pace) => starRows(205, pace).map(longest));
+    for (const i of starRows(205, 0).keys()) {
+      const lengths = at.map((l) => l[i] ?? 0);
+      expect(lengths).toEqual(lengths.toSorted((a, b) => a - b));
+      expect(new Set(lengths).size).toBe(3);
+    }
+    expect([...STAR_MS]).toEqual(STAR_MS.toSorted((a, b) => b - a));
+    const near = starRows(205, 2).filter((row) => row.depth === 0);
+    const others = starRows(205, 2).filter((row) => row.depth > 0);
+    expect(Math.min(...near.map(longest))).toBeGreaterThan(Math.max(...others.map(longest)));
+  });
+
+  it("need few enough frames to hand over in one go", () => {
+    for (const pace of [0, 1, 2] as const) {
+      const frames = starRows(205, pace).reduce((sum, row) => sum + row.list.length, 0);
+      expect(frames).toBeLessThan(2000);
+    }
   });
 });

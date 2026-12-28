@@ -16,19 +16,23 @@ import {
   flameSink,
   FLIGHT_MS,
   landscape,
+  lowSea,
   SEA_MS,
   seaCrest,
   seaFrames,
   seaLift,
   sparksOf,
+  STAR_MS,
+  starRows,
   type Accent,
   type BlockFrames,
+  type DancingBar,
   type SceneLook,
   type SceneState,
   type SpeedStyle,
 } from "../core/scenes.ts";
 import { glide } from "./parts.ts";
-import { alpha, mix, MONO, type Palette } from "./theme.ts";
+import { alpha, mix, MONO, over, type Palette } from "./theme.ts";
 import { RADIUS, SIZE } from "./tokens.ts";
 
 export interface SceneSpec {
@@ -96,14 +100,27 @@ function painted(path: Path, paint: Color | Background): NativeElement {
   return window.paint_path(path, paint).absolute().top(0).left(0).size_full();
 }
 
+/** A box that gets from one strength of a color to another, from left to right. */
+function fade(color: Color, from: string, to: string): NativeElement {
+  return painted(
+    filled(),
+    Background.linear_gradient(
+      90,
+      Background.stop(alpha(color, from), 0),
+      Background.stop(alpha(color, to), 1),
+    ),
+  );
+}
+
 /**
  * What every picture has: its ground, the stripes past the speed limit under
- * it, and the red line over it. `above` goes over that line.
+ * it, and the red line over it. `more.under` goes under those stripes, and
+ * `more.above` over that line.
  */
 function band(
   s: SceneSpec,
   picture: readonly NativeElement[],
-  above: readonly NativeElement[] = [],
+  more: { under?: readonly NativeElement[]; above?: readonly NativeElement[] } = {},
 ): NativeElement {
   const { width: w, height: h, limitFraction, p } = s;
   const limit = limitFraction === null ? null : Math.round(w * Math.min(1, limitFraction));
@@ -115,7 +132,8 @@ function band(
     .h(h)
     .rounded(RADIUS.md)
     .overflow_hidden()
-    .bg(p.hover);
+    .bg(p.hover)
+    .children([...(more.under ?? [])]);
   if (limit !== null && limit < w) {
     el = el.child(
       window
@@ -143,7 +161,7 @@ function band(
       ),
     );
   }
-  el = el.children([...above]);
+  el = el.children([...(more.above ?? [])]);
   // A color you can see through would leave a mark on the corners instead.
   return s.behind.length > 7
     ? el
@@ -158,21 +176,31 @@ function band(
       );
 }
 
-/** The part of the picture up to the speed, which glides along with it. */
-function upTo(s: SceneSpec, id: string, picture: readonly NativeElement[]): NativeElement {
+/** The part of the picture up to the speed, or `width` px of it. Its edge glides along. */
+function upTo(
+  s: SceneSpec,
+  id: string,
+  picture: readonly NativeElement[],
+  width = Math.round(s.width * s.fraction),
+): NativeElement {
   return glide(
     div()
       .id(id)
       .absolute()
       .top(0)
       .left(0)
-      .w(Math.round(s.width * s.fraction))
+      .w(width)
       .h(s.height)
       .overflow_hidden()
       .children([...picture]),
     "width",
     s.p,
   );
+}
+
+/** How far along the scale the picture has to be drawn: a glide back still shows what's beyond the speed. */
+function reachOf(s: SceneSpec): number {
+  return Math.max(s.fraction, s.state.reach);
 }
 
 /** The two layers a change of pace or color fades between. An empty one costs nothing. */
@@ -272,9 +300,8 @@ function tide(s: SceneSpec): NativeElement {
       .transition("left", { duration: CREST_MS, easing: "linear" })
       .children(water(seaCrest(a.size, pace), false, tint(p, level), h, g));
   };
-  const rest = seaFrames(columns, "rest").low;
   return band(s, [
-    blocks(rest, SEA_MS, front?.moves ?? false, alpha(p.accent, "33"), h - g.line, g),
+    blocks(lowSea(columns), SEA_MS, front?.moves ?? false, alpha(p.accent, "33"), h - g.line, g),
     upTo(s, "tide-lit", [
       glide(
         div()
@@ -372,16 +399,7 @@ function flight(s: SceneSpec): NativeElement {
         .top(y - height / 2)
         .h(height)
         .w(nose - 14 * z)
-        .child(
-          painted(
-            filled(),
-            Background.linear_gradient(
-              90,
-              Background.stop(alpha(color, "10"), 0),
-              Background.stop(alpha(color, "f0"), 1),
-            ),
-          ),
-        ),
+        .child(fade(color, "10", "f0")),
       "width",
       p,
     );
@@ -416,30 +434,32 @@ function flight(s: SceneSpec): NativeElement {
         line(land.near, alpha(p.accent, "6b"), h),
       ];
     }),
-    [
-      div()
-        .id("flight-push")
-        .absolute()
-        .left(8 * z * kick)
-        .top(-4 * z * kick)
-        .w(w)
-        .h(h)
-        .transition("left", how)
-        .transition("top", how)
-        .child(trail("flight-trail", 2.8 * z))
-        .child(
-          div()
-            .id("flight-burst")
-            .absolute()
-            .top(0)
-            .left(0)
-            .size_full()
-            .opacity(kick)
-            .transition("opacity", how)
-            .child(trail("flight-flame", 6 * z)),
-        )
-        .child(plane),
-    ],
+    {
+      above: [
+        div()
+          .id("flight-push")
+          .absolute()
+          .left(8 * z * kick)
+          .top(-4 * z * kick)
+          .w(w)
+          .h(h)
+          .transition("left", how)
+          .transition("top", how)
+          .child(trail("flight-trail", 2.8 * z))
+          .child(
+            div()
+              .id("flight-burst")
+              .absolute()
+              .top(0)
+              .left(0)
+              .size_full()
+              .opacity(kick)
+              .transition("opacity", how)
+              .child(trail("flight-flame", 6 * z)),
+          )
+          .child(plane),
+      ],
+    },
   );
 }
 
@@ -475,41 +495,25 @@ function burner(w: number, h: number, z: number): Path {
   return path.build();
 }
 
-/** Three rows of flames that reach to the speed. `grow` makes them taller. */
-function fireRows(s: SceneSpec, id: string, look: SceneLook, grow: number): NativeElement[] {
-  const { width: w, height: h, energy, p } = s;
+/** Three rows of flames. `grow` makes them taller. Only those in sight are there: Herdr has to draw each. */
+function fireRows(s: SceneSpec, look: SceneLook, grow: number): NativeElement[] {
+  const { height: h, energy, p } = s;
   const z = h / SIZE.band;
-  const end = w * s.fraction;
+  const end = (s.width * reachOf(s)) / z;
   const colors = flameColors(p, look.level);
   return ([0, 1, 2] as const).flatMap((row) =>
-    flames(row, w / z, look.pace).map((f, i) => {
-      const room = end - f.x * z;
+    flames(row, end, look.pace).map((f, i) => {
       const [low, high] = [f.low * grow * h, f.high * grow * h];
       const flame = window
         .paint_path(TONGUE, colors[row])
         .absolute()
-        .bottom(0)
-        .left(0)
-        .w_full()
+        .left((f.x - f.width / 2) * z)
+        .bottom(-h * grow * flameSink(f, end - f.x, energy, look.pace))
+        .w(f.width * z)
         .h(low + (high - low) * 0.6);
       // Neighbors start at opposite ends, so that they never rise all at once.
       const [from, to] = i % 2 === 0 ? [low, high] : [high, low];
-      return glide(
-        div()
-          .id(`${id}-${row}-${i}`)
-          .absolute()
-          .left((f.x - f.width / 2) * z)
-          .top(h * grow * flameSink(f, room, energy, look.pace))
-          .w(f.width * z)
-          .h(h)
-          .child(
-            look.moves && room > -FLAME_STEP * z
-              ? flame.loop("height", { from, to, period: f.period })
-              : flame,
-          ),
-        "top",
-        p,
-      );
+      return look.moves ? flame.loop("height", { from, to, period: f.period }) : flame;
     }),
   );
 }
@@ -535,28 +539,34 @@ function fire(s: SceneSpec): NativeElement {
       .opacity(a.first ? 1 : 0)
       .transition("top", { duration: 900, easing: "ease-out" })
       .transition("opacity", { duration: 900, easing: "ease-in" });
+  const taller = div()
+    .id("fire-flare")
+    .absolute()
+    .top(0)
+    .left(0)
+    .size_full()
+    .opacity(rises ? 1 : 0)
+    .transition("opacity", {
+      duration: rises ? 170 : 900,
+      easing: rises ? "ease-out" : "ease-in-out",
+    })
+    .children(
+      flare === undefined || look === null || look === undefined
+        ? []
+        : fireRows(s, look, 1 + 0.7 * flare.size),
+    );
   return band(s, [
     painted(burner(w, h, z), alpha(p.foreground, "22")),
     ...state.accents.flatMap((a) =>
       Array.from({ length: sparksOf(a.size) }, (_, i) => spark(a, i)),
     ),
-    ...layers(s, "fire-layer", (l) => fireRows(s, `flame-${l.pace}-${l.level}`, l, 1)),
-    div()
-      .id("fire-flare")
-      .absolute()
-      .top(0)
-      .left(0)
-      .size_full()
-      .opacity(rises ? 1 : 0)
-      .transition("opacity", {
-        duration: rises ? 170 : 900,
-        easing: rises ? "ease-out" : "ease-in-out",
-      })
-      .children(
-        flare === undefined || look === null || look === undefined
-          ? []
-          : fireRows(s, "flare", look, 1 + 0.7 * flare.size),
-      ),
+    upTo(
+      s,
+      "fire-lit",
+      [...layers(s, "fire-layer", (l) => fireRows(s, l, 1)), taller],
+      // With room for the last flame's right half.
+      end > 0 ? Math.ceil(end + FLAME_STEP * z) : 0,
+    ),
   ]);
 }
 
@@ -585,34 +595,32 @@ function equalizer(s: SceneSpec): NativeElement {
   // A finished request lifts a second set of bars over the dancing ones.
   const hit = state.accents.at(-1);
   const rises = hit?.first === true;
+  const bar = (b: DancingBar, height: number) =>
+    div()
+      .absolute()
+      .left(b.x)
+      .bottom(0)
+      .w(b.width)
+      .h(height)
+      .rounded(2 * z)
+      .bg(color(b.at));
+  const lit = (look: SceneLook) =>
+    dancingBars(w, h, look.pace)
+      .filter((b) => b.at < reachOf(s))
+      .map((b, i) => {
+        const el = bar(b, b.low + (b.high - b.low) * 0.6);
+        const [from, to] = i % 2 === 0 ? [b.low, b.high] : [b.high, b.low];
+        return look.moves ? el.loop("height", { from, to, period: b.period }) : el;
+      });
+  const under = dancingBars(w, h, pace).filter((b) => b.at < fraction);
+  const last = under.at(-1);
   return band(s, [
     painted(rest.build(), alpha(p.foreground, "2e")),
-    ...layers(s, "eq-layer", (look) =>
-      dancingBars(w, h, look.pace).map((b, i) => {
-        const lit = b.at < fraction;
-        const bar = div()
-          .absolute()
-          .bottom(0)
-          .left(0)
-          .w_full()
-          .h(b.low + (b.high - b.low) * 0.6)
-          .rounded(2 * z)
-          .bg(color(b.at));
-        const [from, to] = i % 2 === 0 ? [b.low, b.high] : [b.high, b.low];
-        // It rises from below when the speed gets to it.
-        return glide(
-          div()
-            .id(`eq-${look.pace}-${i}`)
-            .absolute()
-            .left(b.x)
-            .top(lit ? 0 : h)
-            .w(b.width)
-            .h(h)
-            .child(look.moves && lit ? bar.loop("height", { from, to, period: b.period }) : bar),
-          "top",
-          p,
-        );
-      }),
+    upTo(
+      s,
+      "eq-lit",
+      layers(s, "eq-layer", lit),
+      last === undefined ? 0 : Math.ceil(last.x + last.width),
     ),
     div()
       .id("eq-jump")
@@ -624,23 +632,73 @@ function equalizer(s: SceneSpec): NativeElement {
         duration: rises ? 150 : 650,
         easing: rises ? "ease-out" : "ease-in",
       })
-      .children(
-        hit === undefined
-          ? []
-          : dancingBars(w, h, pace)
-              .filter((b) => b.at < fraction)
-              .map((b) =>
-                div()
-                  .absolute()
-                  .left(b.x)
-                  .top(h - b.jump)
-                  .w(b.width)
-                  .h(b.jump)
-                  .rounded(2 * z)
-                  .bg(color(b.at)),
-              ),
-      ),
+      .children(hit === undefined ? [] : under.map((b) => bar(b, b.jump))),
   ]);
+}
+
+// ---- Stars ------------------------------------------------------------------
+
+/** How bright near and far stars are, and how much a veil takes from those beyond the speed. */
+const SHADES = ["ff", "d0", "a0"] as const;
+const VEIL = "ba";
+
+function stars(s: SceneSpec): NativeElement {
+  const { width: w, height: h, p, state } = s;
+  const z = h / SIZE.band;
+  // Blocks in a tiny font: a star moves by as little as 2 px at a time.
+  const g: Grid = { font: 3.5 * z, cell: 2.1 * z, line: 4.55 * z, step: 0.57 * z };
+  const columns = Math.ceil(w / g.cell) + 1;
+  const sky = (look: SceneLook) =>
+    starRows(columns, look.pace).map(({ depth, list }, i) =>
+      blocks(
+        list,
+        STAR_MS[look.pace],
+        look.moves,
+        alpha(p.foreground, SHADES[depth]),
+        (1.5 + 3.2 * i) * z,
+        g,
+      ),
+    );
+  const veil = glide(
+    div()
+      .id("sky-veil")
+      .absolute()
+      .top(0)
+      .left(Math.round(w * s.fraction))
+      .w(w)
+      .h(h)
+      .bg(alpha(over(s.behind, p.hover), VEIL)),
+    "left",
+    p,
+  );
+  const comet = (a: Accent) =>
+    div()
+      .id(`comet-${a.id}`)
+      .absolute()
+      .left(a.first ? -90 * z : w)
+      .top(h * (0.15 + 0.5 * a.size))
+      .w(90 * z)
+      .h((1.5 + 2 * a.size) * z)
+      .transition("left", { duration: 900, easing: "linear" })
+      .child(fade(p.foreground, "00", "f2"));
+  return band(
+    s,
+    [
+      upTo(
+        s,
+        "sky-lit",
+        layers(s, "sky-light", (look) => {
+          const color = tint(p, look.level);
+          return [
+            fade(color, "00", "57"),
+            div().absolute().right(0).top(0).w(2).h(h).bg(alpha(color, "e6")),
+          ];
+        }),
+      ),
+      ...state.accents.map(comet),
+    ],
+    { under: [...layers(s, "sky", sky), veil] },
+  );
 }
 
 /** The moving look `style`; null for the plain bar. */
@@ -654,6 +712,8 @@ export function scene(style: SpeedStyle, s: SceneSpec): NativeElement | null {
       return fire(s);
     case "equalizer":
       return equalizer(s);
+    case "stars":
+      return stars(s);
     default:
       return null;
   }

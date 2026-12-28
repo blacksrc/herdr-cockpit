@@ -927,7 +927,7 @@ export default class Cockpit extends View implements HubView {
         note: this.note(),
         setup: this.setupState(),
         page,
-        scene: this.scene.show(energyOf(m.tape), m.tape.level, moves, Date.now()),
+        scene: this.scene.show({ ...m.tape, energy: energyOf(m.tape) }, moves, Date.now()),
         glideSpan,
         hiddenSaver,
         network: page === "network" ? this.network(cfg) : null,

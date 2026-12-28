@@ -121,6 +121,11 @@ export function mix(a: Color, b: Color, t: number): Color {
     : a;
 }
 
+/** What a see-through #rrggbbaa color looks like on `behind`; another color as it is. */
+export function over(behind: Color, c: Color): Color {
+  return c.length === 9 ? mix(behind, c, Number.parseInt(c.slice(7), 16) / 255) : c;
+}
+
 /** A #rrggbb color with an alpha byte added, e.g. alpha(c, "26") for a tint. */
 export function alpha(c: Color, aa: string): Color {
   return c.length === 7 ? `${c}${aa}` : c;

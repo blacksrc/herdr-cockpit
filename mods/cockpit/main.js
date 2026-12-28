@@ -1162,7 +1162,7 @@ function seconds(v) {
 	if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) return null;
 	return v > 1e12 ? v / 1e3 : v;
 }
-function text$1(v) {
+function text$2(v) {
 	return typeof v === "string" && v !== "" ? v : null;
 }
 /** The usage limit a transcript entry says a request ran into, or null. */
@@ -1176,7 +1176,7 @@ function limitHit(o) {
 		if (resetsAt === null) return null;
 		return {
 			resetsAt,
-			kind: text$1(info.rateLimitType) ?? text$1(quota.rateLimitType)
+			kind: text$2(info.rateLimitType) ?? text$2(quota.rateLimitType)
 		};
 	}
 	if (o.isApiErrorMessage !== true) return null;
@@ -2137,6 +2137,11 @@ const SPEED_STYLES = [
 		id: "equalizer",
 		name: "Equalizer",
 		about: "Slim bars that dance as on a music player: green, then amber, then red. A finished request makes them all jump."
+	},
+	{
+		id: "stars",
+		name: "Stars",
+		about: "You fly through space. The faster you go, the longer the stars stretch. A finished request sends a comet past."
 	}
 ];
 function styleInfo(style) {
@@ -2179,7 +2184,7 @@ function requestSize(tokens, count) {
 	return clamp((Math.log10(Math.max(1, tokens)) - least) / (most - least), .25, 1);
 }
 /** Looks an accent travels through. In the others it's a kick, which needs a moment to get there. */
-const PASSING = /* @__PURE__ */ new Set(["tide"]);
+const PASSING = /* @__PURE__ */ new Set(["tide", "stars"]);
 /**
 * How long an accent's first moment lasts, ms. Herdr glides from what was drawn
 * before: something that travels is drawn where it starts, and then goes; a
@@ -2190,6 +2195,8 @@ function holdMs(style) {
 }
 /** How long one layer takes to fade into the other. */
 const FADE_MS = 450;
+/** A glide back from a higher speed is over after this long. */
+const BACK_MS = 700;
 /** An accent is over after this long. */
 const ACCENT_MS = 2600;
 /** A request that finished longer ago than this gets no accent: it was only read late. */
@@ -2199,6 +2206,9 @@ var SceneMemory = class {
 	layers = [null, null];
 	front = 0;
 	turnedAt = 0;
+	fraction = 0;
+	reach = 0;
+	fellAt = 0;
 	accents = [];
 	/** The recent requests at the last look; null before the first. */
 	known = null;
@@ -2224,8 +2234,13 @@ var SceneMemory = class {
 			first: false
 		}));
 	}
-	/** What to draw now. */
-	show(energy, level, moves, now) {
+	/** What to draw now, at this energy, this far along the scale. */
+	show(speed, moves, now) {
+		const { energy, fraction, level } = speed;
+		if (now - this.fellAt > BACK_MS) this.reach = this.fraction;
+		if (fraction < this.fraction) this.fellAt = now;
+		this.fraction = fraction;
+		this.reach = Math.max(this.reach, fraction);
 		const was = this.layers[this.front];
 		const next = {
 			pace: paceOf(energy, was?.pace ?? null),
@@ -2239,10 +2254,12 @@ var SceneMemory = class {
 			this.turnedAt = now;
 		} else if (now - this.turnedAt > 450) this.layers[this.front === 0 ? 1 : 0] = null;
 		this.accents = moves ? this.accents.filter((a) => now - a.since < ACCENT_MS) : [];
+		const { front, reach, accents } = this;
 		return {
 			layers: [...this.layers],
-			front: this.front,
-			accents: this.accents
+			front,
+			reach,
+			accents
 		};
 	}
 };
@@ -2255,33 +2272,58 @@ function sampleState(moves) {
 			moves
 		}, null],
 		front: 0,
+		reach: 0,
 		accents: []
 	};
 }
-/** An eighth of a line to a whole one, from Geist Mono, which Herdr brings along. */
-const BLOCKS = "▁▂▃▄▅▆▇█";
-function block(level) {
-	return level <= 0 ? " " : BLOCKS[Math.min(8, level) - 1] ?? " ";
-}
-function pushLevels(out, levels) {
-	out.low.push(levels.map(block).join(""));
-	out.high.push(levels.map((l) => block(l - 8)).join(""));
-	out.foam.push(levels.map((l) => l >= 10 ? block(l - 8) : " ").join(""));
-}
+/** Nothing, then an eighth of a line to a whole one, from Geist Mono, which Herdr brings along. */
+const BLOCKS = " ▁▂▃▄▅▆▇█";
+/** The same for two lines on top of each other, 0 to 16: the lower one, the upper one, and its foam. */
+const LOW = `${BLOCKS}████████`;
+const HIGH = `        ${BLOCKS}`;
+const FOAM = `          ${BLOCKS.slice(2)}`;
+const text$1 = (levels, blocks) => levels.map((l) => blocks.charAt(l)).join("");
 const TAU = Math.PI * 2;
-/** A ring of levels that rolls to the left, a column every `every` frames, seen `columns` wide. */
-function roll(ring, every, columns) {
-	return Array.from({ length: ring.length * every }, (_, k) => {
-		const from = Math.floor(k / every);
-		return Array.from({ length: columns }, (__, x) => block(ring[(x + from) % ring.length] ?? 0)).join("");
+const gcd = (a, b) => b === 0 ? a : gcd(b, a % b);
+/** Numbers from 0 to 1 that look random, the same ones each time. */
+function dice(seed) {
+	let at = seed;
+	return () => {
+		at = at * 16807 % 0x7fffffff;
+		return at / 0x7fffffff;
+	};
+}
+/** A ring of levels that rolls to the left, `by` columns every `every` frames, seen `columns` wide. */
+function roll(ring, by, every, columns) {
+	const line = text$1(ring, BLOCKS).repeat(Math.ceil(columns / ring.length) + 1);
+	const round = ring.length * every;
+	return Array.from({ length: round / gcd(round, by) }, (_, k) => {
+		const from = Math.floor(k * by / every) % ring.length;
+		return line.slice(from, from + columns);
 	});
 }
-const SEA_FRAMES = 120;
-/** How many swells pass in a round at each pace. */
-const SEA_LAPS = [
-	2,
-	3,
-	5
+/** A ring of levels, 0 to 8, by how far round it they are. */
+function ringOf(length, height) {
+	return Array.from({ length }, (_, i) => clamp(Math.round(height(TAU * i / length)), 0, 8));
+}
+/** Makes a list of frames once for each width and pace, and keeps it. */
+function kept(make) {
+	const made = /* @__PURE__ */ new Map();
+	return (columns, pace = 0) => {
+		const key = `${columns} ${pace}`;
+		let frames = made.get(key);
+		if (frames === void 0) {
+			frames = make(columns, pace);
+			made.set(key, frames);
+		}
+		return frames;
+	};
+}
+/** How many frames a swell takes to come round again, at each pace. */
+const SEA_ROUND = [
+	60,
+	40,
+	24
 ];
 /** The energy each pace's sea is made for; the picture glides up and down for what's between. */
 const SEA_ENERGY = [
@@ -2297,32 +2339,70 @@ function seaMiddle(energy) {
 function seaLift(energy, pace) {
 	return seaMiddle(energy) - seaMiddle(SEA_ENERGY[pace]);
 }
-/** The sea's surface above its middle at a column, `t` of the way through a round. */
-function swell(column, t, laps) {
-	const u = column / 51;
-	return .95 * Math.sin(TAU * (u * 1.4 - t * laps)) + .5 * Math.sin(TAU * (u * 3.2 - t * laps * 2) + 1.3) + .35 * Math.sin(TAU * (u * .9 + t * laps) + .4);
-}
-function rollingSea(columns, laps, middle, height) {
+/**
+* Three swells on top of each other: a long one and a short, twice as fast one
+* that go right, and a low one that comes back. Each is split into what depends
+* on the column and what depends on the time, sin(a − b) = sin a · cos b − cos a · sin b,
+* so that a column of a frame takes four products and no sine.
+*/
+function rollingSea(columns, round, middle, height) {
+	const [a, b, c, d] = [
+		[],
+		[],
+		[],
+		[]
+	];
+	for (let x = 0; x < columns; x++) {
+		const u = TAU * x / 51;
+		const [long, short, back] = [
+			u * 1.4,
+			u * 3.2 + 1.3,
+			u * .9 + .4
+		];
+		a.push(height * (.95 * Math.sin(long) + .35 * Math.sin(back)));
+		b.push(height * (.35 * Math.cos(back) - .95 * Math.cos(long)));
+		c.push(height * .5 * Math.sin(short));
+		d.push(height * -.5 * Math.cos(short));
+	}
 	const out = {
 		low: [],
 		high: [],
 		foam: []
 	};
-	for (let k = 0; k < SEA_FRAMES; k++) pushLevels(out, Array.from({ length: columns }, (_, x) => clamp(Math.round(middle + height * swell(x, k / SEA_FRAMES, laps)), 1, 16)));
+	for (let k = 0; k < round; k++) {
+		const t = TAU * k / round;
+		const [c1, s1, c2, s2] = [
+			Math.cos(t),
+			Math.sin(t),
+			Math.cos(2 * t),
+			Math.sin(2 * t)
+		];
+		let [low, high, foam] = [
+			"",
+			"",
+			""
+		];
+		for (let x = 0; x < columns; x++) {
+			const at = middle + (a[x] ?? 0) * c1 + (b[x] ?? 0) * s1 + (c[x] ?? 0) * c2 + (d[x] ?? 0) * s2;
+			const level = at < 1 ? 1 : at > 16 ? 16 : Math.round(at);
+			low += LOW.charAt(level);
+			high += HIGH.charAt(level);
+			foam += FOAM.charAt(level);
+		}
+		out.low.push(low);
+		out.high.push(high);
+		out.foam.push(foam);
+	}
 	return out;
 }
-const seas = /* @__PURE__ */ new Map();
-/** The sea at a pace, `columns` wide; or "rest", the low one beyond the speed. */
-function seaFrames(columns, pace) {
-	const key = `${columns} ${pace}`;
-	let sea = seas.get(key);
-	if (sea === void 0) {
-		const energy = pace === "rest" ? 0 : SEA_ENERGY[pace];
-		sea = pace === "rest" ? rollingSea(columns, SEA_LAPS[0], 2.4, .6) : rollingSea(columns, SEA_LAPS[pace], seaMiddle(energy), 1 + 2 * energy);
-		seas.set(key, sea);
-	}
-	return sea;
-}
+/** The sea at a pace, `columns` wide. */
+const seaFrames = kept((columns, pace) => {
+	const energy = SEA_ENERGY[pace];
+	return rollingSea(columns, SEA_ROUND[pace], seaMiddle(energy), 1 + 2 * energy);
+});
+const LOW_SEA = ringOf(60, (a) => 2.4 + .6 * Math.sin(2 * a) + .4 * Math.sin(5 * a + 1.3));
+/** The low sea beyond the speed, that rolls to the right like the rest of it. */
+const lowSea = kept((columns) => roll(LOW_SEA, 1, 2, columns).toReversed());
 /** How many columns the big wave takes. */
 const CREST_COLUMNS = 17;
 /**
@@ -2330,16 +2410,15 @@ const CREST_COLUMNS = 17;
 * over the sea. Its sides go down under the surface, so no edge shows.
 */
 function seaCrest(size, pace) {
-	const out = {
-		low: [],
-		high: [],
-		foam: []
-	};
 	const foot = seaMiddle(SEA_ENERGY[pace]) - 5;
 	const rise = 5 + 9 * size;
 	const mid = 8;
-	pushLevels(out, Array.from({ length: 17 }, (_, x) => clamp(Math.round(foot + rise * Math.exp(-(((x - mid) / 4.2) ** 2))), 0, 16)));
-	return out;
+	const levels = Array.from({ length: 17 }, (_, x) => clamp(Math.round(foot + rise * Math.exp(-(((x - mid) / 4.2) ** 2))), 0, 16));
+	return {
+		low: [text$1(levels, LOW)],
+		high: [text$1(levels, HIGH)],
+		foam: [text$1(levels, FOAM)]
+	};
 }
 /** How long each of the landscape's frames shows, at each pace. */
 const FLIGHT_MS = [
@@ -2349,9 +2428,8 @@ const FLIGHT_MS = [
 ];
 /** Columns until the landscape comes round again. */
 const LAND = 60;
-const hills = (height) => Array.from({ length: LAND }, (_, i) => clamp(Math.round(height(TAU * i / LAND)), 0, 8));
-const NEAR = hills((a) => 2.4 + 1.5 * Math.sin(3 * a) + Math.sin(7 * a + 1));
-const FAR = hills((a) => 4.8 + 1.8 * Math.sin(2 * a + 1) + 1.2 * Math.sin(5 * a));
+const NEAR = ringOf(LAND, (a) => 2.4 + 1.5 * Math.sin(3 * a) + Math.sin(7 * a + 1));
+const FAR = ringOf(LAND, (a) => 4.8 + 1.8 * Math.sin(2 * a + 1) + 1.2 * Math.sin(5 * a));
 const CLOUD = [
 	0,
 	0,
@@ -2362,27 +2440,15 @@ const CLOUD = [
 	2
 ];
 const CLOUDS = Array.from({ length: LAND }, (_, i) => CLOUD[i % 23] ?? 0);
-const lands = /* @__PURE__ */ new Map();
 /** What the plane flies over, `columns` wide. */
-function landscape(columns) {
-	let land = lands.get(columns);
-	if (land === void 0) {
-		land = {
-			near: roll(NEAR, 1, columns),
-			far: roll(FAR, 2, columns),
-			clouds: roll(CLOUDS, 3, columns)
-		};
-		lands.set(columns, land);
-	}
-	return land;
-}
+const landscape = kept((columns) => ({
+	near: roll(NEAR, 1, 1, columns),
+	far: roll(FAR, 1, 2, columns),
+	clouds: roll(CLOUDS, 1, 3, columns)
+}));
 /** How each flame (and each bar) dances: its period in ms, and how high it gets, 0–1. The same ones each time. */
 const DANCE = (() => {
-	let seed = 11;
-	const random = () => {
-		seed = seed * 16807 % 0x7fffffff;
-		return seed / 0x7fffffff;
-	};
+	const random = dice(11);
 	return Array.from({ length: 120 }, () => ({
 		period: Math.round(450 + 900 * random()),
 		reach: .35 + .65 * random()
@@ -2414,11 +2480,11 @@ const FLAMES_TO = [
 	.91,
 	1
 ];
-/** A row of flames over `width` px: 0 at the back, 2 in front. */
+/** The flames of a row, 0 at the back and 2 in front, up to `width` px. */
 function flames(row, width, pace) {
 	const { size, offset, width: wide } = FLAME_ROWS[row];
 	const out = [];
-	for (let i = 0; i * FLAME_STEP + offset < width + wide / 2; i++) {
+	for (let i = 0; i * FLAME_STEP + offset < width; i++) {
 		const { period, reach } = DANCE[(i + row * 37) % DANCE.length] ?? {
 			period: 900,
 			reach: .7
@@ -2435,12 +2501,11 @@ function flames(row, width, pace) {
 	return out;
 }
 /**
-* How far a flame is sunk into the burner, parts of the picture's height: less
-* speed than its pace has at most, the last ones before the speed (`room` px
-* away), and all of it beyond.
+* How far a flame is sunk into the burner, parts of the picture's height: with
+* less speed than its pace has at most, and near the end of the fire, `room` px
+* away.
 */
 function flameSink(flame, room, energy, pace) {
-	if (room <= 0) return 1;
 	const less = Math.max(0, FLAMES_TO[pace] - (.4 + .6 * Math.min(1, energy)));
 	const edge = .38 * (1 - clamp(room / 30, 0, 1));
 	return (.7 * (less / FLAMES_TO[pace]) + edge) * flame.high;
@@ -2488,6 +2553,122 @@ function dancingBars(width, height, pace) {
 		};
 	});
 }
+/** How long each frame of the stars shows, at each pace. */
+const STAR_MS = [
+	50,
+	45,
+	36
+];
+/**
+* The rows of stars from the top down: how deep in space each is, and after how
+* many columns it comes round again. All of those divide by 12, so that few
+* frames are enough.
+*/
+const STAR_ROWS = [
+	{
+		depth: 2,
+		ring: 60
+	},
+	{
+		depth: 0,
+		ring: 108
+	},
+	{
+		depth: 1,
+		ring: 84
+	},
+	{
+		depth: 2,
+		ring: 72
+	},
+	{
+		depth: 1,
+		ring: 96
+	},
+	{
+		depth: 0,
+		ring: 132
+	},
+	{
+		depth: 2,
+		ring: 48
+	},
+	{
+		depth: 1,
+		ring: 72
+	},
+	{
+		depth: 0,
+		ring: 96
+	},
+	{
+		depth: 2,
+		ring: 84
+	}
+];
+/** Stars in a round of a row at each depth, and how thick they are, in eighths of a line. */
+const STAR_COUNT = [
+	1,
+	2,
+	3
+];
+const STAR_THICK = [
+	4,
+	2,
+	2
+];
+/** How long a star stretches, in columns, and how many quarters of a column it moves a frame: by pace, then depth. */
+const STAR_LENGTH = [
+	[
+		4,
+		2,
+		1
+	],
+	[
+		8,
+		4,
+		2
+	],
+	[
+		12,
+		7,
+		3
+	]
+];
+const STAR_SPEED = [
+	[
+		4,
+		2,
+		1
+	],
+	[
+		8,
+		4,
+		2
+	],
+	[
+		12,
+		6,
+		3
+	]
+];
+/** The rows of stars, `columns` wide. */
+const starRows = kept((columns, pace) => {
+	const random = dice(5);
+	return STAR_ROWS.map(({ depth, ring }) => {
+		const cells = Array.from({ length: ring }, () => 0);
+		const count = STAR_COUNT[depth];
+		const share = ring / count;
+		for (let i = 0; i < count; i++) {
+			const from = Math.floor(share * i + random() * (share - STAR_LENGTH[2][depth] - 2));
+			for (let k = 0; k < STAR_LENGTH[pace][depth]; k++) cells[from + k] = STAR_THICK[depth];
+		}
+		return {
+			depth,
+			list: roll(cells, STAR_SPEED[pace][depth], 4, columns)
+		};
+	});
+});
 
 // src/core/config.ts
 const SWITCH = { kind: "switch" };
@@ -9687,6 +9868,10 @@ function mix(a, b, t) {
 	const mixed = channels(a).map((v, i) => Math.round(v + ((to[i] ?? v) - v) * t));
 	return mixed.every((v) => v >= 0) ? `#${mixed.map((v) => v.toString(16).padStart(2, "0")).join("")}` : a;
 }
+/** What a see-through #rrggbbaa color looks like on `behind`; another color as it is. */
+function over(behind, c) {
+	return c.length === 9 ? mix(behind, c, Number.parseInt(c.slice(7), 16) / 255) : c;
+}
 /** A #rrggbb color with an alpha byte added, e.g. alpha(c, "26") for a tint. */
 function alpha(c, aa) {
 	return c.length === 7 ? `${c}${aa}` : c;
@@ -10319,23 +10504,32 @@ function filled() {
 function painted(path, paint) {
 	return window.paint_path(path, paint).absolute().top(0).left(0).size_full();
 }
+/** A box that gets from one strength of a color to another, from left to right. */
+function fade(color, from, to) {
+	return painted(filled(), Background.linear_gradient(90, Background.stop(alpha(color, from), 0), Background.stop(alpha(color, to), 1)));
+}
 /**
 * What every picture has: its ground, the stripes past the speed limit under
-* it, and the red line over it. `above` goes over that line.
+* it, and the red line over it. `more.under` goes under those stripes, and
+* `more.above` over that line.
 */
-function band(s, picture, above = []) {
+function band(s, picture, more = {}) {
 	const { width: w, height: h, limitFraction, p } = s;
 	const limit = limitFraction === null ? null : Math.round(w * Math.min(1, limitFraction));
-	let el = div$1().id(s.id).relative().flex_none().w(w).h(h).rounded(RADIUS.md).overflow_hidden().bg(p.hover);
+	let el = div$1().id(s.id).relative().flex_none().w(w).h(h).rounded(RADIUS.md).overflow_hidden().bg(p.hover).children([...more.under ?? []]);
 	if (limit !== null && limit < w) el = el.child(window.paint_path(filled(), Background.pattern_slash(alpha(p.crit, "44"), 2, 6)).absolute().top(0).left(limit).w(w - limit).h(h));
 	el = el.children([...picture]);
 	if (limitFraction !== null) el = el.child(glide$1(div$1().absolute().top(0).left(markLeft(w, RADIUS.md * 2, limitFraction)).w(2).h(h).bg(p.crit), "left", p));
-	el = el.children([...above]);
+	el = el.children([...more.above ?? []]);
 	return s.behind.length > 7 ? el : el.child(window.paint_path(corners(w, h, RADIUS.md), s.behind).absolute().top(0).left(0).w(w).h(h));
 }
-/** The part of the picture up to the speed, which glides along with it. */
-function upTo(s, id, picture) {
-	return glide$1(div$1().id(id).absolute().top(0).left(0).w(Math.round(s.width * s.fraction)).h(s.height).overflow_hidden().children([...picture]), "width", s.p);
+/** The part of the picture up to the speed, or `width` px of it. Its edge glides along. */
+function upTo(s, id, picture, width = Math.round(s.width * s.fraction)) {
+	return glide$1(div$1().id(id).absolute().top(0).left(0).w(width).h(s.height).overflow_hidden().children([...picture]), "width", s.p);
+}
+/** How far along the scale the picture has to be drawn: a glide back still shows what's beyond the speed. */
+function reachOf(s) {
+	return Math.max(s.fraction, s.state.reach);
 }
 /** The two layers a change of pace or color fades between. An empty one costs nothing. */
 function layers(s, id, draw) {
@@ -10386,7 +10580,7 @@ function tide(s) {
 			easing: "linear"
 		}).children(water(seaCrest(a.size, pace), false, tint(p, level), h, g));
 	};
-	return band(s, [blocks(seaFrames(columns, "rest").low, 66, front?.moves ?? false, alpha(p.accent, "33"), h - g.line, g), upTo(s, "tide-lit", [glide$1(div$1().id("tide-sea").absolute().left(0).top(-seaLift(s.energy, pace) * g.step).w(s.width).h(h).children([...layers(s, "tide-layer", (look) => [...water(seaFrames(columns, look.pace), look.moves, tint(p, look.level), h, g), div$1().absolute().left(0).top(h).w_full().h(8 * g.step).bg(tint(p, look.level))]), ...state.accents.map(crest)]), "top", p)])]);
+	return band(s, [blocks(lowSea(columns), 66, front?.moves ?? false, alpha(p.accent, "33"), h - g.line, g), upTo(s, "tide-lit", [glide$1(div$1().id("tide-sea").absolute().left(0).top(-seaLift(s.energy, pace) * g.step).w(s.width).h(h).children([...layers(s, "tide-layer", (look) => [...water(seaFrames(columns, look.pace), look.moves, tint(p, look.level), h, g), div$1().absolute().left(0).top(h).w_full().h(8 * g.step).bg(tint(p, look.level))]), ...state.accents.map(crest)]), "top", p)])]);
 }
 /** The plane, nose to the right, around its middle: its body and tail, then its wings. */
 const BODY = [
@@ -10495,7 +10689,7 @@ function flight(s) {
 		duration: 900,
 		easing: "ease-in-out"
 	};
-	const trail = (id, height) => glide$1(div$1().id(id).absolute().left(-10 * z).top(y - height / 2).h(height).w(nose - 14 * z).child(painted(filled(), Background.linear_gradient(90, Background.stop(alpha(color, "10"), 0), Background.stop(alpha(color, "f0"), 1)))), "width", p);
+	const trail = (id, height) => glide$1(div$1().id(id).absolute().left(-10 * z).top(y - height / 2).h(height).w(nose - 14 * z).child(fade(color, "10", "f0")), "width", p);
 	const { body, wings } = planePaths(z);
 	const hull = level === "crit" ? p.crit : p.foreground;
 	const plane = glide$1(div$1().id("flight-plane").absolute().left(nose - (PLANE.width / 2 + 14.6) * z).top(y - PLANE.height / 2 * z).w(PLANE.width * z).h(PLANE.height * z).child(painted(body, hull)).child(painted(wings, level === "crit" ? mix(p.crit, "#000000", .25) : mix(p.foreground, p.accent, .5))), "left", p);
@@ -10506,7 +10700,7 @@ function flight(s) {
 			line(land.far, alpha(p.accent, "3d"), h),
 			line(land.near, alpha(p.accent, "6b"), h)
 		];
-	}), [div$1().id("flight-push").absolute().left(8 * z * kick).top(-4 * z * kick).w(w).h(h).transition("left", how).transition("top", how).child(trail("flight-trail", 2.8 * z)).child(div$1().id("flight-burst").absolute().top(0).left(0).size_full().opacity(kick).transition("opacity", how).child(trail("flight-flame", 6 * z))).child(plane)]);
+	}), { above: [div$1().id("flight-push").absolute().left(8 * z * kick).top(-4 * z * kick).w(w).h(h).transition("left", how).transition("top", how).child(trail("flight-trail", 2.8 * z)).child(div$1().id("flight-burst").absolute().top(0).left(0).size_full().opacity(kick).transition("opacity", how).child(trail("flight-flame", 6 * z))).child(plane)] });
 }
 /** One flame, as large as what it's in. */
 const TONGUE = PathBuilder.fill().move_to("0%", "100%").cubic_bezier_to("50%", "0%", "0%", "55%", "45%", "45%").cubic_bezier_to("100%", "100%", "62%", "45%", "100%", "55%").close().build();
@@ -10534,26 +10728,25 @@ function burner(w, h, z) {
 	for (let x = 5 * z; x < w; x += FLAME_STEP * z) path = path.move_to(x, h - 3 * z).line_to(x + 2 * z, h - 3 * z).line_to(x + 2 * z, h - z).line_to(x, h - z).close();
 	return path.build();
 }
-/** Three rows of flames that reach to the speed. `grow` makes them taller. */
-function fireRows(s, id, look, grow) {
-	const { width: w, height: h, energy, p } = s;
+/** Three rows of flames. `grow` makes them taller. Only those in sight are there: Herdr has to draw each. */
+function fireRows(s, look, grow) {
+	const { height: h, energy, p } = s;
 	const z = h / SIZE.band;
-	const end = w * s.fraction;
+	const end = s.width * reachOf(s) / z;
 	const colors = flameColors(p, look.level);
 	return [
 		0,
 		1,
 		2
-	].flatMap((row) => flames(row, w / z, look.pace).map((f, i) => {
-		const room = end - f.x * z;
+	].flatMap((row) => flames(row, end, look.pace).map((f, i) => {
 		const [low, high] = [f.low * grow * h, f.high * grow * h];
-		const flame = window.paint_path(TONGUE, colors[row]).absolute().bottom(0).left(0).w_full().h(low + (high - low) * .6);
+		const flame = window.paint_path(TONGUE, colors[row]).absolute().left((f.x - f.width / 2) * z).bottom(-h * grow * flameSink(f, end - f.x, energy, look.pace)).w(f.width * z).h(low + (high - low) * .6);
 		const [from, to] = i % 2 === 0 ? [low, high] : [high, low];
-		return glide$1(div$1().id(`${id}-${row}-${i}`).absolute().left((f.x - f.width / 2) * z).top(h * grow * flameSink(f, room, energy, look.pace)).w(f.width * z).h(h).child(look.moves && room > -12.6 * z ? flame.loop("height", {
+		return look.moves ? flame.loop("height", {
 			from,
 			to,
 			period: f.period
-		}) : flame), "top", p);
+		}) : flame;
 	}));
 }
 function fire(s) {
@@ -10571,14 +10764,14 @@ function fire(s) {
 		duration: 900,
 		easing: "ease-in"
 	});
+	const taller = div$1().id("fire-flare").absolute().top(0).left(0).size_full().opacity(rises ? 1 : 0).transition("opacity", {
+		duration: rises ? 170 : 900,
+		easing: rises ? "ease-out" : "ease-in-out"
+	}).children(flare === void 0 || look === null || look === void 0 ? [] : fireRows(s, look, 1 + .7 * flare.size));
 	return band(s, [
 		painted(burner(w, h, z), alpha(p.foreground, "22")),
 		...state.accents.flatMap((a) => Array.from({ length: sparksOf(a.size) }, (_, i) => spark(a, i))),
-		...layers(s, "fire-layer", (l) => fireRows(s, `flame-${l.pace}-${l.level}`, l, 1)),
-		div$1().id("fire-flare").absolute().top(0).left(0).size_full().opacity(rises ? 1 : 0).transition("opacity", {
-			duration: rises ? 170 : 900,
-			easing: rises ? "ease-out" : "ease-in-out"
-		}).children(flare === void 0 || look === null || look === void 0 ? [] : fireRows(s, "flare", look, 1 + .7 * flare.size))
+		upTo(s, "fire-lit", [...layers(s, "fire-layer", (l) => fireRows(s, l, 1)), taller], end > 0 ? Math.ceil(end + FLAME_STEP * z) : 0)
 	]);
 }
 function equalizer(s) {
@@ -10596,23 +10789,54 @@ function equalizer(s) {
 	}
 	const hit = state.accents.at(-1);
 	const rises = hit?.first === true;
+	const bar = (b, height) => div$1().absolute().left(b.x).bottom(0).w(b.width).h(height).rounded(2 * z).bg(color(b.at));
+	const lit = (look) => dancingBars(w, h, look.pace).filter((b) => b.at < reachOf(s)).map((b, i) => {
+		const el = bar(b, b.low + (b.high - b.low) * .6);
+		const [from, to] = i % 2 === 0 ? [b.low, b.high] : [b.high, b.low];
+		return look.moves ? el.loop("height", {
+			from,
+			to,
+			period: b.period
+		}) : el;
+	});
+	const under = dancingBars(w, h, pace).filter((b) => b.at < fraction);
+	const last = under.at(-1);
 	return band(s, [
 		painted(rest.build(), alpha(p.foreground, "2e")),
-		...layers(s, "eq-layer", (look) => dancingBars(w, h, look.pace).map((b, i) => {
-			const lit = b.at < fraction;
-			const bar = div$1().absolute().bottom(0).left(0).w_full().h(b.low + (b.high - b.low) * .6).rounded(2 * z).bg(color(b.at));
-			const [from, to] = i % 2 === 0 ? [b.low, b.high] : [b.high, b.low];
-			return glide$1(div$1().id(`eq-${look.pace}-${i}`).absolute().left(b.x).top(lit ? 0 : h).w(b.width).h(h).child(look.moves && lit ? bar.loop("height", {
-				from,
-				to,
-				period: b.period
-			}) : bar), "top", p);
-		})),
+		upTo(s, "eq-lit", layers(s, "eq-layer", lit), last === void 0 ? 0 : Math.ceil(last.x + last.width)),
 		div$1().id("eq-jump").absolute().left(0).top(rises ? .6 * (1 - hit.size) * h : h).size_full().transition("top", {
 			duration: rises ? 150 : 650,
 			easing: rises ? "ease-out" : "ease-in"
-		}).children(hit === void 0 ? [] : dancingBars(w, h, pace).filter((b) => b.at < fraction).map((b) => div$1().absolute().left(b.x).top(h - b.jump).w(b.width).h(b.jump).rounded(2 * z).bg(color(b.at))))
+		}).children(hit === void 0 ? [] : under.map((b) => bar(b, b.jump)))
 	]);
+}
+/** How bright near and far stars are, and how much a veil takes from those beyond the speed. */
+const SHADES = [
+	"ff",
+	"d0",
+	"a0"
+];
+const VEIL = "ba";
+function stars(s) {
+	const { width: w, height: h, p, state } = s;
+	const z = h / SIZE.band;
+	const g = {
+		font: 3.5 * z,
+		cell: 2.1 * z,
+		line: 4.55 * z,
+		step: .57 * z
+	};
+	const columns = Math.ceil(w / g.cell) + 1;
+	const sky = (look) => starRows(columns, look.pace).map(({ depth, list }, i) => blocks(list, STAR_MS[look.pace], look.moves, alpha(p.foreground, SHADES[depth]), (1.5 + 3.2 * i) * z, g));
+	const veil = glide$1(div$1().id("sky-veil").absolute().top(0).left(Math.round(w * s.fraction)).w(w).h(h).bg(alpha(over(s.behind, p.hover), VEIL)), "left", p);
+	const comet = (a) => div$1().id(`comet-${a.id}`).absolute().left(a.first ? -90 * z : w).top(h * (.15 + .5 * a.size)).w(90 * z).h((1.5 + 2 * a.size) * z).transition("left", {
+		duration: 900,
+		easing: "linear"
+	}).child(fade(p.foreground, "00", "f2"));
+	return band(s, [upTo(s, "sky-lit", layers(s, "sky-light", (look) => {
+		const color = tint(p, look.level);
+		return [fade(color, "00", "57"), div$1().absolute().right(0).top(0).w(2).h(h).bg(alpha(color, "e6"))];
+	})), ...state.accents.map(comet)], { under: [...layers(s, "sky", sky), veil] });
 }
 /** The moving look `style`; null for the plain bar. */
 function scene(style, s) {
@@ -10621,6 +10845,7 @@ function scene(style, s) {
 		case "flight": return flight(s);
 		case "fire": return fire(s);
 		case "equalizer": return equalizer(s);
+		case "stars": return stars(s);
 		default: return null;
 	}
 }
@@ -12200,7 +12425,10 @@ var Cockpit = class extends View {
 			note: this.note(),
 			setup: this.setupState(),
 			page,
-			scene: this.scene.show(energyOf(m.tape), m.tape.level, moves, Date.now()),
+			scene: this.scene.show({
+				...m.tape,
+				energy: energyOf(m.tape)
+			}, moves, Date.now()),
 			glideSpan,
 			hiddenSaver,
 			network: page === "network" ? this.network(cfg) : null,

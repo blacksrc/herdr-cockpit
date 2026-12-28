@@ -8,7 +8,7 @@ import { clamp } from "./format.ts";
 import type { Level } from "./model.ts";
 import { NEAR_LIMIT } from "./pace.ts";
 
-export type SpeedStyle = "bar" | "tide" | "flight" | "fire" | "equalizer";
+export type SpeedStyle = "bar" | "tide" | "flight" | "fire" | "equalizer" | "stars";
 
 export interface StyleInfo {
   id: SpeedStyle;
@@ -47,6 +47,12 @@ export const SPEED_STYLES: readonly StyleInfo[] = [
     name: "Equalizer",
     about:
       "Slim bars that dance as on a music player: green, then amber, then red. A finished request makes them all jump.",
+  },
+  {
+    id: "stars",
+    name: "Stars",
+    about:
+      "You fly through space. The faster you go, the longer the stars stretch. A finished request sends a comet past.",
   },
 ];
 
@@ -139,7 +145,7 @@ export interface Accent {
 }
 
 /** Looks an accent travels through. In the others it's a kick, which needs a moment to get there. */
-const PASSING: ReadonlySet<SpeedStyle> = new Set<SpeedStyle>(["tide"]);
+const PASSING: ReadonlySet<SpeedStyle> = new Set<SpeedStyle>(["tide", "stars"]);
 
 /**
  * How long an accent's first moment lasts, ms. Herdr glides from what was drawn
@@ -154,12 +160,16 @@ export interface SceneState {
   /** A change of pace or color fades from one layer to the other. */
   layers: readonly [SceneLook | null, SceneLook | null];
   front: 0 | 1;
+  /** How far along the scale the picture reaches, 0–1: to the speed, or to the one it still glides back from. */
+  reach: number;
   /** Oldest first. */
   accents: readonly Accent[];
 }
 
 /** How long one layer takes to fade into the other. */
 export const FADE_MS = 450;
+/** A glide back from a higher speed is over after this long. */
+const BACK_MS = 700;
 /** An accent is over after this long. */
 const ACCENT_MS = 2600;
 /** A request that finished longer ago than this gets no accent: it was only read late. */
@@ -170,6 +180,9 @@ export class SceneMemory {
   private readonly layers: [SceneLook | null, SceneLook | null] = [null, null];
   private front: 0 | 1 = 0;
   private turnedAt = 0;
+  private fraction = 0;
+  private reach = 0;
+  private fellAt = 0;
   private accents: Accent[] = [];
   /** The recent requests at the last look; null before the first. */
   private known: ReadonlySet<number> | null = null;
@@ -198,8 +211,17 @@ export class SceneMemory {
     this.accents = this.accents.map((a) => ({ ...a, first: false }));
   }
 
-  /** What to draw now. */
-  show(energy: number, level: Level, moves: boolean, now: number): SceneState {
+  /** What to draw now, at this energy, this far along the scale. */
+  show(
+    speed: { energy: number; fraction: number; level: Level },
+    moves: boolean,
+    now: number,
+  ): SceneState {
+    const { energy, fraction, level } = speed;
+    if (now - this.fellAt > BACK_MS) this.reach = this.fraction;
+    if (fraction < this.fraction) this.fellAt = now;
+    this.fraction = fraction;
+    this.reach = Math.max(this.reach, fraction);
     const was = this.layers[this.front];
     const next: SceneLook = { pace: paceOf(energy, was?.pace ?? null), level, moves };
     if (was === null) {
@@ -212,23 +234,30 @@ export class SceneMemory {
       this.layers[this.front === 0 ? 1 : 0] = null;
     }
     this.accents = moves ? this.accents.filter((a) => now - a.since < ACCENT_MS) : [];
-    return { layers: [...this.layers], front: this.front, accents: this.accents };
+    const { front, reach, accents } = this;
+    return { layers: [...this.layers], front, reach, accents };
   }
 }
 
 /** One layer and no accents: for a picture that only shows what a look is like. */
 export function sampleState(moves: boolean): SceneState {
-  return { layers: [{ pace: 1, level: "ok", moves }, null], front: 0, accents: [] };
+  return { layers: [{ pace: 1, level: "ok", moves }, null], front: 0, reach: 0, accents: [] };
 }
 
 // ---- pictures made of blocks ------------------------------------------------
 
-/** An eighth of a line to a whole one, from Geist Mono, which Herdr brings along. */
-const BLOCKS = "▁▂▃▄▅▆▇█";
+// Herdr stops a drawing that takes more than about 50 ms, so lists of frames are
+// made with as little work as possible, and only once.
 
-function block(level: number): string {
-  return level <= 0 ? " " : (BLOCKS[Math.min(8, level) - 1] ?? " ");
-}
+/** Nothing, then an eighth of a line to a whole one, from Geist Mono, which Herdr brings along. */
+const BLOCKS = " ▁▂▃▄▅▆▇█";
+/** The same for two lines on top of each other, 0 to 16: the lower one, the upper one, and its foam. */
+const LOW = `${BLOCKS}████████`;
+const HIGH = `        ${BLOCKS}`;
+const FOAM = `          ${BLOCKS.slice(2)}`;
+
+const text = (levels: readonly number[], blocks: string): string =>
+  levels.map((l) => blocks.charAt(l)).join("");
 
 /** Two lines of blocks on top of each other, 16 steps high: a string a frame for each. */
 export interface BlockFrames {
@@ -238,31 +267,55 @@ export interface BlockFrames {
   foam: string[];
 }
 
-function pushLevels(out: BlockFrames, levels: readonly number[]): void {
-  out.low.push(levels.map(block).join(""));
-  out.high.push(levels.map((l) => block(l - 8)).join(""));
-  out.foam.push(levels.map((l) => (l >= 10 ? block(l - 8) : " ")).join(""));
-}
-
 const TAU = Math.PI * 2;
 
-/** A ring of levels that rolls to the left, a column every `every` frames, seen `columns` wide. */
-function roll(ring: readonly number[], every: number, columns: number): string[] {
-  return Array.from({ length: ring.length * every }, (_, k) => {
-    const from = Math.floor(k / every);
-    return Array.from({ length: columns }, (__, x) =>
-      block(ring[(x + from) % ring.length] ?? 0),
-    ).join("");
+const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
+
+/** Numbers from 0 to 1 that look random, the same ones each time. */
+function dice(seed: number): () => number {
+  let at = seed;
+  return () => {
+    at = (at * 16_807) % 2_147_483_647;
+    return at / 2_147_483_647;
+  };
+}
+
+/** A ring of levels that rolls to the left, `by` columns every `every` frames, seen `columns` wide. */
+function roll(ring: readonly number[], by: number, every: number, columns: number): string[] {
+  const once = text(ring, BLOCKS);
+  const line = once.repeat(Math.ceil(columns / ring.length) + 1);
+  const round = ring.length * every;
+  return Array.from({ length: round / gcd(round, by) }, (_, k) => {
+    const from = Math.floor((k * by) / every) % ring.length;
+    return line.slice(from, from + columns);
   });
+}
+
+/** A ring of levels, 0 to 8, by how far round it they are. */
+function ringOf(length: number, height: (angle: number) => number): number[] {
+  return Array.from({ length }, (_, i) => clamp(Math.round(height((TAU * i) / length)), 0, 8));
+}
+
+/** Makes a list of frames once for each width and pace, and keeps it. */
+function kept<T>(make: (columns: number, pace: Pace) => T): (columns: number, pace?: Pace) => T {
+  const made = new Map<string, T>();
+  return (columns, pace = 0) => {
+    const key = `${columns} ${pace}`;
+    let frames = made.get(key);
+    if (frames === undefined) {
+      frames = make(columns, pace);
+      made.set(key, frames);
+    }
+    return frames;
+  };
 }
 
 // ---- Tide -------------------------------------------------------------------
 
-/** How long each of the sea's frames shows, and how many make a round. */
+/** How long each of the sea's frames shows. */
 export const SEA_MS = 66;
-const SEA_FRAMES = 120;
-/** How many swells pass in a round at each pace. */
-const SEA_LAPS = [2, 3, 5] as const;
+/** How many frames a swell takes to come round again, at each pace. */
+const SEA_ROUND = [60, 40, 24] as const;
 /** The energy each pace's sea is made for; the picture glides up and down for what's between. */
 const SEA_ENERGY = [0.2, 0.62, 1] as const;
 
@@ -276,43 +329,51 @@ export function seaLift(energy: number, pace: Pace): number {
   return seaMiddle(energy) - seaMiddle(SEA_ENERGY[pace]);
 }
 
-/** The sea's surface above its middle at a column, `t` of the way through a round. */
-function swell(column: number, t: number, laps: number): number {
-  const u = column / 51;
-  return (
-    0.95 * Math.sin(TAU * (u * 1.4 - t * laps)) +
-    0.5 * Math.sin(TAU * (u * 3.2 - t * laps * 2) + 1.3) +
-    0.35 * Math.sin(TAU * (u * 0.9 + t * laps) + 0.4)
-  );
-}
-
-function rollingSea(columns: number, laps: number, middle: number, height: number): BlockFrames {
+/**
+ * Three swells on top of each other: a long one and a short, twice as fast one
+ * that go right, and a low one that comes back. Each is split into what depends
+ * on the column and what depends on the time, sin(a − b) = sin a · cos b − cos a · sin b,
+ * so that a column of a frame takes four products and no sine.
+ */
+function rollingSea(columns: number, round: number, middle: number, height: number): BlockFrames {
+  const [a, b, c, d]: [number[], number[], number[], number[]] = [[], [], [], []];
+  for (let x = 0; x < columns; x++) {
+    const u = (TAU * x) / 51;
+    const [long, short, back] = [u * 1.4, u * 3.2 + 1.3, u * 0.9 + 0.4];
+    a.push(height * (0.95 * Math.sin(long) + 0.35 * Math.sin(back)));
+    b.push(height * (0.35 * Math.cos(back) - 0.95 * Math.cos(long)));
+    c.push(height * 0.5 * Math.sin(short));
+    d.push(height * -0.5 * Math.cos(short));
+  }
   const out: BlockFrames = { low: [], high: [], foam: [] };
-  for (let k = 0; k < SEA_FRAMES; k++) {
-    const levels = Array.from({ length: columns }, (_, x) =>
-      clamp(Math.round(middle + height * swell(x, k / SEA_FRAMES, laps)), 1, 16),
-    );
-    pushLevels(out, levels);
+  for (let k = 0; k < round; k++) {
+    const t = (TAU * k) / round;
+    const [c1, s1, c2, s2] = [Math.cos(t), Math.sin(t), Math.cos(2 * t), Math.sin(2 * t)];
+    let [low, high, foam] = ["", "", ""];
+    for (let x = 0; x < columns; x++) {
+      const at = middle + (a[x] ?? 0) * c1 + (b[x] ?? 0) * s1 + (c[x] ?? 0) * c2 + (d[x] ?? 0) * s2;
+      const level = at < 1 ? 1 : at > 16 ? 16 : Math.round(at);
+      low += LOW.charAt(level);
+      high += HIGH.charAt(level);
+      foam += FOAM.charAt(level);
+    }
+    out.low.push(low);
+    out.high.push(high);
+    out.foam.push(foam);
   }
   return out;
 }
 
-const seas = new Map<string, BlockFrames>();
+/** The sea at a pace, `columns` wide. */
+export const seaFrames = kept((columns, pace) => {
+  const energy = SEA_ENERGY[pace];
+  return rollingSea(columns, SEA_ROUND[pace], seaMiddle(energy), 1 + 2 * energy);
+});
 
-/** The sea at a pace, `columns` wide; or "rest", the low one beyond the speed. */
-export function seaFrames(columns: number, pace: Pace | "rest"): BlockFrames {
-  const key = `${columns} ${pace}`;
-  let sea = seas.get(key);
-  if (sea === undefined) {
-    const energy = pace === "rest" ? 0 : SEA_ENERGY[pace];
-    sea =
-      pace === "rest"
-        ? rollingSea(columns, SEA_LAPS[0], 2.4, 0.6)
-        : rollingSea(columns, SEA_LAPS[pace], seaMiddle(energy), 1 + 2 * energy);
-    seas.set(key, sea);
-  }
-  return sea;
-}
+const LOW_SEA = ringOf(60, (a) => 2.4 + 0.6 * Math.sin(2 * a) + 0.4 * Math.sin(5 * a + 1.3));
+
+/** The low sea beyond the speed, that rolls to the right like the rest of it. */
+export const lowSea = kept((columns) => roll(LOW_SEA, 1, 2, columns).toReversed());
 
 /** How many columns the big wave takes. */
 export const CREST_COLUMNS = 17;
@@ -322,15 +383,13 @@ export const CREST_COLUMNS = 17;
  * over the sea. Its sides go down under the surface, so no edge shows.
  */
 export function seaCrest(size: number, pace: Pace): BlockFrames {
-  const out: BlockFrames = { low: [], high: [], foam: [] };
   const foot = seaMiddle(SEA_ENERGY[pace]) - 5;
   const rise = 5 + 9 * size;
   const mid = (CREST_COLUMNS - 1) / 2;
   const levels = Array.from({ length: CREST_COLUMNS }, (_, x) =>
     clamp(Math.round(foot + rise * Math.exp(-(((x - mid) / 4.2) ** 2))), 0, 16),
   );
-  pushLevels(out, levels);
-  return out;
+  return { low: [text(levels, LOW)], high: [text(levels, HIGH)], foam: [text(levels, FOAM)] };
 }
 
 // ---- Flight -----------------------------------------------------------------
@@ -348,39 +407,23 @@ export interface Landscape {
   clouds: string[];
 }
 
-const hills = (height: (angle: number) => number): number[] =>
-  Array.from({ length: LAND }, (_, i) => clamp(Math.round(height((TAU * i) / LAND)), 0, 8));
-
-const NEAR = hills((a) => 2.4 + 1.5 * Math.sin(3 * a) + Math.sin(7 * a + 1));
-const FAR = hills((a) => 4.8 + 1.8 * Math.sin(2 * a + 1) + 1.2 * Math.sin(5 * a));
+const NEAR = ringOf(LAND, (a) => 2.4 + 1.5 * Math.sin(3 * a) + Math.sin(7 * a + 1));
+const FAR = ringOf(LAND, (a) => 4.8 + 1.8 * Math.sin(2 * a + 1) + 1.2 * Math.sin(5 * a));
 const CLOUD = [0, 0, 2, 3, 4, 3, 2] as const;
 const CLOUDS = Array.from({ length: LAND }, (_, i) => CLOUD[i % 23] ?? 0);
 
-const lands = new Map<number, Landscape>();
-
 /** What the plane flies over, `columns` wide. */
-export function landscape(columns: number): Landscape {
-  let land = lands.get(columns);
-  if (land === undefined) {
-    land = {
-      near: roll(NEAR, 1, columns),
-      far: roll(FAR, 2, columns),
-      clouds: roll(CLOUDS, 3, columns),
-    };
-    lands.set(columns, land);
-  }
-  return land;
-}
+export const landscape = kept((columns): Landscape => ({
+  near: roll(NEAR, 1, 1, columns),
+  far: roll(FAR, 1, 2, columns),
+  clouds: roll(CLOUDS, 1, 3, columns),
+}));
 
 // ---- Fire -------------------------------------------------------------------
 
 /** How each flame (and each bar) dances: its period in ms, and how high it gets, 0–1. The same ones each time. */
 const DANCE: readonly { period: number; reach: number }[] = (() => {
-  let seed = 11;
-  const random = () => {
-    seed = (seed * 16_807) % 2_147_483_647;
-    return seed / 2_147_483_647;
-  };
+  const random = dice(11);
   return Array.from({ length: 120 }, () => ({
     period: Math.round(450 + 900 * random()),
     reach: 0.35 + 0.65 * random(),
@@ -410,11 +453,11 @@ export interface Flame {
   period: number;
 }
 
-/** A row of flames over `width` px: 0 at the back, 2 in front. */
+/** The flames of a row, 0 at the back and 2 in front, up to `width` px. */
 export function flames(row: 0 | 1 | 2, width: number, pace: Pace): Flame[] {
   const { size, offset, width: wide } = FLAME_ROWS[row];
   const out: Flame[] = [];
-  for (let i = 0; i * FLAME_STEP + offset < width + wide / 2; i++) {
+  for (let i = 0; i * FLAME_STEP + offset < width; i++) {
     const { period, reach } = DANCE[(i + row * 37) % DANCE.length] ?? { period: 900, reach: 0.7 };
     const high = size * FLAMES_TO[pace] * (0.5 + 0.5 * reach);
     out.push({
@@ -429,12 +472,11 @@ export function flames(row: 0 | 1 | 2, width: number, pace: Pace): Flame[] {
 }
 
 /**
- * How far a flame is sunk into the burner, parts of the picture's height: less
- * speed than its pace has at most, the last ones before the speed (`room` px
- * away), and all of it beyond.
+ * How far a flame is sunk into the burner, parts of the picture's height: with
+ * less speed than its pace has at most, and near the end of the fire, `room` px
+ * away.
  */
 export function flameSink(flame: Flame, room: number, energy: number, pace: Pace): number {
-  if (room <= 0) return 1;
   const less = Math.max(0, FLAMES_TO[pace] - (0.4 + 0.6 * Math.min(1, energy)));
   const edge = 0.38 * (1 - clamp(room / 30, 0, 1));
   return (0.7 * (less / FLAMES_TO[pace]) + edge) * flame.high;
@@ -491,3 +533,65 @@ export function dancingBars(width: number, height: number, pace: Pace): DancingB
     };
   });
 }
+
+// ---- Stars ------------------------------------------------------------------
+
+/** How long each frame of the stars shows, at each pace. */
+export const STAR_MS = [50, 45, 36] as const;
+
+/** Near, in between, or far: the nearer, the brighter, faster and longer. */
+export type Depth = 0 | 1 | 2;
+
+/**
+ * The rows of stars from the top down: how deep in space each is, and after how
+ * many columns it comes round again. All of those divide by 12, so that few
+ * frames are enough.
+ */
+const STAR_ROWS: readonly { depth: Depth; ring: number }[] = [
+  { depth: 2, ring: 60 },
+  { depth: 0, ring: 108 },
+  { depth: 1, ring: 84 },
+  { depth: 2, ring: 72 },
+  { depth: 1, ring: 96 },
+  { depth: 0, ring: 132 },
+  { depth: 2, ring: 48 },
+  { depth: 1, ring: 72 },
+  { depth: 0, ring: 96 },
+  { depth: 2, ring: 84 },
+];
+/** Stars in a round of a row at each depth, and how thick they are, in eighths of a line. */
+const STAR_COUNT = [1, 2, 3] as const;
+const STAR_THICK = [4, 2, 2] as const;
+/** How long a star stretches, in columns, and how many quarters of a column it moves a frame: by pace, then depth. */
+const STAR_LENGTH = [
+  [4, 2, 1],
+  [8, 4, 2],
+  [12, 7, 3],
+] as const;
+const STAR_SPEED = [
+  [4, 2, 1],
+  [8, 4, 2],
+  [12, 6, 3],
+] as const;
+
+export interface StarRow {
+  depth: Depth;
+  /** The row's frames: stars that fly to the left. */
+  list: string[];
+}
+
+/** The rows of stars, `columns` wide. */
+export const starRows = kept((columns, pace): StarRow[] => {
+  const random = dice(5);
+  return STAR_ROWS.map(({ depth, ring }) => {
+    const cells = Array.from({ length: ring }, () => 0);
+    const count = STAR_COUNT[depth];
+    const share = ring / count;
+    for (let i = 0; i < count; i++) {
+      // Each in its own part of the ring, with room for its longest.
+      const from = Math.floor(share * i + random() * (share - STAR_LENGTH[2][depth] - 2));
+      for (let k = 0; k < STAR_LENGTH[pace][depth]; k++) cells[from + k] = STAR_THICK[depth];
+    }
+    return { depth, list: roll(cells, STAR_SPEED[pace][depth], 4, columns) };
+  });
+});
