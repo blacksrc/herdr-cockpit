@@ -168,7 +168,8 @@ export type Place = readonly [x: number, y: number];
 /**
  * Takes what's in it from one place to the next, px to the right and down, at
  * the look's pace; still, it stays at the first one. Spaces push it to the
- * right as in a film, and lines push it down.
+ * right as in a film, by steps of `grain`, and lines push it down: a line is a
+ * whole number of px high, so there it goes by whole ones.
  */
 export function wander(
   s: SceneSpec,
@@ -176,29 +177,30 @@ export function wander(
   { places, beat, grain = 1 }: { places: readonly Place[]; beat: Beat; grain?: number },
   el: NativeElement,
 ): NativeElement {
-  const unit = (grain * s.height) / SIZE.band;
+  const z = s.height / SIZE.band;
+  const line = Math.max(1, Math.round(z));
   const xs = places.map(([x]) => Math.round(x / grain));
-  const ys = places.map(([, y]) => Math.round(y / grain));
+  const ys = places.map(([, y]) => Math.round((y * z) / line));
   const [left, top] = [Math.min(...xs), Math.min(...ys)];
   const down = div().flex_none().w(1);
   return (
     v_flex()
       .absolute()
-      .left(left * unit)
+      .left(left * grain * z)
       // A text without a line break is one line high too.
-      .top((top - 1) * unit)
+      .top((top - 1) * line)
       .child(
         look.moves
           ? down
               .font_family(MONO)
               .text_size(1)
-              .line_height(`${unit}px`)
+              .line_height(`${line}px`)
               .whitespace_nowrap()
               .frames(
                 ys.map((y) => `${"\n".repeat(y - top)} `),
                 beat[look.pace],
               )
-          : down.h(((ys[0] ?? 0) - top + 1) * unit),
+          : down.h(((ys[0] ?? 0) - top + 1) * line),
       )
       .child(
         h_flex()
@@ -206,7 +208,7 @@ export function wander(
             push(
               look,
               beat,
-              unit,
+              grain * z,
               xs.map((x) => x - left),
             ),
           )

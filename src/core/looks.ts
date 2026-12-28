@@ -2,6 +2,7 @@
 // picture (src/ui/looks/): where things are. Lengths are px in a picture 36 px high.
 
 import { dice } from "./dice.ts";
+import { clamp } from "./format.ts";
 import type { Accent } from "./scenes.ts";
 
 // ---- City -------------------------------------------------------------------
@@ -133,5 +134,51 @@ export function feast({ id, size }: Pick<Accent, "id" | "size">, x: number): Cru
     at: Math.round(420 * chance()),
     bubble: i % 3 === 2,
     size: 0.7 + 0.5 * chance(),
+  }));
+}
+
+// ---- Popcorn ----------------------------------------------------------------
+
+/** The pan's bottom, px from the top; what's in it is above, and the fire below. */
+export const PAN = 29.6;
+/** From one column of the heap to the next, and how high a whole one is. */
+export const COLUMN = 17;
+export const COLUMN_HIGH = 34;
+/** So many pictures take the corn in a column through one hop; there are two columns, for neighbors. */
+export const HOPS = 10;
+/** So many pictures turn a piece in the air once, in each color: plain, caramel and chili. */
+export const SPINS = 8;
+
+/** How high the heap is so far behind its end, at this energy: it slopes down to it. */
+export function heapAt(behind: number, energy: number): number {
+  if (energy <= 0) return 0;
+  const high = 5 + 12 * Math.min(1, energy);
+  const slope = clamp((behind + 4) / 50, 0, 1);
+  return high * slope * (2 - slope) + (slope > 0.4 ? 1.5 * Math.sin(behind / 11) : 0);
+}
+
+/** Something that flies up out of the heap: from where and how far aside, how high, for how long and when, ms. */
+export interface Pop {
+  /** How far behind the heap's end. */
+  behind: number;
+  aside: number;
+  high: number;
+  at: number;
+  /** Half of its flight. */
+  ms: number;
+}
+
+/** What a finished request throws up out of a heap this long, more for a bigger one. */
+export function pops({ id, size }: Pick<Accent, "id" | "size">, long: number): Pop[] {
+  const chance = dice((id % 2_147_483_000) + 1);
+  chance();
+  const count = 5 + Math.round(8 * size);
+  const over = Math.max(20, long - 20);
+  return Array.from({ length: count }, (_, i) => ({
+    behind: 10 + over * ((i + chance()) / count),
+    aside: 34 * (chance() - 0.5),
+    high: 19 + 9 * size * chance(),
+    at: Math.round(240 * chance()),
+    ms: Math.round(300 + 100 * chance()),
   }));
 }

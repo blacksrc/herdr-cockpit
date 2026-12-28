@@ -8,11 +8,20 @@ import type { Drawings } from "./shared.ts";
 import { AQUARIUM } from "./aquarium.ts";
 import { CITY } from "./city.ts";
 import { HAMSTER } from "./hamster.ts";
+import { POPCORN } from "./popcorn.ts";
 import { RACE } from "./race.ts";
 import { SNAKE } from "./snake.ts";
 import { TRAIN } from "./train.ts";
 
-const DRAWINGS: Drawings = { ...SNAKE, ...HAMSTER, ...RACE, ...CITY, ...TRAIN, ...AQUARIUM };
+const DRAWINGS: Drawings = {
+  ...SNAKE,
+  ...HAMSTER,
+  ...RACE,
+  ...CITY,
+  ...TRAIN,
+  ...AQUARIUM,
+  ...POPCORN,
+};
 
 const out = fileURLToPath(new URL("../mods/cockpit/looks/", import.meta.url));
 mkdirSync(out, { recursive: true });

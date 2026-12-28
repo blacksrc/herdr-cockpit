@@ -134,6 +134,10 @@ item.
       and they dash for it. Near the limit a shadow goes to and fro, and past it a shark is
       behind the first fish, and the others get out of its way. With nobody at work the fish
       sleeps on the bottom;
+    - Popcorn: a pan with corn in it, over gas flames that burn up to the speed. So far it's a
+      heap of popcorn, higher at more speed, and now and then a piece pops out; for a request
+      many do. Near the limit it's caramel, and past it hot chili, that jumps out ahead of the
+      heap. With nobody at work the pan is cold, and a piece of popcorn sleeps in it;
     - Bar: a plain 10px tape.
 
     The motion has three paces (it's faster from 40% and from 85% of the limit), and stops 8

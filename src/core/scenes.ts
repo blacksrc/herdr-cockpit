@@ -23,7 +23,8 @@ export type SpeedStyle =
   | "race"
   | "city"
   | "train"
-  | "aquarium";
+  | "aquarium"
+  | "popcorn";
 
 export interface StyleInfo {
   id: SpeedStyle;
@@ -116,6 +117,12 @@ export const SPEED_STYLES: readonly StyleInfo[] = [
     name: "Aquarium",
     about:
       "More speed, more fish. A finished request drops food, and they all dash for it. Near the speed limit you see a shadow. Past it comes the shark.",
+  },
+  {
+    id: "popcorn",
+    name: "Popcorn",
+    about:
+      "The heap grows with your speed, and every finished request is a big pop. Near the speed limit it is caramel. Past it hot chili, and it jumps out of the pan.",
   },
 ];
 
@@ -358,21 +365,37 @@ export function sampleState(moves: boolean): SceneState {
   };
 }
 
+/** A part of a glide: when it begins, and how long it takes, ms. */
+export interface Span {
+  delay: number;
+  duration: number;
+}
+
 /**
- * How long a glide takes from its start to a place on its way, ms. It's the
- * spring of `follow` in src/ui/parts.ts, that never swings over: after a time of
- * `a · response / 2π`, `(1 + a) · e^-a` of the way is left.
+ * The part of a glide that's spent between two places; null when it doesn't get
+ * there. It's the spring of `follow` in src/ui/parts.ts, that never swings over:
+ * after a time of `a · response / 2π`, `(1 + a) · e^-a` of the way is left.
  */
-export function passesAt(place: number, from: number, to: number, response: number): number {
-  if (from === to) return 0;
-  const left = clamp(1 - (place - from) / (to - from), 0.02, 1);
-  let [low, high] = [0, 6];
-  for (let i = 0; i < 12; i++) {
-    const a = (low + high) / 2;
-    if ((1 + a) * Math.exp(-a) > left) low = a;
-    else high = a;
-  }
-  return Math.round((low * response) / (2 * Math.PI));
+export function passing(
+  places: readonly [number, number],
+  { from, to, response }: { from: number; to: number; response: number },
+): Span | null {
+  if (from === to) return null;
+  const parts = places.map((at) => (at - from) / (to - from));
+  const [first, last] = [Math.min(...parts), Math.max(...parts)];
+  if (last <= 0 || first >= 1) return null;
+  const after = (part: number): number => {
+    // The last bit of a spring takes forever.
+    const left = 1 - clamp(part, 0, 0.98);
+    let [low, high] = [0, 6];
+    for (let i = 0; i < 12; i++) {
+      const a = (low + high) / 2;
+      if ((1 + a) * Math.exp(-a) > left) low = a;
+      else high = a;
+    }
+    return Math.round((low * response) / (2 * Math.PI));
+  };
+  return { delay: after(first), duration: after(last) - after(first) };
 }
 
 // ---- where water ends -------------------------------------------------------

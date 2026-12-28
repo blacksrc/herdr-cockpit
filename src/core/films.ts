@@ -1,7 +1,17 @@
 // The pictures of the speed bar's looks that are drawn ahead: art/ draws them
 // and `pnpm build` writes them to mods/cockpit/looks/, src/ui/films.ts plays them.
 
-import { EVENINGS, FISH_KINDS, HOUSES, REEF, TAILS } from "./looks.ts";
+import {
+  COLUMN,
+  COLUMN_HIGH,
+  EVENINGS,
+  FISH_KINDS,
+  HOPS,
+  HOUSES,
+  REEF,
+  SPINS,
+  TAILS,
+} from "./looks.ts";
 
 /** Poses side by side in one drawing. Lengths are px in a picture 36 px high. */
 export interface Film {
@@ -34,6 +44,16 @@ const WHEEL = {
   x: 17,
   y: 18,
   parts: { spokes: "tint", body: "own", rim: "tint" },
+} as const;
+
+/** A column of the popcorn, a little wider than the way to the next one, with 0, 0 at its top left. */
+const HEAP = {
+  width: COLUMN + 11,
+  height: COLUMN_HIGH + 8,
+  x: 3,
+  y: 8,
+  poses: HOPS * 2,
+  parts: { corn: "own" },
 } as const;
 
 export const FILMS = {
@@ -181,6 +201,14 @@ export const FILMS = {
   reef: { width: REEF + 2, height: 24, x: 1, y: -12, poses: 12, parts: { bottom: "own" } },
   bubbles: { width: 10, height: 36, x: 5, y: 34, poses: 8, parts: { bubbles: "tint" } },
   bubble: { width: 8, height: 8, x: 4, y: 4, poses: 1, parts: { bubble: "tint" } },
+  // The Popcorn look's heap, from its top down, and what flies out of it.
+  heap: HEAP,
+  "heap-caramel": HEAP,
+  "heap-chili": HEAP,
+  corn: { width: 12, height: 12, x: 6, y: 6, poses: SPINS * 3, parts: { corn: "own" } },
+  "corn-asleep": { width: 18, height: 17, x: 9, y: 9, poses: 1, parts: { corn: "own" } },
+  kernels: { width: 46, height: 11, x: 2, y: 10, poses: 7, parts: { corn: "own" } },
+  burner: { width: 48, height: 6, x: 0, y: 6, poses: 8, parts: { fire: "tint" } },
   zz: { width: 14, height: 14, x: 1, y: 12, poses: 1, parts: { letters: "tint" } },
 } as const satisfies Record<string, Film>;
 

@@ -9,6 +9,7 @@ import type { Accent, Pace, SceneLook } from "../../core/scenes.ts";
 import { fileOf, film, leap, roll, shine, wander, type Beat, type Place } from "../films.ts";
 import { follow } from "../parts.ts";
 import {
+  asItPasses,
   band,
   hills,
   HILLS,
@@ -18,7 +19,6 @@ import {
   softly,
   tint,
   veil,
-  waitAt,
   type SceneSpec,
 } from "../scene-parts.ts";
 import { alpha, isLight, mix } from "../theme.ts";
@@ -145,7 +145,7 @@ export function aquarium(s: SceneSpec): NativeElement {
       );
     return p.glide > 0
       ? el
-          .transition("opacity", { delay: waitAt(s, f.x + 24), duration: 300 })
+          .transition("opacity", asItPasses(s, f.x + 14, f.x + 34))
           .transition("top", { duration: 600, easing: "ease-out" })
       : el;
   };

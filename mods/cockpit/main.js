@@ -2353,6 +2353,11 @@ const SPEED_STYLES = [
 		id: "aquarium",
 		name: "Aquarium",
 		about: "More speed, more fish. A finished request drops food, and they all dash for it. Near the speed limit you see a shadow. Past it comes the shark."
+	},
+	{
+		id: "popcorn",
+		name: "Popcorn",
+		about: "The heap grows with your speed, and every finished request is a big pop. Near the speed limit it is caramel. Past it hot chili, and it jumps out of the pan."
 	}
 ];
 function styleInfo(style) {
@@ -2542,20 +2547,29 @@ function sampleState(moves) {
 	};
 }
 /**
-* How long a glide takes from its start to a place on its way, ms. It's the
-* spring of `follow` in src/ui/parts.ts, that never swings over: after a time of
-* `a · response / 2π`, `(1 + a) · e^-a` of the way is left.
+* The part of a glide that's spent between two places; null when it doesn't get
+* there. It's the spring of `follow` in src/ui/parts.ts, that never swings over:
+* after a time of `a · response / 2π`, `(1 + a) · e^-a` of the way is left.
 */
-function passesAt(place, from, to, response) {
-	if (from === to) return 0;
-	const left = clamp(1 - (place - from) / (to - from), .02, 1);
-	let [low, high] = [0, 6];
-	for (let i = 0; i < 12; i++) {
-		const a = (low + high) / 2;
-		if ((1 + a) * Math.exp(-a) > left) low = a;
-		else high = a;
-	}
-	return Math.round(low * response / (2 * Math.PI));
+function passing(places, { from, to, response }) {
+	if (from === to) return null;
+	const parts = places.map((at) => (at - from) / (to - from));
+	const [first, last] = [Math.min(...parts), Math.max(...parts)];
+	if (last <= 0 || first >= 1) return null;
+	const after = (part) => {
+		const left = 1 - clamp(part, 0, .98);
+		let [low, high] = [0, 6];
+		for (let i = 0; i < 12; i++) {
+			const a = (low + high) / 2;
+			if ((1 + a) * Math.exp(-a) > left) low = a;
+			else high = a;
+		}
+		return Math.round(low * response / (2 * Math.PI));
+	};
+	return {
+		delay: after(first),
+		duration: after(last) - after(first)
+	};
 }
 /** Where on the last wave its crest is, 0 at its back to 1 at its end. */
 const CREST = .4;
@@ -11383,6 +11397,29 @@ function feast({ id, size }, x) {
 		size: .7 + .5 * chance()
 	}));
 }
+/** The pan's bottom, px from the top; what's in it is above, and the fire below. */
+const PAN = 29.6;
+/** How high the heap is so far behind its end, at this energy: it slopes down to it. */
+function heapAt(behind, energy) {
+	if (energy <= 0) return 0;
+	const high = 5 + 12 * Math.min(1, energy);
+	const slope = clamp((behind + 4) / 50, 0, 1);
+	return high * slope * (2 - slope) + (slope > .4 ? 1.5 * Math.sin(behind / 11) : 0);
+}
+/** What a finished request throws up out of a heap this long, more for a bigger one. */
+function pops({ id, size }, long) {
+	const chance = dice(id % 2147483e3 + 1);
+	chance();
+	const count = 5 + Math.round(8 * size);
+	const over = Math.max(20, long - 20);
+	return Array.from({ length: count }, (_, i) => ({
+		behind: 10 + over * ((i + chance()) / count),
+		aside: 34 * (chance() - .5),
+		high: 19 + 9 * size * chance(),
+		at: Math.round(240 * chance()),
+		ms: Math.round(300 + 100 * chance())
+	}));
+}
 
 // src/core/films.ts
 /** The snake's waves: how long one is, and how many poses it takes to move on by as much. */
@@ -11414,6 +11451,15 @@ const WHEEL = {
 		body: "own",
 		rim: "tint"
 	}
+};
+/** A column of the popcorn, a little wider than the way to the next one, with 0, 0 at its top left. */
+const HEAP = {
+	width: 17 + 11,
+	height: 34 + 8,
+	x: 3,
+	y: 8,
+	poses: 10 * 2,
+	parts: { corn: "own" }
 };
 const FILMS = {
 	"snake-body": {
@@ -11787,6 +11833,41 @@ const FILMS = {
 		poses: 1,
 		parts: { bubble: "tint" }
 	},
+	heap: HEAP,
+	"heap-caramel": HEAP,
+	"heap-chili": HEAP,
+	corn: {
+		width: 12,
+		height: 12,
+		x: 6,
+		y: 6,
+		poses: 8 * 3,
+		parts: { corn: "own" }
+	},
+	"corn-asleep": {
+		width: 18,
+		height: 17,
+		x: 9,
+		y: 9,
+		poses: 1,
+		parts: { corn: "own" }
+	},
+	kernels: {
+		width: 46,
+		height: 11,
+		x: 2,
+		y: 10,
+		poses: 7,
+		parts: { corn: "own" }
+	},
+	burner: {
+		width: 48,
+		height: 6,
+		x: 0,
+		y: 6,
+		poses: 8,
+		parts: { fire: "tint" }
+	},
 	zz: {
 		width: 14,
 		height: 14,
@@ -11850,7 +11931,7 @@ function band(s, picture) {
 * comes at the end of it: at low speeds that's still in sight while the edge is
 * already left of the picture, so `width` can be less than nothing.
 */
-function upTo$1(s, id, width, picture) {
+function upTo$2(s, id, width, picture) {
 	const { width: w, height: h, p } = s;
 	const out = 80 * (h / SIZE.band);
 	return follow(div$1().id(id).absolute().top(0).left(-out).w(Math.max(0, out + width)).h(h).overflow_hidden().child(div$1().absolute().top(0).left(out).w(w).h(h).children([...picture])), "width", p);
@@ -11874,12 +11955,21 @@ function reachOf(s) {
 	return Math.max(s.fraction, s.state.reach);
 }
 /**
-* How long it takes until the glide to the speed passes `x`, ms; px in a picture
-* 36 px high. What's there waits for it, and doesn't come or go before.
+* When the glide to the speed is between two places, for a change of what's
+* there: so it comes or goes as the speed passes. Px in a picture 36 px high.
 */
-function waitAt(s, x) {
+function asItPasses(s, a, b) {
 	const wide = s.width * SIZE.band / s.height;
-	return passesAt(x, wide * s.state.from, wide * s.fraction, responseOf(s.p));
+	const glide = {
+		from: wide * s.state.from,
+		to: wide * s.fraction,
+		response: responseOf(s.p)
+	};
+	const span = passing([a, b], glide);
+	return {
+		delay: span?.delay ?? 0,
+		duration: Math.max(250, span?.duration ?? 500)
+	};
 }
 /** Adds a circle to a path, or an ellipse. */
 function round$1(path, x, y, across, down = across) {
@@ -11941,7 +12031,7 @@ function push(look, beat, width, counts) {
 }
 /** A part of a film, as Herdr finds it. */
 const fileOf = (name, part) => `mods/cockpit/looks/${filmFile(name, part)}`;
-const upTo = (n) => Array.from({ length: n }, (_, i) => i);
+const upTo$1 = (n) => Array.from({ length: n }, (_, i) => i);
 /** One of the drawings that art/ makes, playing. */
 function film(s, name, spec) {
 	const f = FILMS[name];
@@ -11950,7 +12040,7 @@ function film(s, name, spec) {
 	const k = width / f.width;
 	const height = f.height * k;
 	const last = f.poses - 1;
-	const order = spec.order ?? upTo(f.poses);
+	const order = spec.order ?? upTo$1(f.poses);
 	const sheet = (look) => div$1().relative().flex_none().w(width * f.poses).h(height).children(Object.entries(f.parts).map(([part, kind]) => {
 		const file = fileOf(name, part);
 		const color = kind === "tint" ? spec.tint?.(look.level, part) : void 0;
@@ -11967,22 +12057,24 @@ function roll(s, { id, period, beat, step, to = "left" }, picture) {
 		const by = step(look);
 		if (by === 0) return [picture(look).absolute().top(0).left(0)];
 		const times = period / by;
-		const counts = to === "left" ? upTo(times).toReversed() : upTo(times);
+		const counts = to === "left" ? upTo$1(times).toReversed() : upTo$1(times);
 		return [h_flex().absolute().top(0).left(-(times - 1) * by * z).w(s.width + 2 * period * z).h(s.height).child(push(look, beat, by * z, counts)).child(picture(look).flex_none())];
 	});
 }
 /**
 * Takes what's in it from one place to the next, px to the right and down, at
 * the look's pace; still, it stays at the first one. Spaces push it to the
-* right as in a film, and lines push it down.
+* right as in a film, by steps of `grain`, and lines push it down: a line is a
+* whole number of px high, so there it goes by whole ones.
 */
 function wander(s, look, { places, beat, grain = 1 }, el) {
-	const unit = grain * s.height / SIZE.band;
+	const z = s.height / SIZE.band;
+	const line = Math.max(1, Math.round(z));
 	const xs = places.map(([x]) => Math.round(x / grain));
-	const ys = places.map(([, y]) => Math.round(y / grain));
+	const ys = places.map(([, y]) => Math.round(y * z / line));
 	const [left, top] = [Math.min(...xs), Math.min(...ys)];
 	const down = div$1().flex_none().w(1);
-	return v_flex().absolute().left(left * unit).top((top - 1) * unit).child(look.moves ? down.font_family(MONO).text_size(1).line_height(`${unit}px`).whitespace_nowrap().frames(ys.map((y) => `${"\n".repeat(y - top)} `), beat[look.pace]) : down.h(((ys[0] ?? 0) - top + 1) * unit)).child(h_flex().child(push(look, beat, unit, xs.map((x) => x - left))).child(div$1().relative().flex_none().w(1).h(1).child(el)));
+	return v_flex().absolute().left(left * grain * z).top((top - 1) * line).child(look.moves ? down.font_family(MONO).text_size(1).line_height(`${line}px`).whitespace_nowrap().frames(ys.map((y) => `${"\n".repeat(y - top)} `), beat[look.pace]) : down.h(((ys[0] ?? 0) - top + 1) * line)).child(h_flex().child(push(look, beat, grain * z, xs.map((x) => x - left))).child(div$1().relative().flex_none().w(1).h(1).child(el)));
 }
 /**
 * What an accent shows for a moment. Herdr doesn't draw what's in a box that
@@ -12033,7 +12125,7 @@ function grow(s, a, spec, { at, ms, rise = 40, stay = 160 }) {
 }
 
 // src/ui/looks/aquarium.ts
-const beat$5 = [
+const beat$6 = [
 	80,
 	60,
 	45
@@ -12113,7 +12205,7 @@ function aquarium(s) {
 	const bottom = (id, picture) => roll(s, {
 		id,
 		period: 160,
-		beat: beat$5,
+		beat: beat$6,
 		step: (look) => SWIMS[look.pace]
 	}, (look) => div$1().relative().w(w + 160 * z).h(h).children(Array.from({ length: Math.ceil((wide + 160) / 160) }, (_, i) => picture(look, i))));
 	const fishes = school(wide);
@@ -12123,7 +12215,7 @@ function aquarium(s) {
 		const y = clamp(f.y + near * (f.y > DEEP ? 14 : -14), 5, 31);
 		const el = div$1().id(`fish-at${i}`).absolute().left(f.x * z).top(y * z).w(z).h(z).opacity(awake ? clamp((x - f.x - 14) / 20, 0, 1) : 0).children(f.x + 14 > end ? [] : layers(s, "swims", (look) => [wander(s, look, {
 			places: drift(f.late),
-			beat: beat$5,
+			beat: beat$6,
 			grain: .5
 		}, film(s, "fish", {
 			id: `fish${i}`,
@@ -12131,13 +12223,10 @@ function aquarium(s) {
 			x: 0,
 			y: 0,
 			size: f.size,
-			beat: beat$5,
+			beat: beat$6,
 			order: wag(f.late).map((way) => (f.kind + (look.level === "crit" ? 5 : 0)) * 5 + way)
 		}))]));
-		return p.glide > 0 ? el.transition("opacity", {
-			delay: waitAt(s, f.x + 24),
-			duration: 300
-		}).transition("top", {
+		return p.glide > 0 ? el.transition("opacity", asItPasses(s, f.x + 14, f.x + 34)).transition("top", {
 			duration: 600,
 			easing: "ease-out"
 		}) : el;
@@ -12166,13 +12255,13 @@ function aquarium(s) {
 	});
 	const comes = div$1().id("shark-comes").absolute().top(0).left(chased ? 0 : -(x + 40) * z).size_full().children(layers(s, "chase", (look) => look.level === "crit" ? [wander(s, look, {
 		places: HUNTS,
-		beat: beat$5,
+		beat: beat$6,
 		grain: .5
 	}, film(s, "shark", {
 		look,
 		x: -62,
 		y: DEEP,
-		beat: beat$5,
+		beat: beat$6,
 		order: BITES,
 		tint: () => p.crit
 	}))] : []));
@@ -12186,13 +12275,13 @@ function aquarium(s) {
 		const color = scared ? p.warn : tint(p, look.level);
 		return [wander(s, look, {
 			places: BOBS,
-			beat: beat$5,
+			beat: beat$6,
 			grain: .5
 		}, film(s, "leader", {
 			look,
 			x: -8,
 			y: DEEP,
-			beat: beat$5,
+			beat: beat$6,
 			order: wag(0).map((way) => way + (scared ? 5 : 0)),
 			tint: (_, part) => part === "fins" ? mix(color, "#181d24", .28) : color
 		}))];
@@ -12206,13 +12295,13 @@ function aquarium(s) {
 		...goesBy("rocks", hills(s, 36, 17, 2), (look) => alpha(tint(p, look.level), "2e"), {}),
 		...layers(s, "shadow", (look) => look.level === "warn" ? [follow(div$1().id("shadow-at").absolute().top(0).left(x * .5 * z).w(z).h(h).child(wander(s, look, {
 			places: PROWLS,
-			beat: beat$5
+			beat: beat$6
 		}, film(s, "shadow", {
 			look,
 			x: 0,
 			y: 16,
 			size: .86,
-			beat: beat$5,
+			beat: beat$6,
 			order: PROWLING,
 			tint: () => day ? "#181d2466" : "#0b0e1299"
 		}))), "left", p)] : []),
@@ -12240,7 +12329,7 @@ function aquarium(s) {
 			look,
 			x: 160 * i + 73,
 			y: 25,
-			beat: beat$5,
+			beat: beat$6,
 			tint: () => alpha(air, "b0")
 		}))).children([
 			0,
@@ -12251,7 +12340,7 @@ function aquarium(s) {
 }
 
 // src/ui/looks/city.ts
-const beat$4 = [
+const beat$5 = [
 	80,
 	60,
 	45
@@ -12375,7 +12464,7 @@ function city(s) {
 		return roll(s, {
 			id: `lane-${to}`,
 			period: TRAFFIC,
-			beat: beat$4,
+			beat: beat$5,
 			step,
 			to
 		}, () => window.paint_path(lane, lights).w(w + TRAFFIC * z).h(h));
@@ -12425,7 +12514,7 @@ function city(s) {
 	const rises = div$1().id("monster-rises").absolute().left(0).top(comes ? 0 : h + z).size_full().children(state.layers.some((look) => look?.level === "crit") ? [film(s, "monster", {
 		x: 0,
 		y: 35,
-		beat: beat$4,
+		beat: beat$5,
 		order: Array.from({ length: 30 }, (_, i) => Math.floor(i / 3)),
 		tint: () => p.crit
 	}), ...state.accents.map((a) => shine(a, "breath", {
@@ -12438,7 +12527,7 @@ function city(s) {
 		x: 13,
 		y: 8.2,
 		size: .85,
-		beat: beat$4
+		beat: beat$5
 	})))] : []);
 	const monster = follow(div$1().id("monster").absolute().top(0).left(clamp(x - 24, 22, wide - 24) * z).w(z).h(h).child(p.glide > 0 ? rises.transition("top", {
 		duration: 420,
@@ -12465,13 +12554,13 @@ function city(s) {
 			y: 11,
 			tint: () => p.muted
 		})),
-		upTo$1(s, "lit", (x + 16) * z, layers(s, "lights", lit)),
+		upTo$2(s, "lit", (x + 16) * z, layers(s, "lights", lit)),
 		monster
 	]);
 }
 
 // src/ui/looks/hamster.ts
-const beat$3 = [
+const beat$4 = [
 	80,
 	60,
 	45
@@ -12561,7 +12650,7 @@ function hamster(s) {
 			look,
 			x,
 			y,
-			beat: beat$3,
+			beat: beat$4,
 			order: flicker.map((_, j) => flicker[(j + i * 5) % flicker.length] ?? 0),
 			tint: () => color
 		}).opacity(awake ? lit(x) : 0);
@@ -12591,7 +12680,7 @@ function hamster(s) {
 		div$1().absolute().bottom(0).left(0).w(w).h(1.4 * z).bg(alpha(p.foreground, "24")),
 		painted(cable.build(), alpha(p.foreground, "66")),
 		painted(glass.build(), alpha(p.foreground, "26")),
-		upTo$1(s, "lit", (wide * s.fraction + 26) * z, layers(s, "lights", (look) => bulbs.map((b, i) => light(look, i, b.x, b.y)))),
+		upTo$2(s, "lit", (wide * s.fraction + 26) * z, layers(s, "lights", (look) => bulbs.map((b, i) => light(look, i, b.x, b.y)))),
 		...s.state.accents.flatMap(flash),
 		painted(sockets.build(), alpha(p.foreground, "8c")),
 		layer(s, "asleep", !awake).child(film(s, "hamster-asleep", {
@@ -12606,9 +12695,208 @@ function hamster(s) {
 		layer(s, "awake", awake).children(layers(s, "wheel", (look) => [film(s, look.level === "crit" ? "hamster-rides" : "hamster-runs", {
 			look,
 			...HUB,
-			beat: beat$3,
+			beat: beat$4,
 			tint: wheel
 		})]))
+	]);
+}
+
+// src/ui/looks/popcorn.ts
+const beat$3 = [
+	80,
+	60,
+	45
+];
+/** The heap at each level, and which color of the flying pieces that is. */
+const heapOf = (level) => level === "crit" ? {
+	name: "heap-chili",
+	tone: 2
+} : level === "warn" ? {
+	name: "heap-caramel",
+	tone: 1
+} : {
+	name: "heap",
+	tone: 0
+};
+/** The kernels and the flames are in pieces of this many px. */
+const KERNELS = 42.5;
+const FLAMES = 48;
+/** Where a flying piece starts and ends: below the bottom of the pan, where nobody sees it. */
+const BELOW = PAN + 6;
+const upTo = (n) => Array.from({ length: n }, (_, i) => i);
+const spinning = (tone, late) => upTo(8).map((i) => tone * 8 + (i + late) % 8);
+/** So far apart are the places where something pops now and then, px, and after so many ticks it all comes again. */
+const POPPERS = {
+	apart: 37,
+	round: 48
+};
+/** How many times each of them pops until then. */
+const POPS = [
+	1,
+	2,
+	3
+];
+/** Where a piece is, tick after tick, when it makes these flights one after the other. */
+function flying(flights, late) {
+	const places = upTo(POPPERS.round).map(() => [0, 0]);
+	for (const [n, { aside, high, ticks }] of flights.entries()) {
+		const start = late + Math.round(POPPERS.round * n / flights.length);
+		for (let i = 1; i < ticks; i++) {
+			const u = i / ticks;
+			places[(start + i) % POPPERS.round] = [aside * u, -high * 4 * u * (1 - u)];
+		}
+	}
+	return places;
+}
+/** Past the speed limit they jump out ahead of the heap, near it hardly. */
+const JUMPS = {
+	warn: [{
+		aside: 26,
+		high: 26,
+		ticks: 12
+	}, {
+		aside: 34,
+		high: 29,
+		ticks: 13
+	}],
+	crit: [
+		{
+			aside: 52,
+			high: 31,
+			ticks: 15
+		},
+		{
+			aside: 76,
+			high: 33,
+			ticks: 16
+		},
+		{
+			aside: 40,
+			high: 28,
+			ticks: 14
+		}
+	]
+};
+const JUMPERS = {
+	idle: 0,
+	ok: 0,
+	warn: 1,
+	crit: 3
+};
+function popcorn(s) {
+	const { width: w, height: h, p, state } = s;
+	const z = h / SIZE.band;
+	const wide = w / z;
+	const awake = s.energy > 0;
+	/** Where the heap ends. */
+	const x = awake ? wide * s.fraction : -10;
+	const long = Math.max(x, wide * reachOf(s));
+	const column = (i) => {
+		const behind = 17 * (i + .5);
+		return follow(div$1().id(`column${i}`).absolute().left(-(behind + 11) * z).top((PAN - heapAt(behind, s.energy)) * z).w(z).h(z).children(layers(s, "corn", (look) => [film(s, heapOf(look.level).name, {
+			id: `heap${i}`,
+			look,
+			x: 0,
+			y: 0,
+			beat: beat$3,
+			order: upTo(10).map((n) => i % 2 * 10 + (n + 3 * i) % 10)
+		})])), "top", p);
+	};
+	const piece = (look, id, at, late, flights) => wander(s, look, {
+		places: flying(flights, late),
+		beat: beat$3,
+		grain: .5
+	}, film(s, "corn", {
+		id,
+		look,
+		x: at,
+		y: BELOW,
+		beat: beat$3,
+		order: spinning(heapOf(look.level).tone, late)
+	}));
+	const poppers = (look) => {
+		const hot = look.level === "crit";
+		return [...upTo(Math.max(0, Math.floor((long + 8) / POPPERS.apart))).map((k) => {
+			const behind = 22 + POPPERS.apart * k;
+			const room = PAN - heapAt(behind, s.energy) - 11;
+			const flights = upTo(hot ? 4 : POPS[look.pace]).map((n) => ({
+				aside: [
+					11,
+					-8,
+					15,
+					-12
+				][(k + 2 * n) % 4] ?? 0,
+				high: BELOW - 5 - room * (hot ? .15 : .3) * ((3 * k + 5 * n) % 4),
+				ticks: 12
+			}));
+			return piece(look, `popper${k}`, -behind, 17 * k, flights);
+		}), ...upTo(JUMPERS[look.level]).map((k) => piece(look, `jumper${k}`, -12, 7 + 21 * k, [...JUMPS[look.level] ?? []]))];
+	};
+	const burst = (look, a) => pops(a, wide * a.fraction).map((o, i) => div$1().id(`aside${i}-${a.id}`).absolute().top(BELOW * z).left((-o.behind + (a.first ? 0 : o.aside)) * z).w(z).h(z).transition("left", {
+		delay: o.at,
+		duration: 2 * o.ms,
+		easing: "linear"
+	}).child(leap(a, `pop${i}`, {
+		at: o.at,
+		out: o.ms,
+		back: o.ms,
+		top: -o.high * z
+	}, film(s, "corn", {
+		id: `corn${i}`,
+		look,
+		x: 0,
+		y: 0,
+		beat: beat$3,
+		order: spinning(heapOf(look.level).tone, i)
+	}))));
+	const heap = follow(div$1().id("heap").absolute().top(0).left(x * z).w(z).h(h).children(layers(s, "poppers", poppers)).children(layers(s, "pops", (look) => state.accents.flatMap((a) => burst(look, a)))).child(state.accents.reduce((inner, a) => leap(a, "heap", {
+		at: 0,
+		out: 110,
+		back: 170,
+		top: -2.5 * a.size * z
+	}, inner), div$1().absolute().top(0).left(0).size_full().children(upTo(Math.max(0, Math.ceil(long / 17) + 1)).map(column)))), "left", p);
+	const kernels = (look) => upTo(Math.ceil(wide / KERNELS)).map((i) => {
+		const hot = awake && Math.abs(KERNELS * (i + .5) - x) < 38;
+		return film(s, "kernels", {
+			id: `kernels${i}`,
+			look,
+			x: KERNELS * i,
+			y: PAN,
+			beat: beat$3,
+			order: hot ? [
+				1,
+				2,
+				3,
+				4,
+				5,
+				6
+			] : [0]
+		});
+	});
+	const line = (el, top, high) => el.absolute().left(0).top(top * z).w(w).h(high * z);
+	return band(s, [
+		...layers(s, "glow", (look) => [softly(s, "glow-lit", (x + 10) * z, tint(p, look.level), isLight(p) ? "1c" : "20")]),
+		layer(s, "fire", awake).children(layers(s, "burner", (look) => upTo(Math.ceil(wide / FLAMES)).map((i) => film(s, "burner", {
+			id: `burner${i}`,
+			look,
+			x: FLAMES * i,
+			y: SIZE.band,
+			beat: beat$3,
+			tint: (level) => tint(p, level)
+		})))),
+		line(div$1(), PAN + 1.8, SIZE.band - PAN - 1.8).overflow_hidden().child(veil(s, x * z, "ff")),
+		line(div$1(), PAN, 1.8).bg(alpha(p.foreground, "40")),
+		...layers(s, "pan", (look) => [line(div$1(), PAN, 1.8).child(softly(s, "pan-lit", (x + 6) * z, tint(p, look.level), "ff"))]),
+		...layers(s, "kernels", kernels),
+		line(div$1(), 0, PAN).overflow_hidden().child(layer(s, "awake", awake).child(heap)),
+		layer(s, "asleep", !awake).child(film(s, "corn-asleep", {
+			x: 25,
+			y: PAN - 7
+		})).child(film(s, "zz", {
+			x: 37,
+			y: 16,
+			tint: () => p.muted
+		}))
 	]);
 }
 
@@ -13172,7 +13460,7 @@ function tide(s) {
 	return band(s, [
 		blocks(lowSea(columns), 66, front?.moves ?? false, alpha(p.accent, "33"), h - g.line, g),
 		...state.accents.map(big),
-		upTo$1(s, "tide-lit", crest * g.cell, [sea("tide-sea", (at) => seaFrames(columns, at))]),
+		upTo$2(s, "tide-lit", crest * g.cell, [sea("tide-sea", (at) => seaFrames(columns, at))]),
 		follow(div$1().id("tide-last").absolute().top(0).left(from * g.cell).w(long * g.cell).h(h).child(sea("tide-end", (at) => seaEnd(long, at))), "left", p)
 	]);
 }
@@ -13369,7 +13657,7 @@ function fire(s) {
 		0,
 		1,
 		2
-	].map((row) => follow(div$1().id(`fire-${row}`).absolute().left(0).top(h * rowSink(row, s.energy, pace)).w(w).h(h).child(upTo$1(s, "fire-lit", (end + (lastFlames(row, pace)[0]?.x ?? 0)) * z, burning(row, (at) => flames(row, reach, at)))).child(follow(div$1().id("fire-end").absolute().top(0).left((end - LAST.from) * z).w(LAST.width * z).h(h).children(burning(row, (at) => lastFlames(row, at), LAST.from)), "left", p)), "top", p));
+	].map((row) => follow(div$1().id(`fire-${row}`).absolute().left(0).top(h * rowSink(row, s.energy, pace)).w(w).h(h).child(upTo$2(s, "fire-lit", (end + (lastFlames(row, pace)[0]?.x ?? 0)) * z, burning(row, (at) => flames(row, reach, at)))).child(follow(div$1().id("fire-end").absolute().top(0).left((end - LAST.from) * z).w(LAST.width * z).h(h).children(burning(row, (at) => lastFlames(row, at), LAST.from)), "left", p)), "top", p));
 	return band(s, [
 		painted(burner(w, h, z), alpha(p.foreground, "22")),
 		...state.accents.flatMap((a) => Array.from({ length: sparksOf(a.size) }, (_, i) => spark(a, i))),
@@ -13405,7 +13693,7 @@ function equalizer(s) {
 	const last = under.at(-1);
 	return band(s, [
 		painted(rest.build(), alpha(p.foreground, "2e")),
-		upTo$1(s, "eq-lit", last === void 0 ? 0 : Math.ceil(last.x + last.width), layers(s, "eq-layer", lit)),
+		upTo$2(s, "eq-lit", last === void 0 ? 0 : Math.ceil(last.x + last.width), layers(s, "eq-layer", lit)),
 		div$1().id("eq-jump").absolute().left(0).top(rises ? .6 * (1 - hit.size) * h : h).size_full().transition("top", {
 			duration: rises ? 150 : 650,
 			easing: rises ? "ease-out" : "ease-in"
@@ -13531,7 +13819,7 @@ function waves(s) {
 	];
 	/** The sea with its middle at this height, which it glides to. */
 	const sea = (id, stand, picture) => follow(div$1().id(id).absolute().left(0).top(h * (1 - stand) - top).w(w).h(depth).children([...picture]), "top", p);
-	return band(s, [sea("waves-calm", .22, WAVE_LAYERS.map((i) => layer(i, "calm", moves, alpha(p.accent, calm[i])))), ...WAVE_LAYERS.flatMap((i) => [upTo$1(s, `waves-lit-${i}`, end.crest - 6 * i * z, [sea("waves-sea", seaStand(s.energy), [...state.accents.map((a) => swell(a, i)), ...layers(s, "waves-layer", (look) => [layer(i, look.pace, look.moves, colorOf(i, look.level))])])]), last(i)])]);
+	return band(s, [sea("waves-calm", .22, WAVE_LAYERS.map((i) => layer(i, "calm", moves, alpha(p.accent, calm[i])))), ...WAVE_LAYERS.flatMap((i) => [upTo$2(s, `waves-lit-${i}`, end.crest - 6 * i * z, [sea("waves-sea", seaStand(s.energy), [...state.accents.map((a) => swell(a, i)), ...layers(s, "waves-layer", (look) => [layer(i, look.pace, look.moves, colorOf(i, look.level))])])]), last(i)])]);
 }
 function heartbeat(s) {
 	const { width: w, height: h, p, state } = s;
@@ -13575,6 +13863,7 @@ function scene(style, s) {
 		case "city": return city(s);
 		case "train": return train(s);
 		case "aquarium": return aquarium(s);
+		case "popcorn": return popcorn(s);
 		default: return null;
 	}
 }

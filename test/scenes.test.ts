@@ -20,7 +20,7 @@ import {
   lowSea,
   nextStyle,
   paceOf,
-  passesAt,
+  passing,
   requestSize,
   rowSink,
   runnerOf,
@@ -158,27 +158,44 @@ describe("requestSize", () => {
   });
 });
 
-describe("passesAt", () => {
-  it("tells when a glide gets to a place on its way, as its spring moves", () => {
-    const response = 2400;
+describe("passing", () => {
+  const response = 2400;
+
+  it("tells when a glide is between two places, as its spring moves", () => {
     /** How much of the way is done after so long. */
-    const done = (ms: number) => {
+    const share = (ms: number) => {
       const a = (2 * Math.PI * ms) / response;
       return 1 - (1 + a) * Math.exp(-a);
     };
     for (const [from, to] of [
       [0, 400],
       [300, 80],
-    ] as const)
-      for (const part of [0.1, 0.4, 0.8, 0.95])
-        expect(done(passesAt(from + part * (to - from), from, to, response))).toBeCloseTo(part, 2);
+    ] as const) {
+      const at = (part: number) => from + part * (to - from);
+      for (const [a, b] of [
+        [0.1, 0.4],
+        [0.8, 0.3],
+        [0.5, 0.95],
+      ] as const) {
+        const span = passing([at(a), at(b)], { from, to, response });
+        expect(share(span?.delay ?? 0)).toBeCloseTo(Math.min(a, b), 2);
+        expect(share((span?.delay ?? 0) + (span?.duration ?? 0))).toBeCloseTo(Math.max(a, b), 2);
+      }
+    }
   });
 
-  it("doesn't wait for places that aren't on it, or without a way", () => {
-    expect(passesAt(50, 100, 300, 2400)).toBe(0);
-    expect(passesAt(350, 300, 100, 2400)).toBe(0);
-    expect(passesAt(50, 100, 100, 2400)).toBe(0);
-    expect(passesAt(900, 100, 300, 2400)).toBeLessThan(2400);
+  it("begins at once where it starts, and ends in time", () => {
+    const span = passing([50, 900], { from: 100, to: 300, response });
+    expect(span?.delay).toBe(0);
+    expect(span?.duration).toBeGreaterThan(1000);
+    expect(span?.duration).toBeLessThan(response);
+  });
+
+  it("is nothing where the glide doesn't get to", () => {
+    expect(passing([50, 90], { from: 100, to: 300, response })).toBeNull();
+    expect(passing([310, 350], { from: 100, to: 300, response })).toBeNull();
+    expect(passing([310, 350], { from: 300, to: 100, response })).toBeNull();
+    expect(passing([50, 150], { from: 100, to: 100, response })).toBeNull();
   });
 });
 

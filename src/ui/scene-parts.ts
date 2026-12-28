@@ -3,7 +3,7 @@
 
 import { Background, div, PathBuilder, type Color, type NativeElement, type Path } from "gpui-kit";
 import type { Level } from "../core/model.ts";
-import { FADE_MS, passesAt, type SceneLook, type SceneState } from "../core/scenes.ts";
+import { FADE_MS, passing, type SceneLook, type SceneState, type Span } from "../core/scenes.ts";
 import { follow, responseOf } from "./parts.ts";
 import { alpha, isLight, mix, MONO, over, type Palette } from "./theme.ts";
 import { RADIUS, SIZE } from "./tokens.ts";
@@ -209,12 +209,14 @@ export function reachOf(s: SceneSpec): number {
 }
 
 /**
- * How long it takes until the glide to the speed passes `x`, ms; px in a picture
- * 36 px high. What's there waits for it, and doesn't come or go before.
+ * When the glide to the speed is between two places, for a change of what's
+ * there: so it comes or goes as the speed passes. Px in a picture 36 px high.
  */
-export function waitAt(s: SceneSpec, x: number): number {
+export function asItPasses(s: SceneSpec, a: number, b: number): Span {
   const wide = (s.width * SIZE.band) / s.height;
-  return passesAt(x, wide * s.state.from, wide * s.fraction, responseOf(s.p));
+  const glide = { from: wide * s.state.from, to: wide * s.fraction, response: responseOf(s.p) };
+  const span = passing([a, b], glide);
+  return { delay: span?.delay ?? 0, duration: Math.max(250, span?.duration ?? 500) };
 }
 
 /** Adds a circle to a path, or an ellipse. */

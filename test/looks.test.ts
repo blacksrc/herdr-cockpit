@@ -1,15 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { FILMS } from "../src/core/films.ts";
 import {
+  COLUMN_HIGH,
   EVENINGS,
   feast,
   firework,
   FISH_KINDS,
+  heapAt,
+  HOPS,
   HOUSES,
+  PAN,
   PANE,
   panesOf,
+  pops,
   REEF,
   school,
+  SPINS,
   street,
   TAILS,
   wag,
@@ -99,5 +105,50 @@ describe("the aquarium", () => {
       expect(c.x).toBeLessThan(300);
     }
     expect((crumbs.at(-1)?.x ?? 0) - (crumbs[0]?.x ?? 0)).toBeGreaterThan(200);
+  });
+});
+
+describe("the popcorn", () => {
+  it("slopes down to its end, and is higher at more speed", () => {
+    for (const energy of [0.2, 0.6, 1]) {
+      expect(heapAt(-4, energy)).toBe(0);
+      for (let behind = 0; behind < 40; behind += 4)
+        expect(heapAt(behind + 4, energy)).toBeGreaterThan(heapAt(behind, energy) - 1);
+    }
+    for (const behind of [0, 20, 100, 400])
+      expect(heapAt(behind, 1)).toBeGreaterThan(heapAt(behind, 0.3));
+  });
+
+  it("leaves room for what flies out of it, and there's none when nobody works", () => {
+    for (let behind = 0; behind < 430; behind += 7) {
+      expect(heapAt(behind, 0)).toBe(0);
+      for (const energy of [0.05, 0.5, 1, 1.4]) {
+        expect(heapAt(behind, energy)).toBeGreaterThanOrEqual(0);
+        expect(heapAt(behind, energy)).toBeLessThan(Math.min(COLUMN_HIGH, PAN - 9));
+      }
+    }
+  });
+
+  it("pops out of the heap for a request, more of it for a bigger one", () => {
+    const [small, big] = [0.1, 1].map((size) => pops({ id: 5, size }, 200));
+    expect(big?.length).toBeGreaterThan(small?.length ?? 0);
+    for (const o of [...(small ?? []), ...(big ?? [])]) {
+      expect(o.behind).toBeGreaterThanOrEqual(10);
+      expect(o.behind).toBeLessThanOrEqual(190);
+      expect(o.high).toBeLessThan(PAN);
+      expect(o.at + 2 * o.ms).toBeLessThan(1100);
+    }
+    expect(pops({ id: 5, size: 1 }, 200)).toEqual(big);
+    expect(pops({ id: 6, size: 1 }, 200)).not.toEqual(big);
+  });
+
+  it("pops out of a short heap too", () => {
+    for (const o of pops({ id: 1, size: 1 }, 4)) expect(o.behind).toBeLessThanOrEqual(30);
+  });
+
+  it("has a picture for every hop, turn and color", () => {
+    for (const name of ["heap", "heap-caramel", "heap-chili"] as const)
+      expect(FILMS[name].poses).toBe(2 * HOPS);
+    expect(FILMS.corn.poses).toBe(3 * SPINS);
   });
 });
