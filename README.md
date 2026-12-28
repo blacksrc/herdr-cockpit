@@ -3,6 +3,9 @@
 A speed tape, fuel gauges and warning lights for your Claude Code agents, in
 [Herdr](https://herdr.dev)'s status bar.
 
+**[Try it in your browser](https://blacksrc.github.io/herdr-cockpit/)**, with made-up
+numbers, before you install it.
+
 ![Cockpit's panel, its Network and Claude pages side by side with the menu along their bottom edge (the Claude page showing your speed as a sea, the fuel saver, 14 days of daily use and each agent's 5-hour share), above its strip in Herdr's status bar (sample data)](preview.png)
 
 ## Install
