@@ -3,6 +3,9 @@ import {
   CREST_COLUMNS,
   energyOf,
   FADE_MS,
+  FLIGHT_MS,
+  holdMs,
+  landscape,
   nextStyle,
   paceOf,
   requestSize,
@@ -24,6 +27,9 @@ const done = (ago: number, tokens = 1000): FinishedRequest => ({ t: T0 - ago, to
 /** How high a frame of blocks is at each column, 0 to 16. */
 const levels = (low: string, high: string) =>
   low.split("").map((c, i) => " ▁▂▃▄▅▆▇█".indexOf(c) + " ▁▂▃▄▅▆▇█".indexOf(high[i] ?? " "));
+
+/** The heights of every column of every frame of a line. */
+const rows = (list: string[]) => list.flatMap((l) => levels(l, ""));
 
 /** How many columns differ between two frames. */
 const change = (list: readonly string[], a: number, b: number) =>
@@ -148,6 +154,11 @@ describe("SceneMemory", () => {
     });
     expect(sampleState(false).layers[0]?.moves).toBe(false);
   });
+
+  it("gives a kick more time to get there than a wave needs to be drawn", () => {
+    expect(holdMs("tide")).toBeLessThan(60);
+    expect(holdMs("flight")).toBeGreaterThan(120);
+  });
 });
 
 describe("Tide", () => {
@@ -205,5 +216,35 @@ describe("Tide", () => {
       expect(wave.at(-1)).toBe(wave[0]);
       expect(Math.max(...crestLevels(0.3, pace))).toBeLessThan(Math.max(...wave));
     }
+  });
+});
+
+describe("Flight", () => {
+  const land = landscape(52);
+
+  it("rolls every line by one column to the left at a time", () => {
+    for (const [list, every] of [
+      [land.near, 1],
+      [land.far, 2],
+      [land.clouds, 3],
+    ] as const) {
+      expect(list).toHaveLength(60 * every);
+      for (const [k, line] of list.entries()) {
+        expect(line).toHaveLength(52);
+        const next = list[(k + every) % list.length] ?? "";
+        expect(next.slice(0, 51)).toBe(line.slice(1));
+      }
+    }
+  });
+
+  it("keeps the hills under the clouds, and has gaps between the clouds", () => {
+    expect(Math.max(...rows(land.near))).toBeLessThanOrEqual(6);
+    expect(Math.max(...rows(land.far))).toBeLessThanOrEqual(8);
+    expect(rows(land.clouds)).toContain(0);
+    expect(Math.max(...rows(land.clouds))).toBe(4);
+  });
+
+  it("flies faster at a faster pace", () => {
+    expect([...FLIGHT_MS]).toEqual(FLIGHT_MS.toSorted((a, b) => b - a));
   });
 });

@@ -24,7 +24,7 @@ import { detachUi, loadUi, removeOldTabStores, saveUi, tickUi } from "./host/ui-
 import { demoNetwork, demoOwnDates } from "./core/demo.ts";
 import { verdict } from "./core/net.ts";
 import { PingSeries } from "./core/ping.ts";
-import { energyOf, nextStyle, SceneMemory } from "./core/scenes.ts";
+import { energyOf, holdMs, nextStyle, SceneMemory } from "./core/scenes.ts";
 import { checkedWords, type NetworkActions, type NetworkInfo } from "./ui/network.ts";
 import { CALENDARS } from "./core/calendars/index.ts";
 import {
@@ -87,8 +87,6 @@ const NOTE_MS = 8000;
 const SETUP_NOTE_MS = 60_000;
 /** How long "Copied …" shows. */
 const FLASH_MS = 2500;
-/** How long a request's accent on the speed bar stands where it starts, so that Herdr has drawn it there. */
-const PLACED_MS = 40;
 /**
  * The page the panel showed last and the limit its glide chart shows, shared
  * by every copy and kept across restarts (ui.json).
@@ -557,14 +555,14 @@ export default class Cockpit extends View implements HubView {
     );
   }
 
-  /** A request that finished gets an accent on the speed bar: drawn where it starts, then on its way. */
+  /** A request that finished gets an accent on the speed bar, in two steps: its first moment, and the rest. */
   private lookForRequests(cx: AsyncContext): void {
     const cfg = hub.shownConfig();
     if (!this.showsScene(cfg)) return;
     if (!this.scene.see(hub.requests(), cfg.speed.count, Date.now())) return;
     cx.notify();
     cx.spawn(async (cx) => {
-      await cx.sleep(PLACED_MS);
+      await cx.sleep(holdMs(cfg.speed.style));
       this.scene.start();
       cx.notify();
     });

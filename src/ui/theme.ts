@@ -107,6 +107,20 @@ export function levelColor(p: Palette, level: Level): Color {
   }
 }
 
+/** A #rrggbb color's red, green and blue. */
+function channels(c: Color): number[] {
+  return [1, 3, 5].map((i) => Number.parseInt(c.slice(i, i + 2), 16));
+}
+
+/** The color `t` of the way from `a` to `b`, 0–1. */
+export function mix(a: Color, b: Color, t: number): Color {
+  const to = channels(b);
+  const mixed = channels(a).map((v, i) => Math.round(v + ((to[i] ?? v) - v) * t));
+  return mixed.every((v) => v >= 0)
+    ? `#${mixed.map((v) => v.toString(16).padStart(2, "0")).join("")}`
+    : a;
+}
+
 /** A #rrggbb color with an alpha byte added, e.g. alpha(c, "26") for a tint. */
 export function alpha(c: Color, aa: string): Color {
   return c.length === 7 ? `${c}${aa}` : c;

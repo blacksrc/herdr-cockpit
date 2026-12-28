@@ -9,6 +9,8 @@ import type { Level } from "../core/model.ts";
 import {
   CREST_COLUMNS,
   FADE_MS,
+  FLIGHT_MS,
+  landscape,
   SEA_MS,
   seaCrest,
   seaFrames,
@@ -20,7 +22,7 @@ import {
   type SpeedStyle,
 } from "../core/scenes.ts";
 import { glide } from "./parts.ts";
-import { alpha, MONO, type Palette } from "./theme.ts";
+import { alpha, mix, MONO, type Palette } from "./theme.ts";
 import { RADIUS, SIZE } from "./tokens.ts";
 
 export interface SceneSpec {
@@ -72,8 +74,31 @@ function corners(w: number, h: number, r: number): Path {
     .build();
 }
 
-/** What every picture has: its ground, the stripes past the speed limit under it, and the red line over it. */
-function band(s: SceneSpec, picture: readonly NativeElement[]): NativeElement {
+/** A path that fills whatever box it's drawn in. */
+function filled(): Path {
+  return PathBuilder.fill()
+    .move_to("0%", "0%")
+    .line_to("100%", "0%")
+    .line_to("100%", "100%")
+    .line_to("0%", "100%")
+    .close()
+    .build();
+}
+
+/** A shape as large as what it's in. */
+function painted(path: Path, paint: Color | Background): NativeElement {
+  return window.paint_path(path, paint).absolute().top(0).left(0).size_full();
+}
+
+/**
+ * What every picture has: its ground, the stripes past the speed limit under
+ * it, and the red line over it. `above` goes over that line.
+ */
+function band(
+  s: SceneSpec,
+  picture: readonly NativeElement[],
+  above: readonly NativeElement[] = [],
+): NativeElement {
   const { width: w, height: h, limitFraction, p } = s;
   const limit = limitFraction === null ? null : Math.round(w * Math.min(1, limitFraction));
   let el = div()
@@ -86,16 +111,9 @@ function band(s: SceneSpec, picture: readonly NativeElement[]): NativeElement {
     .overflow_hidden()
     .bg(p.hover);
   if (limit !== null && limit < w) {
-    const box = PathBuilder.fill()
-      .move_to("0%", "0%")
-      .line_to("100%", "0%")
-      .line_to("100%", "100%")
-      .line_to("0%", "100%")
-      .close()
-      .build();
     el = el.child(
       window
-        .paint_path(box, Background.pattern_slash(alpha(p.crit, "44"), 2, 6))
+        .paint_path(filled(), Background.pattern_slash(alpha(p.crit, "44"), 2, 6))
         .absolute()
         .top(0)
         .left(limit)
@@ -119,6 +137,7 @@ function band(s: SceneSpec, picture: readonly NativeElement[]): NativeElement {
       ),
     );
   }
+  el = el.children([...above]);
   // A color you can see through would leave a mark on the corners instead.
   return s.behind.length > 7
     ? el
@@ -279,11 +298,152 @@ function tide(s: SceneSpec): NativeElement {
   ]);
 }
 
+// ---- Flight -----------------------------------------------------------------
+
+/** The plane, nose to the right, around its middle: its body and tail, then its wings. */
+const BODY: readonly number[][] = [
+  [-10, -2.7, 5, -3.2, 9, -2.7],
+  [12.6, -2.2, 14.6, -0.8, 14.6, 0.3],
+  [14.6, 1.7, 12, 2.6, 9, 2.7],
+];
+const TAIL = [-13, -0.4, -16, -7, -12.8, -7, -7.4, -1.4] as const;
+const WINGS = [
+  [4, 0.9, -5, 7, -8.2, 7, -2.8, 0.9],
+  [-10.6, 0, -15.4, 2.6, -13.4, 2.6, -8.4, 0.4],
+] as const;
+/** The box the plane is drawn in, and how far its nose points up. */
+const PLANE = { width: 34, height: 20, tilt: -0.05 } as const;
+
+/** The plane's two paths, `z` times its size. */
+function planePaths(z: number): { body: Path; wings: Path } {
+  const [cos, sin] = [Math.cos(PLANE.tilt), Math.sin(PLANE.tilt)];
+  const at = (x: number, y: number): [number, number] => [
+    z * (PLANE.width / 2 + x * cos - y * sin),
+    z * (PLANE.height / 2 + x * sin + y * cos),
+  ];
+  const shape = (b: PathBuilder, points: readonly number[]) => {
+    let next = b.move_to(...at(points[0] ?? 0, points[1] ?? 0));
+    for (let i = 2; i < points.length; i += 2)
+      next = next.line_to(...at(points[i] ?? 0, points[i + 1] ?? 0));
+    return next.close();
+  };
+  const curve = (
+    b: PathBuilder,
+    [ax = 0, ay = 0, bx = 0, by = 0, x = 0, y = 0]: readonly number[],
+  ) => b.cubic_bezier_to(...at(x, y), ...at(ax, ay), ...at(bx, by));
+  let body = PathBuilder.fill().move_to(...at(-13, 0));
+  for (const c of BODY) body = curve(body, c);
+  body = curve(body.line_to(...at(-8, 2.1)), [-11, 1.9, -13, 1, -13, 0]).close();
+  let wings = PathBuilder.fill();
+  for (const w of WINGS) wings = shape(wings, w);
+  return { body: shape(body, TAIL).build(), wings: wings.build() };
+}
+
+function flight(s: SceneSpec): NativeElement {
+  const { width: w, height: h, p, state } = s;
+  const g = gridOf(h);
+  const z = h / SIZE.band;
+  const land = landscape(Math.ceil(w / g.cell) + 1);
+  const level = state.layers[state.front]?.level ?? "ok";
+  const color = tint(p, level);
+  // Its nose is at the speed; at nothing it waits at the left, all of it in sight.
+  const nose = Math.min(w - 4 * z, Math.max(33 * z, w * s.fraction));
+  const y = h * 0.36;
+  // A finished request's push: up and ahead with a brighter trail, then back.
+  const push = state.accents.at(-1);
+  const kick = push?.first === true ? push.size : 0;
+  const how =
+    kick > 0
+      ? ({ duration: 170, easing: "ease-out" } as const)
+      : ({ duration: 900, easing: "ease-in-out" } as const);
+  const trail = (id: string, height: number) =>
+    glide(
+      div()
+        .id(id)
+        .absolute()
+        // From a bit outside, so that a push doesn't show where it begins.
+        .left(-10 * z)
+        .top(y - height / 2)
+        .h(height)
+        .w(nose - 14 * z)
+        .child(
+          painted(
+            filled(),
+            Background.linear_gradient(
+              90,
+              Background.stop(alpha(color, "10"), 0),
+              Background.stop(alpha(color, "f0"), 1),
+            ),
+          ),
+        ),
+      "width",
+      p,
+    );
+  const { body, wings } = planePaths(z);
+  const hull = level === "crit" ? p.crit : p.foreground;
+  const plane = glide(
+    div()
+      .id("flight-plane")
+      .absolute()
+      .left(nose - (PLANE.width / 2 + 14.6) * z)
+      .top(y - (PLANE.height / 2) * z)
+      .w(PLANE.width * z)
+      .h(PLANE.height * z)
+      .child(painted(body, hull))
+      .child(
+        painted(
+          wings,
+          level === "crit" ? mix(p.crit, "#000000", 0.25) : mix(p.foreground, p.accent, 0.5),
+        ),
+      ),
+    "left",
+    p,
+  );
+  return band(
+    s,
+    layers(s, "flight-layer", (look) => {
+      const line = (list: string[], paint: Color, bottom: number) =>
+        blocks(list, FLIGHT_MS[look.pace], look.moves, paint, bottom - g.line, g);
+      return [
+        line(land.clouds, p.border, h * 0.56),
+        line(land.far, alpha(p.accent, "3d"), h),
+        line(land.near, alpha(p.accent, "6b"), h),
+      ];
+    }),
+    [
+      div()
+        .id("flight-push")
+        .absolute()
+        .left(8 * z * kick)
+        .top(-4 * z * kick)
+        .w(w)
+        .h(h)
+        .transition("left", how)
+        .transition("top", how)
+        .child(trail("flight-trail", 2.8 * z))
+        .child(
+          div()
+            .id("flight-burst")
+            .absolute()
+            .top(0)
+            .left(0)
+            .size_full()
+            .opacity(kick)
+            .transition("opacity", how)
+            .child(trail("flight-flame", 6 * z)),
+        )
+        .child(plane),
+    ],
+  );
+}
+
 /** The moving look `style`; null for the plain bar. */
 export function scene(style: SpeedStyle, s: SceneSpec): NativeElement | null {
   switch (style) {
     case "tide":
       return tide(s);
+    case "flight":
+      return flight(s);
     default:
       return null;
   }

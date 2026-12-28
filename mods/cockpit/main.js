@@ -2022,11 +2022,19 @@ const BAR = {
 	about: "A plain bar. Nothing moves but its length."
 };
 /** The looks, in the order Settings shows them and a click on the bar goes through them. */
-const SPEED_STYLES = [BAR, {
-	id: "tide",
-	name: "Tide",
-	about: "A sea in small blocks. It rises and rolls faster with your speed. A finished request sends one big wave through."
-}];
+const SPEED_STYLES = [
+	BAR,
+	{
+		id: "tide",
+		name: "Tide",
+		about: "A sea in small blocks. It rises and rolls faster with your speed. A finished request sends one big wave through."
+	},
+	{
+		id: "flight",
+		name: "Flight",
+		about: "A small plane flies to your speed over the hills. A finished request gives it a push."
+	}
+];
 function styleInfo(style) {
 	return SPEED_STYLES.find((s) => s.id === style) ?? BAR;
 }
@@ -2063,6 +2071,16 @@ function requestSize(tokens, count) {
 	const [least, most] = SIZES[count];
 	return clamp((Math.log10(Math.max(1, tokens)) - least) / (most - least), .25, 1);
 }
+/** Looks an accent travels through. In the others it's a kick, which needs a moment to get there. */
+const PASSING = /* @__PURE__ */ new Set(["tide"]);
+/**
+* How long an accent's first moment lasts, ms. Herdr glides from what was drawn
+* before: something that travels is drawn where it starts, and then goes; a
+* kick glides to its strongest, and then back.
+*/
+function holdMs(style) {
+	return PASSING.has(style) ? 40 : 170;
+}
 /** How long one layer takes to fade into the other. */
 const FADE_MS = 450;
 /** An accent is over after this long. */
@@ -2092,7 +2110,7 @@ var SceneMemory = class {
 		});
 		return true;
 	}
-	/** The new accents were drawn where they start: from now on they're on their way. */
+	/** The new accents' first moment is over. */
 	start() {
 		this.accents = this.accents.map((a) => ({
 			...a,
@@ -2144,6 +2162,13 @@ function pushLevels(out, levels) {
 	out.foam.push(levels.map((l) => l >= 10 ? block(l - 8) : " ").join(""));
 }
 const TAU = Math.PI * 2;
+/** A ring of levels that rolls to the left, a column every `every` frames, seen `columns` wide. */
+function roll(ring, every, columns) {
+	return Array.from({ length: ring.length * every }, (_, k) => {
+		const from = Math.floor(k / every);
+		return Array.from({ length: columns }, (__, x) => block(ring[(x + from) % ring.length] ?? 0)).join("");
+	});
+}
 const SEA_FRAMES = 120;
 /** How many swells pass in a round at each pace. */
 const SEA_LAPS = [
@@ -2208,6 +2233,41 @@ function seaCrest(size, pace) {
 	const mid = 8;
 	pushLevels(out, Array.from({ length: 17 }, (_, x) => clamp(Math.round(foot + rise * Math.exp(-(((x - mid) / 4.2) ** 2))), 0, 16)));
 	return out;
+}
+/** How long each of the landscape's frames shows, at each pace. */
+const FLIGHT_MS = [
+	185,
+	93,
+	55
+];
+/** Columns until the landscape comes round again. */
+const LAND = 60;
+const hills = (height) => Array.from({ length: LAND }, (_, i) => clamp(Math.round(height(TAU * i / LAND)), 0, 8));
+const NEAR = hills((a) => 2.4 + 1.5 * Math.sin(3 * a) + Math.sin(7 * a + 1));
+const FAR = hills((a) => 4.8 + 1.8 * Math.sin(2 * a + 1) + 1.2 * Math.sin(5 * a));
+const CLOUD = [
+	0,
+	0,
+	2,
+	3,
+	4,
+	3,
+	2
+];
+const CLOUDS = Array.from({ length: LAND }, (_, i) => CLOUD[i % 23] ?? 0);
+const lands = /* @__PURE__ */ new Map();
+/** What the plane flies over, `columns` wide. */
+function landscape(columns) {
+	let land = lands.get(columns);
+	if (land === void 0) {
+		land = {
+			near: roll(NEAR, 1, columns),
+			far: roll(FAR, 2, columns),
+			clouds: roll(CLOUDS, 3, columns)
+		};
+		lands.set(columns, land);
+	}
+	return land;
 }
 
 // src/core/config.ts
@@ -2332,7 +2392,7 @@ const FIELDS = [
 		values: SPEED_STYLES.map((s) => s.id),
 		label: "Speed bar",
 		hint: "What your speed looks like on Claude's page. A click on it there goes to the next one.",
-		help: "Every look fills to your speed on the same scale, with the speed limit in red. The moving ones stand still when no agent works, or with Bar animation (General) off.",
+		help: "Every look shows your speed on the same scale, with the speed limit in red. The moving ones stand still when no agent works, or with Bar animation (General) off.",
 		control: {
 			kind: "styles",
 			choices: SPEED_STYLES.map((s) => ({
@@ -9486,6 +9546,20 @@ function levelColor(p, level) {
 		default: return p.dim;
 	}
 }
+/** A #rrggbb color's red, green and blue. */
+function channels(c) {
+	return [
+		1,
+		3,
+		5
+	].map((i) => Number.parseInt(c.slice(i, i + 2), 16));
+}
+/** The color `t` of the way from `a` to `b`, 0–1. */
+function mix(a, b, t) {
+	const to = channels(b);
+	const mixed = channels(a).map((v, i) => Math.round(v + ((to[i] ?? v) - v) * t));
+	return mixed.every((v) => v >= 0) ? `#${mixed.map((v) => v.toString(16).padStart(2, "0")).join("")}` : a;
+}
 /** A #rrggbb color with an alpha byte added, e.g. alpha(c, "26") for a tint. */
 function alpha(c, aa) {
 	return c.length === 7 ? `${c}${aa}` : c;
@@ -10110,17 +10184,26 @@ function tint(p, level) {
 function corners(w, h, r) {
 	return PathBuilder.fill().move_to(0, 0).line_to(r, 0).arc_to(r, r, 0, false, false, 0, r).close().move_to(w, 0).line_to(w, r).arc_to(r, r, 0, false, false, w - r, 0).close().move_to(w, h).line_to(w - r, h).arc_to(r, r, 0, false, false, w, h - r).close().move_to(0, h).line_to(0, h - r).arc_to(r, r, 0, false, false, r, h).close().build();
 }
-/** What every picture has: its ground, the stripes past the speed limit under it, and the red line over it. */
-function band(s, picture) {
+/** A path that fills whatever box it's drawn in. */
+function filled() {
+	return PathBuilder.fill().move_to("0%", "0%").line_to("100%", "0%").line_to("100%", "100%").line_to("0%", "100%").close().build();
+}
+/** A shape as large as what it's in. */
+function painted(path, paint) {
+	return window.paint_path(path, paint).absolute().top(0).left(0).size_full();
+}
+/**
+* What every picture has: its ground, the stripes past the speed limit under
+* it, and the red line over it. `above` goes over that line.
+*/
+function band(s, picture, above = []) {
 	const { width: w, height: h, limitFraction, p } = s;
 	const limit = limitFraction === null ? null : Math.round(w * Math.min(1, limitFraction));
 	let el = div$1().id(s.id).relative().flex_none().w(w).h(h).rounded(RADIUS.md).overflow_hidden().bg(p.hover);
-	if (limit !== null && limit < w) {
-		const box = PathBuilder.fill().move_to("0%", "0%").line_to("100%", "0%").line_to("100%", "100%").line_to("0%", "100%").close().build();
-		el = el.child(window.paint_path(box, Background.pattern_slash(alpha(p.crit, "44"), 2, 6)).absolute().top(0).left(limit).w(w - limit).h(h));
-	}
+	if (limit !== null && limit < w) el = el.child(window.paint_path(filled(), Background.pattern_slash(alpha(p.crit, "44"), 2, 6)).absolute().top(0).left(limit).w(w - limit).h(h));
 	el = el.children([...picture]);
 	if (limitFraction !== null) el = el.child(glide$1(div$1().absolute().top(0).left(markLeft(w, RADIUS.md * 2, limitFraction)).w(2).h(h).bg(p.crit), "left", p));
+	el = el.children([...above]);
 	return s.behind.length > 7 ? el : el.child(window.paint_path(corners(w, h, RADIUS.md), s.behind).absolute().top(0).left(0).w(w).h(h));
 }
 /** The part of the picture up to the speed, which glides along with it. */
@@ -10178,10 +10261,131 @@ function tide(s) {
 	};
 	return band(s, [blocks(seaFrames(columns, "rest").low, 66, front?.moves ?? false, alpha(p.accent, "33"), h - g.line, g), upTo(s, "tide-lit", [glide$1(div$1().id("tide-sea").absolute().left(0).top(-seaLift(s.energy, pace) * g.step).w(s.width).h(h).children([...layers(s, "tide-layer", (look) => [...water(seaFrames(columns, look.pace), look.moves, tint(p, look.level), h, g), div$1().absolute().left(0).top(h).w_full().h(8 * g.step).bg(tint(p, look.level))]), ...state.accents.map(crest)]), "top", p)])]);
 }
+/** The plane, nose to the right, around its middle: its body and tail, then its wings. */
+const BODY = [
+	[
+		-10,
+		-2.7,
+		5,
+		-3.2,
+		9,
+		-2.7
+	],
+	[
+		12.6,
+		-2.2,
+		14.6,
+		-.8,
+		14.6,
+		.3
+	],
+	[
+		14.6,
+		1.7,
+		12,
+		2.6,
+		9,
+		2.7
+	]
+];
+const TAIL = [
+	-13,
+	-.4,
+	-16,
+	-7,
+	-12.8,
+	-7,
+	-7.4,
+	-1.4
+];
+const WINGS = [[
+	4,
+	.9,
+	-5,
+	7,
+	-8.2,
+	7,
+	-2.8,
+	.9
+], [
+	-10.6,
+	0,
+	-15.4,
+	2.6,
+	-13.4,
+	2.6,
+	-8.4,
+	.4
+]];
+/** The box the plane is drawn in, and how far its nose points up. */
+const PLANE = {
+	width: 34,
+	height: 20,
+	tilt: -.05
+};
+/** The plane's two paths, `z` times its size. */
+function planePaths(z) {
+	const [cos, sin] = [Math.cos(PLANE.tilt), Math.sin(PLANE.tilt)];
+	const at = (x, y) => [z * (PLANE.width / 2 + x * cos - y * sin), z * (PLANE.height / 2 + x * sin + y * cos)];
+	const shape = (b, points) => {
+		let next = b.move_to(...at(points[0] ?? 0, points[1] ?? 0));
+		for (let i = 2; i < points.length; i += 2) next = next.line_to(...at(points[i] ?? 0, points[i + 1] ?? 0));
+		return next.close();
+	};
+	const curve = (b, [ax = 0, ay = 0, bx = 0, by = 0, x = 0, y = 0]) => b.cubic_bezier_to(...at(x, y), ...at(ax, ay), ...at(bx, by));
+	let body = PathBuilder.fill().move_to(...at(-13, 0));
+	for (const c of BODY) body = curve(body, c);
+	body = curve(body.line_to(...at(-8, 2.1)), [
+		-11,
+		1.9,
+		-13,
+		1,
+		-13,
+		0
+	]).close();
+	let wings = PathBuilder.fill();
+	for (const w of WINGS) wings = shape(wings, w);
+	return {
+		body: shape(body, TAIL).build(),
+		wings: wings.build()
+	};
+}
+function flight(s) {
+	const { width: w, height: h, p, state } = s;
+	const g = gridOf(h);
+	const z = h / SIZE.band;
+	const land = landscape(Math.ceil(w / g.cell) + 1);
+	const level = state.layers[state.front]?.level ?? "ok";
+	const color = tint(p, level);
+	const nose = Math.min(w - 4 * z, Math.max(33 * z, w * s.fraction));
+	const y = h * .36;
+	const push = state.accents.at(-1);
+	const kick = push?.first === true ? push.size : 0;
+	const how = kick > 0 ? {
+		duration: 170,
+		easing: "ease-out"
+	} : {
+		duration: 900,
+		easing: "ease-in-out"
+	};
+	const trail = (id, height) => glide$1(div$1().id(id).absolute().left(-10 * z).top(y - height / 2).h(height).w(nose - 14 * z).child(painted(filled(), Background.linear_gradient(90, Background.stop(alpha(color, "10"), 0), Background.stop(alpha(color, "f0"), 1)))), "width", p);
+	const { body, wings } = planePaths(z);
+	const hull = level === "crit" ? p.crit : p.foreground;
+	const plane = glide$1(div$1().id("flight-plane").absolute().left(nose - (PLANE.width / 2 + 14.6) * z).top(y - PLANE.height / 2 * z).w(PLANE.width * z).h(PLANE.height * z).child(painted(body, hull)).child(painted(wings, level === "crit" ? mix(p.crit, "#000000", .25) : mix(p.foreground, p.accent, .5))), "left", p);
+	return band(s, layers(s, "flight-layer", (look) => {
+		const line = (list, paint, bottom) => blocks(list, FLIGHT_MS[look.pace], look.moves, paint, bottom - g.line, g);
+		return [
+			line(land.clouds, p.border, h * .56),
+			line(land.far, alpha(p.accent, "3d"), h),
+			line(land.near, alpha(p.accent, "6b"), h)
+		];
+	}), [div$1().id("flight-push").absolute().left(8 * z * kick).top(-4 * z * kick).w(w).h(h).transition("left", how).transition("top", how).child(trail("flight-trail", 2.8 * z)).child(div$1().id("flight-burst").absolute().top(0).left(0).size_full().opacity(kick).transition("opacity", how).child(trail("flight-flame", 6 * z))).child(plane)]);
+}
 /** The moving look `style`; null for the plain bar. */
 function scene(style, s) {
 	switch (style) {
 		case "tide": return tide(s);
+		case "flight": return flight(s);
 		default: return null;
 	}
 }
@@ -11018,8 +11222,6 @@ const NOTE_MS = 8e3;
 const SETUP_NOTE_MS = 6e4;
 /** How long "Copied …" shows. */
 const FLASH_MS = 2500;
-/** How long a request's accent on the speed bar stands where it starts, so that Herdr has drawn it there. */
-const PLACED_MS = 40;
 /**
 * The page the panel showed last and the limit its glide chart shows, shared
 * by every copy and kept across restarts (ui.json).
@@ -11437,14 +11639,14 @@ var Cockpit = class extends View {
 	showsScene(cfg) {
 		return this.role === "panel" && this.page === "claude" && cfg.panel.speed && cfg.speed.style !== "bar" && cfg.animation !== "off";
 	}
-	/** A request that finished gets an accent on the speed bar: drawn where it starts, then on its way. */
+	/** A request that finished gets an accent on the speed bar, in two steps: its first moment, and the rest. */
 	lookForRequests(cx) {
 		const cfg = hub.shownConfig();
 		if (!this.showsScene(cfg)) return;
 		if (!this.scene.see(hub.requests(), cfg.speed.count, Date.now())) return;
 		cx.notify();
 		cx.spawn(async (cx) => {
-			await cx.sleep(PLACED_MS);
+			await cx.sleep(holdMs(cfg.speed.style));
 			this.scene.start();
 			cx.notify();
 		});

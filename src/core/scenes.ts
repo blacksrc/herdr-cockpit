@@ -7,7 +7,7 @@ import type { CountMode } from "./config.ts";
 import { clamp } from "./format.ts";
 import type { Level } from "./model.ts";
 
-export type SpeedStyle = "bar" | "tide";
+export type SpeedStyle = "bar" | "tide" | "flight";
 
 export interface StyleInfo {
   id: SpeedStyle;
@@ -29,6 +29,11 @@ export const SPEED_STYLES: readonly StyleInfo[] = [
     name: "Tide",
     about:
       "A sea in small blocks. It rises and rolls faster with your speed. A finished request sends one big wave through.",
+  },
+  {
+    id: "flight",
+    name: "Flight",
+    about: "A small plane flies to your speed over the hills. A finished request gives it a push.",
   },
 ];
 
@@ -115,8 +120,20 @@ export interface Accent {
   size: number;
   /** When it began, ms. */
   since: number;
-  /** Drawn for the first time: a glide starts from where something was drawn before. */
+  /** In its first moment (see `holdMs`): where it starts, or at its strongest. */
   first: boolean;
+}
+
+/** Looks an accent travels through. In the others it's a kick, which needs a moment to get there. */
+const PASSING: ReadonlySet<SpeedStyle> = new Set<SpeedStyle>(["tide"]);
+
+/**
+ * How long an accent's first moment lasts, ms. Herdr glides from what was drawn
+ * before: something that travels is drawn where it starts, and then goes; a
+ * kick glides to its strongest, and then back.
+ */
+export function holdMs(style: SpeedStyle): number {
+  return PASSING.has(style) ? 40 : 170;
 }
 
 export interface SceneState {
@@ -162,7 +179,7 @@ export class SceneMemory {
     return true;
   }
 
-  /** The new accents were drawn where they start: from now on they're on their way. */
+  /** The new accents' first moment is over. */
   start(): void {
     this.accents = this.accents.map((a) => ({ ...a, first: false }));
   }
@@ -214,6 +231,16 @@ function pushLevels(out: BlockFrames, levels: readonly number[]): void {
 }
 
 const TAU = Math.PI * 2;
+
+/** A ring of levels that rolls to the left, a column every `every` frames, seen `columns` wide. */
+function roll(ring: readonly number[], every: number, columns: number): string[] {
+  return Array.from({ length: ring.length * every }, (_, k) => {
+    const from = Math.floor(k / every);
+    return Array.from({ length: columns }, (__, x) =>
+      block(ring[(x + from) % ring.length] ?? 0),
+    ).join("");
+  });
+}
 
 // ---- Tide -------------------------------------------------------------------
 
@@ -290,4 +317,43 @@ export function seaCrest(size: number, pace: Pace): BlockFrames {
   );
   pushLevels(out, levels);
   return out;
+}
+
+// ---- Flight -----------------------------------------------------------------
+
+/** How long each of the landscape's frames shows, at each pace. */
+export const FLIGHT_MS = [185, 93, 55] as const;
+
+/** Columns until the landscape comes round again. */
+const LAND = 60;
+
+/** Three lines that roll by, the nearer the faster. */
+export interface Landscape {
+  near: string[];
+  far: string[];
+  clouds: string[];
+}
+
+const hills = (height: (angle: number) => number): number[] =>
+  Array.from({ length: LAND }, (_, i) => clamp(Math.round(height((TAU * i) / LAND)), 0, 8));
+
+const NEAR = hills((a) => 2.4 + 1.5 * Math.sin(3 * a) + Math.sin(7 * a + 1));
+const FAR = hills((a) => 4.8 + 1.8 * Math.sin(2 * a + 1) + 1.2 * Math.sin(5 * a));
+const CLOUD = [0, 0, 2, 3, 4, 3, 2] as const;
+const CLOUDS = Array.from({ length: LAND }, (_, i) => CLOUD[i % 23] ?? 0);
+
+const lands = new Map<number, Landscape>();
+
+/** What the plane flies over, `columns` wide. */
+export function landscape(columns: number): Landscape {
+  let land = lands.get(columns);
+  if (land === undefined) {
+    land = {
+      near: roll(NEAR, 1, columns),
+      far: roll(FAR, 2, columns),
+      clouds: roll(CLOUDS, 3, columns),
+    };
+    lands.set(columns, land);
+  }
+  return land;
 }
