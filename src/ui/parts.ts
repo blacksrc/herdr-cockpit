@@ -2,10 +2,10 @@
 // natively (a transition on width or left), never with a timer.
 
 import {
-  Background,
   div,
   PathBuilder,
   svg,
+  type Background,
   type Color,
   type Context,
   type NativeElement,
@@ -26,6 +26,18 @@ export function glide<E extends NativeElement>(
   p: Palette,
 ): E {
   return p.glide > 0 ? el.transition(property, { duration: p.glide, easing: "ease-out" }) : el;
+}
+
+/**
+ * A softer glide, for what follows the speed: it sets off slowly, and a new
+ * speed on the way only bends it.
+ */
+export function follow<E extends NativeElement>(
+  el: E,
+  property: "width" | "height" | "left" | "top",
+  p: Palette,
+): E {
+  return p.glide > 0 ? el.spring(property, { response: 4 * p.glide, damping: 1 }) : el;
 }
 
 export type IconName = "gauge" | "back" | "forward" | "plug" | "close" | "refresh";
@@ -97,109 +109,78 @@ export function mono(text: string, size: number, color: Color): NativeElement {
   return div().font_family(MONO).text_size(size).text_color(color).whitespace_nowrap().child(text);
 }
 
-/** A pill filling `width` × `height`: a bar's shape, round at both ends. */
-function pill(width: number, height: number): Path {
-  const r = height / 2;
-  return PathBuilder.fill()
-    .move_to(r, 0)
-    .line_to(width - r, 0)
-    .arc_to(r, r, 0, false, true, width - r, height)
-    .line_to(r, height)
-    .arc_to(r, r, 0, false, true, r, 0)
-    .close()
-    .build();
-}
-
-/**
- * Red stripes from `left` to the bar's end. Herdr clips to rectangles, not
- * rounded corners, so the stripes are painted as the whole bar's pill and the
- * part left of `left` is cut away: the right end stays round.
- */
-function overspeed(width: number, height: number, left: number, p: Palette): NativeElement {
-  return div()
-    .absolute()
-    .top(0)
-    .left(left)
-    .w(width - left)
-    .h(height)
-    .overflow_hidden()
-    .child(
-      window
-        .paint_path(
-          pill(width, height),
-          Background.pattern_slash(
-            alpha(p.crit, "77"),
-            Math.max(1, height / 4),
-            Math.max(3, height * 0.75),
-          ),
-        )
-        .absolute()
-        .top(0)
-        .left(-left)
-        .w(width)
-        .h(height),
-    );
-}
-
 export interface TapeSpec {
   id: string;
   width: number;
   height: number;
   fraction: number;
-  limitFraction: number | null;
   level: Level;
   p: Palette;
 }
 
-/**
- * The speed tape: a bar filled to the speed, a red line at the speed limit
- * and red stripes beyond it, the way an airspeed tape marks overspeed.
- */
-export function tape({
-  id,
-  width,
-  height,
-  fraction,
-  limitFraction,
-  level,
-  p,
-}: TapeSpec): NativeElement {
+/** The speed tape: a plain bar filled to the speed. */
+export function tape({ id, width, height, fraction, level, p }: TapeSpec): NativeElement {
   const r = height / 2;
-  let el = div().id(id).relative().flex_none().w(width).h(height).rounded(r).bg(p.input);
-  if (limitFraction !== null) {
-    const left = Math.min(width, Math.max(0, Math.round(width * limitFraction)));
-    if (left < width) el = el.child(overspeed(width, height, left, p));
-  }
-  el = el.child(
-    glide(
-      div()
-        .absolute()
-        .top(0)
-        .left(0)
-        .h(height)
-        .w(fillWidth(width, height, fraction))
-        .rounded(r)
-        .bg(levelColor(p, level === "idle" ? "ok" : level)),
-      "width",
-      p,
-    ),
+  return (
+    div()
+      // Another width is another bar: nothing glides along while the column is resized.
+      .id(`${id}-${width}`)
+      .relative()
+      .flex_none()
+      .w(width)
+      .h(height)
+      .rounded(r)
+      .bg(p.input)
+      .child(
+        follow(
+          div()
+            .id("tape-fill")
+            .absolute()
+            .top(0)
+            .left(0)
+            .h(height)
+            .w(fillWidth(width, height, fraction))
+            .rounded(r)
+            .bg(levelColor(p, level === "idle" ? "ok" : level)),
+          "width",
+          p,
+        ),
+      )
   );
-  if (limitFraction !== null) {
-    el = el.child(
-      glide(
-        div()
-          .absolute()
-          .top(0)
-          .left(markLeft(width, height, limitFraction))
-          .w(2)
-          .h(height)
-          .bg(p.crit),
-        "left",
-        p,
-      ),
-    );
-  }
-  return el;
+}
+
+/** An arrow that points up, as large as what it's in. */
+const ARROW = PathBuilder.fill()
+  .move_to("50%", "0%")
+  .line_to("100%", "100%")
+  .line_to("0%", "100%")
+  .close()
+  .build();
+
+/**
+ * The speed limit: a small arrow under a bar `width` wide, that points at its
+ * place on the scale from `top` px down whatever it's put in.
+ */
+export function limitArrow(
+  id: string,
+  width: number,
+  fraction: number,
+  size: { width: number; height: number },
+  top: number,
+  p: Palette,
+): NativeElement {
+  return follow(
+    window
+      .paint_path(ARROW, p.crit)
+      .id(`${id}-${width}`)
+      .absolute()
+      .top(top)
+      .left(markLeft(width, size.width, fraction))
+      .w(size.width)
+      .h(size.height),
+    "left",
+    p,
+  );
 }
 
 const TICK_LABEL = 44;

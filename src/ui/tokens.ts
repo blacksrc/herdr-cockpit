@@ -42,6 +42,9 @@ export const SIZE = {
   /** The speed bar's height, plain, and with a moving look. */
   tape: 10,
   band: 36,
+  /** The arrow at the speed limit, under the speed bar, and under the status bar's. */
+  limitArrow: { width: 10, height: 6 },
+  limitArrowSmall: { width: 5, height: 3 },
   /** Padding of the panel's content. */
   pad: 16,
   /** The panel's width; its height follows what it shows. */

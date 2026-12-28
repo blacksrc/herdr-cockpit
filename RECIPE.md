@@ -1,7 +1,7 @@
 # Cockpit
 
 An instrument strip at the right end of Herdr's status bar for Claude Code usage: a speed
-tape of tokens per minute against a red speed-limit line, fuel gauges for the 5-hour and
+tape of tokens per minute with a red arrow at the speed limit, fuel gauges for the 5-hour and
 7-day limits, the focused agent's context, warning lights, and a dot on a date's day and
 the day before. Clicking it opens a panel in a column at the side, next to the terminals (or
 in a window over them, for who picks that), with a menu along its bottom edge: Claude
@@ -91,8 +91,10 @@ by day and by agent) and Settings, which switches every item on or off.
     "learning the speed limit", the speed bar, then the range line ("Range 42m at this
     speed · resets in 4h 41m");
   - the speed bar (Settings → Speed → Speed bar; a click on it goes to the next look): a
-    band across the panel, 36px high with 6px corners, filled up to the speed, the speed
-    limit a red line over it with faint red stripes past it, and round tick labels under it.
+    band across the panel, 36px high with 6px corners, filled up to the speed, with round tick
+    labels under it and a small red arrow that points up at the speed limit's place between
+    them. Nothing ends in a wall: water runs out in a last wave, fire in lower flames. All
+    that follows the speed glides there on a soft spring.
     In the accent color, amber from 85% of the limit and red past it. A finished request
     shows as one big wave or the like, bigger for more tokens. Its looks:
     - Tide (the default): a sea in small blocks that rises and rolls faster with the speed,
@@ -106,7 +108,7 @@ by day and by agent) and Settings, which switches every item on or off.
       a comet;
     - Waves: three soft layers of sea that sway, and rise with the speed; a swell;
     - Heartbeat: a line over the last minute with a beat for every finished request, higher
-      for a bigger one, "60 s ago" to "now" under it instead of the scale, and no limit line;
+      for a bigger one, "60 s ago" to "now" under it instead of the scale, and no arrow;
     - Bar: a plain 10px tape.
 
     The motion has three paces (it's faster from 40% and from 85% of the limit), and stops 8
@@ -269,7 +271,7 @@ by day and by agent) and Settings, which switches every item on or off.
   their own:
   - Speed: the tape in either place, the speed bar's look (a small picture of each, four a
     row, of which only the picked one moves), each agent's speed, the unit, what counts, the
-    average, the tape's scale and the speed limit line;
+    average, the tape's scale and the speed limit;
   - Limits: the 5-hour and 7-day gauges, glide-slope mark, range, resets, fuel saver, the
     charts, the 5-hour share, what's left or used, the run-dry estimate, amber and red, spare
     fuel;
@@ -327,10 +329,11 @@ by day and by agent) and Settings, which switches every item on or off.
   (3 minutes apart). A blocked agent's row says "held till 16:40". While a limit is 95% used or an agent waits,
   Cockpit keeps reading every 30 s even with Herdr's window hidden.
 - Agent status dots: working amber, blocked red, done blue, idle a hollow ring.
-- Fills and the limit line glide (native width and left transitions), as fast as the Bar
-  animation setting says; nothing animates on a timer. Work pauses while the window is
-  hidden (except for Resume at reset, above). The speed and bars refresh at the Refresh every setting while an agent works
-  (every 30 s when none does); limits update the moment Claude Code reports them.
+- Fills glide (native width transitions, and springs for what follows the speed and for the
+  speed limit's arrow), as fast as the Bar animation setting says; nothing animates on a
+  timer. Work pauses while the window is hidden (except for Resume at reset, above). The
+  speed and bars refresh at the Refresh every setting while an agent works (every 30 s when
+  none does); limits update the moment Claude Code reports them.
 - A click on the strip opens the panel on the page of what was clicked: the gauges' is
   Claude, whatever page was shown last, the NET light's Network, the dates dot's Dates,
   today's CO₂'s is CO₂ and "connect Claude"'s Settings → General. A second click on the same
@@ -509,8 +512,8 @@ by day and by agent) and Settings, which switches every item on or off.
   last window seen (saved in `data/cockpit/limits.json`) and show it full ("new window")
   rather than letting the gauge vanish.
 - Herdr clips an element's children to a rectangle, not its rounded corners: give each fill
-  at least its bar's height in width, keep marks off the round ends, and paint the overspeed
-  stripes as the whole bar's pill with the part before the limit cut away.
+  at least its bar's height in width, and paint a picture's corners over it in the color
+  behind it.
 - `items_baseline` doesn't line up text of different sizes. Align bottoms (`items_end`) and
   lift the smaller text by 0.454 × the size difference (Geist's metrics at GPUI's 1.618
   line height); measure on a `herdr-app shot`, since a row centred on a fractional pixel can
@@ -522,6 +525,12 @@ by day and by agent) and Settings, which switches every item on or off.
   new one. `loop` starts over when its `from`, `to` or `period` changes, and `frames` when
   its time does: a change of pace or color fades between two layers that are always there,
   the one out of sight empty, and a new height is a glide of the box around them.
+- What follows the speed is a `spring` with damping 1: a `transition` starts over from a
+  standstill with every new speed, and that's a jerk each time. Two springs with the same
+  `response` stay in step, so a clip's edge and what travels at its end (the last wave, the
+  last flames) never come apart. Make whatever hides a cut at least as tall as what's cut, let
+  a clip begin left of the picture (its width can't go below nothing, its end's place can),
+  and put the width in the picture's id: nothing should glide while the column is resized.
 - A gradient's `stop` takes its place as 0 to 1, not in percent.
 - Typing into an agent (`hc send`) presses Enter: never do it while the agent is blocked on
   a question or permission, where Enter would answer it.

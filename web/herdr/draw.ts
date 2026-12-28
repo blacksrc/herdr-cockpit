@@ -80,6 +80,53 @@ function stylesOf(el: El): Styles {
   return styles;
 }
 
+/** A side on its way to a new place: where it is, px, and how fast it goes, px a second. */
+interface Spring {
+  at: number;
+  speed: number;
+  to: number;
+  response: number;
+}
+const springs = new Map<HTMLElement, Map<string, Spring>>();
+let sprungAt = 0;
+/** Moves every spring on. A new place on its way only bends it, as in Herdr. */
+function spring(now: number): void {
+  const t = Math.min(0.1, (now - sprungAt) / 1000);
+  sprungAt = now;
+  for (const [node, sides] of springs) {
+    for (const [side, s] of sides) {
+      // Damping 1, worked out exactly for a step of any length.
+      const w = (2 * Math.PI * 1000) / s.response;
+      const left = s.at - s.to;
+      const pull = s.speed + w * left;
+      const less = Math.exp(-w * t);
+      s.at = s.to + (left + pull * t) * less;
+      s.speed = (s.speed - w * pull * t) * less;
+      const there = Math.abs(s.at - s.to) < 0.05 && Math.abs(s.speed) < 0.5;
+      node.style.setProperty(side, `${there ? s.to : s.at}px`);
+      if (there || !node.isConnected) sides.delete(side);
+    }
+    if (sides.size === 0) springs.delete(node);
+  }
+  if (springs.size > 0) requestAnimationFrame(spring);
+}
+
+/** Sends the element's sides that spring to where they're now, from where they are. */
+function sendTo(node: HTMLElement, el: El, was: Styles, now: Styles): void {
+  for (const [side, response] of el.springs) {
+    const [from, to] = [was[side], now[side]].map((v) => Number.parseFloat(v ?? ""));
+    if (from === undefined || to === undefined || Number.isNaN(from - to) || from === to) continue;
+    if (springs.size === 0) {
+      sprungAt = performance.now();
+      requestAnimationFrame(spring);
+    }
+    const sides = springs.get(node) ?? new Map<string, Spring>();
+    springs.set(node, sides);
+    const { at, speed } = sides.get(side) ?? { at: from, speed: 0 };
+    sides.set(side, { at, speed, to, response });
+  }
+}
+
 function wear(node: HTMLElement, was: Styles, now: Styles): void {
   for (const k of Object.keys(was)) if (!(k in now)) node.style.removeProperty(k);
   for (const [k, v] of Object.entries(now)) if (was[k] !== v) node.style.setProperty(k, v);
@@ -147,6 +194,7 @@ export function draw(before: HTMLElement | null, el: El, listener: Listener): HT
   drawn.set(node, me);
 
   const styles = stylesOf(el);
+  sendTo(node, el, me.styles, styles);
   wear(node, me.styles, styles);
   me.styles = styles;
   const look = el.over === null ? "k" : `k ${overClass(el.over)}`;

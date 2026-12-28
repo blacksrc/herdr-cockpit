@@ -13,9 +13,9 @@ import type { FuelModel, Level, LightAction, Model } from "../core/model.ts";
 import type { Page } from "../core/pages.ts";
 import type { NetLight } from "../host/net.ts";
 import type { DatesDot } from "../core/dates.ts";
-import { bar, control, icon, mono, tape } from "./parts.ts";
+import { bar, control, icon, limitArrow, mono, tape } from "./parts.ts";
 import { levelColor, type Palette } from "./theme.ts";
-import { TEXT } from "./tokens.ts";
+import { SIZE, TEXT } from "./tokens.ts";
 
 interface Item {
   key: string;
@@ -198,6 +198,14 @@ function items(
         ? "Speed: waiting for Claude Code's transcripts"
         : `Speed: ${t.label} ${t.unit}${limit}`;
     const color = t.level === "crit" ? p.crit : t.level === "warn" ? p.warn : p.foreground;
+    const gauge = tape({
+      id: "strip-tape",
+      width: 46,
+      height: 5,
+      fraction: t.fraction,
+      level: t.level,
+      p,
+    });
     out.push({
       key: "speed",
       priority: PRIORITY.speed,
@@ -210,15 +218,11 @@ function items(
         .tooltip(tip)
         .child(icon("gauge", 13, p.muted))
         .child(
-          tape({
-            id: "strip-tape",
-            width: 46,
-            height: 5,
-            fraction: t.fraction,
-            limitFraction: t.limitFraction,
-            level: t.level,
-            p,
-          }),
+          t.limitFraction === null
+            ? gauge
+            : gauge.child(
+                limitArrow("strip-limit", 46, t.limitFraction, SIZE.limitArrowSmall, 6, p),
+              ),
         )
         .child(
           h_flex()

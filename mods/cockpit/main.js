@@ -2235,7 +2235,7 @@ function holdMs(style) {
 /** How long one layer takes to fade into the other. */
 const FADE_MS = 450;
 /** A glide back from a higher speed is over after this long. */
-const BACK_MS = 700;
+const BACK_MS = 2600;
 /** An accent is over after this long. */
 const ACCENT_MS = 2600;
 /** A request that finished longer ago than this gets no accent: it was only read late. */
@@ -2246,8 +2246,8 @@ var SceneMemory = class {
 	front = 0;
 	turnedAt = 0;
 	fraction = 0;
-	reach = 0;
-	fellAt = 0;
+	/** Speeds the picture may still be gliding back from, and when each one ended. */
+	past = [];
 	accents = [];
 	/** The requests of the last minute at the last look, and what counts of them; null before the first. */
 	seen = null;
@@ -2279,10 +2279,13 @@ var SceneMemory = class {
 	/** What to draw now, at this energy, this far along the scale. */
 	show(speed, moves, now) {
 		const { energy, fraction, level } = speed;
-		if (now - this.fellAt > BACK_MS) this.reach = this.fraction;
-		if (fraction < this.fraction) this.fellAt = now;
+		if (fraction < this.fraction) this.past.push({
+			fraction: this.fraction,
+			at: now
+		});
+		this.past = this.past.filter((s) => now - s.at <= BACK_MS);
 		this.fraction = fraction;
-		this.reach = Math.max(this.reach, fraction);
+		const reach = Math.max(fraction, ...this.past.map((s) => s.fraction));
 		const was = this.layers[this.front];
 		const next = {
 			pace: paceOf(energy, was?.pace ?? null),
@@ -2296,7 +2299,7 @@ var SceneMemory = class {
 			this.turnedAt = now;
 		} else if (now - this.turnedAt > 450) this.layers[this.front === 0 ? 1 : 0] = null;
 		this.accents = moves ? this.accents.filter((a) => now - a.since < ACCENT_MS) : [];
-		const { front, reach, accents, seen } = this;
+		const { front, accents, seen } = this;
 		const beats = seen === null ? [] : beatsOf(seen.recent, seen.count, now);
 		return {
 			layers: [...this.layers],
@@ -2330,6 +2333,27 @@ function sampleState(moves) {
 		accents: [],
 		beats
 	};
+}
+/** Where on the last wave its crest is, 0 at its back to 1 at its end. */
+const CREST = .4;
+/**
+* Where the last wave of water that reaches `fraction` of `length` is, `long`
+* at most. It ends a little past the speed, where next to nothing is left of
+* it. At no speed it's gone, and at the scale's end the water fills the bar.
+*/
+function lastWave(fraction, length, long) {
+	const over = Math.min(long, .35 * length);
+	const to = fraction <= 0 ? 0 : fraction >= 1 ? length + over : fraction * length + over / 6;
+	return {
+		from: to - over,
+		crest: to - .6 * over,
+		to
+	};
+}
+/** How high the last wave is, 0 to 1, `u` of the way from its back to its end. */
+function lastWaveAt(u) {
+	const x = clamp(u < CREST ? 1 - u / CREST : (u - CREST) / .6, 0, 1);
+	return 1 - x * x * (3 - 2 * x);
 }
 /** Nothing, then an eighth of a line to a whole one, from Geist Mono, which Herdr brings along. */
 const BLOCKS = " ▁▂▃▄▅▆▇█";
@@ -2455,6 +2479,25 @@ const seaFrames = kept((columns, pace) => {
 	const energy = SEA_ENERGY[pace];
 	return rollingSea(columns, SEA_ROUND[pace], seaMiddle(energy), 1 + 2 * energy);
 });
+/** Frames of columns, 0 to 16 steps high, in blocks. */
+const inBlocks = (frames) => ({
+	low: frames.map((f) => text$1(f, LOW)),
+	high: frames.map((f) => text$1(f, HIGH)),
+	foam: frames.map((f) => text$1(f, FOAM))
+});
+/** The sea's last wave at a pace: as high as its highest waves, and it swells a little by itself. */
+const seaEnd = kept((columns, pace) => {
+	const round = SEA_ROUND[pace];
+	const top = seaMiddle(SEA_ENERGY[pace]) + 1.6 * (1 + 2 * SEA_ENERGY[pace]);
+	const frames = [];
+	for (let k = 0; k < round; k++) {
+		const t = TAU * k / round;
+		const high = top * (1 + .05 * Math.cos(t));
+		const at = (x) => high * lastWaveAt((x + .5 - .5 * Math.sin(t)) / columns);
+		frames.push(Array.from({ length: columns }, (_, x) => clamp(Math.round(at(x)), 0, 16)));
+	}
+	return inBlocks(frames);
+});
 const LOW_SEA = ringOf(60, (a) => 2.4 + .6 * Math.sin(2 * a) + .4 * Math.sin(5 * a + 1.3));
 /** The low sea beyond the speed, that rolls to the right like the rest of it. */
 const lowSea = kept((columns) => roll(LOW_SEA, 1, 2, columns).toReversed());
@@ -2469,11 +2512,7 @@ function seaCrest(size, pace) {
 	const rise = 5 + 9 * size;
 	const mid = 8;
 	const levels = Array.from({ length: 17 }, (_, x) => clamp(Math.round(foot + rise * Math.exp(-(((x - mid) / 4.2) ** 2))), 0, 16));
-	return {
-		low: [text$1(levels, LOW)],
-		high: [text$1(levels, HIGH)],
-		foam: [text$1(levels, FOAM)]
-	};
+	return inBlocks([levels]);
 }
 /** How long each of the landscape's frames shows, at each pace. */
 const FLIGHT_MS = [
@@ -2535,35 +2574,55 @@ const FLAMES_TO = [
 	.91,
 	1
 ];
-/** The flames of a row, 0 at the back and 2 in front, up to `width` px. */
-function flames(row, width, pace) {
-	const { size, offset, width: wide } = FLAME_ROWS[row];
-	const out = [];
-	for (let i = 0; i * FLAME_STEP + offset < width; i++) {
-		const { period, reach } = DANCE[(i + row * 37) % DANCE.length] ?? {
-			period: 900,
-			reach: .7
-		};
-		const high = size * FLAMES_TO[pace] * (.5 + .5 * reach);
-		out.push({
-			x: i * FLAME_STEP + offset,
-			width: wide,
-			low: .45 * high,
-			high,
-			period: Math.round(1.1 * period)
-		});
-	}
-	return out;
+/** The `i`th flame of a row, its middle at `x`. */
+function flameOf(row, i, x, pace) {
+	const { size, width } = FLAME_ROWS[row];
+	const { period, reach } = DANCE[(i + row * 37) % DANCE.length] ?? {
+		period: 900,
+		reach: .7
+	};
+	const high = size * FLAMES_TO[pace] * (.5 + .5 * reach);
+	return {
+		x,
+		width,
+		low: .45 * high,
+		high,
+		sunk: 0,
+		period: Math.round(1.1 * period)
+	};
 }
+/** A fire's last flames in each row: they travel with its end, and get lower towards it. */
+const LAST_FLAMES = 3;
 /**
-* How far a flame is sunk into the burner, parts of the picture's height: with
-* less speed than its pace has at most, and near the end of the fire, `room` px
-* away.
+* Where a fire that reaches to `width` px ends: on a flame, so that the ones
+* that travel with the end stand in line with the others.
 */
-function flameSink(flame, room, energy, pace) {
-	const less = Math.max(0, FLAMES_TO[pace] - (.4 + .6 * Math.min(1, energy)));
-	const edge = .38 * (1 - clamp(room / 30, 0, 1));
-	return (.7 * (less / FLAMES_TO[pace]) + edge) * flame.high;
+function fireEnd(width) {
+	return width <= 0 ? -12.6 : FLAME_STEP * Math.max(1, Math.round(width / FLAME_STEP));
+}
+/** The flames of a row that stay where they are, in a fire that ends at `end` px. */
+function flames(row, end, pace) {
+	const { offset } = FLAME_ROWS[row];
+	const count = Math.max(0, Math.round(end / FLAME_STEP) - LAST_FLAMES);
+	return Array.from({ length: count }, (_, i) => flameOf(row, i, i * FLAME_STEP + offset, pace));
+}
+/** The flames of a row that travel with the end of the fire; `x` is from there. */
+function lastFlames(row, pace) {
+	const { offset, size } = FLAME_ROWS[row];
+	return Array.from({ length: LAST_FLAMES }, (_, i) => {
+		const x = (i - LAST_FLAMES) * FLAME_STEP + offset;
+		const flame = flameOf(row, 115 + i, x, pace);
+		flame.sunk = .42 * clamp(1 + x / 32, 0, 1) * flame.high;
+		if (i === 0) {
+			flame.high = size * FLAMES_TO[pace];
+			flame.low = .7 * flame.high;
+		}
+		return flame;
+	});
+}
+/** How far a whole row is sunk into the burner, parts of the picture's height: with less speed than its pace has at most. */
+function rowSink(row, energy, pace) {
+	return .6 * Math.max(0, FLAMES_TO[pace] - (.4 + .6 * Math.min(1, energy))) * FLAME_ROWS[row].size;
 }
 /** Sparks a finished request of this size sends up. */
 function sparksOf(size) {
@@ -2762,6 +2821,11 @@ const WAVES_BY = [
 function seaStand(energy) {
 	return .3 + .3 * Math.min(1, energy);
 }
+/** How far above the sea's middle a layer's highest waves get, in the same px. */
+function waveTop(layer, pace) {
+	const { under, height } = WAVES[layer];
+	return 1.3 * height * WAVES_BY[pace] - under;
+}
 /**
 * A layer's surface, px under the sea's middle, at `x` px of a picture 36 px
 * high. `calm` waves are the low ones beyond the speed.
@@ -2896,7 +2960,7 @@ function numbers(path, def, range, label, help, choices, hint) {
 }
 /** Every setting, in the order config.json lists them. */
 const FIELDS = [
-	bool("strip.speed", true, "Speed tape", "Your token speed in the status bar: a small tape with the speed limit marked in red, and the number beside it."),
+	bool("strip.speed", true, "Speed tape", "Your token speed in the status bar: a small tape with a red arrow under it at the speed limit, and the number beside it."),
 	bool("strip.range", true, "Range", "How long the 5-hour limit lasts at your current speed, next to the 5h gauge: amber when it runs out before the reset, red under 30 minutes."),
 	bool("strip.fiveHour", true, "5-hour fuel", "How much of the 5-hour usage limit is left, as a small bar and a percentage."),
 	bool("strip.glide", true, "Glide-slope mark", "A mark after the 5-hour percentage: ◆ on pace to last exactly until the reset, ▲ above that line (burning too fast), ▼ below it (fuel to spare)."),
@@ -2908,7 +2972,7 @@ const FIELDS = [
 	bool("strip.quiet", false, "Quiet while idle", "While no agent is working, the status bar shows only the gauge icon and any warning lights that are on."),
 	choice("panel.place", "side", "Cockpit opens", "At the side is a column next to your terminals, like Files and Changes: it can stay open while you work, and the terminals are narrower for as long. Drag its edge to make it wider or narrower. A window goes over the terminals, just above the status bar, and you can drag it anywhere.", [["side", "At the side"], ["window", "In a window"]], "Where you see its pages"),
 	bool("panel.setup", true, "Setup card", "A card at the top of the panel until Cockpit is in your status bar and Claude Code is connected, with a button for each. Hide it to set Cockpit up your own way."),
-	bool("panel.speed", true, "Speed tape", "The big speed readout and tape, with the speed limit line and its scale."),
+	bool("panel.speed", true, "Speed tape", "The big speed readout and tape, with its scale and a red arrow at the speed limit."),
 	bool("panel.range", true, "Range", "A line under the tape: how long the 5-hour limit lasts at this speed, and when it resets."),
 	bool("panel.fuel", true, "Fuel gauges", "The 5-hour and 7-day limits side by side, with their reset times and run-dry estimates."),
 	bool("panel.saver", true, "Fuel saver", "When a limit is set to run dry before it resets (the PACE light), a line under the fuel gauges offers to step the agent using the most down one model (Opus to Sonnet, say) or one effort level. Nothing changes until you click; it types /model or /effort, as the header's menus do."),
@@ -2966,7 +3030,7 @@ const FIELDS = [
 		values: SPEED_STYLES.map((s) => s.id),
 		label: "Speed bar",
 		hint: "What your speed looks like on Claude's page. A click on it there goes to the next one.",
-		help: "Every look shows your speed on the same scale, with the speed limit in red; only Heartbeat shows the last minute instead. The moving ones stand still when no agent works, or with Bar animation (General) off.",
+		help: "Every look shows your speed on the same scale, with a red arrow at the speed limit; only Heartbeat shows the last minute instead. The moving ones stand still when no agent works, or with Bar animation (General) off.",
 		control: {
 			kind: "styles",
 			choices: SPEED_STYLES.map((s) => ({
@@ -2993,7 +3057,7 @@ const FIELDS = [
 		["50k", "50k"],
 		["100k", "100k"]
 	]),
-	bool("speed.limitLine", true, "Speed limit line", "The red line on the tape: the speed that would use exactly what's left of the 5-hour limit by its reset. Needs a Pro, Max or Ultra plan, whose limits Claude Code reports."),
+	bool("speed.limitLine", true, "Speed limit", "The red arrow under the tape: the speed that would use exactly what's left of the 5-hour limit by its reset. Needs a Pro, Max or Ultra plan, whose limits Claude Code reports."),
 	choice("fuel.show", "left", "Show", "Whether the fuel gauges count down what's left of each limit, or count up what's used.", [["left", "What's left"], ["used", "What's used"]]),
 	choice("fuel.paceFrom", "window", "Run-dry estimate", "How the 5-hour 'empty at … at this pace' note and the PACE light judge your pace: the average since the window opened (steady), or the last 30 minutes (quick to react, needs the speed limit learned). The 7-day limit always uses its window's average.", [["window", "Whole window"], ["recent", "Last 30 min"]]),
 	numbers("fuel.warnBelow", 40, [1, 99], "Amber below", "A fuel gauge turns amber when less than this much of its limit is left.", [
@@ -10167,16 +10231,9 @@ function fillWidth(width, height, fraction) {
 	if (f === 0 || width <= 0) return 0;
 	return Math.min(width, Math.max(Math.min(height, width), Math.round(width * f)));
 }
-/**
-* The left edge of a `line`-wide mark at `fraction` along the bar, kept off the
-* rounded ends (a radius of half the height) so it never pokes out past them.
-*/
-function markLeft(width, height, fraction, line = 2) {
-	const r = height / 2;
-	const at = Math.round(width * unit(fraction) - line / 2);
-	const lo = Math.ceil(r - line / 2);
-	const hi = Math.floor(width - r - line / 2);
-	return hi < lo ? Math.round((width - line) / 2) : Math.min(hi, Math.max(lo, at));
+/** The left edge of a `size`-wide mark whose middle is at `fraction` along the bar, kept within the bar's ends. */
+function markLeft(width, size, fraction) {
+	return Math.max(0, Math.min(width - size, Math.round(width * unit(fraction) - size / 2)));
 }
 
 // src/ui/theme.ts
@@ -10336,6 +10393,15 @@ const SIZE = {
 	/** The speed bar's height, plain, and with a moving look. */
 	tape: 10,
 	band: 36,
+	/** The arrow at the speed limit, under the speed bar, and under the status bar's. */
+	limitArrow: {
+		width: 10,
+		height: 6
+	},
+	limitArrowSmall: {
+		width: 5,
+		height: 3
+	},
 	/** Padding of the panel's content. */
 	pad: 16,
 	/** The panel's width; its height follows what it shows. */
@@ -10363,6 +10429,16 @@ function glide$1(el, property, p) {
 	return p.glide > 0 ? el.transition(property, {
 		duration: p.glide,
 		easing: "ease-out"
+	}) : el;
+}
+/**
+* A softer glide, for what follows the speed: it sets off slowly, and a new
+* speed on the way only bends it.
+*/
+function follow(el, property, p) {
+	return p.glide > 0 ? el.spring(property, {
+		response: 4 * p.glide,
+		damping: 1
 	}) : el;
 }
 function icon(name, size, color) {
@@ -10403,33 +10479,19 @@ function sectionTitle(text, p) {
 function mono(text, size, color) {
 	return div$1().font_family(MONO).text_size(size).text_color(color).whitespace_nowrap().child(text);
 }
-/** A pill filling `width` × `height`: a bar's shape, round at both ends. */
-function pill(width, height) {
+/** The speed tape: a plain bar filled to the speed. */
+function tape({ id, width, height, fraction, level, p }) {
 	const r = height / 2;
-	return PathBuilder.fill().move_to(r, 0).line_to(width - r, 0).arc_to(r, r, 0, false, true, width - r, height).line_to(r, height).arc_to(r, r, 0, false, true, r, 0).close().build();
+	return div$1().id(`${id}-${width}`).relative().flex_none().w(width).h(height).rounded(r).bg(p.input).child(follow(div$1().id("tape-fill").absolute().top(0).left(0).h(height).w(fillWidth(width, height, fraction)).rounded(r).bg(levelColor(p, level === "idle" ? "ok" : level)), "width", p));
 }
+/** An arrow that points up, as large as what it's in. */
+const ARROW = PathBuilder.fill().move_to("50%", "0%").line_to("100%", "100%").line_to("0%", "100%").close().build();
 /**
-* Red stripes from `left` to the bar's end. Herdr clips to rectangles, not
-* rounded corners, so the stripes are painted as the whole bar's pill and the
-* part left of `left` is cut away: the right end stays round.
+* The speed limit: a small arrow under a bar `width` wide, that points at its
+* place on the scale from `top` px down whatever it's put in.
 */
-function overspeed(width, height, left, p) {
-	return div$1().absolute().top(0).left(left).w(width - left).h(height).overflow_hidden().child(window.paint_path(pill(width, height), Background.pattern_slash(alpha(p.crit, "77"), Math.max(1, height / 4), Math.max(3, height * .75))).absolute().top(0).left(-left).w(width).h(height));
-}
-/**
-* The speed tape: a bar filled to the speed, a red line at the speed limit
-* and red stripes beyond it, the way an airspeed tape marks overspeed.
-*/
-function tape({ id, width, height, fraction, limitFraction, level, p }) {
-	const r = height / 2;
-	let el = div$1().id(id).relative().flex_none().w(width).h(height).rounded(r).bg(p.input);
-	if (limitFraction !== null) {
-		const left = Math.min(width, Math.max(0, Math.round(width * limitFraction)));
-		if (left < width) el = el.child(overspeed(width, height, left, p));
-	}
-	el = el.child(glide$1(div$1().absolute().top(0).left(0).h(height).w(fillWidth(width, height, fraction)).rounded(r).bg(levelColor(p, level === "idle" ? "ok" : level)), "width", p));
-	if (limitFraction !== null) el = el.child(glide$1(div$1().absolute().top(0).left(markLeft(width, height, limitFraction)).w(2).h(height).bg(p.crit), "left", p));
-	return el;
+function limitArrow(id, width, fraction, size, top, p) {
+	return follow(window.paint_path(ARROW, p.crit).id(`${id}-${width}`).absolute().top(top).left(markLeft(width, size.width, fraction)).w(size.width).h(size.height), "left", p);
 }
 const TICK_LABEL = 44;
 /**
@@ -10988,37 +11050,38 @@ function painted(path, paint) {
 function fade(color, from, to) {
 	return painted(filled(), Background.linear_gradient(90, Background.stop(alpha(color, from), 0), Background.stop(alpha(color, to), 1)));
 }
-/**
-* What every picture has: its ground, the stripes past the speed limit under
-* it, and the red line over it. `more.under` goes under those stripes, and
-* `more.above` over that line.
-*/
-function band(s, picture, more = {}) {
-	const { width: w, height: h, limitFraction, p } = s;
-	const limit = limitFraction === null ? null : Math.round(w * Math.min(1, limitFraction));
-	let el = div$1().id(s.id).relative().flex_none().w(w).h(h).rounded(RADIUS.md).overflow_hidden().bg(p.hover).children([...more.under ?? []]);
-	if (limit !== null && limit < w) el = el.child(window.paint_path(filled(), Background.pattern_slash(alpha(p.crit, "44"), 2, 6)).absolute().top(0).left(limit).w(w - limit).h(h));
-	el = el.children([...picture]);
-	if (limitFraction !== null) el = el.child(glide$1(div$1().absolute().top(0).left(markLeft(w, RADIUS.md * 2, limitFraction)).w(2).h(h).bg(p.crit), "left", p));
-	el = el.children([...more.above ?? []]);
+/** What every picture has: its ground, and round corners. */
+function band(s, picture) {
+	const { width: w, height: h, p } = s;
+	const el = div$1().id(`${s.id}-${w}`).relative().flex_none().w(w).h(h).rounded(RADIUS.md).overflow_hidden().bg(p.hover).children([...picture]);
 	return s.behind.length > 7 ? el : el.child(window.paint_path(corners(w, h, RADIUS.md), s.behind).absolute().top(0).left(0).w(w).h(h));
 }
-/** The part of the picture up to the speed, or `width` px of it. Its edge glides along. */
-function upTo(s, id, picture, width = Math.round(s.width * s.fraction)) {
-	return glide$1(div$1().id(id).absolute().top(0).left(0).w(width).h(s.height).overflow_hidden().children([...picture]), "width", s.p);
+/**
+* The first `width` px of the picture. Its edge glides along, with whatever
+* comes at the end of it: at low speeds that's still in sight while the edge is
+* already left of the picture, so `width` can be less than nothing.
+*/
+function upTo(s, id, width, picture) {
+	const { width: w, height: h, p } = s;
+	const out = 80 * (h / SIZE.band);
+	return follow(div$1().id(id).absolute().top(0).left(-out).w(Math.max(0, out + width)).h(h).overflow_hidden().child(div$1().absolute().top(0).left(out).w(w).h(h).children([...picture])), "width", p);
 }
 /** How far along the scale the picture has to be drawn: a glide back still shows what's beyond the speed. */
 function reachOf(s) {
 	return Math.max(s.fraction, s.state.reach);
 }
-/** The two layers a change of pace or color fades between. An empty one costs nothing. */
+/**
+* The two layers a change of pace or color fades between; with animations off
+* it changes at once. An empty one costs nothing.
+*/
 function layers(s, id, draw) {
 	return s.state.layers.map((look, i) => {
-		const el = div$1().id(`${id}-${i}`).absolute().top(0).left(0).size_full().opacity(s.state.front === i ? 1 : 0).transition("opacity", {
+		const el = div$1().id(`${id}-${i}`).absolute().top(0).left(0).size_full().opacity(s.state.front === i ? 1 : 0);
+		const layer = s.p.glide > 0 ? el.transition("opacity", {
 			duration: 450,
 			easing: "linear"
-		});
-		return look === null ? el : el.children([...draw(look)]);
+		}) : el;
+		return look === null ? layer : layer.children([...draw(look)]);
 	});
 }
 function gridOf(height) {
@@ -11047,20 +11110,39 @@ function water(f, moves, color, height, g) {
 	];
 }
 function tide(s) {
-	const { height: h, p, state } = s;
+	const { width: w, height: h, p, state } = s;
 	const g = gridOf(h);
-	const columns = Math.ceil(s.width / g.cell) + 1;
+	const columns = Math.ceil(w / g.cell) + 1;
 	const front = state.layers[state.front];
 	const pace = front?.pace ?? 0;
 	const level = front?.level ?? "ok";
-	const crest = (a) => {
+	const lift = Math.round(seaLift(s.energy, pace)) * g.step;
+	/** Water at the height that goes with the speed, which it glides to. */
+	const sea = (id, frames) => follow(div$1().id(id).absolute().left(0).top(-lift).size_full().children(layers(s, `${id}-layer`, (look) => [...water(frames(look.pace), look.moves, tint(p, look.level), h, g), div$1().absolute().left(0).top(h).w_full().h(8 * g.step).bg(tint(p, look.level))])), "top", p);
+	const last = lastWave(s.fraction, w / g.cell, 11);
+	const long = Math.max(2, Math.round(last.to - last.from));
+	const from = Math.round(last.to) - long;
+	const crest = Math.round(last.crest - last.to + long) + from;
+	/** The big wave of a finished request. It goes down as it gets to the last one. */
+	const big = (a) => {
 		const width = 17 * g.cell;
-		return div$1().id(`crest-${a.id}`).absolute().top(0).left(a.first ? -width : s.width).w(width).h(h).transition("left", {
+		const when = (x) => CREST_MS * Math.max(0, (x * g.cell + width / 2) / (w + width));
+		const down = when(crest - 17 / 2);
+		return div$1().id(`crest-${a.id}`).absolute().top(a.first || s.fraction >= 1 ? -lift : h).left(a.first ? -width : w).w(width).h(h).transition("left", {
 			duration: CREST_MS,
 			easing: "linear"
+		}).transition("top", {
+			delay: down,
+			duration: Math.max(1, when(last.to - 2) - down),
+			easing: "ease-in"
 		}).children(water(seaCrest(a.size, pace), false, tint(p, level), h, g));
 	};
-	return band(s, [blocks(lowSea(columns), 66, front?.moves ?? false, alpha(p.accent, "33"), h - g.line, g), upTo(s, "tide-lit", [glide$1(div$1().id("tide-sea").absolute().left(0).top(-seaLift(s.energy, pace) * g.step).w(s.width).h(h).children([...layers(s, "tide-layer", (look) => [...water(seaFrames(columns, look.pace), look.moves, tint(p, look.level), h, g), div$1().absolute().left(0).top(h).w_full().h(8 * g.step).bg(tint(p, look.level))]), ...state.accents.map(crest)]), "top", p)])]);
+	return band(s, [
+		blocks(lowSea(columns), 66, front?.moves ?? false, alpha(p.accent, "33"), h - g.line, g),
+		...state.accents.map(big),
+		upTo(s, "tide-lit", crest * g.cell, [sea("tide-sea", (at) => seaFrames(columns, at))]),
+		follow(div$1().id("tide-last").absolute().top(0).left(from * g.cell).w(long * g.cell).h(h).child(sea("tide-end", (at) => seaEnd(long, at))), "left", p)
+	]);
 }
 /** The plane, nose to the right, around its middle: its body and tail, then its wings. */
 const BODY = [
@@ -11169,18 +11251,18 @@ function flight(s) {
 		duration: 900,
 		easing: "ease-in-out"
 	};
-	const trail = (id, height) => glide$1(div$1().id(id).absolute().left(-10 * z).top(y - height / 2).h(height).w(nose - 14 * z).child(fade(color, "10", "f0")), "width", p);
+	const trail = (id, height) => follow(div$1().id(id).absolute().left(-10 * z).top(y - height / 2).h(height).w(nose - 14 * z).child(fade(color, "10", "f0")), "width", p);
 	const { body, wings } = planePaths(z);
 	const hull = level === "crit" ? p.crit : p.foreground;
-	const plane = glide$1(div$1().id("flight-plane").absolute().left(nose - (PLANE.width / 2 + 14.6) * z).top(y - PLANE.height / 2 * z).w(PLANE.width * z).h(PLANE.height * z).child(painted(body, hull)).child(painted(wings, level === "crit" ? mix(p.crit, "#000000", .25) : mix(p.foreground, p.accent, .5))), "left", p);
-	return band(s, layers(s, "flight-layer", (look) => {
+	const plane = follow(div$1().id("flight-plane").absolute().left(nose - (PLANE.width / 2 + 14.6) * z).top(y - PLANE.height / 2 * z).w(PLANE.width * z).h(PLANE.height * z).child(painted(body, hull)).child(painted(wings, level === "crit" ? mix(p.crit, "#000000", .25) : mix(p.foreground, p.accent, .5))), "left", p);
+	return band(s, [...layers(s, "flight-layer", (look) => {
 		const line = (list, paint, bottom) => blocks(list, FLIGHT_MS[look.pace], look.moves, paint, bottom - g.line, g);
 		return [
 			line(land.clouds, p.border, h * .56),
 			line(land.far, alpha(p.accent, "3d"), h),
 			line(land.near, alpha(p.accent, "6b"), h)
 		];
-	}), { above: [div$1().id("flight-push").absolute().left(8 * z * kick).top(-4 * z * kick).w(w).h(h).transition("left", how).transition("top", how).child(trail("flight-trail", 2.8 * z)).child(div$1().id("flight-burst").absolute().top(0).left(0).size_full().opacity(kick).transition("opacity", how).child(trail("flight-flame", 6 * z))).child(plane)] });
+	}), div$1().id("flight-push").absolute().left(8 * z * kick).top(-4 * z * kick).w(w).h(h).transition("left", how).transition("top", how).child(trail("flight-trail", 2.8 * z)).child(div$1().id("flight-burst").absolute().top(0).left(0).size_full().opacity(kick).transition("opacity", how).child(trail("flight-flame", 6 * z))).child(plane)]);
 }
 /** One flame, as large as what it's in. */
 const TONGUE = PathBuilder.fill().move_to("0%", "100%").cubic_bezier_to("50%", "0%", "0%", "55%", "45%", "45%").cubic_bezier_to("100%", "100%", "62%", "45%", "100%", "55%").close().build();
@@ -11208,50 +11290,58 @@ function burner(w, h, z) {
 	for (let x = 5 * z; x < w; x += FLAME_STEP * z) path = path.move_to(x, h - 3 * z).line_to(x + 2 * z, h - 3 * z).line_to(x + 2 * z, h - z).line_to(x, h - z).close();
 	return path.build();
 }
-/** Three rows of flames. `grow` makes them taller. Only those in sight are there: Herdr has to draw each. */
-function fireRows(s, look, grow) {
-	const { height: h, energy, p } = s;
+/** Room for the flames that travel with the fire's end, px in a picture of the full height. */
+const LAST = {
+	from: 52,
+	width: 64
+};
+/** Flames of a row, `grow` times as tall, `from` px on. */
+function drawFlames(s, look, row, list, from = 0, grow = 1) {
+	const { height: h, p } = s;
 	const z = h / SIZE.band;
-	const end = s.width * reachOf(s) / z;
-	const colors = flameColors(p, look.level);
-	return [
-		0,
-		1,
-		2
-	].flatMap((row) => flames(row, end, look.pace).map((f, i) => {
+	const color = flameColors(p, look.level)[row];
+	return list.map((f, i) => {
 		const [low, high] = [f.low * grow * h, f.high * grow * h];
-		const flame = window.paint_path(TONGUE, colors[row]).absolute().left((f.x - f.width / 2) * z).bottom(-h * grow * flameSink(f, end - f.x, energy, look.pace)).w(f.width * z).h(low + (high - low) * .6);
-		const [from, to] = i % 2 === 0 ? [low, high] : [high, low];
+		const flame = window.paint_path(TONGUE, color).absolute().left((from + f.x - f.width / 2) * z).bottom(-h * grow * f.sunk).w(f.width * z).h(low + (high - low) * .6);
+		const [a, b] = i % 2 === 0 ? [low, high] : [high, low];
 		return look.moves ? flame.loop("height", {
-			from,
-			to,
+			from: a,
+			to: b,
 			period: f.period
 		}) : flame;
-	}));
+	});
 }
 function fire(s) {
 	const { width: w, height: h, p, state } = s;
 	const z = h / SIZE.band;
-	const end = w * s.fraction;
-	const look = state.layers[state.front];
+	const look = state.layers[state.front] ?? null;
+	const pace = look?.pace ?? 0;
 	const color = flameColors(p, look?.level ?? "ok")[1];
+	const end = fireEnd(w * s.fraction / z);
+	const reach = fireEnd(w * reachOf(s) / z);
 	const flare = state.accents.at(-1);
 	const rises = flare?.first === true;
-	const spark = (a, i) => div$1().id(`spark-${a.id}-${i}`).absolute().left(end * (.08 + .1 * i)).top(a.first ? h * .8 : h * .4 - (12 + 8 * (i % 4)) * z).w(2 * z).h(2 * z).bg(color).opacity(a.first ? 1 : 0).transition("top", {
+	const spark = (a, i) => div$1().id(`spark-${a.id}-${i}`).absolute().left(w * s.fraction * (.08 + .1 * i)).top(a.first ? h * .8 : h * .4 - (12 + 8 * (i % 4)) * z).w(2 * z).h(2 * z).bg(color).opacity(a.first ? 1 : 0).transition("top", {
 		duration: 900,
 		easing: "ease-out"
 	}).transition("opacity", {
 		duration: 900,
 		easing: "ease-in"
 	});
-	const taller = div$1().id("fire-flare").absolute().top(0).left(0).size_full().opacity(rises ? 1 : 0).transition("opacity", {
+	/** Flames in every look there is now, and the flare's. Only those in sight: Herdr has to draw each. */
+	const burning = (row, list, from = 0) => [...layers(s, "flames", (l) => drawFlames(s, l, row, list(l.pace), from)), div$1().id("flare").absolute().top(0).left(0).size_full().opacity(rises ? 1 : 0).transition("opacity", {
 		duration: rises ? 170 : 900,
 		easing: rises ? "ease-out" : "ease-in-out"
-	}).children(flare === void 0 || look === null || look === void 0 ? [] : fireRows(s, look, 1 + .7 * flare.size));
+	}).children(flare === void 0 || look === null ? [] : drawFlames(s, look, row, list(pace), from, 1 + .7 * flare.size))];
+	const rows = [
+		0,
+		1,
+		2
+	].map((row) => follow(div$1().id(`fire-${row}`).absolute().left(0).top(h * rowSink(row, s.energy, pace)).w(w).h(h).child(upTo(s, "fire-lit", (end + (lastFlames(row, pace)[0]?.x ?? 0)) * z, burning(row, (at) => flames(row, reach, at)))).child(follow(div$1().id("fire-end").absolute().top(0).left((end - LAST.from) * z).w(LAST.width * z).h(h).children(burning(row, (at) => lastFlames(row, at), LAST.from)), "left", p)), "top", p));
 	return band(s, [
 		painted(burner(w, h, z), alpha(p.foreground, "22")),
 		...state.accents.flatMap((a) => Array.from({ length: sparksOf(a.size) }, (_, i) => spark(a, i))),
-		upTo(s, "fire-lit", [...layers(s, "fire-layer", (l) => fireRows(s, l, 1)), taller], end > 0 ? Math.ceil(end + FLAME_STEP * z) : 0)
+		...rows
 	]);
 }
 function equalizer(s) {
@@ -11283,7 +11373,7 @@ function equalizer(s) {
 	const last = under.at(-1);
 	return band(s, [
 		painted(rest.build(), alpha(p.foreground, "2e")),
-		upTo(s, "eq-lit", layers(s, "eq-layer", lit), last === void 0 ? 0 : Math.ceil(last.x + last.width)),
+		upTo(s, "eq-lit", last === void 0 ? 0 : Math.ceil(last.x + last.width), layers(s, "eq-layer", lit)),
 		div$1().id("eq-jump").absolute().left(0).top(rises ? .6 * (1 - hit.size) * h : h).size_full().transition("top", {
 			duration: rises ? 150 : 650,
 			easing: rises ? "ease-out" : "ease-in"
@@ -11308,21 +11398,28 @@ function stars(s) {
 	};
 	const columns = Math.ceil(w / g.cell) + 1;
 	const sky = (look) => starRows(columns, look.pace).map(({ depth, list }, i) => blocks(list, STAR_MS[look.pace], look.moves, alpha(p.foreground, SHADES[depth]), (1.5 + 3.2 * i) * z, g));
-	const veil = glide$1(div$1().id("sky-veil").absolute().top(0).left(Math.round(w * s.fraction)).w(w).h(h).bg(alpha(over(s.behind, p.hover), VEIL)), "left", p);
+	const veil = follow(div$1().id("sky-veil").absolute().top(0).left(Math.round(w * s.fraction)).w(w).h(h).bg(alpha(over(s.behind, p.hover), VEIL)), "left", p);
 	const comet = (a) => div$1().id(`comet-${a.id}`).absolute().left(a.first ? -90 * z : w).top(h * (.15 + .5 * a.size)).w(90 * z).h((1.5 + 2 * a.size) * z).transition("left", {
 		duration: 900,
 		easing: "linear"
 	}).child(fade(p.foreground, "00", "f2"));
-	return band(s, [upTo(s, "sky-lit", layers(s, "sky-light", (look) => {
-		const color = tint(p, look.level);
-		return [fade(color, "00", "57"), div$1().absolute().right(0).top(0).w(2).h(h).bg(alpha(color, "e6"))];
-	})), ...state.accents.map(comet)], { under: [...layers(s, "sky", sky), veil] });
+	return band(s, [
+		...layers(s, "sky", sky),
+		veil,
+		follow(div$1().id("sky-lit").absolute().top(0).left(0).w(Math.round(w * s.fraction)).h(h).overflow_hidden().children(layers(s, "sky-light", (look) => {
+			const color = tint(p, look.level);
+			return [fade(color, "00", "57"), div$1().absolute().right(0).top(0).w(2).h(h).bg(alpha(color, "e6"))];
+		})), "width", p),
+		...state.accents.map(comet)
+	]);
 }
 const WAVE_LAYERS = [
 	0,
 	1,
 	2
 ];
+/** How long a swell takes from one end to the other. */
+const SWELL_MS = 2e3;
 /** Shapes with many points, each made once. */
 const shapes = /* @__PURE__ */ new Map();
 /** Water under a surface: `at(x)` px from the top at `x`, down to `depth`. */
@@ -11336,6 +11433,8 @@ function waterShape(key, width, depth, at) {
 	}
 	return shape;
 }
+/** The sea's last wave, as large as what it's in. */
+const LAST_WAVE = Array.from({ length: 40 }, (_, i) => (i + 1) / 40).reduce((path, u) => path.line_to(`${100 * u}%`, `${100 * (1 - lastWaveAt(u))}%`), PathBuilder.fill().move_to("0%", "100%")).close().build();
 function waves(s) {
 	const { width: w, height: h, p, state } = s;
 	const z = h / SIZE.band;
@@ -11353,34 +11452,54 @@ function waves(s) {
 			period
 		}) : el;
 	};
-	const swell = (a, i, pace, color) => {
+	const front = state.layers[state.front];
+	const pace = front?.pace ?? 0;
+	const moves = front?.moves ?? false;
+	const ground = over(s.behind, p.hover);
+	/** The layers' colors, from the back to the front: solid, so that a layer, its last wave and a swell are one. */
+	const colorOf = (i, level) => {
+		const color = tint(p, level);
+		const back = mix(ground, color, .38);
+		return i === 0 ? back : i === 1 ? mix(back, color, .62) : mix(color, "#ffffff", .12);
+	};
+	const end = lastWave(s.fraction, w, 110 * z);
+	const long = end.to - end.from;
+	const last = (i) => {
+		const { period } = waveSway(i);
+		const [from, to] = i % 2 === 0 ? [-3 * z, 3 * z] : [3 * z, -3 * z];
+		const el = div$1().id(`last-wave-${i}`).absolute().bottom(-1).left(end.from - 6 * i * z).w(long).h(seaStand(s.energy) * h + waveTop(i, pace) * z + 1).children(layers(s, "last-wave", (look) => {
+			const wave = painted(LAST_WAVE, colorOf(i, look.level));
+			return [look.moves ? wave.loop("left", {
+				from,
+				to,
+				period
+			}) : wave];
+		}));
+		return follow(follow(el, "left", p), "height", p);
+	};
+	const swell = (a, i) => {
 		const width = 2 * 80 * z;
 		const size = Math.round(a.size * 10) / 10;
 		const shape = waterShape(`swell ${i} ${pace} ${size} ${h}`, width, depth, (x) => top + z * swellAt(i, x / z - 80, pace, size));
-		return window.paint_path(shape, color).id(`swell-${a.id}-${i}`).absolute().top(0).left(a.first ? -width : w).w(width + 4).h(depth).transition("left", {
-			duration: 2e3,
+		const when = (x) => SWELL_MS * Math.max(0, (x + width / 2) / (w + width));
+		const down = when(end.crest - .75 * width);
+		return window.paint_path(shape, colorOf(i, front?.level ?? "ok")).id(`swell-${a.id}-${i}`).absolute().top(a.first || s.fraction >= 1 ? 0 : 24 * z).left(a.first ? -width : w).w(width + 4).h(depth).transition("left", {
+			duration: SWELL_MS,
 			easing: "linear"
+		}).transition("top", {
+			delay: down,
+			duration: Math.max(1, when(end.crest) - down),
+			easing: "ease-in"
 		});
 	};
-	const ground = over(s.behind, p.hover);
-	const moves = state.layers[state.front]?.moves ?? false;
 	const calm = [
 		"1f",
 		"24",
 		"29"
 	];
 	/** The sea with its middle at this height, which it glides to. */
-	const sea = (id, stand, picture) => glide$1(div$1().id(id).absolute().left(0).top(h * (1 - stand) - top).w(w).h(depth).children([...picture]), "top", p);
-	return band(s, [sea("waves-calm", .22, WAVE_LAYERS.map((i) => layer(i, "calm", moves, alpha(p.accent, calm[i])))), upTo(s, "waves-lit", [sea("waves-sea", seaStand(s.energy), layers(s, "waves-layer", (look) => {
-		const color = tint(p, look.level);
-		const back = mix(ground, color, .38);
-		const colors = [
-			back,
-			mix(back, color, .62),
-			mix(color, "#ffffff", .12)
-		];
-		return WAVE_LAYERS.flatMap((i) => state.accents.map((a) => swell(a, i, look.pace, colors[i])).concat(layer(i, look.pace, look.moves, colors[i])));
-	}))])]);
+	const sea = (id, stand, picture) => follow(div$1().id(id).absolute().left(0).top(h * (1 - stand) - top).w(w).h(depth).children([...picture]), "top", p);
+	return band(s, [sea("waves-calm", .22, WAVE_LAYERS.map((i) => layer(i, "calm", moves, alpha(p.accent, calm[i])))), ...WAVE_LAYERS.flatMap((i) => [upTo(s, `waves-lit-${i}`, end.crest - 6 * i * z, [sea("waves-sea", seaStand(s.energy), [...state.accents.map((a) => swell(a, i)), ...layers(s, "waves-layer", (look) => [layer(i, look.pace, look.moves, colorOf(i, look.level))])])]), last(i)])]);
 }
 function heartbeat(s) {
 	const { width: w, height: h, p, state } = s;
@@ -11397,10 +11516,7 @@ function heartbeat(s) {
 	for (const [px, py] of line) trace = trace.line_to(px, py);
 	const dot = (id, r, paint) => div$1().id(id).absolute().left(x - r * z).top(y - r * z).size(2 * r * z).rounded(r * z).bg(paint);
 	const beats = state.accents.at(-1)?.first === true;
-	return band({
-		...s,
-		limitFraction: null
-	}, [
+	return band(s, [
 		painted(grid.build(), alpha(p.foreground, "14")),
 		painted(trace.build(), color),
 		dot("heart-beat", 7.5, alpha(color, "66")).opacity(beats ? 1 : 0).transition("opacity", {
@@ -11554,11 +11670,11 @@ function speedBar(m, cfg, p, width, state, a) {
 		width,
 		height: SIZE.tape,
 		fraction,
-		limitFraction,
 		level,
 		p
 	});
-	return v_flex().gap(SPACE.xs).child(control(look.tooltip(`${styleInfo(style).name}. Click for the next look.`), (cx) => a.nextStyle(cx))).child(style === "heartbeat" ? tapeTicks("panel-ticks", width - 8, HEART_TICKS, p) : tapeTicks("panel-ticks", width, t.ticks, p));
+	const scale = style === "heartbeat" ? tapeTicks("panel-ticks", width - 8, HEART_TICKS, p) : tapeTicks("panel-ticks", width, t.ticks, p);
+	return v_flex().gap(SPACE.xs).child(control(look.tooltip(`${styleInfo(style).name}. Click for the next look.`), (cx) => a.nextStyle(cx))).child(limitFraction === null || style === "heartbeat" ? scale : scale.child(limitArrow("panel-limit", width, limitFraction, SIZE.limitArrow, 1 - SPACE.xs, p)));
 }
 function speed(m, cfg, p, width, state, a) {
 	const t = m.tape;
@@ -11832,8 +11948,8 @@ function styleTile(look, picked, moves, inner, p, onPick) {
 		behind: p.popover,
 		p
 	}) ?? h_flex().size_full().rounded(RADIUS.md).bg(p.hover).items_center().justify_center().child(tape({
-		...SAMPLE,
 		id: `${id}-tape`,
+		fraction: SAMPLE.fraction,
 		width: width - SPACE.md * 2,
 		height: SIZE.tape - 2,
 		level: "ok",
@@ -12059,19 +12175,19 @@ function items(m, cfg, p, withResets, a, net, dot) {
 		const limit = t.limitLabel ? ` · speed limit ≈ ${t.limitLabel}` : t.learning ? " · learning the speed limit" : "";
 		const tip = t.perMin === null ? "Speed: waiting for Claude Code's transcripts" : `Speed: ${t.label} ${t.unit}${limit}`;
 		const color = t.level === "crit" ? p.crit : t.level === "warn" ? p.warn : p.foreground;
+		const gauge = tape({
+			id: "strip-tape",
+			width: 46,
+			height: 5,
+			fraction: t.fraction,
+			level: t.level,
+			p
+		});
 		out.push({
 			key: "speed",
 			priority: PRIORITY.speed,
 			width: 71 + textWidth(t.label, true) + textWidth(t.shortUnit),
-			el: h_flex().id("strip-speed").flex_none().gap(INNER).items_center().tooltip(tip).child(icon("gauge", 13, p.muted)).child(tape({
-				id: "strip-tape",
-				width: 46,
-				height: 5,
-				fraction: t.fraction,
-				limitFraction: t.limitFraction,
-				level: t.level,
-				p
-			})).child(h_flex().items_center().child(mono(t.label, TEXT.strip, color)).child(div$1().child(t.shortUnit)))
+			el: h_flex().id("strip-speed").flex_none().gap(INNER).items_center().tooltip(tip).child(icon("gauge", 13, p.muted)).child(t.limitFraction === null ? gauge : gauge.child(limitArrow("strip-limit", 46, t.limitFraction, SIZE.limitArrowSmall, 6, p))).child(h_flex().items_center().child(mono(t.label, TEXT.strip, color)).child(div$1().child(t.shortUnit)))
 		});
 	}
 	if (s.fiveHour && m.fiveHour) out.push(fuelItem(m.fiveHour, p, cfg, withResets && s.resetTimes));

@@ -34,6 +34,7 @@ import {
   icon,
   iconButton,
   lightPill,
+  limitArrow,
   listOf,
   mono,
   pageBox,
@@ -478,7 +479,11 @@ function speedBar(
       state,
       behind: p.popover,
       p,
-    }) ?? tape({ id: "panel-tape", width, height: SIZE.tape, fraction, limitFraction, level, p });
+    }) ?? tape({ id: "panel-tape", width, height: SIZE.tape, fraction, level, p });
+  const scale =
+    style === "heartbeat"
+      ? tapeTicks("panel-ticks", width - HEART_EDGE, HEART_TICKS, p)
+      : tapeTicks("panel-ticks", width, t.ticks, p);
   return v_flex()
     .gap(SPACE.xs)
     .child(
@@ -487,9 +492,12 @@ function speedBar(
       ),
     )
     .child(
-      style === "heartbeat"
-        ? tapeTicks("panel-ticks", width - HEART_EDGE, HEART_TICKS, p)
-        : tapeTicks("panel-ticks", width, t.ticks, p),
+      // The heartbeat shows time, so the speed limit has no place under it.
+      limitFraction === null || style === "heartbeat"
+        ? scale
+        : scale.child(
+            limitArrow("panel-limit", width, limitFraction, SIZE.limitArrow, 1 - SPACE.xs, p),
+          ),
     );
 }
 

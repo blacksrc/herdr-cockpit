@@ -24,18 +24,16 @@ describe("fillWidth", () => {
 });
 
 describe("markLeft", () => {
-  it("centres a 2px line on the fraction", () => {
-    expect(markLeft(400, 10, 0.5)).toBe(199);
+  it("puts the middle of a mark at the fraction", () => {
+    expect(markLeft(400, 10, 0.5)).toBe(195);
+    expect(markLeft(46, 5, 0.5)).toBe(21);
   });
 
-  it("keeps the line off the rounded ends", () => {
-    // A 10px tall bar has 5px round ends: the line stays within 4..394.
-    expect(markLeft(400, 10, 0)).toBe(4);
-    expect(markLeft(400, 10, 1)).toBe(394);
-    expect(markLeft(400, 10, 0.995)).toBe(394);
-  });
-
-  it("puts it in the middle of a bar too short to have a straight part", () => {
-    expect(markLeft(8, 10, 0.9)).toBe(3);
+  it("keeps all of it within the bar's ends", () => {
+    expect(markLeft(400, 10, 0)).toBe(0);
+    expect(markLeft(400, 10, 0.995)).toBe(390);
+    expect(markLeft(400, 10, 1.7)).toBe(390);
+    expect(markLeft(400, 10, Number.NaN)).toBe(0);
+    expect(markLeft(4, 10, 0.5)).toBe(0);
   });
 });

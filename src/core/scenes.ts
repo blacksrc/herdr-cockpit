@@ -197,7 +197,7 @@ export interface SceneState {
 /** How long one layer takes to fade into the other. */
 export const FADE_MS = 450;
 /** A glide back from a higher speed is over after this long. */
-const BACK_MS = 700;
+const BACK_MS = 2600;
 /** An accent is over after this long. */
 const ACCENT_MS = 2600;
 /** A request that finished longer ago than this gets no accent: it was only read late. */
@@ -209,8 +209,8 @@ export class SceneMemory {
   private front: 0 | 1 = 0;
   private turnedAt = 0;
   private fraction = 0;
-  private reach = 0;
-  private fellAt = 0;
+  /** Speeds the picture may still be gliding back from, and when each one ended. */
+  private past: { fraction: number; at: number }[] = [];
   private accents: Accent[] = [];
 
   /** The requests of the last minute at the last look, and what counts of them; null before the first. */
@@ -247,10 +247,10 @@ export class SceneMemory {
     now: number,
   ): SceneState {
     const { energy, fraction, level } = speed;
-    if (now - this.fellAt > BACK_MS) this.reach = this.fraction;
-    if (fraction < this.fraction) this.fellAt = now;
+    if (fraction < this.fraction) this.past.push({ fraction: this.fraction, at: now });
+    this.past = this.past.filter((s) => now - s.at <= BACK_MS);
     this.fraction = fraction;
-    this.reach = Math.max(this.reach, fraction);
+    const reach = Math.max(fraction, ...this.past.map((s) => s.fraction));
     const was = this.layers[this.front];
     const next: SceneLook = { pace: paceOf(energy, was?.pace ?? null), level, moves };
     if (was === null) {
@@ -263,7 +263,7 @@ export class SceneMemory {
       this.layers[this.front === 0 ? 1 : 0] = null;
     }
     this.accents = moves ? this.accents.filter((a) => now - a.since < ACCENT_MS) : [];
-    const { front, reach, accents, seen } = this;
+    const { front, accents, seen } = this;
     const beats = seen === null ? [] : beatsOf(seen.recent, seen.count, now);
     return { layers: [...this.layers], front, reach, accents, beats };
   }
@@ -279,6 +279,36 @@ export function sampleState(moves: boolean): SceneState {
     accents: [],
     beats,
   };
+}
+
+// ---- where water ends -------------------------------------------------------
+
+/** Water ends in a last wave, that rises out of it and runs out to nothing: so its end isn't a wall. */
+export interface LastWave {
+  /** Where its back begins, its crest is, and nothing's left of it. */
+  from: number;
+  crest: number;
+  to: number;
+}
+
+/** Where on the last wave its crest is, 0 at its back to 1 at its end. */
+const CREST = 0.4;
+
+/**
+ * Where the last wave of water that reaches `fraction` of `length` is, `long`
+ * at most. It ends a little past the speed, where next to nothing is left of
+ * it. At no speed it's gone, and at the scale's end the water fills the bar.
+ */
+export function lastWave(fraction: number, length: number, long: number): LastWave {
+  const over = Math.min(long, 0.35 * length);
+  const to = fraction <= 0 ? 0 : fraction >= 1 ? length + over : fraction * length + over / 6;
+  return { from: to - over, crest: to - (1 - CREST) * over, to };
+}
+
+/** How high the last wave is, 0 to 1, `u` of the way from its back to its end. */
+export function lastWaveAt(u: number): number {
+  const x = clamp(u < CREST ? 1 - u / CREST : (u - CREST) / (1 - CREST), 0, 1);
+  return 1 - x * x * (3 - 2 * x);
 }
 
 // ---- pictures made of blocks ------------------------------------------------
@@ -407,6 +437,30 @@ export const seaFrames = kept((columns, pace) => {
   return rollingSea(columns, SEA_ROUND[pace], seaMiddle(energy), 1 + 2 * energy);
 });
 
+/** Frames of columns, 0 to 16 steps high, in blocks. */
+const inBlocks = (frames: readonly (readonly number[])[]): BlockFrames => ({
+  low: frames.map((f) => text(f, LOW)),
+  high: frames.map((f) => text(f, HIGH)),
+  foam: frames.map((f) => text(f, FOAM)),
+});
+
+/** How many columns the sea's last wave takes at most. */
+export const LAST_COLUMNS = 11;
+
+/** The sea's last wave at a pace: as high as its highest waves, and it swells a little by itself. */
+export const seaEnd = kept((columns, pace) => {
+  const round = SEA_ROUND[pace];
+  const top = seaMiddle(SEA_ENERGY[pace]) + 1.6 * (1 + 2 * SEA_ENERGY[pace]);
+  const frames: number[][] = [];
+  for (let k = 0; k < round; k++) {
+    const t = (TAU * k) / round;
+    const high = top * (1 + 0.05 * Math.cos(t));
+    const at = (x: number) => high * lastWaveAt((x + 0.5 - 0.5 * Math.sin(t)) / columns);
+    frames.push(Array.from({ length: columns }, (_, x) => clamp(Math.round(at(x)), 0, 16)));
+  }
+  return inBlocks(frames);
+});
+
 const LOW_SEA = ringOf(60, (a) => 2.4 + 0.6 * Math.sin(2 * a) + 0.4 * Math.sin(5 * a + 1.3));
 
 /** The low sea beyond the speed, that rolls to the right like the rest of it. */
@@ -426,7 +480,7 @@ export function seaCrest(size: number, pace: Pace): BlockFrames {
   const levels = Array.from({ length: CREST_COLUMNS }, (_, x) =>
     clamp(Math.round(foot + rise * Math.exp(-(((x - mid) / 4.2) ** 2))), 0, 16),
   );
-  return { low: [text(levels, LOW)], high: [text(levels, HIGH)], foam: [text(levels, FOAM)] };
+  return inBlocks([levels]);
 }
 
 // ---- Flight -----------------------------------------------------------------
@@ -484,39 +538,64 @@ export interface Flame {
   /** Its middle. */
   x: number;
   width: number;
-  /** Where it flickers between, parts of the picture's height. */
+  /** Where it flickers between, parts of the picture's height, and how much of it is in the burner. */
   low: number;
   high: number;
+  sunk: number;
   period: number;
 }
 
-/** The flames of a row, 0 at the back and 2 in front, up to `width` px. */
-export function flames(row: 0 | 1 | 2, width: number, pace: Pace): Flame[] {
-  const { size, offset, width: wide } = FLAME_ROWS[row];
-  const out: Flame[] = [];
-  for (let i = 0; i * FLAME_STEP + offset < width; i++) {
-    const { period, reach } = DANCE[(i + row * 37) % DANCE.length] ?? { period: 900, reach: 0.7 };
-    const high = size * FLAMES_TO[pace] * (0.5 + 0.5 * reach);
-    out.push({
-      x: i * FLAME_STEP + offset,
-      width: wide,
-      low: 0.45 * high,
-      high,
-      period: Math.round(1.1 * period),
-    });
-  }
-  return out;
+/** A row of flames: 0 at the back, 2 in front. */
+export type FlameRow = 0 | 1 | 2;
+
+/** The `i`th flame of a row, its middle at `x`. */
+function flameOf(row: FlameRow, i: number, x: number, pace: Pace): Flame {
+  const { size, width } = FLAME_ROWS[row];
+  const { period, reach } = DANCE[(i + row * 37) % DANCE.length] ?? { period: 900, reach: 0.7 };
+  const high = size * FLAMES_TO[pace] * (0.5 + 0.5 * reach);
+  return { x, width, low: 0.45 * high, high, sunk: 0, period: Math.round(1.1 * period) };
 }
 
+/** A fire's last flames in each row: they travel with its end, and get lower towards it. */
+const LAST_FLAMES = 3;
+
 /**
- * How far a flame is sunk into the burner, parts of the picture's height: with
- * less speed than its pace has at most, and near the end of the fire, `room` px
- * away.
+ * Where a fire that reaches to `width` px ends: on a flame, so that the ones
+ * that travel with the end stand in line with the others.
  */
-export function flameSink(flame: Flame, room: number, energy: number, pace: Pace): number {
+export function fireEnd(width: number): number {
+  // At nothing its last flames are out of sight too.
+  return width <= 0 ? -FLAME_STEP : FLAME_STEP * Math.max(1, Math.round(width / FLAME_STEP));
+}
+
+/** The flames of a row that stay where they are, in a fire that ends at `end` px. */
+export function flames(row: FlameRow, end: number, pace: Pace): Flame[] {
+  const { offset } = FLAME_ROWS[row];
+  const count = Math.max(0, Math.round(end / FLAME_STEP) - LAST_FLAMES);
+  return Array.from({ length: count }, (_, i) => flameOf(row, i, i * FLAME_STEP + offset, pace));
+}
+
+/** The flames of a row that travel with the end of the fire; `x` is from there. */
+export function lastFlames(row: FlameRow, pace: Pace): Flame[] {
+  const { offset, size } = FLAME_ROWS[row];
+  return Array.from({ length: LAST_FLAMES }, (_, i) => {
+    const x = (i - LAST_FLAMES) * FLAME_STEP + offset;
+    // Dances of their own: from here on the list has tall ones for every row.
+    const flame = flameOf(row, 115 + i, x, pace);
+    flame.sunk = 0.42 * clamp(1 + x / 32, 0, 1) * flame.high;
+    // On its way the first one passes in front of those that stay, and hides where they're cut.
+    if (i === 0) {
+      flame.high = size * FLAMES_TO[pace];
+      flame.low = 0.7 * flame.high;
+    }
+    return flame;
+  });
+}
+
+/** How far a whole row is sunk into the burner, parts of the picture's height: with less speed than its pace has at most. */
+export function rowSink(row: FlameRow, energy: number, pace: Pace): number {
   const less = Math.max(0, FLAMES_TO[pace] - (0.4 + 0.6 * Math.min(1, energy)));
-  const edge = 0.38 * (1 - clamp(room / 30, 0, 1));
-  return (0.7 * (less / FLAMES_TO[pace]) + edge) * flame.high;
+  return 0.6 * less * FLAME_ROWS[row].size;
 }
 
 /** Sparks a finished request of this size sends up. */
@@ -655,6 +734,12 @@ const WAVES_BY = [1.24, 1.74, 2.2] as const;
 /** How high the sea stands at an energy, parts of the picture's height. */
 export function seaStand(energy: number): number {
   return 0.3 + 0.3 * Math.min(1, energy);
+}
+
+/** How far above the sea's middle a layer's highest waves get, in the same px. */
+export function waveTop(layer: WaveLayer, pace: Pace): number {
+  const { under, height } = WAVES[layer];
+  return 1.3 * height * WAVES_BY[pace] - under;
 }
 
 /**

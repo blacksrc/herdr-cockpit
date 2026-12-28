@@ -5,21 +5,27 @@ import {
   dancingBars,
   energyOf,
   FADE_MS,
+  fireEnd,
   FLAME_STEP,
   HEART_EDGE,
   heartLine,
   flames,
-  flameSink,
   FLIGHT_MS,
   holdMs,
   landscape,
+  LAST_COLUMNS,
+  lastFlames,
+  lastWave,
+  lastWaveAt,
   lowSea,
   nextStyle,
   paceOf,
   requestSize,
+  rowSink,
   sampleState,
   SceneMemory,
   seaCrest,
+  seaEnd,
   seaFrames,
   seaLift,
   seaStand,
@@ -31,6 +37,7 @@ import {
   swellAt,
   waveAt,
   waveSway,
+  waveTop,
   styleInfo,
   type FinishedRequest,
   type Pace,
@@ -52,6 +59,13 @@ const rows = (list: string[]) => list.flatMap((l) => levels(l, ""));
 
 const tallest = (row: 0 | 1 | 2, pace: Pace) =>
   Math.max(...flames(row, 428, pace).map((f) => f.high));
+
+/** All of a row's flames, those that travel with the fire's end too, by where they are. */
+const burning = (row: 0 | 1 | 2, width: number, pace: Pace) => {
+  const end = fireEnd(width);
+  const last = lastFlames(row, pace).map(({ x, ...flame }) => Object.assign(flame, { x: end + x }));
+  return [...flames(row, end, pace), ...last];
+};
 
 const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
 
@@ -191,10 +205,11 @@ describe("SceneMemory", () => {
     expect(reach(0.8, 0)).toBe(0.4);
     expect(reach(1, 1000)).toBe(0.5);
     expect(reach(0.6, 2000)).toBe(0.5);
-    expect(reach(0.6, 2300)).toBe(0.5);
-    expect(reach(0.6, 3000)).toBe(0.3);
-    // It falls a little with every redraw, a second apart.
-    expect([4000, 5000, 6000].map((ms, i) => reach(0.5 - i / 10, ms))).toEqual([0.3, 0.25, 0.2]);
+    expect(reach(0.6, 4500)).toBe(0.5);
+    expect(reach(0.6, 4700)).toBe(0.3);
+    // It falls a little with every redraw, a second apart: what it was before that is soon over.
+    const falls = [5000, 6000, 7000, 8000, 9000].map((ms, i) => reach(0.5 - i / 10, ms));
+    expect(falls).toEqual([0.3, 0.3, 0.3, 0.25, 0.2]);
   });
 
   it("drops its accents when it stands still", () => {
@@ -211,6 +226,35 @@ describe("SceneMemory", () => {
   it("gives a kick more time to get there than a wave needs to be drawn", () => {
     expect(holdMs("tide")).toBeLessThan(60);
     expect(holdMs("flight")).toBeGreaterThan(120);
+  });
+});
+
+describe("the last wave", () => {
+  it("rises to its crest, and runs out to nothing", () => {
+    const { from, crest, to } = lastWave(0.5, 400, 100);
+    const top = (crest - from) / (to - from);
+    expect([lastWaveAt(0), lastWaveAt(top), lastWaveAt(1)]).toEqual([0, 1, 0]);
+    const high = Array.from({ length: 101 }, (_, i) => lastWaveAt(i / 100));
+    const at = Math.round(top * 100);
+    expect(high.slice(0, at + 1)).toEqual(high.slice(0, at + 1).toSorted((a, b) => a - b));
+    expect(high.slice(at)).toEqual(high.slice(at).toSorted((a, b) => b - a));
+  });
+
+  it("is next to nothing at the speed, and ends a little past it", () => {
+    for (const speed of [0.02, 0.1, 0.5, 0.99]) {
+      const { from, to } = lastWave(speed, 400, 100);
+      expect(to - from).toBe(100);
+      expect(to).toBeGreaterThan(speed * 400);
+      expect(to).toBeLessThan(speed * 400 + 20);
+      expect(lastWaveAt((speed * 400 - from) / (to - from))).toBeLessThan(0.25);
+    }
+  });
+
+  it("is gone without a speed, past the bar's end at the scale's end, and short in a short bar", () => {
+    expect(lastWave(0, 400, 100).to).toBe(0);
+    expect(lastWave(1, 400, 100).from).toBe(400);
+    const { from, to } = lastWave(0.5, 100, 100);
+    expect(to - from).toBeCloseTo(35);
   });
 });
 
@@ -259,6 +303,23 @@ describe("Tide", () => {
     expect(seaLift(0.9, 2)).toBeLessThan(0);
   });
 
+  it("ends in a wave as high as its highest ones, that never leaves a wall", () => {
+    for (const pace of [0, 1, 2] as const) {
+      const [sea, end] = [seaFrames(52, pace), seaEnd(LAST_COLUMNS, pace)];
+      expect(end.low).toHaveLength(sea.low.length);
+      const highest = Math.max(...sea.low.flatMap((l, k) => levels(l, sea.high[k] ?? "")));
+      const { from, crest } = lastWave(0.5, 52, LAST_COLUMNS);
+      const top = Math.round(crest - from);
+      for (const [k, low] of end.low.entries()) {
+        const at = levels(low, end.high[k] ?? "");
+        // The sea is drawn up to the crest: at most a step or two of it stand out there.
+        expect(at[top]).toBeGreaterThanOrEqual(highest - 2);
+        expect(at.slice(top)).toEqual(at.slice(top).toSorted((a, b) => b - a));
+        expect(at.at(-1)).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+
   it("sends a wave through that's higher for a bigger request, with its sides under water", () => {
     for (const pace of [0, 1, 2] as const) {
       const wave = crestLevels(1, pace);
@@ -302,11 +363,9 @@ describe("Flight", () => {
 
 describe("Fire", () => {
   it("has flames as far as the fire goes that flicker, each in its own time", () => {
-    expect(flames(0, 0, 0)).toEqual([]);
-    expect(flames(0, 100, 0)).toHaveLength(8);
     for (const row of [0, 1, 2] as const) {
-      const list = flames(row, 428, 2);
-      expect(list.at(-1)?.x).toBeGreaterThan(428 - FLAME_STEP);
+      const list = burning(row, 428, 2);
+      expect(list.at(-1)?.x).toBeGreaterThan(428 - 1.5 * FLAME_STEP);
       expect(list.at(-1)?.x).toBeLessThan(428);
       for (const f of list) {
         expect(f.low).toBeGreaterThan(0);
@@ -325,15 +384,33 @@ describe("Fire", () => {
     expect(tallest(2, 2)).toBeLessThan(tallest(1, 2));
   });
 
-  it("sinks a flame with less speed, and near the end of the fire", () => {
-    const [flame] = flames(0, 428, 1);
-    if (flame === undefined) throw new Error("no flame");
-    expect(flameSink(flame, 200, 0.85, 1)).toBeCloseTo(0);
-    expect(flameSink(flame, 200, 0.5, 1)).toBeGreaterThan(0);
-    expect(flameSink(flame, 200, 0.5, 1)).toBeLessThan(flame.low);
-    expect(flameSink(flame, 5, 0.85, 1)).toBeGreaterThan(flameSink(flame, 20, 0.85, 1));
-    expect(flameSink(flame, 5, 0.85, 1)).toBeLessThan(flame.low);
-    expect(flameSink(flame, 200, 1.25, 2)).toBe(0);
+  it("keeps the flames that travel with its end in line with those that stay", () => {
+    for (const width of [5, 40, 133, 260, 428]) {
+      for (const row of [0, 1, 2] as const) {
+        const at = burning(row, width, 1).map((f) => f.x);
+        const steps = at.slice(1).map((x, i) => Math.round((x - (at[i] ?? 0)) * 10) / 10);
+        expect(new Set(steps)).toEqual(new Set([FLAME_STEP]));
+      }
+    }
+  });
+
+  it("gets lower towards its end, and is out of sight without a speed", () => {
+    for (const row of [0, 1, 2] as const) {
+      const sunk = lastFlames(row, 1).map((f) => f.sunk);
+      expect(sunk).toEqual(sunk.toSorted((a, b) => a - b));
+      expect(sunk.at(-1)).toBeGreaterThan(0.03);
+      for (const f of lastFlames(row, 1)) expect(f.sunk).toBeLessThan(f.low);
+      for (const f of burning(row, 0, 0)) expect(f.x + f.width / 2).toBeLessThanOrEqual(0);
+    }
+  });
+
+  it("burns lower with less speed", () => {
+    expect(rowSink(0, 0.85, 1)).toBeCloseTo(0);
+    expect(rowSink(0, 1.25, 2)).toBe(0);
+    for (const row of [0, 1, 2] as const) {
+      expect(rowSink(row, 0.5, 1)).toBeGreaterThan(0);
+      expect(rowSink(row, 0.4, 1)).toBeLessThan(Math.min(...flames(row, 428, 1).map((f) => f.low)));
+    }
   });
 
   it("sends up more sparks for a bigger request", () => {
@@ -422,6 +499,16 @@ describe("Waves", () => {
       expect(heights).toEqual(heights.toSorted((a, b) => a - b));
       expect(new Set(heights).size).toBe(4);
       expect(waveSway(layer).sway).toBeGreaterThan(0);
+    }
+  });
+
+  it("ends in waves as high as each layer's highest, so that none stands out where it's cut", () => {
+    for (const layer of [0, 1, 2] as const) {
+      for (const pace of [0, 1, 2] as const) {
+        const highest = -Math.min(...surface(layer, pace));
+        expect(waveTop(layer, pace)).toBeGreaterThan(highest - 0.5);
+        expect(waveTop(layer, pace)).toBeLessThan(highest + 2);
+      }
     }
   });
 

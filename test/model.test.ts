@@ -90,7 +90,7 @@ describe("tape", () => {
     expect(tape).toMatchObject({ limitPerMin: null, learning: true, level: "ok" });
   });
 
-  it("draws no limit line when it's switched off", () => {
+  it("shows no speed limit when it's switched off", () => {
     const off = withValue(DEFAULT_CONFIG, "speed.limitLine", false);
     expect(buildModel(input({}, off)).tape).toMatchObject({ limitPerMin: null, learning: false });
   });

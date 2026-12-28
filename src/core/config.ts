@@ -199,7 +199,7 @@ export const FIELDS: readonly Field[] = [
     "strip.speed",
     true,
     "Speed tape",
-    "Your token speed in the status bar: a small tape with the speed limit marked in red, and the number beside it.",
+    "Your token speed in the status bar: a small tape with a red arrow under it at the speed limit, and the number beside it.",
   ),
   bool(
     "strip.range",
@@ -277,7 +277,7 @@ export const FIELDS: readonly Field[] = [
     "panel.speed",
     true,
     "Speed tape",
-    "The big speed readout and tape, with the speed limit line and its scale.",
+    "The big speed readout and tape, with its scale and a red arrow at the speed limit.",
   ),
   bool(
     "panel.range",
@@ -506,7 +506,7 @@ export const FIELDS: readonly Field[] = [
     values: SPEED_STYLES.map((s) => s.id),
     label: "Speed bar",
     hint: "What your speed looks like on Claude's page. A click on it there goes to the next one.",
-    help: "Every look shows your speed on the same scale, with the speed limit in red; only Heartbeat shows the last minute instead. The moving ones stand still when no agent works, or with Bar animation (General) off.",
+    help: "Every look shows your speed on the same scale, with a red arrow at the speed limit; only Heartbeat shows the last minute instead. The moving ones stand still when no agent works, or with Bar animation (General) off.",
     control: {
       kind: "styles",
       choices: SPEED_STYLES.map((s) => ({ value: s.id, label: s.name })),
@@ -561,8 +561,8 @@ export const FIELDS: readonly Field[] = [
   bool(
     "speed.limitLine",
     true,
-    "Speed limit line",
-    "The red line on the tape: the speed that would use exactly what's left of the 5-hour limit by its reset. Needs a Pro, Max or Ultra plan, whose limits Claude Code reports.",
+    "Speed limit",
+    "The red arrow under the tape: the speed that would use exactly what's left of the 5-hour limit by its reset. Needs a Pro, Max or Ultra plan, whose limits Claude Code reports.",
   ),
 
   choice(

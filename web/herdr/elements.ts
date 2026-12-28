@@ -55,6 +55,8 @@ export class El {
   kids: (El | string)[] = [];
   handlers: Partial<Handlers> = {};
   glides = new Map<string, string>();
+  /** Sides that spring to a new place, and how long that about takes, ms. */
+  springs = new Map<string, number>();
   swing: Swing | null = null;
   reel: { list: readonly string[]; ms: number } | null = null;
   tip: string | null = null;
@@ -103,6 +105,14 @@ export class El {
       easing = "ease",
     } = typeof how === "number" ? { duration: how } : how;
     this.glides.set(property, `${property} ${duration}ms ${easing} ${delay}ms`);
+    return this;
+  }
+  /** `damping` 1 has no overshoot, the only kind there is here. */
+  spring(
+    property: "left" | "top" | "width" | "height",
+    how: { response: number; damping: 1 },
+  ): this {
+    this.springs.set(property, how.response);
     return this;
   }
   loop(property: string, how: Omit<Swing, "property">): this {

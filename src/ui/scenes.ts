@@ -1,25 +1,29 @@
 // The speed bar's moving looks: a band as wide as the plain bar, but higher,
-// that fills to the speed on the same scale, with the speed limit's red line
-// and the stripes beyond it. Herdr plays every motion by itself (text frames,
-// loops, glides), so a picture costs no redraws of its own.
+// that fills to the speed on the same scale. Herdr plays every motion by
+// itself (text frames, loops, glides), so a picture costs no redraws of its own.
 
 import { Background, div, PathBuilder, type Color, type NativeElement, type Path } from "gpui-kit";
-import { markLeft } from "../core/bars.ts";
 import type { Level } from "../core/model.ts";
 import { NEAR_LIMIT } from "../core/pace.ts";
 import {
   CREST_COLUMNS,
   dancingBars,
   FADE_MS,
+  fireEnd,
   FLAME_STEP,
   flames,
-  flameSink,
   heartLine,
   FLIGHT_MS,
   landscape,
+  LAST_COLUMNS,
+  lastFlames,
+  lastWave,
+  lastWaveAt,
   lowSea,
+  rowSink,
   SEA_MS,
   seaCrest,
+  seaEnd,
   seaFrames,
   seaLift,
   seaStand,
@@ -30,16 +34,19 @@ import {
   swellAt,
   waveAt,
   waveSway,
+  waveTop,
   type Accent,
   type BlockFrames,
   type DancingBar,
+  type Flame,
+  type FlameRow,
   type Pace,
   type SceneLook,
   type SceneState,
   type SpeedStyle,
   type WaveLayer,
 } from "../core/scenes.ts";
-import { glide } from "./parts.ts";
+import { follow } from "./parts.ts";
 import { alpha, mix, MONO, over, type Palette } from "./theme.ts";
 import { RADIUS, SIZE } from "./tokens.ts";
 
@@ -120,20 +127,12 @@ function fade(color: Color, from: string, to: string): NativeElement {
   );
 }
 
-/**
- * What every picture has: its ground, the stripes past the speed limit under
- * it, and the red line over it. `more.under` goes under those stripes, and
- * `more.above` over that line.
- */
-function band(
-  s: SceneSpec,
-  picture: readonly NativeElement[],
-  more: { under?: readonly NativeElement[]; above?: readonly NativeElement[] } = {},
-): NativeElement {
-  const { width: w, height: h, limitFraction, p } = s;
-  const limit = limitFraction === null ? null : Math.round(w * Math.min(1, limitFraction));
-  let el = div()
-    .id(s.id)
+/** What every picture has: its ground, and round corners. */
+function band(s: SceneSpec, picture: readonly NativeElement[]): NativeElement {
+  const { width: w, height: h, p } = s;
+  const el = div()
+    // Another width is another picture: nothing glides along while the column is resized.
+    .id(`${s.id}-${w}`)
     .relative()
     .flex_none()
     .w(w)
@@ -141,35 +140,7 @@ function band(
     .rounded(RADIUS.md)
     .overflow_hidden()
     .bg(p.hover)
-    .children([...(more.under ?? [])]);
-  if (limit !== null && limit < w) {
-    el = el.child(
-      window
-        .paint_path(filled(), Background.pattern_slash(alpha(p.crit, "44"), 2, 6))
-        .absolute()
-        .top(0)
-        .left(limit)
-        .w(w - limit)
-        .h(h),
-    );
-  }
-  el = el.children([...picture]);
-  if (limitFraction !== null) {
-    el = el.child(
-      glide(
-        div()
-          .absolute()
-          .top(0)
-          .left(markLeft(w, RADIUS.md * 2, limitFraction))
-          .w(2)
-          .h(h)
-          .bg(p.crit),
-        "left",
-        p,
-      ),
-    );
-  }
-  el = el.children([...(more.above ?? [])]);
+    .children([...picture]);
   // A color you can see through would leave a mark on the corners instead.
   return s.behind.length > 7
     ? el
@@ -184,25 +155,39 @@ function band(
       );
 }
 
-/** The part of the picture up to the speed, or `width` px of it. Its edge glides along. */
+/**
+ * The first `width` px of the picture. Its edge glides along, with whatever
+ * comes at the end of it: at low speeds that's still in sight while the edge is
+ * already left of the picture, so `width` can be less than nothing.
+ */
 function upTo(
   s: SceneSpec,
   id: string,
+  width: number,
   picture: readonly NativeElement[],
-  width = Math.round(s.width * s.fraction),
 ): NativeElement {
-  return glide(
+  const { width: w, height: h, p } = s;
+  const out = 80 * (h / SIZE.band);
+  return follow(
     div()
       .id(id)
       .absolute()
       .top(0)
-      .left(0)
-      .w(width)
-      .h(s.height)
+      .left(-out)
+      .w(Math.max(0, out + width))
+      .h(h)
       .overflow_hidden()
-      .children([...picture]),
+      .child(
+        div()
+          .absolute()
+          .top(0)
+          .left(out)
+          .w(w)
+          .h(h)
+          .children([...picture]),
+      ),
     "width",
-    s.p,
+    p,
   );
 }
 
@@ -211,7 +196,10 @@ function reachOf(s: SceneSpec): number {
   return Math.max(s.fraction, s.state.reach);
 }
 
-/** The two layers a change of pace or color fades between. An empty one costs nothing. */
+/**
+ * The two layers a change of pace or color fades between; with animations off
+ * it changes at once. An empty one costs nothing.
+ */
 function layers(
   s: SceneSpec,
   id: string,
@@ -224,9 +212,10 @@ function layers(
       .top(0)
       .left(0)
       .size_full()
-      .opacity(s.state.front === i ? 1 : 0)
-      .transition("opacity", { duration: FADE_MS, easing: "linear" });
-    return look === null ? el : el.children([...draw(look)]);
+      .opacity(s.state.front === i ? 1 : 0);
+    const layer =
+      s.p.glide > 0 ? el.transition("opacity", { duration: FADE_MS, easing: "linear" }) : el;
+    return look === null ? layer : layer.children([...draw(look)]);
   });
 }
 
@@ -290,52 +279,80 @@ function water(
 }
 
 function tide(s: SceneSpec): NativeElement {
-  const { height: h, p, state } = s;
+  const { width: w, height: h, p, state } = s;
   const g = gridOf(h);
-  const columns = Math.ceil(s.width / g.cell) + 1;
+  const columns = Math.ceil(w / g.cell) + 1;
   const front = state.layers[state.front];
   const pace = front?.pace ?? 0;
   const level = front?.level ?? "ok";
-  const crest = (a: Accent): NativeElement => {
+  const lift = Math.round(seaLift(s.energy, pace)) * g.step;
+  /** Water at the height that goes with the speed, which it glides to. */
+  const sea = (id: string, frames: (pace: Pace) => BlockFrames) =>
+    follow(
+      div()
+        .id(id)
+        .absolute()
+        .left(0)
+        .top(-lift)
+        .size_full()
+        .children(
+          layers(s, `${id}-layer`, (look) => [
+            ...water(frames(look.pace), look.moves, tint(p, look.level), h, g),
+            div()
+              .absolute()
+              .left(0)
+              .top(h)
+              .w_full()
+              .h(8 * g.step)
+              .bg(tint(p, look.level)),
+          ]),
+        ),
+      "top",
+      p,
+    );
+  // The sea goes up to the crest of its last wave. All in whole columns, so that they line up.
+  const last = lastWave(s.fraction, w / g.cell, LAST_COLUMNS);
+  const long = Math.max(2, Math.round(last.to - last.from));
+  const from = Math.round(last.to) - long;
+  const crest = Math.round(last.crest - last.to + long) + from;
+  /** The big wave of a finished request. It goes down as it gets to the last one. */
+  const big = (a: Accent): NativeElement => {
     const width = CREST_COLUMNS * g.cell;
+    // When its middle is at a column.
+    const when = (x: number) => CREST_MS * Math.max(0, (x * g.cell + width / 2) / (w + width));
+    const down = when(crest - CREST_COLUMNS / 2);
     return div()
       .id(`crest-${a.id}`)
       .absolute()
-      .top(0)
-      .left(a.first ? -width : s.width)
+      .top(a.first || s.fraction >= 1 ? -lift : h)
+      .left(a.first ? -width : w)
       .w(width)
       .h(h)
       .transition("left", { duration: CREST_MS, easing: "linear" })
+      .transition("top", {
+        delay: down,
+        duration: Math.max(1, when(last.to - 2) - down),
+        easing: "ease-in",
+      })
       .children(water(seaCrest(a.size, pace), false, tint(p, level), h, g));
   };
   return band(s, [
     blocks(lowSea(columns), SEA_MS, front?.moves ?? false, alpha(p.accent, "33"), h - g.line, g),
-    upTo(s, "tide-lit", [
-      glide(
-        div()
-          .id("tide-sea")
-          .absolute()
-          .left(0)
-          .top(-seaLift(s.energy, pace) * g.step)
-          .w(s.width)
-          .h(h)
-          .children([
-            ...layers(s, "tide-layer", (look) => [
-              ...water(seaFrames(columns, look.pace), look.moves, tint(p, look.level), h, g),
-              div()
-                .absolute()
-                .left(0)
-                .top(h)
-                .w_full()
-                .h(8 * g.step)
-                .bg(tint(p, look.level)),
-            ]),
-            ...state.accents.map(crest),
-          ]),
-        "top",
-        p,
-      ),
-    ]),
+    // Behind the sea, so that they go down in it.
+    ...state.accents.map(big),
+    upTo(s, "tide-lit", crest * g.cell, [sea("tide-sea", (at) => seaFrames(columns, at))]),
+    follow(
+      div()
+        .id("tide-last")
+        .absolute()
+        .top(0)
+        .left(from * g.cell)
+        .w(long * g.cell)
+        .h(h)
+        .child(sea("tide-end", (at) => seaEnd(long, at))),
+      "left",
+      p,
+    ),
   ]);
 }
 
@@ -398,7 +415,7 @@ function flight(s: SceneSpec): NativeElement {
       ? ({ duration: 170, easing: "ease-out" } as const)
       : ({ duration: 900, easing: "ease-in-out" } as const);
   const trail = (id: string, height: number) =>
-    glide(
+    follow(
       div()
         .id(id)
         .absolute()
@@ -413,7 +430,7 @@ function flight(s: SceneSpec): NativeElement {
     );
   const { body, wings } = planePaths(z);
   const hull = level === "crit" ? p.crit : p.foreground;
-  const plane = glide(
+  const plane = follow(
     div()
       .id("flight-plane")
       .absolute()
@@ -431,9 +448,8 @@ function flight(s: SceneSpec): NativeElement {
     "left",
     p,
   );
-  return band(
-    s,
-    layers(s, "flight-layer", (look) => {
+  return band(s, [
+    ...layers(s, "flight-layer", (look) => {
       const line = (list: string[], paint: Color, bottom: number) =>
         blocks(list, FLIGHT_MS[look.pace], look.moves, paint, bottom - g.line, g);
       return [
@@ -442,33 +458,29 @@ function flight(s: SceneSpec): NativeElement {
         line(land.near, alpha(p.accent, "6b"), h),
       ];
     }),
-    {
-      above: [
+    div()
+      .id("flight-push")
+      .absolute()
+      .left(8 * z * kick)
+      .top(-4 * z * kick)
+      .w(w)
+      .h(h)
+      .transition("left", how)
+      .transition("top", how)
+      .child(trail("flight-trail", 2.8 * z))
+      .child(
         div()
-          .id("flight-push")
+          .id("flight-burst")
           .absolute()
-          .left(8 * z * kick)
-          .top(-4 * z * kick)
-          .w(w)
-          .h(h)
-          .transition("left", how)
-          .transition("top", how)
-          .child(trail("flight-trail", 2.8 * z))
-          .child(
-            div()
-              .id("flight-burst")
-              .absolute()
-              .top(0)
-              .left(0)
-              .size_full()
-              .opacity(kick)
-              .transition("opacity", how)
-              .child(trail("flight-flame", 6 * z)),
-          )
-          .child(plane),
-      ],
-    },
-  );
+          .top(0)
+          .left(0)
+          .size_full()
+          .opacity(kick)
+          .transition("opacity", how)
+          .child(trail("flight-flame", 6 * z)),
+      )
+      .child(plane),
+  ]);
 }
 
 // ---- Fire -------------------------------------------------------------------
@@ -503,35 +515,44 @@ function burner(w: number, h: number, z: number): Path {
   return path.build();
 }
 
-/** Three rows of flames. `grow` makes them taller. Only those in sight are there: Herdr has to draw each. */
-function fireRows(s: SceneSpec, look: SceneLook, grow: number): NativeElement[] {
-  const { height: h, energy, p } = s;
+/** Room for the flames that travel with the fire's end, px in a picture of the full height. */
+const LAST = { from: 52, width: 64 } as const;
+
+/** Flames of a row, `grow` times as tall, `from` px on. */
+function drawFlames(
+  s: SceneSpec,
+  look: SceneLook,
+  row: FlameRow,
+  list: readonly Flame[],
+  from = 0,
+  grow = 1,
+): NativeElement[] {
+  const { height: h, p } = s;
   const z = h / SIZE.band;
-  const end = (s.width * reachOf(s)) / z;
-  const colors = flameColors(p, look.level);
-  return ([0, 1, 2] as const).flatMap((row) =>
-    flames(row, end, look.pace).map((f, i) => {
-      const [low, high] = [f.low * grow * h, f.high * grow * h];
-      const flame = window
-        .paint_path(TONGUE, colors[row])
-        .absolute()
-        .left((f.x - f.width / 2) * z)
-        .bottom(-h * grow * flameSink(f, end - f.x, energy, look.pace))
-        .w(f.width * z)
-        .h(low + (high - low) * 0.6);
-      // Neighbors start at opposite ends, so that they never rise all at once.
-      const [from, to] = i % 2 === 0 ? [low, high] : [high, low];
-      return look.moves ? flame.loop("height", { from, to, period: f.period }) : flame;
-    }),
-  );
+  const color = flameColors(p, look.level)[row];
+  return list.map((f, i) => {
+    const [low, high] = [f.low * grow * h, f.high * grow * h];
+    const flame = window
+      .paint_path(TONGUE, color)
+      .absolute()
+      .left((from + f.x - f.width / 2) * z)
+      .bottom(-h * grow * f.sunk)
+      .w(f.width * z)
+      .h(low + (high - low) * 0.6);
+    // Neighbors start at opposite ends, so that they never rise all at once.
+    const [a, b] = i % 2 === 0 ? [low, high] : [high, low];
+    return look.moves ? flame.loop("height", { from: a, to: b, period: f.period }) : flame;
+  });
 }
 
 function fire(s: SceneSpec): NativeElement {
   const { width: w, height: h, p, state } = s;
   const z = h / SIZE.band;
-  const end = w * s.fraction;
-  const look = state.layers[state.front];
+  const look = state.layers[state.front] ?? null;
+  const pace = look?.pace ?? 0;
   const color = flameColors(p, look?.level ?? "ok")[1];
+  const end = fireEnd((w * s.fraction) / z);
+  const reach = fireEnd((w * reachOf(s)) / z);
   // A finished request fades taller flames in and out, and sends sparks up.
   const flare = state.accents.at(-1);
   const rises = flare?.first === true;
@@ -539,7 +560,7 @@ function fire(s: SceneSpec): NativeElement {
     div()
       .id(`spark-${a.id}-${i}`)
       .absolute()
-      .left(end * (0.08 + 0.1 * i))
+      .left(w * s.fraction * (0.08 + 0.1 * i))
       .top(a.first ? h * 0.8 : h * 0.4 - (12 + 8 * (i % 4)) * z)
       .w(2 * z)
       .h(2 * z)
@@ -547,34 +568,68 @@ function fire(s: SceneSpec): NativeElement {
       .opacity(a.first ? 1 : 0)
       .transition("top", { duration: 900, easing: "ease-out" })
       .transition("opacity", { duration: 900, easing: "ease-in" });
-  const taller = div()
-    .id("fire-flare")
-    .absolute()
-    .top(0)
-    .left(0)
-    .size_full()
-    .opacity(rises ? 1 : 0)
-    .transition("opacity", {
-      duration: rises ? 170 : 900,
-      easing: rises ? "ease-out" : "ease-in-out",
-    })
-    .children(
-      flare === undefined || look === null || look === undefined
-        ? []
-        : fireRows(s, look, 1 + 0.7 * flare.size),
-    );
+  /** Flames in every look there is now, and the flare's. Only those in sight: Herdr has to draw each. */
+  const burning = (row: FlameRow, list: (pace: Pace) => readonly Flame[], from = 0) => [
+    ...layers(s, "flames", (l) => drawFlames(s, l, row, list(l.pace), from)),
+    div()
+      .id("flare")
+      .absolute()
+      .top(0)
+      .left(0)
+      .size_full()
+      .opacity(rises ? 1 : 0)
+      .transition("opacity", {
+        duration: rises ? 170 : 900,
+        easing: rises ? "ease-out" : "ease-in-out",
+      })
+      .children(
+        flare === undefined || look === null
+          ? []
+          : drawFlames(s, look, row, list(pace), from, 1 + 0.7 * flare.size),
+      ),
+  ];
+  const rows = ([0, 1, 2] as const).map((row) =>
+    follow(
+      div()
+        .id(`fire-${row}`)
+        .absolute()
+        .left(0)
+        .top(h * rowSink(row, s.energy, pace))
+        .w(w)
+        .h(h)
+        .child(
+          upTo(
+            s,
+            "fire-lit",
+            // Up to the middle of the first flame that travels with the end: that hides the cut.
+            (end + (lastFlames(row, pace)[0]?.x ?? 0)) * z,
+            burning(row, (at) => flames(row, reach, at)),
+          ),
+        )
+        .child(
+          follow(
+            div()
+              .id("fire-end")
+              .absolute()
+              .top(0)
+              .left((end - LAST.from) * z)
+              .w(LAST.width * z)
+              .h(h)
+              .children(burning(row, (at) => lastFlames(row, at), LAST.from)),
+            "left",
+            p,
+          ),
+        ),
+      "top",
+      p,
+    ),
+  );
   return band(s, [
     painted(burner(w, h, z), alpha(p.foreground, "22")),
     ...state.accents.flatMap((a) =>
       Array.from({ length: sparksOf(a.size) }, (_, i) => spark(a, i)),
     ),
-    upTo(
-      s,
-      "fire-lit",
-      [...layers(s, "fire-layer", (l) => fireRows(s, l, 1)), taller],
-      // With room for the last flame's right half.
-      end > 0 ? Math.ceil(end + FLAME_STEP * z) : 0,
-    ),
+    ...rows,
   ]);
 }
 
@@ -627,8 +682,8 @@ function equalizer(s: SceneSpec): NativeElement {
     upTo(
       s,
       "eq-lit",
-      layers(s, "eq-layer", lit),
       last === undefined ? 0 : Math.ceil(last.x + last.width),
+      layers(s, "eq-layer", lit),
     ),
     div()
       .id("eq-jump")
@@ -667,7 +722,7 @@ function stars(s: SceneSpec): NativeElement {
         g,
       ),
     );
-  const veil = glide(
+  const veil = follow(
     div()
       .id("sky-veil")
       .absolute()
@@ -689,29 +744,40 @@ function stars(s: SceneSpec): NativeElement {
       .h((1.5 + 2 * a.size) * z)
       .transition("left", { duration: 900, easing: "linear" })
       .child(fade(p.foreground, "00", "f2"));
-  return band(
-    s,
-    [
-      upTo(
-        s,
-        "sky-lit",
-        layers(s, "sky-light", (look) => {
-          const color = tint(p, look.level);
-          return [
-            fade(color, "00", "57"),
-            div().absolute().right(0).top(0).w(2).h(h).bg(alpha(color, "e6")),
-          ];
-        }),
-      ),
-      ...state.accents.map(comet),
-    ],
-    { under: [...layers(s, "sky", sky), veil] },
-  );
+  return band(s, [
+    ...layers(s, "sky", sky),
+    veil,
+    follow(
+      div()
+        .id("sky-lit")
+        .absolute()
+        .top(0)
+        .left(0)
+        .w(Math.round(w * s.fraction))
+        .h(h)
+        .overflow_hidden()
+        .children(
+          // As wide as this box: the light gets stronger up to the speed.
+          layers(s, "sky-light", (look) => {
+            const color = tint(p, look.level);
+            return [
+              fade(color, "00", "57"),
+              div().absolute().right(0).top(0).w(2).h(h).bg(alpha(color, "e6")),
+            ];
+          }),
+        ),
+      "width",
+      p,
+    ),
+    ...state.accents.map(comet),
+  ]);
 }
 
 // ---- Waves ------------------------------------------------------------------
 
 const WAVE_LAYERS = [0, 1, 2] as const;
+/** How long a swell takes from one end to the other. */
+const SWELL_MS = 2000;
 
 /** Shapes with many points, each made once. */
 const shapes = new Map<string, Path>();
@@ -730,6 +796,15 @@ function waterShape(key: string, width: number, depth: number, at: (x: number) =
   }
   return shape;
 }
+
+/** The sea's last wave, as large as what it's in. */
+const LAST_WAVE = Array.from({ length: 40 }, (_, i) => (i + 1) / 40)
+  .reduce(
+    (path, u) => path.line_to(`${100 * u}%`, `${100 * (1 - lastWaveAt(u))}%`),
+    PathBuilder.fill().move_to("0%", "100%"),
+  )
+  .close()
+  .build();
 
 function waves(s: SceneSpec): NativeElement {
   const { width: w, height: h, p, state } = s;
@@ -757,7 +832,40 @@ function waves(s: SceneSpec): NativeElement {
     const [from, to] = i % 2 === 0 ? [-2 * sway * z, 0] : [0, -2 * sway * z];
     return moves ? el.loop("left", { from, to, period }) : el;
   };
-  const swell = (a: Accent, i: WaveLayer, pace: Pace, color: Color) => {
+  const front = state.layers[state.front];
+  const pace = front?.pace ?? 0;
+  const moves = front?.moves ?? false;
+  const ground = over(s.behind, p.hover);
+  /** The layers' colors, from the back to the front: solid, so that a layer, its last wave and a swell are one. */
+  const colorOf = (i: WaveLayer, level: Level): Color => {
+    const color = tint(p, level);
+    const back = mix(ground, color, 0.38);
+    return i === 0 ? back : i === 1 ? mix(back, color, 0.62) : mix(color, "#ffffff", 0.12);
+  };
+  // The sea is drawn up to the crests of its last waves, one for each layer.
+  // They run out to nothing, the ones at the back a little further.
+  const end = lastWave(s.fraction, w, 110 * z);
+  const long = end.to - end.from;
+  const last = (i: WaveLayer) => {
+    const { period } = waveSway(i);
+    const [from, to] = i % 2 === 0 ? [-3 * z, 3 * z] : [3 * z, -3 * z];
+    const el = div()
+      .id(`last-wave-${i}`)
+      .absolute()
+      // Its foot is a bit under the picture, so that no line shows between the two.
+      .bottom(-1)
+      .left(end.from - 6 * i * z)
+      .w(long)
+      .h(seaStand(s.energy) * h + waveTop(i, pace) * z + 1)
+      .children(
+        layers(s, "last-wave", (look) => {
+          const wave = painted(LAST_WAVE, colorOf(i, look.level));
+          return [look.moves ? wave.loop("left", { from, to, period }) : wave];
+        }),
+      );
+    return follow(follow(el, "left", p), "height", p);
+  };
+  const swell = (a: Accent, i: WaveLayer) => {
     const width = 2 * SWELL * z;
     const size = Math.round(a.size * 10) / 10;
     const shape = waterShape(
@@ -766,22 +874,28 @@ function waves(s: SceneSpec): NativeElement {
       depth,
       (x) => top + z * swellAt(i, x / z - SWELL, pace, size),
     );
+    // It goes down as it gets to the last wave: it's there `when` its middle is.
+    const when = (x: number) => SWELL_MS * Math.max(0, (x + width / 2) / (w + width));
+    const down = when(end.crest - 0.75 * width);
     return window
-      .paint_path(shape, color)
+      .paint_path(shape, colorOf(i, front?.level ?? "ok"))
       .id(`swell-${a.id}-${i}`)
       .absolute()
-      .top(0)
+      .top(a.first || s.fraction >= 1 ? 0 : 24 * z)
       .left(a.first ? -width : w)
       .w(width + 4)
       .h(depth)
-      .transition("left", { duration: 2000, easing: "linear" });
+      .transition("left", { duration: SWELL_MS, easing: "linear" })
+      .transition("top", {
+        delay: down,
+        duration: Math.max(1, when(end.crest) - down),
+        easing: "ease-in",
+      });
   };
-  const ground = over(s.behind, p.hover);
-  const moves = state.layers[state.front]?.moves ?? false;
   const calm = ["1f", "24", "29"] as const;
   /** The sea with its middle at this height, which it glides to. */
   const sea = (id: string, stand: number, picture: readonly NativeElement[]) =>
-    glide(
+    follow(
       div()
         .id(id)
         .absolute()
@@ -799,23 +913,16 @@ function waves(s: SceneSpec): NativeElement {
       0.22,
       WAVE_LAYERS.map((i) => layer(i, "calm", moves, alpha(p.accent, calm[i]))),
     ),
-    upTo(s, "waves-lit", [
-      sea(
-        "waves-sea",
-        seaStand(s.energy),
-        layers(s, "waves-layer", (look) => {
-          // Solid colors, so that a swell and its layer are one.
-          const color = tint(p, look.level);
-          const back = mix(ground, color, 0.38);
-          const middle = mix(back, color, 0.62);
-          const colors = [back, middle, mix(color, "#ffffff", 0.12)] as const;
-          return WAVE_LAYERS.flatMap((i) =>
-            state.accents
-              .map((a) => swell(a, i, look.pace, colors[i]))
-              .concat(layer(i, look.pace, look.moves, colors[i])),
-          );
-        }),
-      ),
+    ...WAVE_LAYERS.flatMap((i) => [
+      upTo(s, `waves-lit-${i}`, end.crest - 6 * i * z, [
+        sea("waves-sea", seaStand(s.energy), [
+          ...state.accents.map((a) => swell(a, i)),
+          ...layers(s, "waves-layer", (look) => [
+            layer(i, look.pace, look.moves, colorOf(i, look.level)),
+          ]),
+        ]),
+      ]),
+      last(i),
     ]),
   ]);
 }
@@ -851,8 +958,7 @@ function heartbeat(s: SceneSpec): NativeElement {
       .rounded(r * z)
       .bg(paint);
   const beats = state.accents.at(-1)?.first === true;
-  // It shows time, so the speed limit has no place on it.
-  return band({ ...s, limitFraction: null }, [
+  return band(s, [
     painted(grid.build(), alpha(p.foreground, "14")),
     painted(trace.build(), color),
     dot("heart-beat", 7.5, alpha(color, "66"))

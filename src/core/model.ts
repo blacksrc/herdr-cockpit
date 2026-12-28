@@ -157,7 +157,7 @@ export interface TapeModel {
   limitFraction: number | null;
   /** The limit in the chosen unit: "5.3k" or "9%/h". */
   limitLabel: string | null;
-  /** The limit line is on and limits are known, but there's too little history to set it yet. */
+  /** The speed limit is on and limits are known, but there's too little history to tell it yet. */
   learning: boolean;
   level: Level;
   /** The tape's end, in the chosen unit. */

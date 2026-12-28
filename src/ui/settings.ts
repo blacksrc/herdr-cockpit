@@ -163,8 +163,8 @@ function styleTile(
       .justify_center()
       .child(
         tape({
-          ...SAMPLE,
           id: `${id}-tape`,
+          fraction: SAMPLE.fraction,
           width: width - SPACE.md * 2,
           height: SIZE.tape - 2,
           level: "ok",
