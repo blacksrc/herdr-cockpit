@@ -2147,6 +2147,11 @@ const SPEED_STYLES = [
 		id: "waves",
 		name: "Waves",
 		about: "A smooth, calm sea in soft layers that rises with your speed. A finished request sends a swell through."
+	},
+	{
+		id: "heartbeat",
+		name: "Heartbeat",
+		about: "A beat for every finished request of the last minute; a bigger one beats higher. It shows time instead of your speed's scale."
 	}
 ];
 function styleInfo(style) {
@@ -2219,12 +2224,15 @@ var SceneMemory = class {
 	reach = 0;
 	fellAt = 0;
 	accents = [];
-	/** The recent requests at the last look; null before the first. */
-	known = null;
+	/** The requests of the last minute at the last look, and what counts of them; null before the first. */
+	seen = null;
 	/** Looks for requests that finished since the last look: together they start one accent. */
 	see(recent, count, now) {
-		const known = this.known;
-		this.known = new Set(recent.map((r) => r.t));
+		const known = this.seen && new Set(this.seen.recent.map((r) => r.t));
+		this.seen = {
+			recent,
+			count
+		};
 		if (known === null) return false;
 		const fresh = recent.filter((r) => !known.has(r.t) && now - r.t < LATE_MS);
 		if (fresh.length === 0) return false;
@@ -2263,17 +2271,29 @@ var SceneMemory = class {
 			this.turnedAt = now;
 		} else if (now - this.turnedAt > 450) this.layers[this.front === 0 ? 1 : 0] = null;
 		this.accents = moves ? this.accents.filter((a) => now - a.since < ACCENT_MS) : [];
-		const { front, reach, accents } = this;
+		const { front, reach, accents, seen } = this;
+		const beats = seen === null ? [] : beatsOf(seen.recent, seen.count, now);
 		return {
 			layers: [...this.layers],
 			front,
 			reach,
-			accents
+			accents,
+			beats
 		};
 	}
 };
 /** One layer and no accents: for a picture that only shows what a look is like. */
 function sampleState(moves) {
+	const beats = [
+		51,
+		40,
+		28,
+		17,
+		7
+	].map((s, i) => ({
+		ago: s * 1e3,
+		size: .4 + .15 * (i % 4)
+	}));
 	return {
 		layers: [{
 			pace: 1,
@@ -2282,7 +2302,8 @@ function sampleState(moves) {
 		}, null],
 		front: 0,
 		reach: 0,
-		accents: []
+		accents: [],
+		beats
 	};
 }
 /** Nothing, then an eighth of a line to a whole one, from Geist Mono, which Herdr brings along. */
@@ -2735,6 +2756,67 @@ function swellAt(layer, x, pace, size) {
 	const foot = under + height * WAVES_BY[pace] * 1.35 + 1;
 	return foot + (under - 4 - 10 * size - foot) * Math.exp(-((x / 34) ** 2));
 }
+/** The line's own scale: the last minute. */
+const HEART_TICKS = [
+	"60 s ago",
+	"45",
+	"30",
+	"15",
+	"now"
+];
+/** Requests that finish this close together, ms, are one beat. */
+const ONE_BEAT_MS = 700;
+function beatsOf(recent, count, now) {
+	const joined = [];
+	for (const r of recent) {
+		const last = joined.at(-1);
+		if (last !== void 0 && r.t - last.t < ONE_BEAT_MS) last.tokens += r.tokens;
+		else if (now - r.t < 6e4) joined.push({ ...r });
+	}
+	return joined.map((r) => ({
+		ago: Math.max(0, now - r.t),
+		size: requestSize(r.tokens, count)
+	}));
+}
+/** Room right of "now", for its dot; px in a picture 36 px high. */
+const HEART_EDGE = 8;
+/** A beat: a small bump, the peak, a dip and a bump. How far from its middle, px, and how high. */
+const BEAT = [
+	[-9, 0],
+	[-7, 1.6],
+	[-5, 0],
+	[-3, -1.5],
+	[-.6, "peak"],
+	[2, "dip"],
+	[3.6, 0],
+	[6, 2.4],
+	[8.6, 0]
+];
+/** The heartbeat's line in a picture of this size, from left to right: 60 seconds ago to now. */
+function heartLine(beats, width, height) {
+	const z = height / 36;
+	const base = .7 * height;
+	const end = width - 8 * z;
+	const line = [[0, base]];
+	const middles = beats.map((b) => end * (1 - b.ago / RECENT_MS));
+	for (const [i, { size }] of beats.entries()) {
+		const x = middles[i] ?? 0;
+		const from = Math.max(0, i > 0 ? ((middles[i - 1] ?? 0) + x) / 2 : 0);
+		const to = Math.min(end, (x + (middles[i + 1] ?? 1e400)) / 2);
+		const peak = .66 * height * size;
+		for (const [dx, up] of BEAT) {
+			const at = x + dx * z;
+			if (at <= from || at > to) continue;
+			const high = up === "peak" ? peak : up === "dip" ? -.3 * peak : up * z;
+			line.push([at, base - high]);
+		}
+	}
+	line.push([end, base]);
+	return {
+		line,
+		now: [end, base]
+	};
+}
 
 // src/core/config.ts
 const SWITCH = { kind: "switch" };
@@ -2858,7 +2940,7 @@ const FIELDS = [
 		values: SPEED_STYLES.map((s) => s.id),
 		label: "Speed bar",
 		hint: "What your speed looks like on Claude's page. A click on it there goes to the next one.",
-		help: "Every look shows your speed on the same scale, with the speed limit in red. The moving ones stand still when no agent works, or with Bar animation (General) off.",
+		help: "Every look shows your speed on the same scale, with the speed limit in red; only Heartbeat shows the last minute instead. The moving ones stand still when no agent works, or with Bar animation (General) off.",
 		control: {
 			kind: "styles",
 			choices: SPEED_STYLES.map((s) => ({
@@ -10968,6 +11050,35 @@ function waves(s) {
 		return WAVE_LAYERS.flatMap((i) => state.accents.map((a) => swell(a, i, look.pace, colors[i])).concat(layer(i, look.pace, look.moves, colors[i])));
 	}))])]);
 }
+function heartbeat(s) {
+	const { width: w, height: h, p, state } = s;
+	const z = h / SIZE.band;
+	const color = tint(p, state.layers[state.front]?.level ?? "ok");
+	const { line, now } = heartLine(state.beats, w, h);
+	const [x, y] = now;
+	let grid = PathBuilder.fill();
+	for (let k = 0; k < 12; k++) {
+		const at = Math.round(x * k / 12);
+		grid = grid.move_to(at, 0).line_to(at + 1, 0).line_to(at + 1, h).line_to(at, h).close();
+	}
+	let trace = PathBuilder.stroke(1.6 * z).move_to(0, y);
+	for (const [px, py] of line) trace = trace.line_to(px, py);
+	const dot = (id, r, paint) => div$1().id(id).absolute().left(x - r * z).top(y - r * z).size(2 * r * z).rounded(r * z).bg(paint);
+	const beats = state.accents.at(-1)?.first === true;
+	return band({
+		...s,
+		limitFraction: null
+	}, [
+		painted(grid.build(), alpha(p.foreground, "14")),
+		painted(trace.build(), color),
+		dot("heart-beat", 7.5, alpha(color, "66")).opacity(beats ? 1 : 0).transition("opacity", {
+			duration: beats ? 100 : 800,
+			easing: "ease-out"
+		}),
+		dot("heart-halo", 4.5, alpha(color, "4d")),
+		dot("heart-now", 2.2, p.foreground)
+	]);
+}
 /** The moving look `style`; null for the plain bar. */
 function scene(style, s) {
 	switch (style) {
@@ -10977,6 +11088,7 @@ function scene(style, s) {
 		case "equalizer": return equalizer(s);
 		case "stars": return stars(s);
 		case "waves": return waves(s);
+		case "heartbeat": return heartbeat(s);
 		default: return null;
 	}
 }
@@ -11113,7 +11225,7 @@ function speedBar(m, cfg, p, width, state, a) {
 		level,
 		p
 	});
-	return v_flex().gap(SPACE.xs).child(control(look.tooltip(`${styleInfo(style).name}. Click for the next look.`), (cx) => a.nextStyle(cx))).child(tapeTicks("panel-ticks", width, t.ticks, p));
+	return v_flex().gap(SPACE.xs).child(control(look.tooltip(`${styleInfo(style).name}. Click for the next look.`), (cx) => a.nextStyle(cx))).child(style === "heartbeat" ? tapeTicks("panel-ticks", width - 8, HEART_TICKS, p) : tapeTicks("panel-ticks", width, t.ticks, p));
 }
 function speed(m, cfg, p, width, state, a) {
 	const t = m.tape;
@@ -12227,16 +12339,20 @@ var Cockpit = class extends View {
 		const url = updater.notesUrl();
 		if (url !== null) hub.openUrl(url);
 	}
-	/** Whether this copy shows a moving look of the speed bar that may move. */
+	/** Whether this copy shows the speed bar in another look than the plain one. */
 	showsScene(cfg) {
-		return this.role === "panel" && this.page === "claude" && cfg.panel.speed && cfg.speed.style !== "bar" && cfg.animation !== "off";
+		return this.role === "panel" && this.page === "claude" && cfg.panel.speed && cfg.speed.style !== "bar";
 	}
 	/** A request that finished gets an accent on the speed bar, in two steps: its first moment, and the rest. */
 	lookForRequests(cx) {
 		const cfg = hub.shownConfig();
 		if (!this.showsScene(cfg)) return;
-		if (!this.scene.see(hub.requests(), cfg.speed.count, Date.now())) return;
+		const requests = hub.requests();
+		const fresh = this.scene.see(requests, cfg.speed.count, Date.now());
+		const passes = cfg.speed.style === "heartbeat" && requests.length > 0;
+		if (cfg.animation === "off" || !(fresh || passes)) return;
 		cx.notify();
+		if (!fresh) return;
 		cx.spawn(async (cx) => {
 			await cx.sleep(holdMs(cfg.speed.style));
 			this.scene.start();
@@ -12547,7 +12663,7 @@ var Cockpit = class extends View {
 	homePage(page, cfg, p) {
 		if (page === "co2") hub.watchingUse();
 		const m = hub.model();
-		const moves = m.tape.moves && this.showsScene(cfg);
+		const moves = m.tape.moves && this.showsScene(cfg) && cfg.animation !== "off";
 		return renderPanel(m, cfg, hub.warnings, p, {
 			width: this.width,
 			maxHeight: this.room(),

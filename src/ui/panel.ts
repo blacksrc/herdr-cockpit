@@ -21,7 +21,7 @@ import type {
   SaverModel,
 } from "../core/model.ts";
 import { PAGE_NAMES, type HomePage, type Page } from "../core/pages.ts";
-import { energyOf, styleInfo, type SceneState } from "../core/scenes.ts";
+import { energyOf, HEART_EDGE, HEART_TICKS, styleInfo, type SceneState } from "../core/scenes.ts";
 import {
   aside,
   bar,
@@ -478,7 +478,11 @@ function speedBar(
         a.nextStyle(cx),
       ),
     )
-    .child(tapeTicks("panel-ticks", width, t.ticks, p));
+    .child(
+      style === "heartbeat"
+        ? tapeTicks("panel-ticks", width - HEART_EDGE, HEART_TICKS, p)
+        : tapeTicks("panel-ticks", width, t.ticks, p),
+    );
 }
 
 function speed(

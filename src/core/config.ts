@@ -492,7 +492,7 @@ export const FIELDS: readonly Field[] = [
     values: SPEED_STYLES.map((s) => s.id),
     label: "Speed bar",
     hint: "What your speed looks like on Claude's page. A click on it there goes to the next one.",
-    help: "Every look shows your speed on the same scale, with the speed limit in red. The moving ones stand still when no agent works, or with Bar animation (General) off.",
+    help: "Every look shows your speed on the same scale, with the speed limit in red; only Heartbeat shows the last minute instead. The moving ones stand still when no agent works, or with Bar animation (General) off.",
     control: {
       kind: "styles",
       choices: SPEED_STYLES.map((s) => ({ value: s.id, label: s.name })),

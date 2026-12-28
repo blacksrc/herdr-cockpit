@@ -544,14 +544,13 @@ export default class Cockpit extends View implements HubView {
     if (url !== null) void hub.openUrl(url);
   }
 
-  /** Whether this copy shows a moving look of the speed bar that may move. */
+  /** Whether this copy shows the speed bar in another look than the plain one. */
   private showsScene(cfg: CockpitConfig): boolean {
     return (
       this.role === "panel" &&
       this.page === "claude" &&
       cfg.panel.speed &&
-      cfg.speed.style !== "bar" &&
-      cfg.animation !== "off"
+      cfg.speed.style !== "bar"
     );
   }
 
@@ -559,8 +558,13 @@ export default class Cockpit extends View implements HubView {
   private lookForRequests(cx: AsyncContext): void {
     const cfg = hub.shownConfig();
     if (!this.showsScene(cfg)) return;
-    if (!this.scene.see(hub.requests(), cfg.speed.count, Date.now())) return;
+    const requests = hub.requests();
+    const fresh = this.scene.see(requests, cfg.speed.count, Date.now());
+    // The heartbeat's line moves on by itself while there's a beat on it.
+    const passes = cfg.speed.style === "heartbeat" && requests.length > 0;
+    if (cfg.animation === "off" || !(fresh || passes)) return;
     cx.notify();
+    if (!fresh) return;
     cx.spawn(async (cx) => {
       await cx.sleep(holdMs(cfg.speed.style));
       this.scene.start();
@@ -913,7 +917,7 @@ export default class Cockpit extends View implements HubView {
   private homePage(page: HomePage, cfg: CockpitConfig, p: Palette): NativeElement {
     if (page === "co2") hub.watchingUse();
     const m = hub.model();
-    const moves = m.tape.moves && this.showsScene(cfg);
+    const moves = m.tape.moves && this.showsScene(cfg) && cfg.animation !== "off";
     return renderPanel(
       m,
       cfg,

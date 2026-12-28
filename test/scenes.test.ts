@@ -6,6 +6,8 @@ import {
   energyOf,
   FADE_MS,
   FLAME_STEP,
+  HEART_EDGE,
+  heartLine,
   flames,
   flameSink,
   FLIGHT_MS,
@@ -433,5 +435,69 @@ describe("Waves", () => {
       }
       expect(swellAt(layer, 0, 0, 0.3)).toBeLessThan(Math.min(...surface(layer, 0)));
     }
+  });
+});
+
+const beatsOf = (recent: FinishedRequest[]) => {
+  const m = new SceneMemory();
+  m.see(recent, "new", T0);
+  return m.show(speedAt(0.5), true, T0).beats;
+};
+
+/** The highest point of a single beat, half a minute ago. */
+const peakOf = (size: number) => {
+  const { line } = heartLine([{ ago: 30_000, size }], 428, 36);
+  const [x, y] = line.reduce((high, point) => (point[1] < high[1] ? point : high));
+  return { x, y };
+};
+
+describe("Heartbeat", () => {
+  it("has a beat for each request of the last minute, a bigger one for more tokens", () => {
+    expect(new SceneMemory().show(speedAt(0.5), true, T0).beats).toEqual([]);
+    const beats = beatsOf([done(70_000), done(50_000, 300), done(20_000, 9000)]);
+    expect(beats.map((b) => b.ago)).toEqual([50_000, 20_000]);
+    expect(beats[1]?.size).toBeGreaterThan(beats[0]?.size ?? 1);
+  });
+
+  it("makes one beat of requests that finish together", () => {
+    const beats = beatsOf([done(9000, 500), done(8700, 500), done(4000, 1000)]);
+    expect(beats.map((b) => b.ago)).toEqual([9000, 4000]);
+    expect(beats[0]?.size).toBeCloseTo(beats[1]?.size ?? 0);
+  });
+
+  it("moves its beats on with the time, and drops them after a minute", () => {
+    const m = new SceneMemory();
+    m.see([done(1000)], "new", T0);
+    const ago = (ms: number) => m.show(speedAt(0.5), true, T0 + ms).beats.map((b) => b.ago);
+    expect([0, 10_000, 58_999].map(ago)).toEqual([[1000], [11_000], [59_999]]);
+    expect(ago(59_000)).toEqual([]);
+  });
+
+  it("draws a line from a minute ago to now, inside its picture", () => {
+    expect(heartLine([], 428, 36)).toEqual({
+      line: [
+        [0, 0.7 * 36],
+        [428 - HEART_EDGE, 0.7 * 36],
+      ],
+      now: [428 - HEART_EDGE, 0.7 * 36],
+    });
+    // Beats at both ends, close to each other, and as high as they get.
+    const beats = [60_000, 59_000, 30_000, 29_200, 28_400, 500, 0].map((ago) => ({ ago, size: 1 }));
+    for (const [width, height] of [
+      [428, 36],
+      [98, 30],
+    ] as const) {
+      const { line, now } = heartLine(beats, width, height);
+      const xs = line.map(([x]) => x);
+      expect(xs).toEqual(xs.toSorted((a, b) => a - b));
+      expect(xs[0]).toBe(0);
+      expect(line.at(-1)).toEqual(now);
+      expect(line.every(([, y]) => y > 0 && y < height)).toBe(true);
+    }
+  });
+
+  it("beats higher for a bigger request, where it finished", () => {
+    expect(peakOf(1).y).toBeLessThan(peakOf(0.4).y);
+    expect(peakOf(1).x).toBeCloseTo((428 - HEART_EDGE) / 2, -1);
   });
 });

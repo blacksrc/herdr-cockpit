@@ -8,7 +8,15 @@ import { clamp } from "./format.ts";
 import type { Level } from "./model.ts";
 import { NEAR_LIMIT } from "./pace.ts";
 
-export type SpeedStyle = "bar" | "tide" | "flight" | "fire" | "equalizer" | "stars" | "waves";
+export type SpeedStyle =
+  | "bar"
+  | "tide"
+  | "flight"
+  | "fire"
+  | "equalizer"
+  | "stars"
+  | "waves"
+  | "heartbeat";
 
 export interface StyleInfo {
   id: SpeedStyle;
@@ -59,6 +67,12 @@ export const SPEED_STYLES: readonly StyleInfo[] = [
     name: "Waves",
     about:
       "A smooth, calm sea in soft layers that rises with your speed. A finished request sends a swell through.",
+  },
+  {
+    id: "heartbeat",
+    name: "Heartbeat",
+    about:
+      "A beat for every finished request of the last minute; a bigger one beats higher. It shows time instead of your speed's scale.",
   },
 ];
 
@@ -162,14 +176,22 @@ export function holdMs(style: SpeedStyle): number {
   return PASSING.has(style) ? 40 : 170;
 }
 
+/** A finished request of the last minute. */
+export interface Beat {
+  /** How long ago it finished, ms. */
+  ago: number;
+  size: number;
+}
+
 export interface SceneState {
   /** A change of pace or color fades from one layer to the other. */
   layers: readonly [SceneLook | null, SceneLook | null];
   front: 0 | 1;
   /** How far along the scale the picture reaches, 0–1: to the speed, or to the one it still glides back from. */
   reach: number;
-  /** Oldest first. */
+  /** Oldest first, like the beats. */
   accents: readonly Accent[];
+  beats: readonly Beat[];
 }
 
 /** How long one layer takes to fade into the other. */
@@ -190,13 +212,14 @@ export class SceneMemory {
   private reach = 0;
   private fellAt = 0;
   private accents: Accent[] = [];
-  /** The recent requests at the last look; null before the first. */
-  private known: ReadonlySet<number> | null = null;
+
+  /** The requests of the last minute at the last look, and what counts of them; null before the first. */
+  private seen: { recent: readonly FinishedRequest[]; count: CountMode } | null = null;
 
   /** Looks for requests that finished since the last look: together they start one accent. */
   see(recent: readonly FinishedRequest[], count: CountMode, now: number): boolean {
-    const known = this.known;
-    this.known = new Set(recent.map((r) => r.t));
+    const known = this.seen && new Set(this.seen.recent.map((r) => r.t));
+    this.seen = { recent, count };
     if (known === null) return false;
     const fresh = recent.filter((r) => !known.has(r.t) && now - r.t < LATE_MS);
     if (fresh.length === 0) return false;
@@ -240,14 +263,22 @@ export class SceneMemory {
       this.layers[this.front === 0 ? 1 : 0] = null;
     }
     this.accents = moves ? this.accents.filter((a) => now - a.since < ACCENT_MS) : [];
-    const { front, reach, accents } = this;
-    return { layers: [...this.layers], front, reach, accents };
+    const { front, reach, accents, seen } = this;
+    const beats = seen === null ? [] : beatsOf(seen.recent, seen.count, now);
+    return { layers: [...this.layers], front, reach, accents, beats };
   }
 }
 
 /** One layer and no accents: for a picture that only shows what a look is like. */
 export function sampleState(moves: boolean): SceneState {
-  return { layers: [{ pace: 1, level: "ok", moves }, null], front: 0, reach: 0, accents: [] };
+  const beats = [51, 40, 28, 17, 7].map((s, i) => ({ ago: s * 1000, size: 0.4 + 0.15 * (i % 4) }));
+  return {
+    layers: [{ pace: 1, level: "ok", moves }, null],
+    front: 0,
+    reach: 0,
+    accents: [],
+    beats,
+  };
 }
 
 // ---- pictures made of blocks ------------------------------------------------
@@ -651,4 +682,69 @@ export function swellAt(layer: WaveLayer, x: number, pace: Pace, size: number): 
   const foot = under + height * WAVES_BY[pace] * 1.35 + 1;
   const top = under - 4 - 10 * size;
   return foot + (top - foot) * Math.exp(-((x / 34) ** 2));
+}
+
+// ---- Heartbeat --------------------------------------------------------------
+
+/** The line's own scale: the last minute. */
+export const HEART_TICKS = ["60 s ago", "45", "30", "15", "now"] as const;
+
+/** Requests that finish this close together, ms, are one beat. */
+const ONE_BEAT_MS = 700;
+
+function beatsOf(recent: readonly FinishedRequest[], count: CountMode, now: number): Beat[] {
+  const joined: FinishedRequest[] = [];
+  for (const r of recent) {
+    const last = joined.at(-1);
+    if (last !== undefined && r.t - last.t < ONE_BEAT_MS) last.tokens += r.tokens;
+    else if (now - r.t < RECENT_MS) joined.push({ ...r });
+  }
+  return joined.map((r) => ({
+    ago: Math.max(0, now - r.t),
+    size: requestSize(r.tokens, count),
+  }));
+}
+
+/** Room right of "now", for its dot; px in a picture 36 px high. */
+export const HEART_EDGE = 8;
+
+/** A beat: a small bump, the peak, a dip and a bump. How far from its middle, px, and how high. */
+const BEAT = [
+  [-9, 0],
+  [-7, 1.6],
+  [-5, 0],
+  [-3, -1.5],
+  [-0.6, "peak"],
+  [2, "dip"],
+  [3.6, 0],
+  [6, 2.4],
+  [8.6, 0],
+] as const;
+
+/** The heartbeat's line in a picture of this size, from left to right: 60 seconds ago to now. */
+export function heartLine(
+  beats: readonly Beat[],
+  width: number,
+  height: number,
+): { line: [number, number][]; now: [number, number] } {
+  const z = height / 36;
+  const base = 0.7 * height;
+  const end = width - HEART_EDGE * z;
+  const line: [number, number][] = [[0, base]];
+  const middles = beats.map((b) => end * (1 - b.ago / RECENT_MS));
+  for (const [i, { size }] of beats.entries()) {
+    const x = middles[i] ?? 0;
+    // Two beats that would overlap share the room between them.
+    const from = Math.max(0, i > 0 ? ((middles[i - 1] ?? 0) + x) / 2 : 0);
+    const to = Math.min(end, (x + (middles[i + 1] ?? Infinity)) / 2);
+    const peak = 0.66 * height * size;
+    for (const [dx, up] of BEAT) {
+      const at = x + dx * z;
+      if (at <= from || at > to) continue;
+      const high = up === "peak" ? peak : up === "dip" ? -0.3 * peak : up * z;
+      line.push([at, base - high]);
+    }
+  }
+  line.push([end, base]);
+  return { line, now: [end, base] };
 }

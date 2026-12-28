@@ -14,6 +14,7 @@ import {
   FLAME_STEP,
   flames,
   flameSink,
+  heartLine,
   FLIGHT_MS,
   landscape,
   lowSea,
@@ -819,6 +820,49 @@ function waves(s: SceneSpec): NativeElement {
   ]);
 }
 
+// ---- Heartbeat --------------------------------------------------------------
+
+function heartbeat(s: SceneSpec): NativeElement {
+  const { width: w, height: h, p, state } = s;
+  const z = h / SIZE.band;
+  const color = tint(p, state.layers[state.front]?.level ?? "ok");
+  const { line, now } = heartLine(state.beats, w, h);
+  const [x, y] = now;
+  let grid = PathBuilder.fill();
+  // A faint line every five seconds.
+  for (let k = 0; k < 12; k++) {
+    const at = Math.round((x * k) / 12);
+    grid = grid
+      .move_to(at, 0)
+      .line_to(at + 1, 0)
+      .line_to(at + 1, h)
+      .line_to(at, h)
+      .close();
+  }
+  let trace = PathBuilder.stroke(1.6 * z).move_to(0, y);
+  for (const [px, py] of line) trace = trace.line_to(px, py);
+  const dot = (id: string, r: number, paint: Color) =>
+    div()
+      .id(id)
+      .absolute()
+      .left(x - r * z)
+      .top(y - r * z)
+      .size(2 * r * z)
+      .rounded(r * z)
+      .bg(paint);
+  const beats = state.accents.at(-1)?.first === true;
+  // It shows time, so the speed limit has no place on it.
+  return band({ ...s, limitFraction: null }, [
+    painted(grid.build(), alpha(p.foreground, "14")),
+    painted(trace.build(), color),
+    dot("heart-beat", 7.5, alpha(color, "66"))
+      .opacity(beats ? 1 : 0)
+      .transition("opacity", { duration: beats ? 100 : 800, easing: "ease-out" }),
+    dot("heart-halo", 4.5, alpha(color, "4d")),
+    dot("heart-now", 2.2, p.foreground),
+  ]);
+}
+
 /** The moving look `style`; null for the plain bar. */
 export function scene(style: SpeedStyle, s: SceneSpec): NativeElement | null {
   switch (style) {
@@ -834,6 +878,8 @@ export function scene(style: SpeedStyle, s: SceneSpec): NativeElement | null {
       return stars(s);
     case "waves":
       return waves(s);
+    case "heartbeat":
+      return heartbeat(s);
     default:
       return null;
   }
