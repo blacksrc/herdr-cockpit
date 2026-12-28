@@ -18,12 +18,16 @@ jobs:
   verify:
     name: verify (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    # It takes a minute or two.
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
         # macOS too: the tap, the transcript reader and the updater's scripts
-        # run on BSD sh, awk, tar and find there.
-        os: [ubuntu-latest, macos-latest]
+        # run on BSD sh, awk, tar and find there. On an Intel Mac: GitHub is
+        # short of the others (macos-latest), and cancels a job that has had
+        # none after 15 minutes.
+        os: [ubuntu-latest, macos-26-intel]
     steps:
       # Pinned to exact commits; the comments say which release each is.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
