@@ -6,7 +6,7 @@ A speed tape, fuel gauges and warning lights for your Claude Code agents, in
 **[Try it in your browser](https://blacksrc.github.io/herdr-cockpit/)**, with made-up
 numbers, before you install it.
 
-![Cockpit's panel, its Network and Claude pages side by side with the menu along their bottom edge (the Claude page showing your speed as a sea, the fuel saver, 14 days of daily use and each agent's 5-hour share), above its strip in Herdr's status bar (sample data)](preview.png)
+![Herdr with Cockpit at its side, next to an agent at work: your speed as a red sea past the speed limit's arrow, both limits, the fuel saver, the 5-hour window's glide path and each agent's share of it, with the menu to the other pages along the bottom edge. Under it all, Cockpit's gauges in the status bar (sample data)](preview.png)
 
 ## Install
 
@@ -66,6 +66,9 @@ Or tell your Herdr agent: "Add herdr.dev/mods/blacksrc/herdr-cockpit".
     where it breaks (link, router, DNS, internet, or a sign-in page in the way), a speed
     test, a live ping chart of your router and the internet, and the connection: Wi-Fi
     or cable, internal and external IP, router, DNS and VPN. Click an address to copy it.
+
+    <img src="network.png" width="461" alt="Cockpit's Network page: online with 18 ms to the internet, a speed test of 312 Mbps down and 48 Mbps up, a ping chart of the router and the internet, and the connection's details (sample data)">
+
   - **Dates:** days off, flag days and people's days from the calendars you pick, and
     your own dates, a lane each over the next four weeks, then the next dates in a list.
     Click one to look it up on the web. See [Dates](#dates).
@@ -89,7 +92,7 @@ everything else.
 
 ## Dates
 
-![Cockpit's Dates page on 25 December: a lane each for the Persian, Swedish and UK calendars and for your own dates (Mine) over the next four weeks, then the next eight dates (sample data)](dates.png)
+<img src="dates.png" width="461" alt="Cockpit's Dates page on 25 December: a lane each for the Persian, Swedish and UK calendars and for your own dates (Mine) over the next four weeks, then the next eight dates (sample data)">
 
 The Dates page shows the calendars you pick in Settings → Dates (Persian, Swedish and UK so
 far) and your own dates. Settings → Dates also picks the kinds of date: days off, flag and
@@ -143,7 +146,7 @@ ideology. `pnpm test` checks every rule.
 
 ## CO₂
 
-![Cockpit's CO₂ page: about 251 g today, a bar for each of the last 14 days, the month and everything so far, today's electricity and water, what today is about the same as, and each agent's part of it (sample data)](co2.png)
+<img src="co2.png" width="461" alt="Cockpit's CO₂ page: about 251 g today, a bar for each of the last 14 days, the month and everything so far, today's electricity and water, what today is about the same as, and each agent's part of it (sample data)">
 
 The CO₂ page says about how much CO₂ your Claude Code use puts out: today, on each of the
 last 14 days, this month, and since Cockpit began counting. It also gives today's
@@ -244,7 +247,7 @@ pnpm dev                          # rebuild on save; Herdr reloads it
 pnpm verify                       # lint, format, typecheck, test, build
 ```
 
-`herdr-app do cockpit.demo` switches to sample data (that's `preview.png`, `dates.png` and `co2.png`).
+`herdr-app do cockpit.demo` switches to sample data (that's `preview.png`, `network.png`, `dates.png` and `co2.png`).
 `cockpit.claude`, `cockpit.network`, `cockpit.dates`, `cockpit.co2` and `cockpit.speedtest`
 open the panel on a page. The same code runs in a browser, with made-up numbers: see
 [web/README.md](web/README.md).
