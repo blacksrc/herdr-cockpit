@@ -51,8 +51,9 @@ export const SIZE = {
   panelWidth: 460,
   /** The tallest the panel gets when the screen's size isn't known. */
   panelHeight: 640,
-  /** The model and effort dropdowns. */
+  /** The effort dropdown, and the model one, with six versions in a row. */
   dropdownWidth: 220,
+  modelsWidth: 292,
 } as const;
 
 /**

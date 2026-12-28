@@ -6,6 +6,7 @@
 import { div, type Color, type Context, type NativeElement } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import type { Choice, CockpitConfig } from "../core/config.ts";
+import type { ModelFamily } from "../core/catalog.ts";
 import { choicesWidth, noteFits } from "../core/fit.ts";
 import { formatDuration, formatTokens } from "../core/format.ts";
 import { MAX_ROWS } from "../core/place.ts";
@@ -30,6 +31,7 @@ import {
   control,
   dayBars,
   dropdown,
+  dropdownRow,
   glideChart,
   icon,
   iconButton,
@@ -45,7 +47,6 @@ import {
   tape,
   tapeTicks,
   topBar,
-  type DropdownItem,
 } from "./parts.ts";
 import type { DatesView } from "../core/dates.ts";
 import { renderCo2 } from "./co2.ts";
@@ -136,13 +137,6 @@ export interface PanelState {
   dates: { view: DatesView; actions: DatesActions } | null;
 }
 
-/** Claude Code's model aliases: each picks that family's latest model. */
-const MODELS: ReadonlyArray<readonly [string, string]> = [
-  ["fable", "Fable"],
-  ["opus", "Opus"],
-  ["sonnet", "Sonnet"],
-  ["haiku", "Haiku"],
-];
 const EFFORTS = ["auto", "low", "medium", "high", "xhigh", "max"] as const;
 
 /** About how wide a run of text is, for placing a dropdown under it. */
@@ -300,40 +294,120 @@ function co2Bar(p: Palette, a: PanelActions): NativeElement {
   return topBar("panel-header", pageTitle(PAGE_NAMES.co2), [div().flex_1()], a.close, p);
 }
 
+/** A family of models: its name, for the newest there is, and each of its versions. */
+function familyRow(
+  f: ModelFamily,
+  p: Palette,
+  onPick: ((value: string, cx: Context) => void) | null,
+): NativeElement {
+  const word = (el: NativeElement, value: string, tip: string) => {
+    const at = el
+      .id(`model-${f.key}-${value}`)
+      .flex_none()
+      .h(SIZE.row - 6)
+      .px(SPACE.sm)
+      .items_center()
+      .rounded(RADIUS.sm)
+      .tooltip(`${tip}: /model ${value}`);
+    return onPick === null
+      ? at
+      : control(
+          at.hover((s) => s.bg(p.hover).text_color(p.foreground)),
+          (cx) => onPick(value, cx),
+        );
+  };
+  const name = h_flex()
+    .w(56)
+    .text_size(TEXT.body)
+    .text_color(onPick === null ? p.dim : p.foreground)
+    .child(f.label);
+  return h_flex()
+    .id(`model-${f.key}`)
+    .min_h(SIZE.row - 2)
+    .px(2)
+    .items_center()
+    .child(word(name, f.key, `The newest ${f.label}, now and later`))
+    .child(
+      h_flex()
+        .id("versions")
+        .flex_1()
+        .min_w(0)
+        .flex_wrap()
+        .gap(2)
+        .children(
+          f.versions.map((v) =>
+            word(
+              h_flex()
+                .text_size(TEXT.section)
+                .text_color(onPick === null ? p.dim : v.current ? p.accent : p.muted)
+                .when(v.current, (el) => el.bg(p.selected).font_medium())
+                .child(v.label),
+              v.value,
+              `${f.label} ${v.label}`,
+            ),
+          ),
+        ),
+    )
+    .when(f.credits, (el) =>
+      el.child(
+        div()
+          .id("credits")
+          .flex_none()
+          .pr(SPACE.sm)
+          .text_size(TEXT.micro)
+          .text_color(p.dim)
+          .tooltip(`${f.label} runs on usage credits, billed separately from your plan`)
+          .child("usage credits"),
+      ),
+    );
+}
+
 /** The open dropdown, under its word in the top bar. */
 function headerDropdown(
   kind: DropdownKind,
   t: HeaderTarget,
+  models: readonly ModelFamily[],
   spots: DropdownSpots,
   width: number,
   p: Palette,
   a: PanelActions,
 ): NativeElement {
-  const items: DropdownItem[] =
-    kind === "model"
-      ? MODELS.map(([value, label]) => ({ value, label, checked: t.modelKey === value }))
-      : EFFORTS.map((value) => ({ value, label: value, checked: t.effort === value }));
   const blocked: AgentStatus = "blocked";
   const disabled =
     t.status === blocked
       ? `${t.name} is waiting for you. Answer it first: Enter there would answer its question.`
       : null;
-  const left = Math.max(SPACE.md, Math.min(width - SIZE.dropdownWidth - SPACE.md, spots[kind]));
+  const pick =
+    disabled === null ? (value: string, cx: Context) => a.pick(kind, value, t, cx) : null;
+  const types = `Types /${kind} <choice> into ${t.name}, as if you had. It takes effect from its next reply`;
+  const [wide, title, rows, footer] =
+    kind === "model"
+      ? ([
+          SIZE.modelsWidth,
+          `Model for ${t.name}`,
+          models.map((f) => familyRow(f, p, pick)),
+          `${types}, and new sessions start with it.`,
+        ] as const)
+      : ([
+          SIZE.dropdownWidth,
+          `Effort for ${t.name}`,
+          EFFORTS.map((e) =>
+            dropdownRow(
+              `effort-${e}`,
+              e,
+              t.effort === e,
+              p,
+              pick === null ? null : (cx) => pick(e, cx),
+            ),
+          ),
+          `${types}.`,
+        ] as const);
+  const left = Math.max(SPACE.md, Math.min(width - wide - SPACE.md, spots[kind]));
   return div()
     .absolute()
     .top(SIZE.header - 4)
     .left(left)
-    .child(
-      dropdown(
-        `dropdown-${kind}`,
-        kind === "model" ? `Model for ${t.name}` : `Effort for ${t.name}`,
-        items,
-        `Types /${kind} <choice> into ${t.name}, as if you had. It takes effect from its next reply.`,
-        disabled,
-        p,
-        (value, cx) => a.pick(kind, value, t, cx),
-      ),
-    );
+    .child(dropdown(`dropdown-${kind}`, wide, title, rows, footer, disabled, p));
 }
 
 // ---- setup -------------------------------------------------------------------
@@ -1403,7 +1477,15 @@ export function renderPanel(
           ),
         )
         .child(
-          headerDropdown(state.dropdown ?? "model", target ?? NO_TARGET, top.spots, width, p, a),
+          headerDropdown(
+            state.dropdown ?? "model",
+            target ?? NO_TARGET,
+            m.header.models,
+            top.spots,
+            width,
+            p,
+            a,
+          ),
         ),
     );
 }
@@ -1412,6 +1494,5 @@ const NO_TARGET: HeaderTarget = {
   terminal: "",
   name: "",
   status: "idle",
-  modelKey: null,
   effort: null,
 };

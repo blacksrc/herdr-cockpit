@@ -60,7 +60,8 @@ Or tell your Herdr agent: "Add herdr.dev/mods/blacksrc/herdr-cockpit".
     last 14 days, a bar a day with its tokens and cost on hover (a switch picks which), and
     each agent's context, prompt cache, share of the 5-hour window (which one is using up
     your limit) and what it's doing right now ("editing hub.ts", "waiting for you · 3m").
-    Click an agent to jump to it, or the model or effort at the top to change them.
+    Click an agent to jump to it, or the model or effort at the top to change them: every
+    version your account can use is there (Opus 5.6, 5.5, 5 and so on), not only the newest.
   - **Network:** a plain network tool, nothing about Claude. Whether you're online and
     where it breaks (link, router, DNS, internet, or a sign-in page in the way), a speed
     test, a live ping chart of your router and the internet, and the connection: Wi-Fi
@@ -200,7 +201,8 @@ Code deletes old transcripts.
 
 Cockpit reads token counts from your transcripts and your limits from Claude Code's
 status line, through `cockpit-tap`, a small pass-through that Connect puts in front of
-your own status-line command (which keeps printing what it did). It never reads
+your own status-line command (which keeps printing what it did). The models to pick from
+come from the list Claude Code keeps (`~/.claude/cache/model-catalog`). It never reads
 credentials and keeps its files private.
 
 It reaches the network only in these cases:

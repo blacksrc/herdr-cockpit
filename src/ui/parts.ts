@@ -592,30 +592,23 @@ export function pageMenu(
     .children(MENU.map(item));
 }
 
-export interface DropdownItem {
-  value: string;
-  label: string;
-  checked: boolean;
-}
-
 /**
- * A small dropdown list: a title, the items (the current one ticked), and a
- * line underneath saying what picking one does. `disabled` says why nothing
- * can be picked right now instead.
+ * A small dropdown: a title, its rows, and a line underneath saying what
+ * picking one does. `disabled` says why nothing can be picked right now instead.
  */
 export function dropdown(
   id: string,
+  width: number,
   title: string,
-  items: readonly DropdownItem[],
+  rows: readonly NativeElement[],
   footer: string,
   disabled: string | null,
   p: Palette,
-  onPick: (value: string, cx: Context) => void,
 ): NativeElement {
   return control(
     v_flex()
       .id(id)
-      .w(SIZE.dropdownWidth)
+      .w(width)
       .p(SPACE.xs)
       .gap(1)
       .rounded(RADIUS.lg)
@@ -632,34 +625,7 @@ export function dropdown(
           .text_color(p.dim)
           .child(title),
       )
-      .children(
-        items.map((item) => {
-          const row = h_flex()
-            .id(`${id}-${item.value}`)
-            .h(SIZE.row - 2)
-            .px(SPACE.md)
-            .gap(SPACE.md)
-            .items_center()
-            .rounded(RADIUS.md)
-            .text_size(TEXT.body)
-            .text_color(disabled ? p.dim : p.foreground)
-            .when(item.checked, (el) => el.bg(p.selected))
-            .child(div().flex_1().min_w(0).truncate().child(item.label))
-            .child(
-              div()
-                .w(12)
-                .flex_none()
-                .text_color(p.accent)
-                .child(item.checked ? "✓" : ""),
-            );
-          return disabled
-            ? row
-            : control(
-                row.hover((st) => st.bg(p.hover)),
-                (cx) => onPick(item.value, cx),
-              );
-        }),
-      )
+      .children([...rows])
       .child(
         div()
           .px(SPACE.md)
@@ -675,6 +641,40 @@ export function dropdown(
       ),
     () => undefined,
   );
+}
+
+/** A dropdown's row, ticked when it's the current one; it can't be picked without `onPick`. */
+export function dropdownRow(
+  id: string,
+  label: string,
+  current: boolean,
+  p: Palette,
+  onPick: ((cx: Context) => void) | null,
+): NativeElement {
+  const row = h_flex()
+    .id(id)
+    .h(SIZE.row - 2)
+    .px(SPACE.md)
+    .gap(SPACE.md)
+    .items_center()
+    .rounded(RADIUS.md)
+    .text_size(TEXT.body)
+    .text_color(onPick === null ? p.dim : p.foreground)
+    .when(current, (el) => el.bg(p.selected))
+    .child(div().flex_1().min_w(0).truncate().child(label))
+    .child(
+      div()
+        .w(12)
+        .flex_none()
+        .text_color(p.accent)
+        .child(current ? "✓" : ""),
+    );
+  return onPick === null
+    ? row
+    : control(
+        row.hover((st) => st.bg(p.hover)),
+        onPick,
+      );
 }
 
 /** A polyline through `pts`, in pixels: open, or closed down to `baseY` for a fill. */

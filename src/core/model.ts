@@ -1,6 +1,14 @@
 // Everything the strip and the panel show, worked out from Cockpit's state.
 // The views only draw this; every decision about what to show lives here.
 
+import {
+  cheaperModel,
+  MODEL_LABELS,
+  modelFamilies,
+  modelKey,
+  type Catalog,
+  type ModelFamily,
+} from "./catalog.ts";
 import { runawayRate, type CockpitConfig } from "./config.ts";
 import {
   clamp,
@@ -139,6 +147,8 @@ export interface ModelInput {
   weeks?: readonly WindowRecord[];
   /** The tokens counted per day (days.json), for the daily use chart and the CO₂ page. */
   daily?: Counted | null;
+  /** Claude Code's list of the models the account can use; null without one. */
+  catalog?: Catalog | null;
 }
 
 export interface TapeModel {
@@ -350,8 +360,6 @@ export interface HeaderTarget {
   terminal: string;
   name: string;
   status: AgentStatus;
-  /** fable, opus, sonnet or haiku, from the model id. */
-  modelKey: string | null;
   effort: string | null;
 }
 
@@ -405,6 +413,8 @@ export interface Model {
     effort: string | null;
     updated: string | null;
     target: HeaderTarget | null;
+    /** The models to pick from, with the target's own marked. */
+    models: ModelFamily[];
   };
   /** The one instrument a smart strip shows; null when none is switched on. */
   smart: StripKey | null;
@@ -1008,15 +1018,6 @@ function lights(
   return out;
 }
 
-const MODEL_KEYS = ["fable", "opus", "sonnet", "haiku"] as const;
-
-/** fable, opus, sonnet or haiku, from a model id such as claude-opus-5-5. */
-export function modelKey(id: string | null): string | null {
-  if (!id) return null;
-  const lower = id.toLowerCase();
-  return MODEL_KEYS.find((k) => lower.includes(k)) ?? null;
-}
-
 /** An agent's share of the 5-hour window's tokens, and what it comes to. */
 function shareOf(
   tokens: number | null,
@@ -1044,13 +1045,6 @@ function shareOf(
   };
 }
 
-/** Claude Code's model aliases, dearest first: a step down is the next one. */
-const MODEL_LABELS: Record<string, string> = {
-  fable: "Fable",
-  opus: "Opus",
-  sonnet: "Sonnet",
-  haiku: "Haiku",
-};
 /** Effort levels, least first: a step down is the one before. */
 const EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
 
@@ -1076,12 +1070,11 @@ function saverModel(
   for (const r of busiest) {
     const reading = latestFor(readings, r.address);
     const key = modelKey(reading?.modelId ?? null);
-    const order = Object.keys(MODEL_LABELS);
-    const nextModel = key === null ? undefined : order[order.indexOf(key) + 1];
+    const nextModel = cheaperModel(key);
     const effort = reading?.effort ?? null;
     const at = EFFORT_LEVELS.findIndex((e) => e === effort);
     const nextEffort = at > 0 ? EFFORT_LEVELS[at - 1] : undefined;
-    if (nextModel === undefined && nextEffort === undefined) continue;
+    if (nextModel === null && nextEffort === undefined) continue;
     const rate = r.ratePerMin ?? 0;
     const dryAt = dry.pace?.dryAt ?? null;
     const when =
@@ -1095,17 +1088,12 @@ function saverModel(
         terminal: r.address,
         name: r.name,
         status: r.status,
-        modelKey: key,
         effort,
       },
       model:
-        nextModel === undefined || key === null
+        nextModel === null || key === null
           ? null
-          : {
-              value: nextModel,
-              label: MODEL_LABELS[nextModel] ?? nextModel,
-              from: MODEL_LABELS[key] ?? key,
-            },
+          : { value: nextModel, label: MODEL_LABELS[nextModel], from: MODEL_LABELS[key] },
       effort:
         nextEffort === undefined || effort === null ? null : { value: nextEffort, from: effort },
       why:
@@ -1413,7 +1401,6 @@ export function buildModel(input: ModelInput): Model {
           terminal: targetTerminal,
           name: targetRow.name,
           status: targetRow.status,
-          modelKey: modelKey(headerReading?.modelId ?? null),
           effort: headerReading?.effort ?? null,
         }
       : null;
@@ -1437,6 +1424,7 @@ export function buildModel(input: ModelInput): Model {
       effort: headerReading?.effort ?? null,
       updated: latestAt > 0 ? formatAgo(now - latestAt) : null,
       target,
+      models: modelFamilies(input.catalog ?? null, headerReading?.modelId ?? null),
     },
     smart: smartPick(config, tapeModel, fiveHour, sevenDay, context),
     quiet: config.strip.quiet && !input.agents.some((a) => a.status === "working"),

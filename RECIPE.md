@@ -19,17 +19,18 @@ by day and by agent) and Settings, which switches every item on or off.
    taken) and run `herdr-app check` on it.
 2. Tell the person: Cockpit runs `sh`, `tail`, `awk`, `wc`, `find`, `mkdir` and `hc`
    (only when they pick a model or effort in its panel); reads
-   `~/.claude/projects/**/*.jsonl` and `~/.claude/settings.json`; edits
-   `~/.claude/settings.json` only when they connect it. Its Network page runs `ip`,
-   `nmcli`, `iw`, `resolvectl` (Linux) or `route`, `ifconfig`, `networksetup`, `ipconfig`,
-   `scutil` (macOS), plus `ping`, `getent`/`dscacheutil` and `curl`. It reaches the
-   network only while the Network page is open (Cloudflare's 1.1.1.1 every 30 s, a DNS
-   lookup, pings to the router and 1.1.1.1 once a second), when they press Run test
-   (speed.cloudflare.com, about 60 MB), when they turn on the STATUS light
-   (status.claude.com) or the NET light (1.1.1.1 once a minute), and once a day to ask
-   api.github.com for a newer release, which it then installs over its own folder
-   (Settings → General → Updates switches either off). Dates are worked out on the
-   computer; clicking one opens a web search for it in the browser.
+   `~/.claude/projects/**/*.jsonl`, `~/.claude/settings.json` and Claude Code's list of
+   models in `~/.claude/cache/model-catalog`; edits `~/.claude/settings.json` only when
+   they connect it. Its Network page runs `ip`, `nmcli`, `iw`, `resolvectl` (Linux) or
+   `route`, `ifconfig`, `networksetup`, `ipconfig`, `scutil` (macOS), plus `ping`,
+   `getent`/`dscacheutil` and `curl`. It reaches the network only while the Network page
+   is open (Cloudflare's 1.1.1.1 every 30 s, a DNS lookup, pings to the router and
+   1.1.1.1 once a second), when they press Run test (speed.cloudflare.com, about 60 MB),
+   when they turn on the STATUS light (status.claude.com) or the NET light (1.1.1.1 once
+   a minute), and once a day to ask api.github.com for a newer release, which it then
+   installs over its own folder (Settings → General → Updates switches either off).
+   Dates are worked out on the computer; clicking one opens a web search for it in the
+   browser.
 3. Open it and put it in the layout: `herdr-app do mod.open '{"name":"cockpit"}'`
    (wait a second or two after copying), then `herdr-app do cockpit.setup`. That adds the
    strip to the status bar and the column at the side, open. On one of Herdr's own layouts
@@ -83,10 +84,13 @@ by day and by agent) and Settings, which switches every item on or off.
     ("Claude" when there's none), its model and effort as dropdowns ("Opus 5.5 ▾", "effort
     max ▾"), or "updated 12s ago" when there are none, and a close button. On the other
     pages the page's name, then on Network "checked 12:04" and a ↻ button, and on Dates
-    today ("Fri 25 Dec"). A dropdown lists Fable, Opus, Sonnet and Haiku, or auto,
-    low, medium, high, xhigh and max, the current one ticked; picking one types `/model
-    <alias>` or `/effort <level>` into that agent with `hc send`.
-    While the agent waits on a question the list is disabled and says why;
+    today ("Fri 25 Dec"). The model's dropdown has a row for each family, Fable, Opus,
+    Sonnet and Haiku: its name, for the newest one, and beside it every version ("5.6 5.5 5
+    4.8"), the current one marked, and "usage credits" at the end of a family that costs
+    those on top of the plan. The effort's lists auto, low, medium, high, xhigh and max.
+    Picking one types `/model <alias or id>` or `/effort <level>` into that agent with `hc
+    send`, and a note says so. While the agent waits on a question nothing can be picked,
+    and the dropdown says why;
   - speed: a 26px readout and its unit, the speed limit ("speed limit ≈ 22k", red) or
     "learning the speed limit", the speed bar, then the range line ("Range 42m at this
     speed · resets in 4h 41m");
@@ -428,6 +432,12 @@ by day and by agent) and Settings, which switches every item on or off.
   - Cockpit watches that folder with `watchFolder`, and finds transcripts with
     `find ~/.claude/projects -name '*.jsonl' -mmin -305` (subagents' included, each counted
     toward its session). It reads new bytes with `tail -c +offset | awk`, keeping whole lines.
+  - The models to pick from: `catalog.config.models` in the last fetched
+    `<claude>/cache/model-catalog/<account>-<hash>-cc.json` (Claude Code renews it about
+    hourly), without those marked `disabled`; `provider_alias_targets` says which version an
+    alias is, `billing: "usage_credits"` which cost extra. It's Claude Code's own file, not
+    a documented one: without it (an API key, another provider) the dropdown shows the
+    versions in `src/core/catalog.ts`.
   - Status-line fields used: `rate_limits.five_hour`, `rate_limits.seven_day`,
     `context_window`, `prompt_cache`, `model`, `effort`, `fast_mode`, `cost` (USD, lines
     added and removed, API time), `session_id`, `transcript_path`.
@@ -533,7 +543,13 @@ by day and by agent) and Settings, which switches every item on or off.
   and put the width in the picture's id: nothing should glide while the column is resized.
 - A gradient's `stop` takes its place as 0 to 1, not in percent.
 - Typing into an agent (`hc send`) presses Enter: never do it while the agent is blocked on
-  a question or permission, where Enter would answer it.
+  a question or permission, where Enter would answer it. It returns once a turn began, or
+  after 5 s: `/model` and `/effort` begin none, so say at once that something is typed.
+- Claude Code checks a typed `/model` itself: a version the account can't use is refused and
+  the model stays; while the conversation is still in the old model's prompt cache it asks
+  first; and what's picked becomes the default for new sessions. An alias moves on with
+  each release and an id doesn't, so the newest version types its alias, as in Claude Code's
+  own list. What's typed comes from a file: let nothing through but an id's letters.
 - status.claude.com lists every Claude product; most incidents (claude.ai, add-ins) don't
   touch Claude Code. By default STATUS watches only the "Claude Code" and "Claude API"
   components and the open incidents that name them.

@@ -17,6 +17,7 @@ import {
   writeTextFile,
   type AgentInfo,
 } from "herdr";
+import { isCatalogFile, parseCatalog, type Catalog } from "../core/catalog.ts";
 import {
   DEFAULT_CONFIG,
   cloneConfig,
@@ -120,6 +121,10 @@ const IDLE_POLL_MS = 30_000;
 const ACTIVE_FOR_MS = 120_000;
 const PRUNE_MS = 3600_000;
 const CONNECT_CHECK_MS = 60_000;
+/** Claude Code fetches its list of models about once an hour. */
+const CATALOG_MS = 10 * 60_000;
+/** One file per account. */
+const MAX_CATALOGS = 8;
 const CALIBRATION_TTL_MS = 6 * 3600_000;
 /** Each session's own events are kept this long: a whole 5-hour window, for each agent's share of it. */
 const KEEP_SESSION_MS = KEEP_EVENTS_MS;
@@ -264,6 +269,9 @@ class Hub {
   private lastDiscover = 0;
   private lastPrune = 0;
   private lastConnectCheck = 0;
+  /** Claude Code's list of the models the account can use; null without one. */
+  private catalog: Catalog | null = null;
+  private lastCatalog = 0;
   private lastActivity = 0;
   /** When an agent last worked, or tokens still counted. */
   private lastStir = 0;
@@ -502,6 +510,7 @@ class Hub {
     if (moved) {
       this.lastDiscover = 0;
       this.lastConnectCheck = 0;
+      this.lastCatalog = 0;
       this.lastPoll = 0;
     }
   }
@@ -701,7 +710,23 @@ class Hub {
       );
     }
     if (now - this.lastConnectCheck >= CONNECT_CHECK_MS) await this.checkConnected();
+    if (now - this.lastCatalog >= CATALOG_MS) {
+      this.lastCatalog = now;
+      await this.readCatalog();
+    }
     this.publish();
+  }
+
+  /** Claude Code keeps a catalog for each account it was used with: the last one fetched counts. */
+  private async readCatalog(): Promise<void> {
+    const dir = `${this.claudeDir()}/cache/model-catalog`;
+    const names = ((await fs.readdir(dir).catch(() => null)) ?? []).filter(isCatalogFile);
+    let last: Catalog | null = null;
+    for (const name of names.slice(0, MAX_CATALOGS)) {
+      const catalog = parseCatalog(await readTextFile(`${dir}/${name}`).catch(() => null));
+      if (catalog !== null && (last === null || catalog.at > last.at)) last = catalog;
+    }
+    this.catalog = last;
   }
 
   private claudeDir(): string {
@@ -1004,11 +1029,15 @@ class Hub {
       this.say(`Didn't type into ${who}: ${refused}`, true);
       return;
     }
+    // hc waits some seconds for a turn to begin, and these commands begin none.
+    this.say(`Typing ${text} into ${who}…`);
     const r = await exec("hc", ["send", terminal, text], { timeout: 20_000 }).catch(
       (e: unknown) => ({ code: -1, stdout: "", stderr: errorText(e) }),
     );
     const why = r.stderr.trim() || r.stdout.trim() || `hc exited with ${r.code}`;
-    if (r.code === 0) this.say(`Typed ${text} into ${who}.`);
+    // Claude Code asks first while the conversation is still in the old model's prompt cache.
+    const then = text.startsWith("/model ") ? " If it asks to confirm, answer there." : "";
+    if (r.code === 0) this.say(`Typed ${text} into ${who}.${then}`);
     else this.say(`Couldn't type into ${who}: ${why}`, true);
   }
 
@@ -1494,6 +1523,7 @@ class Hub {
       agents: list,
       focusedTerminal: focused()?.terminal ?? null,
       connected: this.connected,
+      catalog: this.catalog,
     });
   }
 }

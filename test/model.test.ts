@@ -228,7 +228,8 @@ describe("context and agents", () => {
   });
 
   it("takes the header from the focused agent", () => {
-    expect(buildModel(input()).header).toEqual({
+    const { models, ...header } = buildModel(input()).header;
+    expect(header).toEqual({
       model: "Opus 5.5",
       effort: "max",
       updated: "20s ago",
@@ -236,10 +237,11 @@ describe("context and agents", () => {
         terminal: "t1",
         name: "api-refactor",
         status: "working",
-        modelKey: "opus",
         effort: "max",
       },
     });
+    const own = models.flatMap((f) => f.versions.filter((v) => v.current).map((v) => v.label));
+    expect(own).toEqual(["5.5"]);
   });
 });
 
@@ -798,7 +800,7 @@ describe("fuel saver", () => {
     expect(s).toMatchObject({
       limit: "7-day",
       key: `sevenDay:${NOW + 4 * 86_400}`,
-      target: { terminal: "b", name: "b", modelKey: "sonnet", effort: "high" },
+      target: { terminal: "b", name: "b", effort: "high" },
       model: { value: "haiku", label: "Haiku", from: "Sonnet" },
       effort: { value: "medium", from: "high" },
     });

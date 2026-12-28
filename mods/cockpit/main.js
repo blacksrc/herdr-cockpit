@@ -55,6 +55,142 @@ function paths() {
 	return cached;
 }
 
+// src/core/catalog.ts
+/** The families, dearest first: a step down is the next one. Each is an alias /model takes, for its newest version. */
+const MODEL_KEYS = [
+	"fable",
+	"opus",
+	"sonnet",
+	"haiku"
+];
+const MODEL_LABELS = {
+	fable: "Fable",
+	opus: "Opus",
+	sonnet: "Sonnet",
+	haiku: "Haiku"
+};
+/** The versions there were when this Cockpit was made. */
+const KNOWN = {
+	fable: [
+		"5.2",
+		"5.1",
+		"5"
+	],
+	opus: [
+		"5.6",
+		"5.5",
+		"5",
+		"4.8",
+		"4.7",
+		"4.6"
+	],
+	sonnet: [
+		"5.6",
+		"5.5",
+		"5",
+		"4.6"
+	],
+	haiku: ["5.5", "4.5"]
+};
+/** The family of a model id such as claude-opus-5-5. */
+function modelKey(id) {
+	const lower = id?.toLowerCase() ?? "";
+	return MODEL_KEYS.find((k) => lower.includes(k)) ?? null;
+}
+/** The next family down, for less money; null for the cheapest, and for a model of none. */
+function cheaperModel(key) {
+	return key === null ? null : MODEL_KEYS[MODEL_KEYS.indexOf(key) + 1] ?? null;
+}
+/** "5.5" for claude-opus-5-5, whatever a provider or a date adds to it; null without a version. */
+function modelVersion(id) {
+	const m = /(?:fable|opus|sonnet|haiku)-(\d{1,2})(?:[-.](\d{1,2}))?(?!\d)/.exec(id?.toLowerCase() ?? "");
+	if (m === null) return null;
+	return m[2] === void 0 ? m[1] ?? null : `${m[1]}.${m[2]}`;
+}
+/** What /model takes for a version: claude-opus-5-5. */
+function idOf(key, version) {
+	return `claude-${key}-${version.replace(".", "-")}`;
+}
+/** Newest first. */
+function byVersion(a, b) {
+	const [a1 = 0, a2 = 0] = a.split(".").map(Number);
+	const [b1 = 0, b2 = 0] = b.split(".").map(Number);
+	return b1 - a1 || b2 - a2;
+}
+function isObj$12(v) {
+	return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+function obj$1(v) {
+	return isObj$12(v) ? v : null;
+}
+/** A name in the catalog's folder that is an account's: <account>-<hash>-cc.json. */
+function isCatalogFile(name) {
+	return /^[^.]+-cc\.json$/.test(name);
+}
+/** Reads an account's catalog; null when it has no models in it Cockpit can offer. */
+function parseCatalog(text) {
+	let root;
+	try {
+		root = JSON.parse(text ?? "");
+	} catch {
+		return null;
+	}
+	const config = obj$1(obj$1(obj$1(root)?.catalog)?.config);
+	const versions = /* @__PURE__ */ new Map();
+	const credits = /* @__PURE__ */ new Set();
+	for (const m of Array.isArray(config?.models) ? config.models.map(obj$1) : []) {
+		if (typeof m?.id !== "string" || !/^claude-[a-z0-9.-]+$/.test(m.id)) continue;
+		const [key, version] = [modelKey(m.id), modelVersion(m.id)];
+		if (m.disabled === true || key === null || version === null) continue;
+		const of = versions.get(key) ?? /* @__PURE__ */ new Map();
+		versions.set(key, of);
+		if (!of.has(version)) of.set(version, m.id);
+		if (m.billing === "usage_credits") credits.add(key);
+	}
+	if (versions.size === 0) return null;
+	const newest = /* @__PURE__ */ new Map();
+	for (const key of MODEL_KEYS) {
+		const id = obj$1(obj$1(config?.provider_alias_targets)?.[key])?.default;
+		if (typeof id === "string") newest.set(key, id);
+	}
+	const at = obj$1(root)?.fetchedAt;
+	return {
+		at: typeof at === "number" ? at : 0,
+		versions,
+		newest,
+		credits
+	};
+}
+/**
+* The model dropdown: each family with the versions there are, and `current`,
+* the agent's own model, even when that's not on offer any more.
+*/
+function modelFamilies(catalog, current) {
+	const [currentKey, currentVersion] = [modelKey(current), modelVersion(current)];
+	const out = [];
+	for (const key of MODEL_KEYS) {
+		const ids = catalog?.versions.get(key);
+		const labels = new Set(catalog === null ? KNOWN[key] : ids?.keys() ?? []);
+		if (key === currentKey && currentVersion !== null) labels.add(currentVersion);
+		if (labels.size === 0) continue;
+		const versions = [...labels].toSorted(byVersion).map((label) => {
+			const id = ids?.get(label) ?? idOf(key, label);
+			return {
+				label,
+				value: catalog?.newest.get(key) === id ? key : id,
+				current: key === currentKey && label === currentVersion
+			};
+		});
+		out.push({
+			key,
+			label: MODEL_LABELS[key],
+			versions,
+			credits: catalog?.credits.has(key) ?? false
+		});
+	}
+	return out;
+}
+
 // src/core/calendars/persian.ts
 const PERSIAN = {
 	id: "persian",
@@ -4983,18 +5119,6 @@ function lights(input, tapeModel, five, seven, context, rows) {
 	}
 	return out;
 }
-const MODEL_KEYS = [
-	"fable",
-	"opus",
-	"sonnet",
-	"haiku"
-];
-/** fable, opus, sonnet or haiku, from a model id such as claude-opus-5-5. */
-function modelKey(id) {
-	if (!id) return null;
-	const lower = id.toLowerCase();
-	return MODEL_KEYS.find((k) => lower.includes(k)) ?? null;
-}
 /** An agent's share of the 5-hour window's tokens, and what it comes to. */
 function shareOf(tokens, input, name) {
 	const total = input.windowTokens ?? null;
@@ -5014,13 +5138,6 @@ function shareOf(tokens, input, name) {
 		shareDetail: `${name}: ${label} of the tokens used in this 5-hour window (${formatTokens(tokens)} of ${formatTokens(total)})${points}.`
 	};
 }
-/** Claude Code's model aliases, dearest first: a step down is the next one. */
-const MODEL_LABELS = {
-	fable: "Fable",
-	opus: "Opus",
-	sonnet: "Sonnet",
-	haiku: "Haiku"
-};
 /** Effort levels, least first: a step down is the one before. */
 const EFFORT_LEVELS = [
 	"low",
@@ -5044,12 +5161,11 @@ function saverModel(input, rows, five, seven) {
 	for (const r of busiest) {
 		const reading = latestFor(readings, r.address);
 		const key = modelKey(reading?.modelId ?? null);
-		const order = Object.keys(MODEL_LABELS);
-		const nextModel = key === null ? void 0 : order[order.indexOf(key) + 1];
+		const nextModel = cheaperModel(key);
 		const effort = reading?.effort ?? null;
 		const at = EFFORT_LEVELS.findIndex((e) => e === effort);
 		const nextEffort = at > 0 ? EFFORT_LEVELS[at - 1] : void 0;
-		if (nextModel === void 0 && nextEffort === void 0) continue;
+		if (nextModel === null && nextEffort === void 0) continue;
 		const rate = r.ratePerMin ?? 0;
 		const dryAt = dry.pace?.dryAt ?? null;
 		const when = dryAt === null ? "" : ` At this pace the ${dry.title} limit runs dry ${formatDeadline(dryAt, now, config.display.clock)}, before it resets.`;
@@ -5060,13 +5176,12 @@ function saverModel(input, rows, five, seven) {
 				terminal: r.address,
 				name: r.name,
 				status: r.status,
-				modelKey: key,
 				effort
 			},
-			model: nextModel === void 0 || key === null ? null : {
+			model: nextModel === null || key === null ? null : {
 				value: nextModel,
-				label: MODEL_LABELS[nextModel] ?? nextModel,
-				from: MODEL_LABELS[key] ?? key
+				label: MODEL_LABELS[nextModel],
+				from: MODEL_LABELS[key]
 			},
 			effort: nextEffort === void 0 || effort === null ? null : {
 				value: nextEffort,
@@ -5320,7 +5435,6 @@ function buildModel(input) {
 		terminal: targetTerminal,
 		name: targetRow.name,
 		status: targetRow.status,
-		modelKey: modelKey(headerReading?.modelId ?? null),
 		effort: headerReading?.effort ?? null
 	} : null;
 	return {
@@ -5341,7 +5455,8 @@ function buildModel(input) {
 			model: headerReading?.modelName ?? null,
 			effort: headerReading?.effort ?? null,
 			updated: latestAt > 0 ? formatAgo(now - latestAt) : null,
-			target
+			target,
+			models: modelFamilies(input.catalog ?? null, headerReading?.modelId ?? null)
 		},
 		smart: smartPick(config, tapeModel, fiveHour, sevenDay, context),
 		quiet: config.strip.quiet && !input.agents.some((a) => a.status === "working"),
@@ -6889,6 +7004,10 @@ const IDLE_POLL_MS = 3e4;
 const ACTIVE_FOR_MS = 12e4;
 const PRUNE_MS = 36e5;
 const CONNECT_CHECK_MS = 6e4;
+/** Claude Code fetches its list of models about once an hour. */
+const CATALOG_MS = 6e5;
+/** One file per account. */
+const MAX_CATALOGS = 8;
 const CALIBRATION_TTL_MS = 216e5;
 /** Each session's own events are kept this long: a whole 5-hour window, for each agent's share of it. */
 const KEEP_SESSION_MS = KEEP_EVENTS_MS;
@@ -7008,6 +7127,9 @@ var Hub = class {
 	lastDiscover = 0;
 	lastPrune = 0;
 	lastConnectCheck = 0;
+	/** Claude Code's list of the models the account can use; null without one. */
+	catalog = null;
+	lastCatalog = 0;
 	lastActivity = 0;
 	/** When an agent last worked, or tokens still counted. */
 	lastStir = 0;
@@ -7195,6 +7317,7 @@ var Hub = class {
 		if (moved) {
 			this.lastDiscover = 0;
 			this.lastConnectCheck = 0;
+			this.lastCatalog = 0;
 			this.lastPoll = 0;
 		}
 	}
@@ -7372,7 +7495,22 @@ var Hub = class {
 			]).catch(() => null);
 		}
 		if (now - this.lastConnectCheck >= CONNECT_CHECK_MS) await this.checkConnected();
+		if (now - this.lastCatalog >= CATALOG_MS) {
+			this.lastCatalog = now;
+			await this.readCatalog();
+		}
 		this.publish();
+	}
+	/** Claude Code keeps a catalog for each account it was used with: the last one fetched counts. */
+	async readCatalog() {
+		const dir = `${this.claudeDir()}/cache/model-catalog`;
+		const names = (await fs.readdir(dir).catch(() => null) ?? []).filter(isCatalogFile);
+		let last = null;
+		for (const name of names.slice(0, MAX_CATALOGS)) {
+			const catalog = parseCatalog(await readTextFile(`${dir}/${name}`).catch(() => null));
+			if (catalog !== null && (last === null || catalog.at > last.at)) last = catalog;
+		}
+		this.catalog = last;
 	}
 	claudeDir() {
 		return expandHome(this.config.claude.configDir, paths().home);
@@ -7608,6 +7746,7 @@ var Hub = class {
 			this.say(`Didn't type into ${who}: ${refused}`, true);
 			return;
 		}
+		this.say(`Typing ${text} into ${who}…`);
 		const r = await exec("hc", [
 			"send",
 			terminal,
@@ -7618,7 +7757,8 @@ var Hub = class {
 			stderr: errorText(e)
 		}));
 		const why = r.stderr.trim() || r.stdout.trim() || `hc exited with ${r.code}`;
-		if (r.code === 0) this.say(`Typed ${text} into ${who}.`);
+		const then = text.startsWith("/model ") ? " If it asks to confirm, answer there." : "";
+		if (r.code === 0) this.say(`Typed ${text} into ${who}.${then}`);
 		else this.say(`Couldn't type into ${who}: ${why}`, true);
 	}
 	/** The latest reading of each terminal's session. */
@@ -8065,7 +8205,8 @@ var Hub = class {
 			daily: this.daily.history ?? emptyHistory(now),
 			agents: list,
 			focusedTerminal: focused()?.terminal ?? null,
-			connected: this.connected
+			connected: this.connected,
+			catalog: this.catalog
 		});
 	}
 };
@@ -10408,8 +10549,9 @@ const SIZE = {
 	panelWidth: 460,
 	/** The tallest the panel gets when the screen's size isn't known. */
 	panelHeight: 640,
-	/** The model and effort dropdowns. */
-	dropdownWidth: 220
+	/** The effort dropdown, and the model one, with six versions in a row. */
+	dropdownWidth: 220,
+	modelsWidth: 292
 };
 /**
 * Lines up a smaller text with a bigger one in a row. GPUI gives each line a
@@ -10600,15 +10742,16 @@ function pageMenu(shown, updateWaiting, p, onPick) {
 	return h_flex().id("panel-menu").flex_none().w_full().h(SIZE.menu).bg(p.chrome).rounded_b(RADIUS.window).border_t(1).border_color(p.border).children(MENU.map(item));
 }
 /**
-* A small dropdown list: a title, the items (the current one ticked), and a
-* line underneath saying what picking one does. `disabled` says why nothing
-* can be picked right now instead.
+* A small dropdown: a title, its rows, and a line underneath saying what
+* picking one does. `disabled` says why nothing can be picked right now instead.
 */
-function dropdown(id, title, items, footer, disabled, p, onPick) {
-	return control(v_flex().id(id).w(SIZE.dropdownWidth).p(SPACE.xs).gap(1).rounded(RADIUS.lg).bg(p.popover).border_1().border_color(p.input).shadow_lg().child(div$1().px(SPACE.md).pt(SPACE.xs).pb(SPACE.xs).text_size(TEXT.meta).text_color(p.dim).child(title)).children(items.map((item) => {
-		const row = h_flex().id(`${id}-${item.value}`).h(SIZE.row - 2).px(SPACE.md).gap(SPACE.md).items_center().rounded(RADIUS.md).text_size(TEXT.body).text_color(disabled ? p.dim : p.foreground).when(item.checked, (el) => el.bg(p.selected)).child(div$1().flex_1().min_w(0).truncate().child(item.label)).child(div$1().w(12).flex_none().text_color(p.accent).child(item.checked ? "✓" : ""));
-		return disabled ? row : control(row.hover((st) => st.bg(p.hover)), (cx) => onPick(item.value, cx));
-	})).child(div$1().px(SPACE.md).pt(SPACE.xs + 2).pb(SPACE.xs).mt(2).border_t(1).border_color(p.border).text_size(TEXT.micro).text_color(disabled ? p.warn : p.dim).whitespace_normal().child(disabled ?? footer)), () => void 0);
+function dropdown(id, width, title, rows, footer, disabled, p) {
+	return control(v_flex().id(id).w(width).p(SPACE.xs).gap(1).rounded(RADIUS.lg).bg(p.popover).border_1().border_color(p.input).shadow_lg().child(div$1().px(SPACE.md).pt(SPACE.xs).pb(SPACE.xs).text_size(TEXT.meta).text_color(p.dim).child(title)).children([...rows]).child(div$1().px(SPACE.md).pt(SPACE.xs + 2).pb(SPACE.xs).mt(2).border_t(1).border_color(p.border).text_size(TEXT.micro).text_color(disabled ? p.warn : p.dim).whitespace_normal().child(disabled ?? footer)), () => void 0);
+}
+/** A dropdown's row, ticked when it's the current one; it can't be picked without `onPick`. */
+function dropdownRow(id, label, current, p, onPick) {
+	const row = h_flex().id(id).h(SIZE.row - 2).px(SPACE.md).gap(SPACE.md).items_center().rounded(RADIUS.md).text_size(TEXT.body).text_color(onPick === null ? p.dim : p.foreground).when(current, (el) => el.bg(p.selected)).child(div$1().flex_1().min_w(0).truncate().child(label)).child(div$1().w(12).flex_none().text_color(p.accent).child(current ? "✓" : ""));
+	return onPick === null ? row : control(row.hover((st) => st.bg(p.hover)), onPick);
 }
 /** A polyline through `pts`, in pixels: open, or closed down to `baseY` for a fill. */
 function line(pts, stroke, baseY) {
@@ -11551,13 +11694,6 @@ const CHART_HEIGHT = 64;
 /** The note toast's height with one line, and the most it grows to for a long note. */
 const NOTE_HEIGHT = 30;
 const NOTE_MAX = 86;
-/** Claude Code's model aliases: each picks that family's latest model. */
-const MODELS = [
-	["fable", "Fable"],
-	["opus", "Opus"],
-	["sonnet", "Sonnet"],
-	["haiku", "Haiku"]
-];
 const EFFORTS = [
 	"auto",
 	"low",
@@ -11622,20 +11758,33 @@ function datesBar(today, p, a) {
 function co2Bar(p, a) {
 	return topBar("panel-header", pageTitle(PAGE_NAMES.co2), [div$1().flex_1()], a.close, p);
 }
+/** A family of models: its name, for the newest there is, and each of its versions. */
+function familyRow(f, p, onPick) {
+	const word = (el, value, tip) => {
+		const at = el.id(`model-${f.key}-${value}`).flex_none().h(SIZE.row - 6).px(SPACE.sm).items_center().rounded(RADIUS.sm).tooltip(`${tip}: /model ${value}`);
+		return onPick === null ? at : control(at.hover((s) => s.bg(p.hover).text_color(p.foreground)), (cx) => onPick(value, cx));
+	};
+	const name = h_flex().w(56).text_size(TEXT.body).text_color(onPick === null ? p.dim : p.foreground).child(f.label);
+	return h_flex().id(`model-${f.key}`).min_h(SIZE.row - 2).px(2).items_center().child(word(name, f.key, `The newest ${f.label}, now and later`)).child(h_flex().id("versions").flex_1().min_w(0).flex_wrap().gap(2).children(f.versions.map((v) => word(h_flex().text_size(TEXT.section).text_color(onPick === null ? p.dim : v.current ? p.accent : p.muted).when(v.current, (el) => el.bg(p.selected).font_medium()).child(v.label), v.value, `${f.label} ${v.label}`)))).when(f.credits, (el) => el.child(div$1().id("credits").flex_none().pr(SPACE.sm).text_size(TEXT.micro).text_color(p.dim).tooltip(`${f.label} runs on usage credits, billed separately from your plan`).child("usage credits")));
+}
 /** The open dropdown, under its word in the top bar. */
-function headerDropdown(kind, t, spots, width, p, a) {
-	const items = kind === "model" ? MODELS.map(([value, label]) => ({
-		value,
-		label,
-		checked: t.modelKey === value
-	})) : EFFORTS.map((value) => ({
-		value,
-		label: value,
-		checked: t.effort === value
-	}));
+function headerDropdown(kind, t, models, spots, width, p, a) {
 	const disabled = t.status === "blocked" ? `${t.name} is waiting for you. Answer it first: Enter there would answer its question.` : null;
-	const left = Math.max(SPACE.md, Math.min(width - SIZE.dropdownWidth - SPACE.md, spots[kind]));
-	return div$1().absolute().top(SIZE.header - 4).left(left).child(dropdown(`dropdown-${kind}`, kind === "model" ? `Model for ${t.name}` : `Effort for ${t.name}`, items, `Types /${kind} <choice> into ${t.name}, as if you had. It takes effect from its next reply.`, disabled, p, (value, cx) => a.pick(kind, value, t, cx)));
+	const pick = disabled === null ? (value, cx) => a.pick(kind, value, t, cx) : null;
+	const types = `Types /${kind} <choice> into ${t.name}, as if you had. It takes effect from its next reply`;
+	const [wide, title, rows, footer] = kind === "model" ? [
+		SIZE.modelsWidth,
+		`Model for ${t.name}`,
+		models.map((f) => familyRow(f, p, pick)),
+		`${types}, and new sessions start with it.`
+	] : [
+		SIZE.dropdownWidth,
+		`Effort for ${t.name}`,
+		EFFORTS.map((e) => dropdownRow(`effort-${e}`, e, t.effort === e, p, pick === null ? null : (cx) => pick(e, cx))),
+		`${types}.`
+	];
+	const left = Math.max(SPACE.md, Math.min(width - wide - SPACE.md, spots[kind]));
+	return div$1().absolute().top(SIZE.header - 4).left(left).child(dropdown(`dropdown-${kind}`, wide, title, rows, footer, disabled, p));
 }
 function setupStep(id, done, doneText, title, hint, action, p) {
 	return h_flex().id(id).gap(SPACE.md).items_center().child(div$1().size(16).flex_none().rounded(8).text_size(TEXT.micro).text_center().when(done, (el) => el.bg(alpha(p.ok, "33")).text_color(p.ok).child("✓")).when(!done, (el) => el.border_1().border_color(p.input))).child(v_flex().flex_1().min_w(0).gap(1).child(div$1().text_size(TEXT.body).text_color(done ? p.muted : p.foreground).child(title)).child(div$1().text_size(TEXT.meta).text_color(p.dim).whitespace_normal().child(done ? doneText : hint))).when(!done, (el) => el.child(action));
@@ -11913,13 +12062,12 @@ function renderPanel(m, cfg, warnings, p, state, a) {
 	}, p, a))).when(claude && cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner, state.scene, a))).when(claude && rangeAlone !== null, (el) => el.child(rangeAlone ?? div$1())).when(claude && cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a))).when(claude && saver !== null, (el) => el.child(saver ? saverRow(saver, p, a) : div$1())).when(claude && glideSection !== null, (el) => el.child(glideSection ?? div$1())).when(claude && cfg.panel.agents, (el) => el.child(agents(m, cfg, p, most, a))).when(claude && warnings.length > 0, (el) => el.child(control(div$1().id("panel-warnings").self_start().text_size(TEXT.meta).text_color(p.warn).hover((s) => s.opacity(.8)).child(`config.json has ${warnings.length === 1 ? "a problem" : `${warnings.length} problems`}: see Settings`), (cx) => a.go("settings", cx))))).when(lights.length > 0, (el) => el.child(lightsFooter(lights, p, a))).child(pageMenu(state.page, state.updateWaiting, p, (page, cx) => a.go(page, cx))).when(state.note !== null, (el) => el.child(noteToast(state.note ?? {
 		text: "",
 		error: false
-	}, p))).when(claude && state.dropdown !== null && target !== null, (el) => el.child(control(div$1().id("dropdown-backdrop").absolute().top(0).left(0).size_full(), (cx) => a.toggleDropdown(null, cx))).child(headerDropdown(state.dropdown ?? "model", target ?? NO_TARGET, top.spots, width, p, a)));
+	}, p))).when(claude && state.dropdown !== null && target !== null, (el) => el.child(control(div$1().id("dropdown-backdrop").absolute().top(0).left(0).size_full(), (cx) => a.toggleDropdown(null, cx))).child(headerDropdown(state.dropdown ?? "model", target ?? NO_TARGET, m.header.models, top.spots, width, p, a)));
 }
 const NO_TARGET = {
 	terminal: "",
 	name: "",
 	status: "idle",
-	modelKey: null,
 	effort: null
 };
 
