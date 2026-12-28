@@ -41,7 +41,14 @@ import {
 } from "./history.ts";
 import { limitName, RESUME_DELAY_SEC, type LimitHit } from "./hold.ts";
 import type { AccountLimits } from "./limits.ts";
-import { averagePace, FIVE_HOURS, SEVEN_DAYS, speedLimit, type PaceInfo } from "./pace.ts";
+import {
+  averagePace,
+  FIVE_HOURS,
+  NEAR_LIMIT,
+  SEVEN_DAYS,
+  speedLimit,
+  type PaceInfo,
+} from "./pace.ts";
 import { scaleTicks } from "./speed.ts";
 import { STATUS_PAGE, type ServiceStatus } from "./status.ts";
 import type { TapReading } from "./tap.ts";
@@ -464,7 +471,7 @@ function tape(input: ModelInput): TapeModel {
   let level: Level = "ok";
   if (perMin === null) level = "idle";
   else if (limit !== null && perMin > limit) level = "crit";
-  else if (limit !== null && perMin > limit * 0.85) level = "warn";
+  else if (limit !== null && perMin > limit * NEAR_LIMIT) level = "warn";
   const learning =
     config.speed.limitLine && five !== null && five.resetsAt !== null && limit === null;
 

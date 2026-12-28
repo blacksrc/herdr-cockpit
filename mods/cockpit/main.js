@@ -2015,6 +2015,100 @@ function co2Model(h, agents, grid, now) {
 	};
 }
 
+// src/core/pace.ts
+const FIVE_HOURS$1 = 18e3;
+const SEVEN_DAYS$1 = 604800;
+/** Too early to tell during the first 5% of a window. */
+const MIN_ELAPSED_SHARE = .05;
+const SAME_WINDOW_SEC$1 = 120;
+function averagePace(usedPct, resetsAt, windowSec, now) {
+	if (resetsAt === null || resetsAt <= now) return null;
+	const elapsed = now - (resetsAt - windowSec);
+	if (elapsed < windowSec * MIN_ELAPSED_SHARE || elapsed > windowSec) return null;
+	const pctPerMin = usedPct / (elapsed / 60);
+	if (usedPct >= 100) return {
+		pctPerMin,
+		dryAt: now,
+		alarm: true
+	};
+	if (pctPerMin <= 0) return {
+		pctPerMin: 0,
+		dryAt: null,
+		alarm: false
+	};
+	const dryAt = now + (100 - usedPct) / pctPerMin * 60;
+	return {
+		pctPerMin,
+		dryAt,
+		alarm: dryAt < resetsAt
+	};
+}
+/** The 5-hour percentage over time, one sample per change. */
+var LimitHistory = class {
+	keepSec;
+	samples = [];
+	constructor(keepSec = 21600) {
+		this.keepSec = keepSec;
+	}
+	add(s) {
+		const last = this.samples[this.samples.length - 1];
+		if (last && Math.abs(last.resetsAt - s.resetsAt) <= SAME_WINDOW_SEC$1 && last.usedPct === s.usedPct) return;
+		let i = this.samples.length;
+		while (i > 0 && (this.samples[i - 1]?.t ?? 0) > s.t) i--;
+		this.samples.splice(i, 0, s);
+	}
+	prune(now) {
+		const cutoff = now - this.keepSec;
+		this.samples = this.samples.filter((s) => s.t >= cutoff);
+	}
+	/** Samples from the last `windowSec` that belong to the latest window. */
+	recent(now, windowSec) {
+		const latest = this.samples[this.samples.length - 1];
+		if (!latest) return [];
+		return this.samples.filter((s) => s.t >= now - windowSec && Math.abs(s.resetsAt - latest.resetsAt) <= SAME_WINDOW_SEC$1);
+	}
+	get size() {
+		return this.samples.length;
+	}
+};
+/**
+* Tokens per percentage point of the 5-hour window, from samples that moved
+* at least `minDeltaPct`. `tokensBetween` counts transcript tokens in
+* (from, to], in unix seconds.
+*/
+function calibrate(samples, tokensBetween, minDeltaPct) {
+	const first = samples[0];
+	const last = samples[samples.length - 1];
+	if (!first || !last || last.t <= first.t) return null;
+	const delta = last.usedPct - first.usedPct;
+	if (delta < minDeltaPct) return null;
+	const tokens = tokensBetween(first.t, last.t);
+	return tokens > 0 ? tokens / delta : null;
+}
+/**
+* Tokens per percentage point over the whole current window: every token
+* since it opened over everything used. Ready as soon as the transcripts have
+* been read back to the window's start (`coveredFrom`, unix seconds), so the
+* speed limit shows right after Herdr starts. Other devices' usage only makes
+* it more cautious. Null below `minUsedPct`, where a point is too coarse.
+*/
+function windowCalibration(usedPct, resetsAt, windowSec, coveredFrom, tokensBetween, now, minUsedPct = 3) {
+	if (resetsAt === null || coveredFrom === null || usedPct < minUsedPct) return null;
+	const opened = resetsAt - windowSec;
+	if (coveredFrom > opened || opened >= now) return null;
+	const tokens = tokensBetween(opened, now);
+	return tokens > 0 ? tokens / usedPct : null;
+}
+/** From this part of the speed limit on, the speed shows amber. */
+const NEAR_LIMIT = .85;
+/** Tokens per minute that would use exactly what's left of the window by its reset. */
+function speedLimit(tokensPerPct, usedPct, resetsAt, now) {
+	if (tokensPerPct === null || resetsAt === null) return null;
+	const minutes = (resetsAt - now) / 60;
+	if (minutes <= 0) return null;
+	return Math.max(0, 100 - usedPct) * tokensPerPct / minutes;
+}
+
 // src/core/scenes.ts
 const BAR = {
 	id: "bar",
@@ -2038,6 +2132,11 @@ const SPEED_STYLES = [
 		id: "fire",
 		name: "Fire",
 		about: "A gas flame: blue while all is well, amber near the speed limit, red past it. A finished request makes it flare up."
+	},
+	{
+		id: "equalizer",
+		name: "Equalizer",
+		about: "Slim bars that dance as on a music player: green, then amber, then red. A finished request makes them all jump."
 	}
 ];
 function styleInfo(style) {
@@ -2057,9 +2156,12 @@ function energyOf(t) {
 	return t.limitPerMin > 0 ? Math.min(MOST, t.perMin / t.limitPerMin) : MOST;
 }
 const BRISK = .4;
-const FAST = .85;
+/** Fast and amber come together. */
+const FAST = NEAR_LIMIT;
+/** How far under its step the speed has to fall, so one that hovers there doesn't go back and forth. */
+const SLACK = .04;
 function paceOf(energy, was) {
-	if (energy >= (was === 2 ? .8099999999999999 : FAST)) return 2;
+	if (energy >= (was === 2 ? FAST - SLACK : FAST)) return 2;
 	if (energy >= (was !== null && was > 0 ? .36000000000000004 : BRISK)) return 1;
 	return 0;
 }
@@ -2346,6 +2448,45 @@ function flameSink(flame, room, energy, pace) {
 /** Sparks a finished request of this size sends up. */
 function sparksOf(size) {
 	return clamp(Math.ceil(9 * (size + .3)), 3, 9);
+}
+/** A dancing bar's width, and from one bar to the next; px in a picture 36 px high. */
+const SLIM = {
+	width: 5,
+	step: 8,
+	rest: 3
+};
+/** How high the bars get at each pace, parts of the room there is. */
+const BARS_TO = [
+	.48,
+	.74,
+	1
+];
+/** The bars in a picture of this size, in px, as many as fit, in the middle of it. */
+function dancingBars(width, height, pace) {
+	const z = height / 36;
+	const step = SLIM.step * z;
+	const count = Math.floor((width + step - SLIM.width * z) / step);
+	const from = (width - (count * step - (step - SLIM.width * z))) / 2;
+	const rest = SLIM.rest * z;
+	const room = height - 5 * z;
+	return Array.from({ length: count }, (_, i) => {
+		const { period, reach } = DANCE[i % DANCE.length] ?? {
+			period: 900,
+			reach: .7
+		};
+		const x = from + i * step;
+		const high = room * BARS_TO[pace] * reach;
+		return {
+			x,
+			width: SLIM.width * z,
+			at: (x + SLIM.width * z / 2) / width,
+			rest,
+			low: rest + .2 * high,
+			high: rest + high,
+			jump: room * (.8 + .2 * reach),
+			period
+		};
+	});
 }
 
 // src/core/config.ts
@@ -3281,7 +3422,7 @@ function expandHome(path, home) {
 
 // src/core/limits.ts
 /** Two reset times this close apart are the same window. */
-const SAME_WINDOW_SEC$1 = 120;
+const SAME_WINDOW_SEC = 120;
 const NO_LIMITS = {
 	fiveHour: null,
 	sevenDay: null,
@@ -3301,11 +3442,11 @@ function pickNewest(candidates) {
 		}
 		const a = w.resetsAt;
 		const b = best.window.resetsAt;
-		if (a !== null && (b === null || a > b + SAME_WINDOW_SEC$1)) best = {
+		if (a !== null && (b === null || a > b + SAME_WINDOW_SEC)) best = {
 			window: w,
 			firstSeen: c.at
 		};
-		else if (b !== null && (a === null || a < b - SAME_WINDOW_SEC$1)) {} else if (w.usedPct > best.window.usedPct) best = {
+		else if (b !== null && (a === null || a < b - SAME_WINDOW_SEC)) {} else if (w.usedPct > best.window.usedPct) best = {
 			window: w,
 			firstSeen: c.at
 		};
@@ -3641,98 +3782,6 @@ function parseWindows(text, shape = FIVE_HOUR_SHAPE) {
 		});
 	}
 	return out.toSorted((a, b) => a.resetsAt - b.resetsAt).slice(-shape.keep);
-}
-
-// src/core/pace.ts
-const FIVE_HOURS$1 = 18e3;
-const SEVEN_DAYS$1 = 604800;
-/** Too early to tell during the first 5% of a window. */
-const MIN_ELAPSED_SHARE = .05;
-const SAME_WINDOW_SEC = 120;
-function averagePace(usedPct, resetsAt, windowSec, now) {
-	if (resetsAt === null || resetsAt <= now) return null;
-	const elapsed = now - (resetsAt - windowSec);
-	if (elapsed < windowSec * MIN_ELAPSED_SHARE || elapsed > windowSec) return null;
-	const pctPerMin = usedPct / (elapsed / 60);
-	if (usedPct >= 100) return {
-		pctPerMin,
-		dryAt: now,
-		alarm: true
-	};
-	if (pctPerMin <= 0) return {
-		pctPerMin: 0,
-		dryAt: null,
-		alarm: false
-	};
-	const dryAt = now + (100 - usedPct) / pctPerMin * 60;
-	return {
-		pctPerMin,
-		dryAt,
-		alarm: dryAt < resetsAt
-	};
-}
-/** The 5-hour percentage over time, one sample per change. */
-var LimitHistory = class {
-	keepSec;
-	samples = [];
-	constructor(keepSec = 21600) {
-		this.keepSec = keepSec;
-	}
-	add(s) {
-		const last = this.samples[this.samples.length - 1];
-		if (last && Math.abs(last.resetsAt - s.resetsAt) <= SAME_WINDOW_SEC && last.usedPct === s.usedPct) return;
-		let i = this.samples.length;
-		while (i > 0 && (this.samples[i - 1]?.t ?? 0) > s.t) i--;
-		this.samples.splice(i, 0, s);
-	}
-	prune(now) {
-		const cutoff = now - this.keepSec;
-		this.samples = this.samples.filter((s) => s.t >= cutoff);
-	}
-	/** Samples from the last `windowSec` that belong to the latest window. */
-	recent(now, windowSec) {
-		const latest = this.samples[this.samples.length - 1];
-		if (!latest) return [];
-		return this.samples.filter((s) => s.t >= now - windowSec && Math.abs(s.resetsAt - latest.resetsAt) <= SAME_WINDOW_SEC);
-	}
-	get size() {
-		return this.samples.length;
-	}
-};
-/**
-* Tokens per percentage point of the 5-hour window, from samples that moved
-* at least `minDeltaPct`. `tokensBetween` counts transcript tokens in
-* (from, to], in unix seconds.
-*/
-function calibrate(samples, tokensBetween, minDeltaPct) {
-	const first = samples[0];
-	const last = samples[samples.length - 1];
-	if (!first || !last || last.t <= first.t) return null;
-	const delta = last.usedPct - first.usedPct;
-	if (delta < minDeltaPct) return null;
-	const tokens = tokensBetween(first.t, last.t);
-	return tokens > 0 ? tokens / delta : null;
-}
-/**
-* Tokens per percentage point over the whole current window: every token
-* since it opened over everything used. Ready as soon as the transcripts have
-* been read back to the window's start (`coveredFrom`, unix seconds), so the
-* speed limit shows right after Herdr starts. Other devices' usage only makes
-* it more cautious. Null below `minUsedPct`, where a point is too coarse.
-*/
-function windowCalibration(usedPct, resetsAt, windowSec, coveredFrom, tokensBetween, now, minUsedPct = 3) {
-	if (resetsAt === null || coveredFrom === null || usedPct < minUsedPct) return null;
-	const opened = resetsAt - windowSec;
-	if (coveredFrom > opened || opened >= now) return null;
-	const tokens = tokensBetween(opened, now);
-	return tokens > 0 ? tokens / usedPct : null;
-}
-/** Tokens per minute that would use exactly what's left of the window by its reset. */
-function speedLimit(tokensPerPct, usedPct, resetsAt, now) {
-	if (tokensPerPct === null || resetsAt === null) return null;
-	const minutes = (resetsAt - now) / 60;
-	if (minutes <= 0) return null;
-	return Math.max(0, 100 - usedPct) * tokensPerPct / minutes;
 }
 
 // src/core/speed.ts
@@ -10532,12 +10581,46 @@ function fire(s) {
 		}).children(flare === void 0 || look === null || look === void 0 ? [] : fireRows(s, "flare", look, 1 + .7 * flare.size))
 	]);
 }
+function equalizer(s) {
+	const { width: w, height: h, fraction, limitFraction, p, state } = s;
+	const z = h / SIZE.band;
+	const pace = state.layers[state.front]?.pace ?? 0;
+	const color = (at) => {
+		if (limitFraction === null || at <= limitFraction * .85) return p.ok;
+		return at > limitFraction ? p.crit : p.warn;
+	};
+	let rest = PathBuilder.fill();
+	for (const { x, width, rest: high } of dancingBars(w, h, pace)) {
+		const r = high / 2;
+		rest = rest.move_to(x + r, h - high).line_to(x + width - r, h - high).arc_to(r, r, 0, false, true, x + width - r, h).line_to(x + r, h).arc_to(r, r, 0, false, true, x + r, h - high).close();
+	}
+	const hit = state.accents.at(-1);
+	const rises = hit?.first === true;
+	return band(s, [
+		painted(rest.build(), alpha(p.foreground, "2e")),
+		...layers(s, "eq-layer", (look) => dancingBars(w, h, look.pace).map((b, i) => {
+			const lit = b.at < fraction;
+			const bar = div$1().absolute().bottom(0).left(0).w_full().h(b.low + (b.high - b.low) * .6).rounded(2 * z).bg(color(b.at));
+			const [from, to] = i % 2 === 0 ? [b.low, b.high] : [b.high, b.low];
+			return glide$1(div$1().id(`eq-${look.pace}-${i}`).absolute().left(b.x).top(lit ? 0 : h).w(b.width).h(h).child(look.moves && lit ? bar.loop("height", {
+				from,
+				to,
+				period: b.period
+			}) : bar), "top", p);
+		})),
+		div$1().id("eq-jump").absolute().left(0).top(rises ? .6 * (1 - hit.size) * h : h).size_full().transition("top", {
+			duration: rises ? 150 : 650,
+			easing: rises ? "ease-out" : "ease-in"
+		}).children(hit === void 0 ? [] : dancingBars(w, h, pace).filter((b) => b.at < fraction).map((b) => div$1().absolute().left(b.x).top(h - b.jump).w(b.width).h(b.jump).rounded(2 * z).bg(color(b.at))))
+	]);
+}
 /** The moving look `style`; null for the plain bar. */
 function scene(style, s) {
 	switch (style) {
 		case "tide": return tide(s);
 		case "flight": return flight(s);
 		case "fire": return fire(s);
+		case "equalizer": return equalizer(s);
 		default: return null;
 	}
 }

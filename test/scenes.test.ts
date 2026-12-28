@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CREST_COLUMNS,
+  dancingBars,
   energyOf,
   FADE_MS,
   FLAME_STEP,
@@ -292,5 +293,35 @@ describe("Fire", () => {
 
   it("sends up more sparks for a bigger request", () => {
     expect([0.25, 0.5, 0.75, 1].map(sparksOf)).toEqual([5, 8, 9, 9]);
+  });
+});
+
+describe("Equalizer", () => {
+  const bars = dancingBars(428, 36, 2);
+
+  it("has as many bars as fit, in the middle, in order on the scale", () => {
+    expect(bars).toHaveLength(53);
+    const last = bars.at(-1);
+    expect(bars[0]?.x).toBeGreaterThanOrEqual(0);
+    expect(bars[0]?.x).toBeCloseTo(428 - (last?.x ?? 0) - (last?.width ?? 0));
+    const at = bars.map((b) => b.at);
+    expect(at).toEqual(at.toSorted((a, b) => a - b));
+    expect(at.every((v) => v > 0 && v < 1)).toBe(true);
+    expect(dancingBars(100, 32, 0).length).toBeGreaterThan(10);
+  });
+
+  it("keeps them between their rest and the top, also when they jump", () => {
+    for (const b of bars) {
+      expect(b.low).toBeGreaterThan(b.rest);
+      expect(b.high).toBeGreaterThan(b.low);
+      expect(Math.max(b.high, b.jump)).toBeLessThan(36);
+      expect(b.jump).toBeGreaterThan(b.high * 0.8);
+    }
+  });
+
+  it("dances higher at a faster pace", () => {
+    const highs = ([0, 1, 2] as const).map((pace) => dancingBars(428, 36, pace)[3]?.high ?? 0);
+    expect(highs).toEqual(highs.toSorted((a, b) => a - b));
+    expect(new Set(highs).size).toBe(3);
   });
 });

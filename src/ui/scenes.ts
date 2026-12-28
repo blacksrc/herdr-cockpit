@@ -6,8 +6,10 @@
 import { Background, div, PathBuilder, type Color, type NativeElement, type Path } from "gpui-kit";
 import { markLeft } from "../core/bars.ts";
 import type { Level } from "../core/model.ts";
+import { NEAR_LIMIT } from "../core/pace.ts";
 import {
   CREST_COLUMNS,
+  dancingBars,
   FADE_MS,
   FLAME_STEP,
   flames,
@@ -558,6 +560,89 @@ function fire(s: SceneSpec): NativeElement {
   ]);
 }
 
+// ---- Equalizer --------------------------------------------------------------
+
+function equalizer(s: SceneSpec): NativeElement {
+  const { width: w, height: h, fraction, limitFraction, p, state } = s;
+  const z = h / SIZE.band;
+  const pace = state.layers[state.front]?.pace ?? 0;
+  // A bar's color goes by its place on the scale.
+  const color = (at: number): Color => {
+    if (limitFraction === null || at <= limitFraction * NEAR_LIMIT) return p.ok;
+    return at > limitFraction ? p.crit : p.warn;
+  };
+  let rest = PathBuilder.fill();
+  for (const { x, width, rest: high } of dancingBars(w, h, pace)) {
+    const r = high / 2;
+    rest = rest
+      .move_to(x + r, h - high)
+      .line_to(x + width - r, h - high)
+      .arc_to(r, r, 0, false, true, x + width - r, h)
+      .line_to(x + r, h)
+      .arc_to(r, r, 0, false, true, x + r, h - high)
+      .close();
+  }
+  // A finished request lifts a second set of bars over the dancing ones.
+  const hit = state.accents.at(-1);
+  const rises = hit?.first === true;
+  return band(s, [
+    painted(rest.build(), alpha(p.foreground, "2e")),
+    ...layers(s, "eq-layer", (look) =>
+      dancingBars(w, h, look.pace).map((b, i) => {
+        const lit = b.at < fraction;
+        const bar = div()
+          .absolute()
+          .bottom(0)
+          .left(0)
+          .w_full()
+          .h(b.low + (b.high - b.low) * 0.6)
+          .rounded(2 * z)
+          .bg(color(b.at));
+        const [from, to] = i % 2 === 0 ? [b.low, b.high] : [b.high, b.low];
+        // It rises from below when the speed gets to it.
+        return glide(
+          div()
+            .id(`eq-${look.pace}-${i}`)
+            .absolute()
+            .left(b.x)
+            .top(lit ? 0 : h)
+            .w(b.width)
+            .h(h)
+            .child(look.moves && lit ? bar.loop("height", { from, to, period: b.period }) : bar),
+          "top",
+          p,
+        );
+      }),
+    ),
+    div()
+      .id("eq-jump")
+      .absolute()
+      .left(0)
+      .top(rises ? 0.6 * (1 - hit.size) * h : h)
+      .size_full()
+      .transition("top", {
+        duration: rises ? 150 : 650,
+        easing: rises ? "ease-out" : "ease-in",
+      })
+      .children(
+        hit === undefined
+          ? []
+          : dancingBars(w, h, pace)
+              .filter((b) => b.at < fraction)
+              .map((b) =>
+                div()
+                  .absolute()
+                  .left(b.x)
+                  .top(h - b.jump)
+                  .w(b.width)
+                  .h(b.jump)
+                  .rounded(2 * z)
+                  .bg(color(b.at)),
+              ),
+      ),
+  ]);
+}
+
 /** The moving look `style`; null for the plain bar. */
 export function scene(style: SpeedStyle, s: SceneSpec): NativeElement | null {
   switch (style) {
@@ -567,6 +652,8 @@ export function scene(style: SpeedStyle, s: SceneSpec): NativeElement | null {
       return flight(s);
     case "fire":
       return fire(s);
+    case "equalizer":
+      return equalizer(s);
     default:
       return null;
   }

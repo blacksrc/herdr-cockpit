@@ -126,6 +126,9 @@ export function windowCalibration(
   return tokens > 0 ? tokens / usedPct : null;
 }
 
+/** From this part of the speed limit on, the speed shows amber. */
+export const NEAR_LIMIT = 0.85;
+
 /** Tokens per minute that would use exactly what's left of the window by its reset. */
 export function speedLimit(
   tokensPerPct: number | null,

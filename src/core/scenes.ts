@@ -6,8 +6,9 @@
 import type { CountMode } from "./config.ts";
 import { clamp } from "./format.ts";
 import type { Level } from "./model.ts";
+import { NEAR_LIMIT } from "./pace.ts";
 
-export type SpeedStyle = "bar" | "tide" | "flight" | "fire";
+export type SpeedStyle = "bar" | "tide" | "flight" | "fire" | "equalizer";
 
 export interface StyleInfo {
   id: SpeedStyle;
@@ -41,6 +42,12 @@ export const SPEED_STYLES: readonly StyleInfo[] = [
     about:
       "A gas flame: blue while all is well, amber near the speed limit, red past it. A finished request makes it flare up.",
   },
+  {
+    id: "equalizer",
+    name: "Equalizer",
+    about:
+      "Slim bars that dance as on a music player: green, then amber, then red. A finished request makes them all jump.",
+  },
 ];
 
 export function styleInfo(style: SpeedStyle): StyleInfo {
@@ -73,7 +80,8 @@ export function energyOf(t: {
 export type Pace = 0 | 1 | 2;
 
 const BRISK = 0.4;
-const FAST = 0.85;
+/** Fast and amber come together. */
+const FAST = NEAR_LIMIT;
 /** How far under its step the speed has to fall, so one that hovers there doesn't go back and forth. */
 const SLACK = 0.04;
 
@@ -435,4 +443,51 @@ export function flameSink(flame: Flame, room: number, energy: number, pace: Pace
 /** Sparks a finished request of this size sends up. */
 export function sparksOf(size: number): number {
   return clamp(Math.ceil(9 * (size + 0.3)), 3, 9);
+}
+
+// ---- Equalizer --------------------------------------------------------------
+
+/** A dancing bar's width, and from one bar to the next; px in a picture 36 px high. */
+const SLIM = { width: 5, step: 8, rest: 3 } as const;
+
+/** How high the bars get at each pace, parts of the room there is. */
+const BARS_TO = [0.48, 0.74, 1] as const;
+
+export interface DancingBar {
+  /** Its left edge, and its width. */
+  x: number;
+  width: number;
+  /** Where its middle is on the scale, 0–1. */
+  at: number;
+  /** Its height at rest, where it dances between, and how high it can jump. */
+  rest: number;
+  low: number;
+  high: number;
+  jump: number;
+  period: number;
+}
+
+/** The bars in a picture of this size, in px, as many as fit, in the middle of it. */
+export function dancingBars(width: number, height: number, pace: Pace): DancingBar[] {
+  const z = height / 36;
+  const step = SLIM.step * z;
+  const count = Math.floor((width + step - SLIM.width * z) / step);
+  const from = (width - (count * step - (step - SLIM.width * z))) / 2;
+  const rest = SLIM.rest * z;
+  const room = height - 5 * z;
+  return Array.from({ length: count }, (_, i) => {
+    const { period, reach } = DANCE[i % DANCE.length] ?? { period: 900, reach: 0.7 };
+    const x = from + i * step;
+    const high = room * BARS_TO[pace] * reach;
+    return {
+      x,
+      width: SLIM.width * z,
+      at: (x + (SLIM.width * z) / 2) / width,
+      rest,
+      low: rest + 0.2 * high,
+      high: rest + high,
+      jump: room * (0.8 + 0.2 * reach),
+      period,
+    };
+  });
 }
