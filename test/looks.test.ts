@@ -1,6 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { FILMS } from "../src/core/films.ts";
-import { EVENINGS, firework, HOUSES, PANE, panesOf, street } from "../src/core/looks.ts";
+import {
+  EVENINGS,
+  feast,
+  firework,
+  FISH_KINDS,
+  HOUSES,
+  PANE,
+  panesOf,
+  REEF,
+  school,
+  street,
+  TAILS,
+  wag,
+} from "../src/core/looks.ts";
 
 describe("the city", () => {
   it("has houses from one end to the other, next to each other", () => {
@@ -41,5 +54,50 @@ describe("the city", () => {
           expect(y).toBeGreaterThan(8);
           expect(y).toBeLessThan(14);
         }
+  });
+});
+
+describe("the aquarium", () => {
+  it("has fish from one end to the other, and never two next to each other at the same height", () => {
+    for (const wide of [100, 428, 900]) {
+      const fish = school(wide);
+      expect(fish).toEqual(school(wide));
+      expect(fish.length).toBeGreaterThan(wide / 25);
+      for (const [i, f] of fish.entries()) {
+        const next = fish[i + 1];
+        expect(f.y).toBeGreaterThan(5);
+        expect(f.y).toBeLessThan(28);
+        expect(f.kind).toBeLessThan(FISH_KINDS);
+        if (next === undefined) continue;
+        expect(next.x).toBeGreaterThan(f.x + 5);
+        expect(Math.abs(next.y - f.y)).toBeGreaterThan(5);
+        expect(next.kind).not.toBe(f.kind);
+      }
+      expect(fish.at(-1)?.x).toBeLessThan(wide);
+    }
+  });
+
+  it("has tails that go from one side to the other, and films with all of their ways", () => {
+    for (let late = 0; late < 48; late++)
+      expect(wag(late).toSorted((a, b) => a - b)).toEqual([0, 1, 1, 2, 2, 3, 3, 4]);
+    expect(wag(0)).not.toEqual(wag(1));
+    expect(FILMS.fish.poses).toBe(FISH_KINDS * TAILS * 2);
+    expect(FILMS.leader.poses).toBe(TAILS * 2 + 1);
+    expect(FILMS.reef.width).toBe(REEF + 2);
+  });
+
+  it("drops food all over the water up to the speed, more for a bigger request", () => {
+    const id = 1_798_440_000_123;
+    expect(feast({ id, size: 0.5 }, 300)).toEqual(feast({ id, size: 0.5 }, 300));
+    expect(feast({ id, size: 1 }, 300).length).toBeGreaterThan(
+      feast({ id, size: 0.3 }, 300).length,
+    );
+    const crumbs = feast({ id, size: 1 }, 300);
+    expect(crumbs.filter((c) => c.bubble).length).toBe(4);
+    for (const c of crumbs) {
+      expect(c.x).toBeGreaterThanOrEqual(12);
+      expect(c.x).toBeLessThan(300);
+    }
+    expect((crumbs.at(-1)?.x ?? 0) - (crumbs[0]?.x ?? 0)).toBeGreaterThan(200);
   });
 });

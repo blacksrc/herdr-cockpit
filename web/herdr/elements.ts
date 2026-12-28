@@ -281,8 +281,7 @@ export const h_flex = (): El =>
 export const v_flex = (): El => styled({ display: "flex", "flex-direction": "column" });
 const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1, -4);
 /** A drawing of the speed bar's looks: looks.css has them all, for when one is shown. */
-const drawing = (path: string): string =>
-  `var(--look-${nameOf(path)}) center / 100% 100% no-repeat`;
+const drawing = (path: string): string => `var(--look-${nameOf(path)}) center / contain no-repeat`;
 /** A drawing in its own colors. */
 export const image = (path: string): El => styled({ background: drawing(path) });
 /** One of the mod's icons or drawings, in the text's color. */

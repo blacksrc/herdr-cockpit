@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1032" height="51" viewBox="0 0 688 34">
+<defs><g id="p1"><path d="M0-2.4-11-11C-10.4-6-9.6-2.6-7 .4-8.4 3.4-9.6 6-10 9.6L0 3.4Z"/></g>
+<g id="p0"><path d="M31-3C24-8 10-10-3-8L-9-16.4C-10-12-11.4-9.4-13.6-6.8-20-5.6-26-3.4-32-1.4L-31 2.6C-20 6-6 8 6 7.4L-1 14.4C6 13 12 10.6 16 6.4 22 5.6 27 3.6 31-3Z"/><use href="#p1" transform="translate(-29 0) scale(0.6 1)"/></g>
+<g id="p2"><path d="M31-3C24-8 10-10-3-8L-9-16.4C-10-12-11.4-9.4-13.6-6.8-20-5.6-26-3.4-32-1.4L-31 2.6C-20 6-6 8 6 7.4L-1 14.4C6 13 12 10.6 16 6.4 22 5.6 27 3.6 31-3Z"/><use href="#p1" transform="translate(-29 0) scale(0.71 1)"/></g>
+<g id="p3"><path d="M31-3C24-8 10-10-3-8L-9-16.4C-10-12-11.4-9.4-13.6-6.8-20-5.6-26-3.4-32-1.4L-31 2.6C-20 6-6 8 6 7.4L-1 14.4C6 13 12 10.6 16 6.4 22 5.6 27 3.6 31-3Z"/><use href="#p1" transform="translate(-29 0) scale(0.83 1)"/></g>
+<g id="p4"><path d="M31-3C24-8 10-10-3-8L-9-16.4C-10-12-11.4-9.4-13.6-6.8-20-5.6-26-3.4-32-1.4L-31 2.6C-20 6-6 8 6 7.4L-1 14.4C6 13 12 10.6 16 6.4 22 5.6 27 3.6 31-3Z"/><use href="#p1" transform="translate(-29 0) scale(0.94 1)"/></g></defs>
+<svg x="0" width="86" height="34" viewBox="-43 -18 86 34"><use href="#p0" transform="translate(0 0)"/></svg>
+<svg x="86" width="86" height="34" viewBox="-43 -18 86 34"><use href="#p2" transform="translate(0 0)"/></svg>
+<svg x="172" width="86" height="34" viewBox="-43 -18 86 34"><use href="#p3" transform="translate(0 0)"/></svg>
+<svg x="258" width="86" height="34" viewBox="-43 -18 86 34"><use href="#p4" transform="translate(0 0)"/></svg>
+<svg x="344" width="86" height="34" viewBox="-43 -18 86 34"><use href="#p0" transform="translate(0 0) scale(-1 1)"/></svg>
+<svg x="430" width="86" height="34" viewBox="-43 -18 86 34"><use href="#p2" transform="translate(0 0) scale(-1 1)"/></svg>
+<svg x="516" width="86" height="34" viewBox="-43 -18 86 34"><use href="#p3" transform="translate(0 0) scale(-1 1)"/></svg>
+<svg x="602" width="86" height="34" viewBox="-43 -18 86 34"><use href="#p4" transform="translate(0 0) scale(-1 1)"/></svg>
+</svg>

@@ -20,6 +20,7 @@ import {
   lowSea,
   nextStyle,
   paceOf,
+  passesAt,
   requestSize,
   rowSink,
   runnerOf,
@@ -157,6 +158,30 @@ describe("requestSize", () => {
   });
 });
 
+describe("passesAt", () => {
+  it("tells when a glide gets to a place on its way, as its spring moves", () => {
+    const response = 2400;
+    /** How much of the way is done after so long. */
+    const done = (ms: number) => {
+      const a = (2 * Math.PI * ms) / response;
+      return 1 - (1 + a) * Math.exp(-a);
+    };
+    for (const [from, to] of [
+      [0, 400],
+      [300, 80],
+    ] as const)
+      for (const part of [0.1, 0.4, 0.8, 0.95])
+        expect(done(passesAt(from + part * (to - from), from, to, response))).toBeCloseTo(part, 2);
+  });
+
+  it("doesn't wait for places that aren't on it, or without a way", () => {
+    expect(passesAt(50, 100, 300, 2400)).toBe(0);
+    expect(passesAt(350, 300, 100, 2400)).toBe(0);
+    expect(passesAt(50, 100, 100, 2400)).toBe(0);
+    expect(passesAt(900, 100, 300, 2400)).toBeLessThan(2400);
+  });
+});
+
 describe("SceneMemory", () => {
   it("starts one accent for the requests that finished since the last look", () => {
     const m = new SceneMemory();
@@ -164,12 +189,27 @@ describe("SceneMemory", () => {
     expect(m.see([done(9000)], "new", T0)).toBe(false);
     expect(m.see([done(9000), done(800, 4000), done(200, 6000)], "new", T0)).toBe(true);
     const { accents } = m.show(speedAt(0.5, "ok"), true, T0);
+    const { fraction } = speedAt(0.5, "ok");
     expect(accents).toEqual([
-      { id: T0 - 200, size: requestSize(10_000, "new"), since: T0, first: true },
+      { id: T0 - 200, size: requestSize(10_000, "new"), since: T0, first: true, fraction },
     ]);
     m.start();
     expect(m.show(speedAt(0.5, "ok"), true, T0 + 40).accents[0]?.first).toBe(false);
     expect(m.show(speedAt(0.5, "ok"), true, T0 + 5000).accents).toEqual([]);
+  });
+
+  it("remembers how far the speed was when an accent began, and before it last changed", () => {
+    const m = new SceneMemory();
+    m.see([], "new", T0);
+    const [slow, fast] = [speedAt(0.4, "ok"), speedAt(0.8, "ok")];
+    expect(m.show(slow, true, T0).from).toBe(0);
+    m.see([done(100)], "new", T0 + 1000);
+    expect(m.show(fast, true, T0 + 1000).accents[0]?.fraction).toBe(fast.fraction);
+    m.start();
+    const { from, accents } = m.show(slow, true, T0 + 1500);
+    expect(accents[0]?.fraction).toBe(fast.fraction);
+    expect(from).toBe(fast.fraction);
+    expect(m.show(slow, true, T0 + 2000).from).toBe(fast.fraction);
   });
 
   it("gives none for a request that was only read late", () => {

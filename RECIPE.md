@@ -128,6 +128,12 @@ item.
       a tank, crates, a giraffe), over hills and poles that go by. For a request they hop, one
       after the other. Past the limit the engine is up on its back wheels, and the wagons
       rattle. With nobody at work it waits at a station;
+    - Aquarium: a striped fish at the speed, and a school of others behind it that come and go
+      as it passes. They swim on: the bottom of the sea (plants that sway, corals, a chest),
+      the rocks and the rays of light go by, each at its own speed. For a request food falls,
+      and they dash for it. Near the limit a shadow goes to and fro, and past it a shark is
+      behind the first fish, and the others get out of its way. With nobody at work the fish
+      sleeps on the bottom;
     - Bar: a plain 10px tape.
 
     The motion has three paces (it's faster from 40% and from 85% of the limit), and stops 8
@@ -442,7 +448,8 @@ item.
   it publishes. The speed bar's figures are drawn by `art/`: each film of `src/core/films.ts`
   becomes SVG files in `mods/cockpit/looks/`, its poses side by side. A text of spaces with
   `.frames(…)` pushes them along behind a window one pose wide (`src/ui/films.ts`), so Herdr
-  plays them by itself, without a timer in the mod.
+  plays them by itself, without a timer in the mod. Lines push down as spaces push to the
+  right, so what a text like that is next to can follow any path. All texts share one clock.
 - **Data:**
   - `bin/cockpit-tap` (POSIX sh) wraps Claude Code's `statusLine.command`. It saves
     `{v, at, terminal: $HC_TERMINAL_ID, data}` to `~/.cache/herdr-cockpit/claude/<session>.json`

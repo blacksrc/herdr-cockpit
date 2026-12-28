@@ -84,8 +84,16 @@ export function film(s: SceneSpec, name: FilmName, spec: FilmSpec): NativeElemen
         Object.entries(f.parts).map(([part, kind]) => {
           const file = fileOf(name, part);
           const color = kind === "tint" ? spec.tint?.(look.level, part) : undefined;
-          const el = color === undefined ? image(file) : svg(file).text_color(color);
-          return el.absolute().top(0).left(0).size_full();
+          if (color !== undefined)
+            return svg(file).text_color(color).absolute().top(0).left(0).size_full();
+          // Herdr fits a picture in its box, after it made that a whole number of px high. In a
+          // box that's a little higher it always has its full width, so its poses stay in place.
+          return image(file)
+            .absolute()
+            .top(-1)
+            .left(0)
+            .w(width * f.poses)
+            .h(height + 2);
         }),
       );
   const poses = (look: SceneLook) =>
@@ -239,27 +247,35 @@ export function shine(
     );
 }
 
-/** Lets something jump for an accent: one box goes up, and the one in it down again. */
+/** Somewhere else and back again, for an accent; ms, and px as they're drawn. */
+export interface Leap {
+  at: number;
+  /** How long it takes to get there, and back. */
+  out: number;
+  back: number;
+  left?: number;
+  top?: number;
+}
+
+/** Lets something jump for an accent: one box takes it there, and the one in it back again. */
 export function leap(
   a: Accent,
   id: string,
-  { at, ms, high }: { at: number; ms: number; high: number },
+  { at, out, back, left = 0, top = 0 }: Leap,
   el: NativeElement,
 ): NativeElement {
-  const box = (part: string, top: number) =>
+  const goes = { delay: at, duration: out, easing: "ease-out" } as const;
+  const comes = { delay: at + out, duration: back, easing: "ease-in" } as const;
+  const box = (part: string, way: number, how: typeof goes | typeof comes) =>
     div()
       .id(`${id}-${a.id}-${part}`)
       .absolute()
-      .left(0)
-      .top(a.first ? 0 : top)
-      .size_full();
-  return box("up", -high)
-    .transition("top", { delay: at, duration: ms, easing: "ease-out" })
-    .child(
-      box("down", high)
-        .transition("top", { delay: at + ms, duration: ms, easing: "ease-in" })
-        .child(el),
-    );
+      .left(a.first ? 0 : way * left)
+      .top(a.first ? 0 : way * top)
+      .size_full()
+      .transition("left", how)
+      .transition("top", how);
+  return box("goes", 1, goes).child(box("comes", -1, comes).child(el));
 }
 
 /** Where a drawing is, and how large: px in a picture 36 px high. */

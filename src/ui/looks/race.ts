@@ -165,8 +165,8 @@ export function race(s: SceneSpec): NativeElement {
       .child(
         state.accents.reduce(
           (inner, a) => {
-            const high = WAYS[running].jump * (0.6 + 0.4 * a.size) * z;
-            return leap(a, "jump", { at: JUMPS_AT, ms: JUMP_MS, high }, inner);
+            const top = -WAYS[running].jump * (0.6 + 0.4 * a.size) * z;
+            return leap(a, "jump", { at: JUMPS_AT, out: JUMP_MS, back: JUMP_MS, top }, inner);
           },
           box("runs")
             .top(0)

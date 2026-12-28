@@ -160,7 +160,7 @@ export function city(s: SceneSpec): NativeElement {
 
   const colors = level === "ok" ? party(p) : [tint(p, level), mix(p.warn, "#ffffff", 0.25)];
   const fires = (a: Accent): NativeElement[] =>
-    firework(a, x).flatMap((r, i) => {
+    firework(a, wide * a.fraction).flatMap((r, i) => {
       const color = colors[r.color % colors.length] ?? p.accent;
       const size = 0.55 + 0.45 * a.size;
       return [

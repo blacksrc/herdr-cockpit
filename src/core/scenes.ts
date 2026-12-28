@@ -22,7 +22,8 @@ export type SpeedStyle =
   | "hamster"
   | "race"
   | "city"
-  | "train";
+  | "train"
+  | "aquarium";
 
 export interface StyleInfo {
   id: SpeedStyle;
@@ -109,6 +110,12 @@ export const SPEED_STYLES: readonly StyleInfo[] = [
     name: "Train",
     about:
       "More speed, more wagons. A finished request makes them hop, one after the other. Past the speed limit the engine does a wheelie.",
+  },
+  {
+    id: "aquarium",
+    name: "Aquarium",
+    about:
+      "More speed, more fish. A finished request drops food, and they all dash for it. Near the speed limit you see a shadow. Past it comes the shark.",
   },
 ];
 
@@ -214,6 +221,8 @@ export interface Accent {
   since: number;
   /** In its first moment (see `holdMs`): where it starts, or at its strongest. */
   first: boolean;
+  /** How far along the scale the speed was then, so that what it shows stays where it is. */
+  fraction: number;
 }
 
 /** Looks an accent gives a kick, which needs a moment to get to its strongest. In the others it travels. */
@@ -241,6 +250,8 @@ export interface SceneState {
   front: 0 | 1;
   /** How far along the scale the picture reaches, 0–1: to the speed, or to the one it still glides back from. */
   reach: number;
+  /** Where the speed was before it last changed, as far along the scale. */
+  from: number;
   /** Oldest first, like the beats. */
   accents: readonly Accent[];
   beats: readonly Beat[];
@@ -261,6 +272,7 @@ export class SceneMemory {
   private front: 0 | 1 = 0;
   private turnedAt = 0;
   private fraction = 0;
+  private from = 0;
   /** Speeds the picture may still be gliding back from, and when each one ended. */
   private past: { fraction: number; at: number }[] = [];
   private accents: Accent[] = [];
@@ -283,6 +295,7 @@ export class SceneMemory {
       ),
       since: now,
       first: true,
+      fraction: this.fraction,
     });
     return true;
   }
@@ -302,6 +315,7 @@ export class SceneMemory {
     const { energy, fraction, level } = speed;
     if (fraction < this.fraction) this.past.push({ fraction: this.fraction, at: now });
     this.past = this.past.filter((s) => now - s.at <= BACK_MS);
+    if (fraction !== this.fraction) this.from = this.fraction;
     this.fraction = fraction;
     const reach = Math.max(fraction, ...this.past.map((s) => s.fraction));
     const was = this.layers[this.front];
@@ -324,9 +338,10 @@ export class SceneMemory {
       this.layers[this.front === 0 ? 1 : 0] = null;
     }
     this.accents = moves ? this.accents.filter((a) => now - a.since < ACCENT_MS) : [];
-    const { front, accents, seen } = this;
+    for (const a of this.accents) if (a.first) a.fraction = fraction;
+    const { front, from, accents, seen } = this;
     const beats = seen === null ? [] : beatsOf(seen.recent, seen.count, now);
-    return { layers: [...this.layers], front, reach, accents, beats };
+    return { layers: [...this.layers], front, reach, from, accents, beats };
   }
 }
 
@@ -337,9 +352,27 @@ export function sampleState(moves: boolean): SceneState {
     layers: [{ pace: 1, level: "ok", moves, runner: "rabbit" }, null],
     front: 0,
     reach: 0,
+    from: 0,
     accents: [],
     beats,
   };
+}
+
+/**
+ * How long a glide takes from its start to a place on its way, ms. It's the
+ * spring of `follow` in src/ui/parts.ts, that never swings over: after a time of
+ * `a · response / 2π`, `(1 + a) · e^-a` of the way is left.
+ */
+export function passesAt(place: number, from: number, to: number, response: number): number {
+  if (from === to) return 0;
+  const left = clamp(1 - (place - from) / (to - from), 0.02, 1);
+  let [low, high] = [0, 6];
+  for (let i = 0; i < 12; i++) {
+    const a = (low + high) / 2;
+    if ((1 + a) * Math.exp(-a) > left) low = a;
+    else high = a;
+  }
+  return Math.round((low * response) / (2 * Math.PI));
 }
 
 // ---- where water ends -------------------------------------------------------

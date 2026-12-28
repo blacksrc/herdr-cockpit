@@ -1,7 +1,7 @@
 // The pictures of the speed bar's looks that are drawn ahead: art/ draws them
 // and `pnpm build` writes them to mods/cockpit/looks/, src/ui/films.ts plays them.
 
-import { EVENINGS, HOUSES } from "./looks.ts";
+import { EVENINGS, FISH_KINDS, HOUSES, REEF, TAILS } from "./looks.ts";
 
 /** Poses side by side in one drawing. Lengths are px in a picture 36 px high. */
 export interface Film {
@@ -159,6 +159,28 @@ export const FILMS = {
   smoke: { width: 190, height: 26, x: 184, y: 15, poses: 4, parts: { clouds: "tint" } },
   sparks: { width: 54, height: 18, x: 52, y: 17, poses: 8, parts: { fire: "own" } },
   station: { width: 44, height: 26, x: 22, y: 24, poses: 1, parts: { house: "own" } },
+  // The Aquarium look's fish: every kind with its tail's ways, and all of them again when scared.
+  fish: {
+    width: 20,
+    height: 14,
+    x: 12,
+    y: 7,
+    poses: FISH_KINDS * TAILS * 2,
+    parts: { fish: "own" },
+  },
+  leader: {
+    width: 26,
+    height: 18,
+    x: 16,
+    y: 9,
+    poses: TAILS * 2 + 1,
+    parts: { fins: "tint", skin: "tint", marks: "own" },
+  },
+  shark: { width: 76, height: 34, x: 43, y: 18, poses: 8, parts: { skin: "tint", marks: "own" } },
+  shadow: { width: 86, height: 34, x: 43, y: 18, poses: 8, parts: { shark: "tint" } },
+  reef: { width: REEF + 2, height: 24, x: 1, y: -12, poses: 12, parts: { bottom: "own" } },
+  bubbles: { width: 10, height: 36, x: 5, y: 34, poses: 8, parts: { bubbles: "tint" } },
+  bubble: { width: 8, height: 8, x: 4, y: 4, poses: 1, parts: { bubble: "tint" } },
   zz: { width: 14, height: 14, x: 1, y: 12, poses: 1, parts: { letters: "tint" } },
 } as const satisfies Record<string, Film>;
 

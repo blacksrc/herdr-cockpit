@@ -28,6 +28,9 @@ export function glide<E extends NativeElement>(
   return p.glide > 0 ? el.transition(property, { duration: p.glide, easing: "ease-out" }) : el;
 }
 
+/** How long the spring of `follow` takes for one swing, ms, if it could swing. */
+export const responseOf = (p: Palette): number => 4 * p.glide;
+
 /**
  * A softer glide, for what follows the speed: it sets off slowly, and a new
  * speed on the way only bends it.
@@ -37,7 +40,7 @@ export function follow<E extends NativeElement>(
   property: "width" | "height" | "left" | "top",
   p: Palette,
 ): E {
-  return p.glide > 0 ? el.spring(property, { response: 4 * p.glide, damping: 1 }) : el;
+  return p.glide > 0 ? el.spring(property, { response: responseOf(p), damping: 1 }) : el;
 }
 
 export type IconName = "gauge" | "back" | "forward" | "plug" | "close" | "refresh";

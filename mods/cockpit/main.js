@@ -2348,6 +2348,11 @@ const SPEED_STYLES = [
 		id: "train",
 		name: "Train",
 		about: "More speed, more wagons. A finished request makes them hop, one after the other. Past the speed limit the engine does a wheelie."
+	},
+	{
+		id: "aquarium",
+		name: "Aquarium",
+		about: "More speed, more fish. A finished request drops food, and they all dash for it. Near the speed limit you see a shadow. Past it comes the shark."
 	}
 ];
 function styleInfo(style) {
@@ -2437,6 +2442,7 @@ var SceneMemory = class {
 	front = 0;
 	turnedAt = 0;
 	fraction = 0;
+	from = 0;
 	/** Speeds the picture may still be gliding back from, and when each one ended. */
 	past = [];
 	accents = [];
@@ -2456,7 +2462,8 @@ var SceneMemory = class {
 			id: Math.max(...fresh.map((r) => r.t)),
 			size: requestSize(fresh.reduce((sum, r) => sum + r.tokens, 0), count),
 			since: now,
-			first: true
+			first: true,
+			fraction: this.fraction
 		});
 		return true;
 	}
@@ -2475,6 +2482,7 @@ var SceneMemory = class {
 			at: now
 		});
 		this.past = this.past.filter((s) => now - s.at <= BACK_MS);
+		if (fraction !== this.fraction) this.from = this.fraction;
 		this.fraction = fraction;
 		const reach = Math.max(fraction, ...this.past.map((s) => s.fraction));
 		const was = this.layers[this.front];
@@ -2494,12 +2502,14 @@ var SceneMemory = class {
 			this.turnedAt = now;
 		} else if (now - this.turnedAt > 450) this.layers[this.front === 0 ? 1 : 0] = null;
 		this.accents = moves ? this.accents.filter((a) => now - a.since < ACCENT_MS) : [];
-		const { front, accents, seen } = this;
+		for (const a of this.accents) if (a.first) a.fraction = fraction;
+		const { front, from, accents, seen } = this;
 		const beats = seen === null ? [] : beatsOf(seen.recent, seen.count, now);
 		return {
 			layers: [...this.layers],
 			front,
 			reach,
+			from,
 			accents,
 			beats
 		};
@@ -2526,9 +2536,26 @@ function sampleState(moves) {
 		}, null],
 		front: 0,
 		reach: 0,
+		from: 0,
 		accents: [],
 		beats
 	};
+}
+/**
+* How long a glide takes from its start to a place on its way, ms. It's the
+* spring of `follow` in src/ui/parts.ts, that never swings over: after a time of
+* `a · response / 2π`, `(1 + a) · e^-a` of the way is left.
+*/
+function passesAt(place, from, to, response) {
+	if (from === to) return 0;
+	const left = clamp(1 - (place - from) / (to - from), .02, 1);
+	let [low, high] = [0, 6];
+	for (let i = 0; i < 12; i++) {
+		const a = (low + high) / 2;
+		if ((1 + a) * Math.exp(-a) > left) low = a;
+		else high = a;
+	}
+	return Math.round(low * response / (2 * Math.PI));
 }
 /** Where on the last wave its crest is, 0 at its back to 1 at its end. */
 const CREST = .4;
@@ -2558,7 +2585,7 @@ const LOW = `${BLOCKS}████████`;
 const HIGH = `        ${BLOCKS}`;
 const FOAM = `          ${BLOCKS.slice(2)}`;
 const text$1 = (levels, blocks) => levels.map((l) => blocks.charAt(l)).join("");
-const TAU = Math.PI * 2;
+const TAU$1 = Math.PI * 2;
 const gcd = (a, b) => b === 0 ? a : gcd(b, a % b);
 /** A ring of levels that rolls to the left, `by` columns every `every` frames, seen `columns` wide. */
 function roll$1(ring, by, every, columns) {
@@ -2571,7 +2598,7 @@ function roll$1(ring, by, every, columns) {
 }
 /** A ring of levels, 0 to 8, by how far round it they are. */
 function ringOf(length, height) {
-	return Array.from({ length }, (_, i) => clamp(Math.round(height(TAU * i / length)), 0, 8));
+	return Array.from({ length }, (_, i) => clamp(Math.round(height(TAU$1 * i / length)), 0, 8));
 }
 /** Makes a list of frames once for each width and pace, and keeps it. */
 function kept(make) {
@@ -2620,7 +2647,7 @@ function rollingSea(columns, round, middle, height) {
 		[]
 	];
 	for (let x = 0; x < columns; x++) {
-		const u = TAU * x / 51;
+		const u = TAU$1 * x / 51;
 		const [long, short, back] = [
 			u * 1.4,
 			u * 3.2 + 1.3,
@@ -2637,7 +2664,7 @@ function rollingSea(columns, round, middle, height) {
 		foam: []
 	};
 	for (let k = 0; k < round; k++) {
-		const t = TAU * k / round;
+		const t = TAU$1 * k / round;
 		const [c1, s1, c2, s2] = [
 			Math.cos(t),
 			Math.sin(t),
@@ -2679,7 +2706,7 @@ const seaEnd = kept((columns, pace) => {
 	const top = seaMiddle(SEA_ENERGY[pace]) + 1.6 * (1 + 2 * SEA_ENERGY[pace]);
 	const frames = [];
 	for (let k = 0; k < round; k++) {
-		const t = TAU * k / round;
+		const t = TAU$1 * k / round;
 		const high = top * (1 + .05 * Math.cos(t));
 		const at = (x) => high * lastWaveAt((x + .5 - .5 * Math.sin(t)) / columns);
 		frames.push(Array.from({ length: columns }, (_, x) => clamp(Math.round(at(x)), 0, 16)));
@@ -3021,7 +3048,7 @@ function waveTop(layer, pace) {
 function waveAt(layer, x, pace) {
 	const { under, height, length } = WAVES[layer];
 	const by = pace === "calm" ? .6 : WAVES_BY[pace];
-	const a = TAU * x / length;
+	const a = TAU$1 * x / length;
 	return under * (pace === "calm" ? .6 : 1) + height * by * (Math.sin(a) + .35 * Math.sin(a / .43));
 }
 /**
@@ -10627,13 +10654,15 @@ function glide$1(el, property, p) {
 		easing: "ease-out"
 	}) : el;
 }
+/** How long the spring of `follow` takes for one swing, ms, if it could swing. */
+const responseOf = (p) => 4 * p.glide;
 /**
 * A softer glide, for what follows the speed: it sets off slowly, and a new
 * speed on the way only bends it.
 */
 function follow(el, property, p) {
 	return p.glide > 0 ? el.spring(property, {
-		response: 4 * p.glide,
+		response: responseOf(p),
 		damping: 1
 	}) : el;
 }
@@ -11327,6 +11356,33 @@ function firework({ id, size }, lit) {
 		color: Math.floor(chance() * 5)
 	}));
 }
+/** How many kinds of fish there are, and how many ways a tail can be: from one side to the other. */
+const FISH_KINDS = 5;
+/** A tail's ways as it wags, starting `late` steps into it. */
+const wag = (late) => Array.from({ length: 8 }, (_, i) => Math.round(2 * (1 + Math.sin(Math.PI * (i + late) / 4))));
+/** The fish in a picture this wide, from left to right: they show up one by one as the speed grows. */
+function school(wide) {
+	const chance = dice(11);
+	return Array.from({ length: Math.max(0, Math.floor((wide - 10) / 17)) }, (_, i) => ({
+		x: 12 + 17 * i + 7 * (chance() - .5),
+		y: 7 + 19 * ((.3 + i * .618) % 1),
+		size: .7 + .42 * chance(),
+		kind: (i * 2 + (i % 7 === 3 ? 1 : 0)) % 5,
+		late: Math.floor(chance() * 48)
+	}));
+}
+function feast({ id, size }, x) {
+	const chance = dice(id % 2147483e3 + 1);
+	chance();
+	const count = 6 + Math.round(6 * size);
+	const over = Math.max(30, x - 16);
+	return Array.from({ length: count }, (_, i) => ({
+		x: 12 + over * ((i + chance()) / count),
+		at: Math.round(420 * chance()),
+		bubble: i % 3 === 2,
+		size: .7 + .5 * chance()
+	}));
+}
 
 // src/core/films.ts
 /** The snake's waves: how long one is, and how many poses it takes to move on by as much. */
@@ -11668,6 +11724,69 @@ const FILMS = {
 		poses: 1,
 		parts: { house: "own" }
 	},
+	fish: {
+		width: 20,
+		height: 14,
+		x: 12,
+		y: 7,
+		poses: 5 * 5 * 2,
+		parts: { fish: "own" }
+	},
+	leader: {
+		width: 26,
+		height: 18,
+		x: 16,
+		y: 9,
+		poses: 5 * 2 + 1,
+		parts: {
+			fins: "tint",
+			skin: "tint",
+			marks: "own"
+		}
+	},
+	shark: {
+		width: 76,
+		height: 34,
+		x: 43,
+		y: 18,
+		poses: 8,
+		parts: {
+			skin: "tint",
+			marks: "own"
+		}
+	},
+	shadow: {
+		width: 86,
+		height: 34,
+		x: 43,
+		y: 18,
+		poses: 8,
+		parts: { shark: "tint" }
+	},
+	reef: {
+		width: 160 + 2,
+		height: 24,
+		x: 1,
+		y: -12,
+		poses: 12,
+		parts: { bottom: "own" }
+	},
+	bubbles: {
+		width: 10,
+		height: 36,
+		x: 5,
+		y: 34,
+		poses: 8,
+		parts: { bubbles: "tint" }
+	},
+	bubble: {
+		width: 8,
+		height: 8,
+		x: 4,
+		y: 4,
+		poses: 1,
+		parts: { bubble: "tint" }
+	},
 	zz: {
 		width: 14,
 		height: 14,
@@ -11754,8 +11873,16 @@ function veil(s, x, strength = "b0") {
 function reachOf(s) {
 	return Math.max(s.fraction, s.state.reach);
 }
+/**
+* How long it takes until the glide to the speed passes `x`, ms; px in a picture
+* 36 px high. What's there waits for it, and doesn't come or go before.
+*/
+function waitAt(s, x) {
+	const wide = s.width * SIZE.band / s.height;
+	return passesAt(x, wide * s.state.from, wide * s.fraction, responseOf(s.p));
+}
 /** Adds a circle to a path, or an ellipse. */
-function round(path, x, y, across, down = across) {
+function round$1(path, x, y, across, down = across) {
 	return path.move_to(x - across, y).arc_to(across, down, 0, true, true, x + across, y).arc_to(across, down, 0, true, true, x - across, y).close();
 }
 /** Adds a box to a path. */
@@ -11827,7 +11954,8 @@ function film(s, name, spec) {
 	const sheet = (look) => div$1().relative().flex_none().w(width * f.poses).h(height).children(Object.entries(f.parts).map(([part, kind]) => {
 		const file = fileOf(name, part);
 		const color = kind === "tint" ? spec.tint?.(look.level, part) : void 0;
-		return (color === void 0 ? image(file) : svg(file).text_color(color)).absolute().top(0).left(0).size_full();
+		if (color !== void 0) return svg(file).text_color(color).absolute().top(0).left(0).size_full();
+		return image(file).absolute().top(-1).left(0).w(width * f.poses).h(height + 2);
 	}));
 	const poses = (look) => last === 0 ? sheet(look) : h_flex().absolute().top(0).left(-last * width).w((last + f.poses) * width).h(height).child(push(look, spec.beat, width, order.map((pose) => last - pose))).child(sheet(look));
 	return div$1().id(spec.id ?? name).absolute().left(spec.x * z - f.x * k).top(spec.y * z - f.y * k).w(width).h(height).overflow_hidden().children(spec.look === void 0 ? layers(s, "look", (look) => [poses(look)]) : [poses(spec.look)]);
@@ -11871,18 +11999,20 @@ function shine(a, id, { at, rise, stay = 0, fall }, el) {
 		duration: rise
 	}).child(el));
 }
-/** Lets something jump for an accent: one box goes up, and the one in it down again. */
-function leap(a, id, { at, ms, high }, el) {
-	const box = (part, top) => div$1().id(`${id}-${a.id}-${part}`).absolute().left(0).top(a.first ? 0 : top).size_full();
-	return box("up", -high).transition("top", {
+/** Lets something jump for an accent: one box takes it there, and the one in it back again. */
+function leap(a, id, { at, out, back, left = 0, top = 0 }, el) {
+	const goes = {
 		delay: at,
-		duration: ms,
+		duration: out,
 		easing: "ease-out"
-	}).child(box("down", high).transition("top", {
-		delay: at + ms,
-		duration: ms,
+	};
+	const comes = {
+		delay: at + out,
+		duration: back,
 		easing: "ease-in"
-	}).child(el));
+	};
+	const box = (part, way, how) => div$1().id(`${id}-${a.id}-${part}`).absolute().left(a.first ? 0 : way * left).top(a.first ? 0 : way * top).size_full().transition("left", how).transition("top", how);
+	return box("goes", 1, goes).child(box("comes", -1, comes).child(el));
 }
 /** A drawing of one pose and one color that grows for an accent, and is gone: smoke, or a firework. */
 function grow(s, a, spec, { at, ms, rise = 40, stay = 160 }) {
@@ -11900,6 +12030,224 @@ function grow(s, a, spec, { at, ms, rise = 40, stay = 160 }) {
 		stay,
 		fall: Math.max(0, ms - rise - stay)
 	}, div$1().id(`${spec.id}-${a.id}`).absolute().left((x - f.x * size) * z).top((y - f.y * size) * z).w(f.width * size * z).h(f.height * size * z).transition("left", grows).transition("top", grows).transition("width", grows).transition("height", grows).child(svg(fileOf(spec.name, spec.part)).text_color(spec.color).size_full()));
+}
+
+// src/ui/looks/aquarium.ts
+const beat$5 = [
+	80,
+	60,
+	45
+];
+/** The plants sway, and what's further away goes by, some times as slowly: so all of it moves on the same ticks. */
+const slower = (times) => [
+	80 * times,
+	60 * times,
+	45 * times
+];
+const [swaying, rocky, sunny] = [
+	slower(3),
+	slower(2),
+	slower(4)
+];
+/** How many px a tick the bottom goes by. */
+const SWIMS = [
+	1,
+	2,
+	4
+];
+/** The rays of light come again after so many px. */
+const RAYS = 64;
+const TAU = Math.PI * 2;
+const round = (count, place) => Array.from({ length: count }, (_, i) => place(TAU * i / count));
+/** How a fish swims about where it is; each one starts somewhere else on it. */
+const DRIFT = round(48, (u) => [5 * Math.sin(u), 1.6 * Math.sin(2 * u + .6)]);
+const drift = (late) => [...DRIFT.slice(late), ...DRIFT.slice(0, late)];
+/** The one in front only bobs. */
+const BOBS = round(40, (u) => [0, 2 * Math.sin(u)]);
+const HUNTS = round(48, (u) => [6 * Math.sin(u), 2 * Math.sin(2 * u)]);
+/** Its mouth opens and closes, and its tail goes with it. */
+const BITES = Array.from({ length: 16 }, (_, i) => Math.round(3.5 * (1 - Math.cos(TAU * i / 16))));
+/** The shadow goes to and fro; its film has it first to the right, and then to the left. */
+const PROWLS = round(160, (u) => [52 * Math.sin(u), 1.5 * Math.sin(3 * u)]);
+const PROWLING = PROWLS.map((_, i) => {
+	return (Math.cos(TAU * i / PROWLS.length) >= 0 ? 0 : 4) + Math.round(1.5 * (1 - Math.cos(TAU * i / 16)));
+});
+/** How far the shark's middle is behind the speed, px, and how deep all of them are. */
+const SHARK = 62;
+const DEEP = 17;
+const COMES = {
+	duration: 1e3,
+	easing: "ease-out"
+};
+const LEAVES = {
+	delay: 600,
+	duration: 1
+};
+function rays(s) {
+	const z = s.height / SIZE.band;
+	let path = PathBuilder.fill();
+	for (let from = 0; from < s.width / z + RAYS + 12; from += RAYS) for (const [x, wide] of [[6, 11], [36, 5]]) {
+		const at = (from + x) * z;
+		path = path.move_to(at, 0).line_to(at + wide * z, 0).line_to(at + (wide - 11) * z, s.height).line_to(at - 11 * z, s.height).close();
+	}
+	return path.build();
+}
+function aquarium(s) {
+	const { width: w, height: h, p, state } = s;
+	const z = h / SIZE.band;
+	const wide = w / z;
+	const awake = s.energy > 0;
+	/** The nose of the fish in front. */
+	const x = clamp(wide * s.fraction, 18, wide - 6);
+	const day = isLight(p);
+	const chased = state.layers[state.front]?.level === "crit";
+	const air = day ? mix(p.accent, "#ffffff", .2) : "#ffffff";
+	const goesBy = (id, path, color, spec) => roll(s, {
+		id,
+		period: 240,
+		beat: rocky,
+		step: () => 1,
+		...spec
+	}, (look) => window.paint_path(path, color(look)).w(w + 240 * z).h(h));
+	/** What's on the bottom, one round after the other. */
+	const bottom = (id, picture) => roll(s, {
+		id,
+		period: 160,
+		beat: beat$5,
+		step: (look) => SWIMS[look.pace]
+	}, (look) => div$1().relative().w(w + 160 * z).h(h).children(Array.from({ length: Math.ceil((wide + 160) / 160) }, (_, i) => picture(look, i))));
+	const fishes = school(wide);
+	const end = Math.max(x, wide * reachOf(s));
+	const swims = (f, i) => {
+		const near = chased ? Math.exp(-(((f.x - x + SHARK) / 40) ** 2)) : 0;
+		const y = clamp(f.y + near * (f.y > DEEP ? 14 : -14), 5, 31);
+		const el = div$1().id(`fish-at${i}`).absolute().left(f.x * z).top(y * z).w(z).h(z).opacity(awake ? clamp((x - f.x - 14) / 20, 0, 1) : 0).children(f.x + 14 > end ? [] : layers(s, "swims", (look) => [wander(s, look, {
+			places: drift(f.late),
+			beat: beat$5,
+			grain: .5
+		}, film(s, "fish", {
+			id: `fish${i}`,
+			look,
+			x: 0,
+			y: 0,
+			size: f.size,
+			beat: beat$5,
+			order: wag(f.late).map((way) => (f.kind + (look.level === "crit" ? 5 : 0)) * 5 + way)
+		}))]));
+		return p.glide > 0 ? el.transition("opacity", {
+			delay: waitAt(s, f.x + 24),
+			duration: 300
+		}).transition("top", {
+			duration: 600,
+			easing: "ease-out"
+		}) : el;
+	};
+	/** They dash for the food, and come back; some are faster than others. */
+	const dashing = (group) => state.accents.reduce((inner, a) => leap(a, `dash${group}`, {
+		at: 40 * group,
+		out: 260,
+		back: 900,
+		left: (6 + 2.5 * group) * (.6 + .4 * a.size) * z
+	}, inner), div$1().absolute().top(0).left(0).size_full().children(fishes.flatMap((f, i) => i % 3 === group ? [swims(f, i)] : [])));
+	const crumbs = (a) => feast(a, wide * a.fraction).map((c, i) => {
+		const [from, to] = c.bubble ? [31, 4] : [-1, 27];
+		const size = (c.bubble ? 8 : 2.4) * c.size;
+		const el = div$1().id(`crumb${i}-${a.id}`).absolute().left((c.x - size / 2) * z).top(((a.first ? from : to) - size / 2) * z).w(size * z).h((c.bubble ? size : size * .8) * z).transition("top", {
+			delay: c.at,
+			duration: 1500,
+			easing: "linear"
+		});
+		return shine(a, `crumb${i}`, {
+			at: c.at,
+			rise: 80,
+			stay: 760,
+			fall: 620
+		}, c.bubble ? el.child(svg(fileOf("bubble", "bubble")).text_color(air).size_full()) : el.rounded(size * z).bg(i % 2 === 0 ? "#ecba78" : "#d99250"));
+	});
+	const comes = div$1().id("shark-comes").absolute().top(0).left(chased ? 0 : -(x + 40) * z).size_full().children(layers(s, "chase", (look) => look.level === "crit" ? [wander(s, look, {
+		places: HUNTS,
+		beat: beat$5,
+		grain: .5
+	}, film(s, "shark", {
+		look,
+		x: -62,
+		y: DEEP,
+		beat: beat$5,
+		order: BITES,
+		tint: () => p.crit
+	}))] : []));
+	const leader = follow(div$1().id("leader").absolute().top(0).left(x * z).w(z).h(h).children([p.glide > 0 ? comes.transition("left", chased ? COMES : LEAVES) : comes]).child(state.accents.reduce((inner, a) => leap(a, "leads", {
+		at: 0,
+		out: 220,
+		back: 700,
+		left: 4 * z
+	}, inner), div$1().absolute().top(0).left(0).size_full().children(layers(s, "leads", (look) => {
+		const scared = look.level === "crit";
+		const color = scared ? p.warn : tint(p, look.level);
+		return [wander(s, look, {
+			places: BOBS,
+			beat: beat$5,
+			grain: .5
+		}, film(s, "leader", {
+			look,
+			x: -8,
+			y: DEEP,
+			beat: beat$5,
+			order: wag(0).map((way) => way + (scared ? 5 : 0)),
+			tint: (_, part) => part === "fins" ? mix(color, "#181d24", .28) : color
+		}))];
+	})))), "left", p);
+	return band(s, [
+		...layers(s, "water", (look) => [softly(s, "water-lit", (x + 16) * z, tint(p, look.level), day ? "38" : "42")]),
+		...goesBy("rays", rays(s), () => day ? "#ffffff80" : "#ffffff0d", {
+			period: RAYS,
+			beat: sunny
+		}),
+		...goesBy("rocks", hills(s, 36, 17, 2), (look) => alpha(tint(p, look.level), "2e"), {}),
+		...layers(s, "shadow", (look) => look.level === "warn" ? [follow(div$1().id("shadow-at").absolute().top(0).left(x * .5 * z).w(z).h(h).child(wander(s, look, {
+			places: PROWLS,
+			beat: beat$5
+		}, film(s, "shadow", {
+			look,
+			x: 0,
+			y: 16,
+			size: .86,
+			beat: beat$5,
+			order: PROWLING,
+			tint: () => day ? "#181d2466" : "#0b0e1299"
+		}))), "left", p)] : []),
+		...bottom("reef", (look, i) => film(s, "reef", {
+			id: `reef${i}`,
+			look,
+			x: 160 * i,
+			y: 0,
+			beat: swaying
+		})),
+		veil(s, awake ? x * z : 0),
+		layer(s, "asleep", !awake).child(film(s, "leader", {
+			x: 26,
+			y: 28.4,
+			size: .85,
+			order: [5 * 2],
+			tint: (_, part) => part === "fins" ? mix(p.accent, "#181d24", .28) : p.accent
+		})).child(film(s, "zz", {
+			x: 36,
+			y: 21,
+			tint: () => p.muted
+		})),
+		layer(s, "awake", awake).children(bottom("air", (look, i) => film(s, "bubbles", {
+			id: `air${i}`,
+			look,
+			x: 160 * i + 73,
+			y: 25,
+			beat: beat$5,
+			tint: () => alpha(air, "b0")
+		}))).children([
+			0,
+			1,
+			2
+		].map(dashing)).child(leader).children(state.accents.flatMap(crumbs))
+	]);
 }
 
 // src/ui/looks/city.ts
@@ -12003,7 +12351,7 @@ function city(s) {
 		if (up !== void 0) late = block(late, (left + up.x) * z, (top + up.y) * z, PANE.width * z, PANE.height * z);
 	}
 	let stars = PathBuilder.fill();
-	for (const [i, [dx, dy]] of STARS.entries()) if (dx < wide) stars = round(stars, dx * z, dy * z, (.5 + .2 * (i % 3)) * z);
+	for (const [i, [dx, dy]] of STARS.entries()) if (dx < wide) stars = round$1(stars, dx * z, dy * z, (.5 + .2 * (i % 3)) * z);
 	/** The houses with their lights on: one after the other, up to the speed. */
 	const lit = (look) => houses.map(({ left, kind, house, top }, i) => {
 		const on = clamp((x - left - house.width / 2 + 14) / 28, 0, 1);
@@ -12033,7 +12381,7 @@ function city(s) {
 		}, () => window.paint_path(lane, lights).w(w + TRAFFIC * z).h(h));
 	});
 	const colors = level === "ok" ? party(p) : [tint(p, level), mix(p.warn, "#ffffff", .25)];
-	const fires = (a) => firework(a, x).flatMap((r, i) => {
+	const fires = (a) => firework(a, wide * a.fraction).flatMap((r, i) => {
 		const color = colors[r.color % colors.length] ?? p.accent;
 		const size = .55 + .45 * a.size;
 		return [
@@ -12070,7 +12418,7 @@ function city(s) {
 				at: r.at + RISE_MS - 20,
 				rise: 40,
 				fall: 240
-			}, painted(round(PathBuilder.fill(), r.x * z, r.y * z, 5 * z).build(), day ? alpha(color, "cc") : "#ffffffe0"))
+			}, painted(round$1(PathBuilder.fill(), r.x * z, r.y * z, 5 * z).build(), day ? alpha(color, "cc") : "#ffffffe0"))
 		];
 	});
 	const comes = level === "crit";
@@ -12200,7 +12548,7 @@ function hamster(s) {
 	let glass = PathBuilder.fill();
 	let sockets = PathBuilder.fill();
 	for (const { x, y } of bulbs) {
-		glass = round(glass, x * z, (y + GLASS) * z, 3.5 * z, 4.5 * z);
+		glass = round$1(glass, x * z, (y + GLASS) * z, 3.5 * z, 4.5 * z);
 		sockets = block(sockets, (x - 1.4) * z, y * z, 2.8 * z, 3 * z);
 	}
 	/** Lit up to the speed: the last ones only a little. */
@@ -12407,11 +12755,12 @@ function race(s) {
 		});
 		return dust > 0 ? [el.opacity(dust)] : [];
 	})).children(running === "rocket" ? [] : state.accents.map(stone)).child(state.accents.reduce((inner, a) => {
-		const high = WAYS[running].jump * (.6 + .4 * a.size) * z;
+		const top = -WAYS[running].jump * (.6 + .4 * a.size) * z;
 		return leap(a, "jump", {
 			at: JUMPS_AT,
-			ms: JUMP_MS,
-			high
+			out: JUMP_MS,
+			back: JUMP_MS,
+			top
 		}, inner);
 	}, box("runs").top(0).children(layers(s, "runner", (look) => [film(s, look.runner ?? "snail", {
 		look,
@@ -12537,7 +12886,7 @@ function snake(s) {
 		duration: 40
 	})];
 	let dots = PathBuilder.fill();
-	for (let x = DOTS / 2; x < wide + DOTS; x += DOTS) dots = round(dots, x * z, MIDDLE * z, 1.4 * z);
+	for (let x = DOTS / 2; x < wide + DOTS; x += DOTS) dots = round$1(dots, x * z, MIDDLE * z, 1.4 * z);
 	const ahead = div$1().absolute().top(0).left(14 * z).w(w).h(h).overflow_hidden().children(roll(s, {
 		id: "dots",
 		period: DOTS,
@@ -12690,8 +13039,9 @@ function train(s) {
 		})]);
 		const hops = state.accents.reduce((inner, a) => leap(a, `wagon${k}`, {
 			at: 80 + HOP.later * k,
-			ms: HOP.ms,
-			high: HOP.high * (.5 + .5 * a.size) * z
+			out: HOP.ms,
+			back: HOP.ms,
+			top: -HOP.high * (.5 + .5 * a.size) * z
 		}, inner), up(look) ? wander(s, look, {
 			places: rattle(k),
 			beat,
@@ -12701,8 +13051,9 @@ function train(s) {
 	};
 	const engine = (look) => state.accents.reduce((inner, a) => leap(a, "engine", {
 		at: 0,
-		ms: 125,
-		high: 3 * z
+		out: 125,
+		back: 125,
+		top: -3 * z
 	}, inner), film(s, up(look) ? "engine-up" : "engine", {
 		look,
 		x: 0,
@@ -13223,6 +13574,7 @@ function scene(style, s) {
 		case "race": return race(s);
 		case "city": return city(s);
 		case "train": return train(s);
+		case "aquarium": return aquarium(s);
 		default: return null;
 	}
 }

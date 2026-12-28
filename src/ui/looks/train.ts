@@ -105,7 +105,12 @@ export function train(s: SceneSpec): NativeElement {
         leap(
           a,
           `wagon${k}`,
-          { at: 80 + HOP.later * k, ms: HOP.ms, high: HOP.high * (0.5 + 0.5 * a.size) * z },
+          {
+            at: 80 + HOP.later * k,
+            out: HOP.ms,
+            back: HOP.ms,
+            top: -HOP.high * (0.5 + 0.5 * a.size) * z,
+          },
           inner,
         ),
       up(look) ? wander(s, look, { places: rattle(k), beat, grain: 0.5 }, parts) : parts,
@@ -120,7 +125,7 @@ export function train(s: SceneSpec): NativeElement {
   };
   const engine = (look: SceneLook): NativeElement =>
     state.accents.reduce(
-      (inner, a) => leap(a, "engine", { at: 0, ms: 125, high: 3 * z }, inner),
+      (inner, a) => leap(a, "engine", { at: 0, out: 125, back: 125, top: -3 * z }, inner),
       film(s, up(look) ? "engine-up" : "engine", {
         look,
         x: 0,

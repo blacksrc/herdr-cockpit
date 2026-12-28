@@ -3,8 +3,8 @@
 
 import { Background, div, PathBuilder, type Color, type NativeElement, type Path } from "gpui-kit";
 import type { Level } from "../core/model.ts";
-import { FADE_MS, type SceneLook, type SceneState } from "../core/scenes.ts";
-import { follow } from "./parts.ts";
+import { FADE_MS, passesAt, type SceneLook, type SceneState } from "../core/scenes.ts";
+import { follow, responseOf } from "./parts.ts";
 import { alpha, isLight, mix, MONO, over, type Palette } from "./theme.ts";
 import { RADIUS, SIZE } from "./tokens.ts";
 
@@ -206,6 +206,15 @@ export function veil(s: SceneSpec, x: number, strength = "b0"): NativeElement {
 /** How far along the scale the picture has to be drawn: a glide back still shows what's beyond the speed. */
 export function reachOf(s: SceneSpec): number {
   return Math.max(s.fraction, s.state.reach);
+}
+
+/**
+ * How long it takes until the glide to the speed passes `x`, ms; px in a picture
+ * 36 px high. What's there waits for it, and doesn't come or go before.
+ */
+export function waitAt(s: SceneSpec, x: number): number {
+  const wide = (s.width * SIZE.band) / s.height;
+  return passesAt(x, wide * s.state.from, wide * s.fraction, responseOf(s.p));
 }
 
 /** Adds a circle to a path, or an ellipse. */
