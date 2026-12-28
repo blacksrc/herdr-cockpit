@@ -138,9 +138,9 @@ function styleTile(
   p: Palette,
   onPick: (cx: Context) => void,
 ): NativeElement {
-  const width = Math.floor(
-    (SIZE.panelWidth - SIZE.pad * 2 - SPACE.md * (TILES_A_ROW - 1)) / TILES_A_ROW,
-  );
+  // The panel's own 1 px frame counts too.
+  const room = SIZE.panelWidth - 2 - SIZE.pad * 2;
+  const width = Math.floor((room - SPACE.md * (TILES_A_ROW - 1)) / TILES_A_ROW);
   const id = `style-${look.id}`;
   const picture =
     scene(look.id, {

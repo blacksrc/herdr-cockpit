@@ -9,12 +9,16 @@ import type { Level } from "../core/model.ts";
 import {
   CREST_COLUMNS,
   FADE_MS,
+  FLAME_STEP,
+  flames,
+  flameSink,
   FLIGHT_MS,
   landscape,
   SEA_MS,
   seaCrest,
   seaFrames,
   seaLift,
+  sparksOf,
   type Accent,
   type BlockFrames,
   type SceneLook,
@@ -437,6 +441,123 @@ function flight(s: SceneSpec): NativeElement {
   );
 }
 
+// ---- Fire -------------------------------------------------------------------
+
+/** One flame, as large as what it's in. */
+const TONGUE = PathBuilder.fill()
+  .move_to("0%", "100%")
+  .cubic_bezier_to("50%", "0%", "0%", "55%", "45%", "45%")
+  .cubic_bezier_to("100%", "100%", "62%", "45%", "100%", "55%")
+  .close()
+  .build();
+
+/** The flames' colors, from the back to the front. Gas burns blue, whatever a theme's accent is. */
+function flameColors(p: Palette, level: Level): readonly [Color, Color, Color] {
+  if (level === "crit") return [p.crit, mix(p.crit, "#ffc84a", 0.6), "#ffe496"];
+  if (level === "warn")
+    return [mix(p.warn, "#c0561a", 0.5), mix(p.warn, "#ffc860", 0.5), "#ffe9b0"];
+  return ["#4276cc", "#91b6ee", "#dae8ff"];
+}
+
+/** The burner's holes, along the bottom. */
+function burner(w: number, h: number, z: number): Path {
+  let path = PathBuilder.fill();
+  for (let x = 5 * z; x < w; x += FLAME_STEP * z) {
+    path = path
+      .move_to(x, h - 3 * z)
+      .line_to(x + 2 * z, h - 3 * z)
+      .line_to(x + 2 * z, h - z)
+      .line_to(x, h - z)
+      .close();
+  }
+  return path.build();
+}
+
+/** Three rows of flames that reach to the speed. `grow` makes them taller. */
+function fireRows(s: SceneSpec, id: string, look: SceneLook, grow: number): NativeElement[] {
+  const { width: w, height: h, energy, p } = s;
+  const z = h / SIZE.band;
+  const end = w * s.fraction;
+  const colors = flameColors(p, look.level);
+  return ([0, 1, 2] as const).flatMap((row) =>
+    flames(row, w / z, look.pace).map((f, i) => {
+      const room = end - f.x * z;
+      const [low, high] = [f.low * grow * h, f.high * grow * h];
+      const flame = window
+        .paint_path(TONGUE, colors[row])
+        .absolute()
+        .bottom(0)
+        .left(0)
+        .w_full()
+        .h(low + (high - low) * 0.6);
+      // Neighbors start at opposite ends, so that they never rise all at once.
+      const [from, to] = i % 2 === 0 ? [low, high] : [high, low];
+      return glide(
+        div()
+          .id(`${id}-${row}-${i}`)
+          .absolute()
+          .left((f.x - f.width / 2) * z)
+          .top(h * grow * flameSink(f, room, energy, look.pace))
+          .w(f.width * z)
+          .h(h)
+          .child(
+            look.moves && room > -FLAME_STEP * z
+              ? flame.loop("height", { from, to, period: f.period })
+              : flame,
+          ),
+        "top",
+        p,
+      );
+    }),
+  );
+}
+
+function fire(s: SceneSpec): NativeElement {
+  const { width: w, height: h, p, state } = s;
+  const z = h / SIZE.band;
+  const end = w * s.fraction;
+  const look = state.layers[state.front];
+  const color = flameColors(p, look?.level ?? "ok")[1];
+  // A finished request fades taller flames in and out, and sends sparks up.
+  const flare = state.accents.at(-1);
+  const rises = flare?.first === true;
+  const spark = (a: Accent, i: number) =>
+    div()
+      .id(`spark-${a.id}-${i}`)
+      .absolute()
+      .left(end * (0.08 + 0.1 * i))
+      .top(a.first ? h * 0.8 : h * 0.4 - (12 + 8 * (i % 4)) * z)
+      .w(2 * z)
+      .h(2 * z)
+      .bg(color)
+      .opacity(a.first ? 1 : 0)
+      .transition("top", { duration: 900, easing: "ease-out" })
+      .transition("opacity", { duration: 900, easing: "ease-in" });
+  return band(s, [
+    painted(burner(w, h, z), alpha(p.foreground, "22")),
+    ...state.accents.flatMap((a) =>
+      Array.from({ length: sparksOf(a.size) }, (_, i) => spark(a, i)),
+    ),
+    ...layers(s, "fire-layer", (l) => fireRows(s, `flame-${l.pace}-${l.level}`, l, 1)),
+    div()
+      .id("fire-flare")
+      .absolute()
+      .top(0)
+      .left(0)
+      .size_full()
+      .opacity(rises ? 1 : 0)
+      .transition("opacity", {
+        duration: rises ? 170 : 900,
+        easing: rises ? "ease-out" : "ease-in-out",
+      })
+      .children(
+        flare === undefined || look === null || look === undefined
+          ? []
+          : fireRows(s, "flare", look, 1 + 0.7 * flare.size),
+      ),
+  ]);
+}
+
 /** The moving look `style`; null for the plain bar. */
 export function scene(style: SpeedStyle, s: SceneSpec): NativeElement | null {
   switch (style) {
@@ -444,6 +565,8 @@ export function scene(style: SpeedStyle, s: SceneSpec): NativeElement | null {
       return tide(s);
     case "flight":
       return flight(s);
+    case "fire":
+      return fire(s);
     default:
       return null;
   }

@@ -3,6 +3,9 @@ import {
   CREST_COLUMNS,
   energyOf,
   FADE_MS,
+  FLAME_STEP,
+  flames,
+  flameSink,
   FLIGHT_MS,
   holdMs,
   landscape,
@@ -14,6 +17,7 @@ import {
   seaCrest,
   seaFrames,
   seaLift,
+  sparksOf,
   SPEED_STYLES,
   styleInfo,
   type FinishedRequest,
@@ -30,6 +34,9 @@ const levels = (low: string, high: string) =>
 
 /** The heights of every column of every frame of a line. */
 const rows = (list: string[]) => list.flatMap((l) => levels(l, ""));
+
+const tallest = (row: 0 | 1 | 2, pace: Pace) =>
+  Math.max(...flames(row, 428, pace).map((f) => f.high));
 
 /** How many columns differ between two frames. */
 const change = (list: readonly string[], a: number, b: number) =>
@@ -246,5 +253,44 @@ describe("Flight", () => {
 
   it("flies faster at a faster pace", () => {
     expect([...FLIGHT_MS]).toEqual(FLIGHT_MS.toSorted((a, b) => b - a));
+  });
+});
+
+describe("Fire", () => {
+  it("has flames over the whole width that flicker, each in its own time", () => {
+    for (const row of [0, 1, 2] as const) {
+      const list = flames(row, 428, 2);
+      expect(list.at(-1)?.x).toBeGreaterThan(428 - FLAME_STEP);
+      for (const f of list) {
+        expect(f.low).toBeGreaterThan(0);
+        expect(f.low).toBeLessThan(f.high);
+        expect(f.high).toBeLessThanOrEqual(1);
+        expect(f.period).toBeGreaterThan(400);
+      }
+      expect(new Set(list.map((f) => f.period)).size).toBeGreaterThan(20);
+    }
+  });
+
+  it("burns higher at a faster pace, and highest at the back", () => {
+    expect(tallest(0, 0)).toBeLessThan(tallest(0, 1));
+    expect(tallest(0, 1)).toBeLessThan(tallest(0, 2));
+    expect(tallest(1, 2)).toBeLessThan(tallest(0, 2));
+    expect(tallest(2, 2)).toBeLessThan(tallest(1, 2));
+  });
+
+  it("sinks a flame with less speed, before the end of the fire, and all of it beyond", () => {
+    const [flame] = flames(0, 428, 1);
+    if (flame === undefined) throw new Error("no flame");
+    expect(flameSink(flame, 200, 0.85, 1)).toBeCloseTo(0);
+    expect(flameSink(flame, 200, 0.5, 1)).toBeGreaterThan(0);
+    expect(flameSink(flame, 200, 0.5, 1)).toBeLessThan(flame.low);
+    expect(flameSink(flame, 5, 0.85, 1)).toBeGreaterThan(flameSink(flame, 20, 0.85, 1));
+    expect(flameSink(flame, 5, 0.85, 1)).toBeLessThan(flame.low);
+    expect(flameSink(flame, 0, 0.85, 1)).toBe(1);
+    expect(flameSink(flame, -40, 1.25, 2)).toBe(1);
+  });
+
+  it("sends up more sparks for a bigger request", () => {
+    expect([0.25, 0.5, 0.75, 1].map(sparksOf)).toEqual([5, 8, 9, 9]);
   });
 });

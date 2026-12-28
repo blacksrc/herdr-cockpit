@@ -7,7 +7,7 @@ import type { CountMode } from "./config.ts";
 import { clamp } from "./format.ts";
 import type { Level } from "./model.ts";
 
-export type SpeedStyle = "bar" | "tide" | "flight";
+export type SpeedStyle = "bar" | "tide" | "flight" | "fire";
 
 export interface StyleInfo {
   id: SpeedStyle;
@@ -34,6 +34,12 @@ export const SPEED_STYLES: readonly StyleInfo[] = [
     id: "flight",
     name: "Flight",
     about: "A small plane flies to your speed over the hills. A finished request gives it a push.",
+  },
+  {
+    id: "fire",
+    name: "Fire",
+    about:
+      "A gas flame: blue while all is well, amber near the speed limit, red past it. A finished request makes it flare up.",
   },
 ];
 
@@ -356,4 +362,77 @@ export function landscape(columns: number): Landscape {
     lands.set(columns, land);
   }
   return land;
+}
+
+// ---- Fire -------------------------------------------------------------------
+
+/** How each flame (and each bar) dances: its period in ms, and how high it gets, 0–1. The same ones each time. */
+const DANCE: readonly { period: number; reach: number }[] = (() => {
+  let seed = 11;
+  const random = () => {
+    seed = (seed * 16_807) % 2_147_483_647;
+    return seed / 2_147_483_647;
+  };
+  return Array.from({ length: 120 }, () => ({
+    period: Math.round(450 + 900 * random()),
+    reach: 0.35 + 0.65 * random(),
+  }));
+})();
+
+/** The three rows of flames, the tallest at the back; px in a picture of the full height. */
+const FLAME_ROWS = [
+  { size: 1, offset: 0, width: 24 },
+  { size: 0.7, offset: 6.3, width: 19 },
+  { size: 0.42, offset: 2.5, width: 14 },
+] as const;
+
+/** From one flame to the next in a row, and from one burner hole to the next. */
+export const FLAME_STEP = 12.6;
+
+/** How high the flames get at most at each pace, parts of the picture's height. */
+const FLAMES_TO = [0.64, 0.91, 1] as const;
+
+export interface Flame {
+  /** Its middle. */
+  x: number;
+  width: number;
+  /** Where it flickers between, parts of the picture's height. */
+  low: number;
+  high: number;
+  period: number;
+}
+
+/** A row of flames over `width` px: 0 at the back, 2 in front. */
+export function flames(row: 0 | 1 | 2, width: number, pace: Pace): Flame[] {
+  const { size, offset, width: wide } = FLAME_ROWS[row];
+  const out: Flame[] = [];
+  for (let i = 0; i * FLAME_STEP + offset < width + wide / 2; i++) {
+    const { period, reach } = DANCE[(i + row * 37) % DANCE.length] ?? { period: 900, reach: 0.7 };
+    const high = size * FLAMES_TO[pace] * (0.5 + 0.5 * reach);
+    out.push({
+      x: i * FLAME_STEP + offset,
+      width: wide,
+      low: 0.45 * high,
+      high,
+      period: Math.round(1.1 * period),
+    });
+  }
+  return out;
+}
+
+/**
+ * How far a flame is sunk into the burner, parts of the picture's height: less
+ * speed than its pace has at most, the last ones before the speed (`room` px
+ * away), and all of it beyond.
+ */
+export function flameSink(flame: Flame, room: number, energy: number, pace: Pace): number {
+  if (room <= 0) return 1;
+  const less = Math.max(0, FLAMES_TO[pace] - (0.4 + 0.6 * Math.min(1, energy)));
+  const edge = 0.38 * (1 - clamp(room / 30, 0, 1));
+  return (0.7 * (less / FLAMES_TO[pace]) + edge) * flame.high;
+}
+
+/** Sparks a finished request of this size sends up. */
+export function sparksOf(size: number): number {
+  return clamp(Math.ceil(9 * (size + 0.3)), 3, 9);
 }

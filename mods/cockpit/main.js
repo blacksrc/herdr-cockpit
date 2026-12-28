@@ -2033,6 +2033,11 @@ const SPEED_STYLES = [
 		id: "flight",
 		name: "Flight",
 		about: "A small plane flies to your speed over the hills. A finished request gives it a push."
+	},
+	{
+		id: "fire",
+		name: "Fire",
+		about: "A gas flame: blue while all is well, amber near the speed limit, red past it. A finished request makes it flare up."
 	}
 ];
 function styleInfo(style) {
@@ -2268,6 +2273,79 @@ function landscape(columns) {
 		lands.set(columns, land);
 	}
 	return land;
+}
+/** How each flame (and each bar) dances: its period in ms, and how high it gets, 0–1. The same ones each time. */
+const DANCE = (() => {
+	let seed = 11;
+	const random = () => {
+		seed = seed * 16807 % 0x7fffffff;
+		return seed / 0x7fffffff;
+	};
+	return Array.from({ length: 120 }, () => ({
+		period: Math.round(450 + 900 * random()),
+		reach: .35 + .65 * random()
+	}));
+})();
+/** The three rows of flames, the tallest at the back; px in a picture of the full height. */
+const FLAME_ROWS = [
+	{
+		size: 1,
+		offset: 0,
+		width: 24
+	},
+	{
+		size: .7,
+		offset: 6.3,
+		width: 19
+	},
+	{
+		size: .42,
+		offset: 2.5,
+		width: 14
+	}
+];
+/** From one flame to the next in a row, and from one burner hole to the next. */
+const FLAME_STEP = 12.6;
+/** How high the flames get at most at each pace, parts of the picture's height. */
+const FLAMES_TO = [
+	.64,
+	.91,
+	1
+];
+/** A row of flames over `width` px: 0 at the back, 2 in front. */
+function flames(row, width, pace) {
+	const { size, offset, width: wide } = FLAME_ROWS[row];
+	const out = [];
+	for (let i = 0; i * FLAME_STEP + offset < width + wide / 2; i++) {
+		const { period, reach } = DANCE[(i + row * 37) % DANCE.length] ?? {
+			period: 900,
+			reach: .7
+		};
+		const high = size * FLAMES_TO[pace] * (.5 + .5 * reach);
+		out.push({
+			x: i * FLAME_STEP + offset,
+			width: wide,
+			low: .45 * high,
+			high,
+			period: Math.round(1.1 * period)
+		});
+	}
+	return out;
+}
+/**
+* How far a flame is sunk into the burner, parts of the picture's height: less
+* speed than its pace has at most, the last ones before the speed (`room` px
+* away), and all of it beyond.
+*/
+function flameSink(flame, room, energy, pace) {
+	if (room <= 0) return 1;
+	const less = Math.max(0, FLAMES_TO[pace] - (.4 + .6 * Math.min(1, energy)));
+	const edge = .38 * (1 - clamp(room / 30, 0, 1));
+	return (.7 * (less / FLAMES_TO[pace]) + edge) * flame.high;
+}
+/** Sparks a finished request of this size sends up. */
+function sparksOf(size) {
+	return clamp(Math.ceil(9 * (size + .3)), 3, 9);
 }
 
 // src/core/config.ts
@@ -10381,11 +10459,85 @@ function flight(s) {
 		];
 	}), [div$1().id("flight-push").absolute().left(8 * z * kick).top(-4 * z * kick).w(w).h(h).transition("left", how).transition("top", how).child(trail("flight-trail", 2.8 * z)).child(div$1().id("flight-burst").absolute().top(0).left(0).size_full().opacity(kick).transition("opacity", how).child(trail("flight-flame", 6 * z))).child(plane)]);
 }
+/** One flame, as large as what it's in. */
+const TONGUE = PathBuilder.fill().move_to("0%", "100%").cubic_bezier_to("50%", "0%", "0%", "55%", "45%", "45%").cubic_bezier_to("100%", "100%", "62%", "45%", "100%", "55%").close().build();
+/** The flames' colors, from the back to the front. Gas burns blue, whatever a theme's accent is. */
+function flameColors(p, level) {
+	if (level === "crit") return [
+		p.crit,
+		mix(p.crit, "#ffc84a", .6),
+		"#ffe496"
+	];
+	if (level === "warn") return [
+		mix(p.warn, "#c0561a", .5),
+		mix(p.warn, "#ffc860", .5),
+		"#ffe9b0"
+	];
+	return [
+		"#4276cc",
+		"#91b6ee",
+		"#dae8ff"
+	];
+}
+/** The burner's holes, along the bottom. */
+function burner(w, h, z) {
+	let path = PathBuilder.fill();
+	for (let x = 5 * z; x < w; x += FLAME_STEP * z) path = path.move_to(x, h - 3 * z).line_to(x + 2 * z, h - 3 * z).line_to(x + 2 * z, h - z).line_to(x, h - z).close();
+	return path.build();
+}
+/** Three rows of flames that reach to the speed. `grow` makes them taller. */
+function fireRows(s, id, look, grow) {
+	const { width: w, height: h, energy, p } = s;
+	const z = h / SIZE.band;
+	const end = w * s.fraction;
+	const colors = flameColors(p, look.level);
+	return [
+		0,
+		1,
+		2
+	].flatMap((row) => flames(row, w / z, look.pace).map((f, i) => {
+		const room = end - f.x * z;
+		const [low, high] = [f.low * grow * h, f.high * grow * h];
+		const flame = window.paint_path(TONGUE, colors[row]).absolute().bottom(0).left(0).w_full().h(low + (high - low) * .6);
+		const [from, to] = i % 2 === 0 ? [low, high] : [high, low];
+		return glide$1(div$1().id(`${id}-${row}-${i}`).absolute().left((f.x - f.width / 2) * z).top(h * grow * flameSink(f, room, energy, look.pace)).w(f.width * z).h(h).child(look.moves && room > -12.6 * z ? flame.loop("height", {
+			from,
+			to,
+			period: f.period
+		}) : flame), "top", p);
+	}));
+}
+function fire(s) {
+	const { width: w, height: h, p, state } = s;
+	const z = h / SIZE.band;
+	const end = w * s.fraction;
+	const look = state.layers[state.front];
+	const color = flameColors(p, look?.level ?? "ok")[1];
+	const flare = state.accents.at(-1);
+	const rises = flare?.first === true;
+	const spark = (a, i) => div$1().id(`spark-${a.id}-${i}`).absolute().left(end * (.08 + .1 * i)).top(a.first ? h * .8 : h * .4 - (12 + 8 * (i % 4)) * z).w(2 * z).h(2 * z).bg(color).opacity(a.first ? 1 : 0).transition("top", {
+		duration: 900,
+		easing: "ease-out"
+	}).transition("opacity", {
+		duration: 900,
+		easing: "ease-in"
+	});
+	return band(s, [
+		painted(burner(w, h, z), alpha(p.foreground, "22")),
+		...state.accents.flatMap((a) => Array.from({ length: sparksOf(a.size) }, (_, i) => spark(a, i))),
+		...layers(s, "fire-layer", (l) => fireRows(s, `flame-${l.pace}-${l.level}`, l, 1)),
+		div$1().id("fire-flare").absolute().top(0).left(0).size_full().opacity(rises ? 1 : 0).transition("opacity", {
+			duration: rises ? 170 : 900,
+			easing: rises ? "ease-out" : "ease-in-out"
+		}).children(flare === void 0 || look === null || look === void 0 ? [] : fireRows(s, "flare", look, 1 + .7 * flare.size))
+	]);
+}
 /** The moving look `style`; null for the plain bar. */
 function scene(style, s) {
 	switch (style) {
 		case "tide": return tide(s);
 		case "flight": return flight(s);
+		case "fire": return fire(s);
 		default: return null;
 	}
 }
@@ -10864,7 +11016,8 @@ const TILES_A_ROW = 4;
 const TILE_HEIGHT = 32;
 /** A look of the speed bar: a small picture of it, its name under it, and a ring around the picked one. */
 function styleTile(look, picked, moves, p, onPick) {
-	const width = Math.floor((SIZE.panelWidth - SIZE.pad * 2 - SPACE.md * 3) / TILES_A_ROW);
+	const room = SIZE.panelWidth - 2 - SIZE.pad * 2;
+	const width = Math.floor((room - SPACE.md * 3) / TILES_A_ROW);
 	const id = `style-${look.id}`;
 	const picture = scene(look.id, {
 		...SAMPLE,
