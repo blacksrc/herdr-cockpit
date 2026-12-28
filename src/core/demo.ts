@@ -22,6 +22,7 @@ import type { AgentLite, AgentStatus, ModelInput } from "./model.ts";
 import type { TapReading } from "./tap.ts";
 import type { Connection, OnlineCheck } from "./net.ts";
 import { PING_KEEP, type PingSample } from "./ping.ts";
+import { RECENT_MS, type FinishedRequest } from "./scenes.ts";
 import { STEPS, type SpeedRun } from "./speedtest.ts";
 
 /** A made-up "Mine" lane for demo mode: a birthday soon enough for the list, and a day off. */
@@ -261,6 +262,18 @@ function sampleDaily(now: number): Counted {
   };
 }
 
+/** The sample's finished requests of the last minute (ms): about one in four seconds, most of them small. */
+export function demoRequests(now: number): FinishedRequest[] {
+  const out: FinishedRequest[] = [];
+  const last = Math.floor(now / 1000);
+  for (let s = last - RECENT_MS / 1000 + 1; s <= last; s++) {
+    // The same second always gives the same request.
+    const roll = (s * 7919) % 101;
+    if (roll < 25) out.push({ t: s * 1000, tokens: 150 + roll ** 3 });
+  }
+  return out;
+}
+
 /** Everything the views need, made up, as of `now` (unix seconds). */
 export function demoInput(now: number): ModelInput {
   const readings = AGENTS.map((a, i) => reading(i + 1, a, now, i === 0));
@@ -292,7 +305,13 @@ export function demoInput(now: number): ModelInput {
     config: demoConfig(),
     readings,
     limits,
-    speed: { perMin: 15_100, tokensPerPct: TOKENS_PER_PCT, scaleMax: 25_000, recentPerMin: 12_400 },
+    speed: {
+      perMin: 15_100,
+      tokensPerPct: TOKENS_PER_PCT,
+      scaleMax: 25_000,
+      recentPerMin: 12_400,
+      moves: true,
+    },
     agents,
     focusedTerminal: "demo-t1",
     connected: true,

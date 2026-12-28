@@ -39,6 +39,9 @@ export const SIZE = {
   row: 28,
   /** An agent row with its "now doing" line. */
   row2: 40,
+  /** The speed bar's height, plain, and with a moving look. */
+  tape: 10,
+  band: 36,
   /** Padding of the panel's content. */
   pad: 16,
   /** The panel's width; its height follows what it shows. */

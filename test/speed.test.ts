@@ -50,6 +50,20 @@ describe("SpeedMeter", () => {
     expect(m.sum(T0 - 20_000, T0 - 7_000, "output")).toBe(2);
   });
 
+  it("lists the requests of the last minute, oldest first, without those that count for nothing", () => {
+    const m = new SpeedMeter(3_600_000);
+    m.add(ev(T0 - 5000, 200));
+    m.add(ev(T0 - 61_000, 9000));
+    m.add(ev(T0 - 40_000, 300));
+    m.add(ev(T0 - 20_000, 0, 50_000));
+    m.add(ev(T0 + 3000, 700)); // a clock that's ahead
+    expect(m.recent(T0, 60_000, "new")).toEqual([
+      { t: T0 - 40_000, tokens: 300 },
+      { t: T0 - 5000, tokens: 200 },
+    ]);
+    expect(m.recent(T0, 60_000, "all")).toHaveLength(3);
+  });
+
   it("counts by the chosen mode", () => {
     const m = new SpeedMeter(3_600_000);
     m.add(ev(T0 - 1000, 100, 100_000));

@@ -21,6 +21,7 @@ import type {
   SaverModel,
 } from "../core/model.ts";
 import { PAGE_NAMES, type HomePage, type Page } from "../core/pages.ts";
+import { energyOf, styleInfo, type SceneState } from "../core/scenes.ts";
 import {
   aside,
   bar,
@@ -46,6 +47,7 @@ import type { DatesView } from "../core/dates.ts";
 import { renderCo2 } from "./co2.ts";
 import { renderDates, type DatesActions } from "./dates.ts";
 import { renderNetwork, type NetworkActions, type NetworkInfo } from "./network.ts";
+import { scene } from "./scenes.ts";
 import { alpha, levelColor, MONO, type Palette } from "./theme.ts";
 import { HERO_LIFT, RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
 
@@ -66,6 +68,8 @@ export type GlideSpan = "fiveHour" | "sevenDay" | "days";
 export interface PanelActions {
   /** Shows another page, from the menu. */
   go(page: Page, cx: Context): void;
+  /** A click on the speed bar: its next look. */
+  nextStyle(cx: Context): void;
   /** The chart's switch: the 5-hour limit, the weekly one, or daily use. */
   glideSpan(span: GlideSpan, cx: Context): void;
   /** The fuel saver's ×: hides it until that limit resets. */
@@ -109,6 +113,8 @@ export interface PanelState {
   /** The setup card, while there's something left to set up; null hides it. */
   setup: SetupState | null;
   page: HomePage;
+  /** What the speed bar's moving look is in the middle of. */
+  scene: SceneState;
   /** What the chart shows, when there's more than one to pick from. */
   glideSpan: GlideSpan;
   /** The fuel saver hidden with its ×, by its key, until that limit resets. */
@@ -441,7 +447,48 @@ function rangeRow(m: Model, p: Palette): NativeElement | null {
     .child(m.range.text);
 }
 
-function speed(m: Model, cfg: CockpitConfig, p: Palette, width: number): NativeElement {
+/** The speed on its scale: the plain bar, or a moving look. A click goes to the next one. */
+function speedBar(
+  m: Model,
+  cfg: CockpitConfig,
+  p: Palette,
+  width: number,
+  state: SceneState,
+  a: PanelActions,
+): NativeElement {
+  const t = m.tape;
+  const { style } = cfg.speed;
+  const { fraction, limitFraction, level } = t;
+  const look =
+    scene(style, {
+      id: "panel-scene",
+      width,
+      height: SIZE.band,
+      fraction,
+      limitFraction,
+      energy: energyOf(t),
+      state,
+      behind: p.popover,
+      p,
+    }) ?? tape({ id: "panel-tape", width, height: SIZE.tape, fraction, limitFraction, level, p });
+  return v_flex()
+    .gap(SPACE.xs)
+    .child(
+      control(look.tooltip(`${styleInfo(style).name}. Click for the next look.`), (cx) =>
+        a.nextStyle(cx),
+      ),
+    )
+    .child(tapeTicks("panel-ticks", width, t.ticks, p));
+}
+
+function speed(
+  m: Model,
+  cfg: CockpitConfig,
+  p: Palette,
+  width: number,
+  state: SceneState,
+  a: PanelActions,
+): NativeElement {
   const t = m.tape;
   const color = t.level === "crit" ? p.crit : t.level === "warn" ? p.warn : p.foreground;
   const note =
@@ -488,22 +535,7 @@ function speed(m: Model, cfg: CockpitConfig, p: Palette, width: number): NativeE
           el.child((note ?? div()).flex_none().pb(HERO_LIFT).text_size(TEXT.meta)),
         ),
     )
-    .child(
-      v_flex()
-        .gap(SPACE.xs)
-        .child(
-          tape({
-            id: "panel-tape",
-            width,
-            height: 10,
-            fraction: t.fraction,
-            limitFraction: t.limitFraction,
-            level: t.level,
-            p,
-          }),
-        )
-        .child(tapeTicks("panel-ticks", width, t.ticks, p)),
-    )
+    .child(speedBar(m, cfg, p, width, state, a))
     .when(range !== null, (el) => el.child(range ?? div()));
 }
 
@@ -1301,7 +1333,7 @@ export function renderPanel(
         .when(claude && state.setup !== null, (el) =>
           el.child(setupCard(m, state.setup ?? { placed: true, note: null, busy: false }, p, a)),
         )
-        .when(claude && cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner)))
+        .when(claude && cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner, state.scene, a)))
         .when(claude && rangeAlone !== null, (el) => el.child(rangeAlone ?? div()))
         .when(claude && cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a)))
         .when(claude && saver !== null, (el) => el.child(saver ? saverRow(saver, p, a) : div()))

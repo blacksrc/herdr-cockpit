@@ -20,7 +20,11 @@ import { alpha, levelColor, MONO, type Palette } from "./theme.ts";
 import { RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
 
 /** A native glide on `property` for the palette's animation setting; none when it's off. */
-function glide<E extends NativeElement>(el: E, property: "width" | "left", p: Palette): E {
+export function glide<E extends NativeElement>(
+  el: E,
+  property: "width" | "left" | "top",
+  p: Palette,
+): E {
   return p.glide > 0 ? el.transition(property, { duration: p.glide, easing: "ease-out" }) : el;
 }
 

@@ -24,6 +24,7 @@ import { detachUi, loadUi, removeOldTabStores, saveUi, tickUi } from "./host/ui-
 import { demoNetwork, demoOwnDates } from "./core/demo.ts";
 import { verdict } from "./core/net.ts";
 import { PingSeries } from "./core/ping.ts";
+import { energyOf, nextStyle, SceneMemory } from "./core/scenes.ts";
 import { checkedWords, type NetworkActions, type NetworkInfo } from "./ui/network.ts";
 import { CALENDARS } from "./core/calendars/index.ts";
 import {
@@ -86,6 +87,8 @@ const NOTE_MS = 8000;
 const SETUP_NOTE_MS = 60_000;
 /** How long "Copied …" shows. */
 const FLASH_MS = 2500;
+/** How long a request's accent on the speed bar stands where it starts, so that Herdr has drawn it there. */
+const PLACED_MS = 40;
 /**
  * The page the panel showed last and the limit its glide chart shows, shared
  * by every copy and kept across restarts (ui.json).
@@ -231,6 +234,8 @@ export default class Cockpit extends View implements HubView {
   private flash: { text: string; error: boolean; at: number } | null = null;
   /** When Settings copied the path of dates.json, for its button's "Copied". */
   private copiedAt = 0;
+  /** What the speed bar's moving look is in the middle of. */
+  private readonly scene = new SceneMemory();
 
   override init(_props: Props | undefined, cx: AsyncContext): void {
     const p: unknown = props();
@@ -267,6 +272,7 @@ export default class Cockpit extends View implements HubView {
     cx.spawn(async (cx) => {
       for (;;) {
         await hub.changed();
+        this.lookForRequests(cx);
         cx.notify();
       }
     });
@@ -310,6 +316,7 @@ export default class Cockpit extends View implements HubView {
     // Every second: the hubs only work when their intervals have passed.
     cx.timer.every(1000, (cx) => {
       tick(cx);
+      this.lookForRequests(cx);
       closeReplaced(HANDOVER_MS);
       this.refit();
     });
@@ -539,6 +546,30 @@ export default class Cockpit extends View implements HubView {
     if (url !== null) void hub.openUrl(url);
   }
 
+  /** Whether this copy shows a moving look of the speed bar that may move. */
+  private showsScene(cfg: CockpitConfig): boolean {
+    return (
+      this.role === "panel" &&
+      this.page === "claude" &&
+      cfg.panel.speed &&
+      cfg.speed.style !== "bar" &&
+      cfg.animation !== "off"
+    );
+  }
+
+  /** A request that finished gets an accent on the speed bar: drawn where it starts, then on its way. */
+  private lookForRequests(cx: AsyncContext): void {
+    const cfg = hub.shownConfig();
+    if (!this.showsScene(cfg)) return;
+    if (!this.scene.see(hub.requests(), cfg.speed.count, Date.now())) return;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      await cx.sleep(PLACED_MS);
+      this.scene.start();
+      cx.notify();
+    });
+  }
+
   /** What a lit warning light does: jump to the agent it's about, or open its page. */
   private act(action: LightAction): void {
     if (hub.demo) return;
@@ -549,6 +580,9 @@ export default class Cockpit extends View implements HubView {
   private panelActions(): PanelActions {
     return {
       go: (page, cx) => this.go(page, cx),
+      nextStyle: (cx) => {
+        hub.job(this, cx, () => hub.setConfig("speed.style", nextStyle(hub.config.speed.style)));
+      },
       hideSaver: (key, cx) => {
         hiddenSaver = key;
         cx.notify();
@@ -880,8 +914,10 @@ export default class Cockpit extends View implements HubView {
   /** Claude's page, Network, Dates or CO₂. */
   private homePage(page: HomePage, cfg: CockpitConfig, p: Palette): NativeElement {
     if (page === "co2") hub.watchingUse();
+    const m = hub.model();
+    const moves = m.tape.moves && this.showsScene(cfg);
     return renderPanel(
-      hub.model(),
+      m,
       cfg,
       hub.warnings,
       p,
@@ -893,6 +929,7 @@ export default class Cockpit extends View implements HubView {
         note: this.note(),
         setup: this.setupState(),
         page,
+        scene: this.scene.show(energyOf(m.tape), m.tape.level, moves, Date.now()),
         glideSpan,
         hiddenSaver,
         network: page === "network" ? this.network(cfg) : null,

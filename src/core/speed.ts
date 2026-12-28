@@ -3,6 +3,7 @@
 
 import type { CountMode } from "./config.ts";
 import { niceCeil } from "./format.ts";
+import type { FinishedRequest } from "./scenes.ts";
 import { countTokens, type TokenCounts } from "./transcript.ts";
 
 /** A set that forgets its oldest entries past `max`: message ids already counted. */
@@ -69,6 +70,18 @@ export class SpeedMeter {
       if (e.t > fromMs && e.t <= toMs) total += countTokens(e, mode);
     }
     return total;
+  }
+
+  /** The requests that finished within the last `spanMs`, oldest first; those that count for nothing left out. */
+  recent(nowMs: number, spanMs: number, mode: CountMode): FinishedRequest[] {
+    const out: FinishedRequest[] = [];
+    for (let i = this.events.length - 1; i >= 0; i--) {
+      const e = this.events[i];
+      if (e === undefined || e.t <= nowMs - spanMs) break;
+      const tokens = countTokens(e, mode);
+      if (e.t <= nowMs && tokens > 0) out.push({ t: e.t, tokens });
+    }
+    return out.toReversed();
   }
 
   perMinute(nowMs: number, windowMs: number, mode: CountMode): number {

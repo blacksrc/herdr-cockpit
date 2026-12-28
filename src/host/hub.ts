@@ -51,7 +51,7 @@ import {
   type AgentStatus,
   type Model,
 } from "../core/model.ts";
-import { demoConfig, demoInput } from "../core/demo.ts";
+import { demoConfig, demoInput, demoRequests } from "../core/demo.ts";
 import { OWN_DATES_EXAMPLE, parseOwnDates, type OwnDates } from "../core/dates.ts";
 import type { Action } from "../core/doing.ts";
 import { FIVE_HOUR_SHAPE, usualWindow, WEEK_SHAPE, type UsualWindow } from "../core/ghost.ts";
@@ -74,6 +74,7 @@ import {
   speedLimit,
   windowCalibration,
 } from "../core/pace.ts";
+import { RECENT_MS, type FinishedRequest } from "../core/scenes.ts";
 import { BoundedSet, SpeedMeter, tapeScale } from "../core/speed.ts";
 import { parseStatusSummary, STATUS_SUMMARY } from "../core/status.ts";
 import { parseTapFile, type TapReading } from "../core/tap.ts";
@@ -116,6 +117,8 @@ const CALIBRATION_TTL_MS = 6 * 3600_000;
 const KEEP_SESSION_MS = KEEP_EVENTS_MS;
 /** A working agent may pause this long (between tools, say) and still count as working non-stop. */
 const WORK_GAP_MS = 20_000;
+/** The speed bar's picture stands still this long after the last agent stopped and the speed fell to nothing. */
+const STILL_AFTER_MS = 8000;
 const STATUS_EVERY_MS = 5 * 60_000;
 const STATUS_TIMEOUT_MS = 15_000;
 /** Points on the glide chart's curve. */
@@ -254,6 +257,8 @@ class Hub {
   private lastPrune = 0;
   private lastConnectCheck = 0;
   private lastActivity = 0;
+  /** When an agent last worked, or tokens still counted. */
+  private lastStir = 0;
   private waiters: Array<() => void> = [];
 
   /** Resolves the next time anything changes. */
@@ -304,6 +309,7 @@ class Hub {
     }
     const now = Date.now();
     this.trackAgents(now);
+    if (this.anyWorking() || (this.speedPerMin ?? 0) > 0) this.lastStir = now;
     this.resumeHeld(view, cx);
     // Hidden, Cockpit reads only while an agent may be stopping at a limit
     // (to type "continue" into it when it resets).
@@ -1408,15 +1414,27 @@ class Hub {
     return Date.now() - this.setupAt < 15_000;
   }
 
-  /** Shows made-up agents and usage with the default settings, or the real ones again. */
+  /** Shows made-up agents and usage, or the real ones again. */
   toggleDemo(): void {
     this.demo = !this.demo;
     this.publish();
   }
 
-  /** The settings the views follow: the sample's while it shows. */
+  /** The settings the views follow: the sample's while it shows, but with your own look of the speed bar, and whether it moves. */
   shownConfig(): CockpitConfig {
-    return this.demo ? demoConfig() : this.config;
+    if (!this.demo) return this.config;
+    const c = demoConfig();
+    c.speed.style = this.config.speed.style;
+    c.animation = this.config.animation;
+    return c;
+  }
+
+  /** The requests of the last minute, for the speed bar's moving looks. */
+  requests(): FinishedRequest[] {
+    const now = Date.now();
+    return this.demo
+      ? demoRequests(now)
+      : this.meter.recent(now, RECENT_MS, this.config.speed.count);
   }
 
   model(): Model {
@@ -1459,6 +1477,7 @@ class Hub {
         tokensPerPct: this.tokensPerPct,
         scaleMax: this.scaleMax,
         recentPerMin: this.recentPerMin,
+        moves: nowMs - this.lastStir < STILL_AFTER_MS,
       },
       curve: this.curve,
       windowTokens: share?.total ?? null,

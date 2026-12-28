@@ -95,6 +95,13 @@ describe("tape", () => {
     expect(buildModel(input({}, off)).tape).toMatchObject({ limitPerMin: null, learning: false });
   });
 
+  it("moves only while something is going on", () => {
+    const speed = { perMin: 500, tokensPerPct: null, scaleMax: 1000 };
+    expect(buildModel(input({ speed: { ...speed, moves: true } })).tape.moves).toBe(true);
+    expect(buildModel(input({ speed: { ...speed, moves: false } })).tape.moves).toBe(false);
+    expect(buildModel(input({ speed })).tape.moves).toBe(false);
+  });
+
   it("waits for transcript data", () => {
     const { tape } = buildModel(
       input({ speed: { perMin: null, tokensPerPct: null, scaleMax: 1000 } }),

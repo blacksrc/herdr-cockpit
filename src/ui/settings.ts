@@ -16,6 +16,7 @@ import {
 } from "../core/config.ts";
 import { stackChoices } from "../core/fit.ts";
 import { PAGE_NAMES, type Page } from "../core/pages.ts";
+import { sampleState, SPEED_STYLES, type StyleInfo } from "../core/scenes.ts";
 import type { ConnectState } from "../host/hub.ts";
 import type { UpdateInfo } from "../host/update.ts";
 import { formatMoment } from "../core/format.ts";
@@ -29,11 +30,13 @@ import {
   pageTitle,
   sectionTitle,
   segmented,
+  tape,
   toggle,
   topBar,
   UPDATE_WAITS,
   updateDot,
 } from "./parts.ts";
+import { scene } from "./scenes.ts";
 import { type Palette } from "./theme.ts";
 import { RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
 
@@ -122,6 +125,80 @@ function label(f: Field, p: Palette): NativeElement {
     );
 }
 
+/** What a tile's picture shows: a speed that's fine, and the limit further on. */
+const SAMPLE = { fraction: 0.62, limitFraction: 0.82, energy: 0.62 } as const;
+const TILES_A_ROW = 4;
+const TILE_HEIGHT = 32;
+
+/** A look of the speed bar: a small picture of it, its name under it, and a ring around the picked one. */
+function styleTile(
+  look: StyleInfo,
+  picked: boolean,
+  moves: boolean,
+  p: Palette,
+  onPick: (cx: Context) => void,
+): NativeElement {
+  const width = Math.floor(
+    (SIZE.panelWidth - SIZE.pad * 2 - SPACE.md * (TILES_A_ROW - 1)) / TILES_A_ROW,
+  );
+  const id = `style-${look.id}`;
+  const picture =
+    scene(look.id, {
+      ...SAMPLE,
+      id: `${id}-scene`,
+      width,
+      height: TILE_HEIGHT,
+      state: sampleState(picked && moves),
+      behind: p.popover,
+      p,
+    }) ??
+    h_flex()
+      .size_full()
+      .rounded(RADIUS.md)
+      .bg(p.hover)
+      .items_center()
+      .justify_center()
+      .child(
+        tape({
+          ...SAMPLE,
+          id: `${id}-tape`,
+          width: width - SPACE.md * 2,
+          height: SIZE.tape - 2,
+          level: "ok",
+          p,
+        }),
+      );
+  return control(
+    v_flex()
+      .id(id)
+      .w(width)
+      .gap(SPACE.xs)
+      .items_center()
+      .tooltip(look.about)
+      .text_size(TEXT.meta)
+      .text_color(picked ? p.foreground : p.muted)
+      .when(picked, (el) => el.font_medium())
+      .hover((s) => s.text_color(p.foreground))
+      .child(
+        div()
+          .relative()
+          .w(width)
+          .h(TILE_HEIGHT)
+          .child(picture)
+          .child(
+            div()
+              .absolute()
+              .inset_0()
+              .rounded(RADIUS.md)
+              .when(picked, (el) => el.border_2().border_color(p.accent))
+              .when(!picked, (el) => el.border_1().border_color(p.border)),
+          ),
+      )
+      .child(look.name),
+    onPick,
+  );
+}
+
 function fieldRow(
   f: Field,
   cfg: CockpitConfig,
@@ -163,6 +240,25 @@ function fieldRow(
         .child(h_flex().child(choices));
     }
     return row.child(choices);
+  }
+  if (f.control.kind === "styles") {
+    const moves = cfg.animation !== "off";
+    // No tooltip on the whole of it: each look has its own.
+    return v_flex()
+      .id(`row-${f.path}`)
+      .py(SPACE.sm)
+      .gap(SPACE.md)
+      .child(h_flex().id(`about-${f.path}`).tooltip(f.help).child(label(f, p)))
+      .child(
+        h_flex()
+          .flex_wrap()
+          .gap(SPACE.md)
+          .children(
+            SPEED_STYLES.map((look) =>
+              styleTile(look, look.id === value, moves, p, (cx) => a.set(cx, f.path, look.id)),
+            ),
+          ),
+      );
   }
   return null;
 }

@@ -2015,6 +2015,201 @@ function co2Model(h, agents, grid, now) {
 	};
 }
 
+// src/core/scenes.ts
+const BAR = {
+	id: "bar",
+	name: "Bar",
+	about: "A plain bar. Nothing moves but its length."
+};
+/** The looks, in the order Settings shows them and a click on the bar goes through them. */
+const SPEED_STYLES = [BAR, {
+	id: "tide",
+	name: "Tide",
+	about: "A sea in small blocks. It rises and rolls faster with your speed. A finished request sends one big wave through."
+}];
+function styleInfo(style) {
+	return SPEED_STYLES.find((s) => s.id === style) ?? BAR;
+}
+/** The look a click goes to: the next one in the list, and after the last the first. */
+function nextStyle(style) {
+	const at = SPEED_STYLES.findIndex((s) => s.id === style);
+	return (SPEED_STYLES[(at + 1) % SPEED_STYLES.length] ?? BAR).id;
+}
+/** At the speed limit a picture is at 1; past it, it goes a little further. */
+const MOST = 1.25;
+/** 0 to 1.25: the speed against the speed limit, or against the scale while there's no limit. */
+function energyOf(t) {
+	if (t.perMin === null || t.perMin <= 0) return 0;
+	if (t.limitPerMin === null) return clamp(t.fraction, 0, MOST);
+	return t.limitPerMin > 0 ? Math.min(MOST, t.perMin / t.limitPerMin) : MOST;
+}
+const BRISK = .4;
+const FAST = .85;
+function paceOf(energy, was) {
+	if (energy >= (was === 2 ? .8099999999999999 : FAST)) return 2;
+	if (energy >= (was !== null && was > 0 ? .36000000000000004 : BRISK)) return 1;
+	return 0;
+}
+/** How long a finished request counts as recent: what the Heartbeat look shows, and a scene remembers. */
+const RECENT_MS = 6e4;
+/** The powers of ten that make the smallest and the biggest accent, by what counts as speed. */
+const SIZES = {
+	new: [.8, 5],
+	all: [3.3, 6],
+	output: [.8, 4.2]
+};
+/** How big a request shows, 0.25 to 1: each ten times the tokens is a step up. */
+function requestSize(tokens, count) {
+	const [least, most] = SIZES[count];
+	return clamp((Math.log10(Math.max(1, tokens)) - least) / (most - least), .25, 1);
+}
+/** How long one layer takes to fade into the other. */
+const FADE_MS = 450;
+/** An accent is over after this long. */
+const ACCENT_MS = 2600;
+/** A request that finished longer ago than this gets no accent: it was only read late. */
+const LATE_MS = 3e4;
+/** Between two redraws: which layer is in front, and the accents on their way. One per open panel. */
+var SceneMemory = class {
+	layers = [null, null];
+	front = 0;
+	turnedAt = 0;
+	accents = [];
+	/** The recent requests at the last look; null before the first. */
+	known = null;
+	/** Looks for requests that finished since the last look: together they start one accent. */
+	see(recent, count, now) {
+		const known = this.known;
+		this.known = new Set(recent.map((r) => r.t));
+		if (known === null) return false;
+		const fresh = recent.filter((r) => !known.has(r.t) && now - r.t < LATE_MS);
+		if (fresh.length === 0) return false;
+		this.accents.push({
+			id: Math.max(...fresh.map((r) => r.t)),
+			size: requestSize(fresh.reduce((sum, r) => sum + r.tokens, 0), count),
+			since: now,
+			first: true
+		});
+		return true;
+	}
+	/** The new accents were drawn where they start: from now on they're on their way. */
+	start() {
+		this.accents = this.accents.map((a) => ({
+			...a,
+			first: false
+		}));
+	}
+	/** What to draw now. */
+	show(energy, level, moves, now) {
+		const was = this.layers[this.front];
+		const next = {
+			pace: paceOf(energy, was?.pace ?? null),
+			level,
+			moves
+		};
+		if (was === null) this.layers[this.front] = next;
+		else if (was.pace !== next.pace || was.level !== level || was.moves !== moves) {
+			this.front = this.front === 0 ? 1 : 0;
+			this.layers[this.front] = next;
+			this.turnedAt = now;
+		} else if (now - this.turnedAt > 450) this.layers[this.front === 0 ? 1 : 0] = null;
+		this.accents = moves ? this.accents.filter((a) => now - a.since < ACCENT_MS) : [];
+		return {
+			layers: [...this.layers],
+			front: this.front,
+			accents: this.accents
+		};
+	}
+};
+/** One layer and no accents: for a picture that only shows what a look is like. */
+function sampleState(moves) {
+	return {
+		layers: [{
+			pace: 1,
+			level: "ok",
+			moves
+		}, null],
+		front: 0,
+		accents: []
+	};
+}
+/** An eighth of a line to a whole one, from Geist Mono, which Herdr brings along. */
+const BLOCKS = "▁▂▃▄▅▆▇█";
+function block(level) {
+	return level <= 0 ? " " : BLOCKS[Math.min(8, level) - 1] ?? " ";
+}
+function pushLevels(out, levels) {
+	out.low.push(levels.map(block).join(""));
+	out.high.push(levels.map((l) => block(l - 8)).join(""));
+	out.foam.push(levels.map((l) => l >= 10 ? block(l - 8) : " ").join(""));
+}
+const TAU = Math.PI * 2;
+const SEA_FRAMES = 120;
+/** How many swells pass in a round at each pace. */
+const SEA_LAPS = [
+	2,
+	3,
+	5
+];
+/** The energy each pace's sea is made for; the picture glides up and down for what's between. */
+const SEA_ENERGY = [
+	.2,
+	.62,
+	1
+];
+/** The sea's middle, in steps of a block. */
+function seaMiddle(energy) {
+	return 4.4 + 4.6 * energy;
+}
+/** How far to raise a pace's sea for `energy`, in steps of a block. */
+function seaLift(energy, pace) {
+	return seaMiddle(energy) - seaMiddle(SEA_ENERGY[pace]);
+}
+/** The sea's surface above its middle at a column, `t` of the way through a round. */
+function swell(column, t, laps) {
+	const u = column / 51;
+	return .95 * Math.sin(TAU * (u * 1.4 - t * laps)) + .5 * Math.sin(TAU * (u * 3.2 - t * laps * 2) + 1.3) + .35 * Math.sin(TAU * (u * .9 + t * laps) + .4);
+}
+function rollingSea(columns, laps, middle, height) {
+	const out = {
+		low: [],
+		high: [],
+		foam: []
+	};
+	for (let k = 0; k < SEA_FRAMES; k++) pushLevels(out, Array.from({ length: columns }, (_, x) => clamp(Math.round(middle + height * swell(x, k / SEA_FRAMES, laps)), 1, 16)));
+	return out;
+}
+const seas = /* @__PURE__ */ new Map();
+/** The sea at a pace, `columns` wide; or "rest", the low one beyond the speed. */
+function seaFrames(columns, pace) {
+	const key = `${columns} ${pace}`;
+	let sea = seas.get(key);
+	if (sea === void 0) {
+		const energy = pace === "rest" ? 0 : SEA_ENERGY[pace];
+		sea = pace === "rest" ? rollingSea(columns, SEA_LAPS[0], 2.4, .6) : rollingSea(columns, SEA_LAPS[pace], seaMiddle(energy), 1 + 2 * energy);
+		seas.set(key, sea);
+	}
+	return sea;
+}
+/** How many columns the big wave takes. */
+const CREST_COLUMNS = 17;
+/**
+* The big wave a finished request sends through: one still picture that travels
+* over the sea. Its sides go down under the surface, so no edge shows.
+*/
+function seaCrest(size, pace) {
+	const out = {
+		low: [],
+		high: [],
+		foam: []
+	};
+	const foot = seaMiddle(SEA_ENERGY[pace]) - 5;
+	const rise = 5 + 9 * size;
+	const mid = 8;
+	pushLevels(out, Array.from({ length: 17 }, (_, x) => clamp(Math.round(foot + rise * Math.exp(-(((x - mid) / 4.2) ** 2))), 0, 16)));
+	return out;
+}
+
 // src/core/config.ts
 const SWITCH = { kind: "switch" };
 const FILE = { kind: "file" };
@@ -2130,6 +2325,22 @@ const FIELDS = [
 	]),
 	bool("resume.auto", true, "Resume at reset", "When a usage limit stops an agent, its work goes on without you after the reset. Newer Claude Code carries on by itself; if an agent hasn't 5 minutes after the reset, Cockpit types \"continue\" into it. Only agents the limit stopped, only within half an hour of the reset, and never one that's asking you something or showing a menu. Type into it yourself any time.", "Types \"continue\" when the limit resets"),
 	choice("status.watch", "claude", "Status watches", "Which parts of the status page light STATUS: only Claude Code and the Claude API it runs on, or anything on the page (claude.ai, the console, cloud platforms…).", [["claude", "Claude Code + API"], ["all", "Everything"]]),
+	{
+		path: "speed.style",
+		type: "enum",
+		def: "tide",
+		values: SPEED_STYLES.map((s) => s.id),
+		label: "Speed bar",
+		hint: "What your speed looks like on Claude's page. A click on it there goes to the next one.",
+		help: "Every look fills to your speed on the same scale, with the speed limit in red. The moving ones stand still when no agent works, or with Bar animation (General) off.",
+		control: {
+			kind: "styles",
+			choices: SPEED_STYLES.map((s) => ({
+				value: s.id,
+				label: s.name
+			}))
+		}
+	},
 	choice("speed.unit", "tokens", "Speed in", "Tokens per minute, or the share of the 5-hour limit you burn per hour (18%/h against a limit of 9%/h says more than raw tokens). The share needs the speed limit learned first; until then the speed shows in tokens.", [["tokens", "Tokens/min"], ["pctPerHour", "% per hour"]]),
 	choice("speed.count", "new", "Count", "Which tokens make up the speed. New leaves out cache reads, which re-send the whole context on every turn and would swamp everything else; All counts them too; Output counts only what Claude writes.", [
 		["new", "New tokens"],
@@ -2195,7 +2406,7 @@ const FIELDS = [
 		[15, "15 s"],
 		[30, "30 s"]
 	]),
-	choice("animation", "smooth", "Bar animation", "How bars move to a new value: they jump, or glide quickly or smoothly.", [
+	choice("animation", "smooth", "Bar animation", "How bars move to a new value: they jump, or glide quickly or smoothly. Off also stops the moving looks of the speed bar.", [
 		["off", "Off"],
 		["quick", "Quick"],
 		["smooth", "Smooth"]
@@ -2276,7 +2487,11 @@ const SETTINGS_GROUPS = [
 			},
 			{
 				title: PANEL,
-				settings: ["panel.speed", "agents.speed"]
+				settings: [
+					"panel.speed",
+					"speed.style",
+					"agents.speed"
+				]
 			},
 			{
 				title: HOW,
@@ -3438,6 +3653,20 @@ var SpeedMeter = class {
 		for (const e of this.events) if (e.t > fromMs && e.t <= toMs) total += countTokens(e, mode);
 		return total;
 	}
+	/** The requests that finished within the last `spanMs`, oldest first; those that count for nothing left out. */
+	recent(nowMs, spanMs, mode) {
+		const out = [];
+		for (let i = this.events.length - 1; i >= 0; i--) {
+			const e = this.events[i];
+			if (e === void 0 || e.t <= nowMs - spanMs) break;
+			const tokens = countTokens(e, mode);
+			if (e.t <= nowMs && tokens > 0) out.push({
+				t: e.t,
+				tokens
+			});
+		}
+		return out.toReversed();
+	}
 	perMinute(nowMs, windowMs, mode) {
 		if (windowMs <= 0) return 0;
 		return this.sum(nowMs - windowMs, nowMs, mode) / (windowMs / 6e4);
@@ -3698,7 +3927,8 @@ function tape$1(input) {
 			learning,
 			level,
 			scaleMax: scale,
-			ticks: scaleTicks(scale).map((v) => formatPctRate(v))
+			ticks: scaleTicks(scale).map((v) => formatPctRate(v)),
+			moves: speed.moves === true
 		};
 	}
 	const scale = Math.max(1, speed.scaleMax);
@@ -3715,7 +3945,8 @@ function tape$1(input) {
 		learning,
 		level,
 		scaleMax: scale,
-		ticks: scaleTicks(scale).map((v) => formatTokens(v))
+		ticks: scaleTicks(scale).map((v) => formatTokens(v)),
+		moves: speed.moves === true
 	};
 }
 function glideModel(usedPct, resetsAt, windowSec, input) {
@@ -5491,6 +5722,19 @@ function sampleDaily(now) {
 		scanned: true
 	};
 }
+/** The sample's finished requests of the last minute (ms): about one in four seconds, most of them small. */
+function demoRequests(now) {
+	const out = [];
+	const last = Math.floor(now / 1e3);
+	for (let s = last - RECENT_MS / 1e3 + 1; s <= last; s++) {
+		const roll = s * 7919 % 101;
+		if (roll < 25) out.push({
+			t: s * 1e3,
+			tokens: 150 + roll ** 3
+		});
+	}
+	return out;
+}
 /** Everything the views need, made up, as of `now` (unix seconds). */
 function demoInput(now) {
 	const readings = AGENTS.map((a, i) => reading(i + 1, a, now, i === 0));
@@ -5536,7 +5780,8 @@ function demoInput(now) {
 			perMin: 15100,
 			tokensPerPct: TOKENS_PER_PCT,
 			scaleMax: 25e3,
-			recentPerMin: 12400
+			recentPerMin: 12400,
+			moves: true
 		},
 		agents,
 		focusedTerminal: "demo-t1",
@@ -5999,6 +6244,8 @@ const CALIBRATION_TTL_MS = 216e5;
 const KEEP_SESSION_MS = KEEP_EVENTS_MS;
 /** A working agent may pause this long (between tools, say) and still count as working non-stop. */
 const WORK_GAP_MS = 2e4;
+/** The speed bar's picture stands still this long after the last agent stopped and the speed fell to nothing. */
+const STILL_AFTER_MS = 8e3;
 const STATUS_EVERY_MS = 3e5;
 const STATUS_TIMEOUT_MS = 15e3;
 /** Points on the glide chart's curve. */
@@ -6112,6 +6359,8 @@ var Hub = class {
 	lastPrune = 0;
 	lastConnectCheck = 0;
 	lastActivity = 0;
+	/** When an agent last worked, or tokens still counted. */
+	lastStir = 0;
 	waiters = [];
 	/** Resolves the next time anything changes. */
 	changed() {
@@ -6151,6 +6400,7 @@ var Hub = class {
 		}
 		const now = Date.now();
 		this.trackAgents(now);
+		if (this.anyWorking() || (this.speedPerMin ?? 0) > 0) this.lastStir = now;
 		this.resumeHeld(view, cx);
 		const hidden = window$1()?.visible === false;
 		if (hidden && !this.mayHold(now / 1e3)) return;
@@ -7108,14 +7358,23 @@ var Hub = class {
 	get setupBusy() {
 		return Date.now() - this.setupAt < 15e3;
 	}
-	/** Shows made-up agents and usage with the default settings, or the real ones again. */
+	/** Shows made-up agents and usage, or the real ones again. */
 	toggleDemo() {
 		this.demo = !this.demo;
 		this.publish();
 	}
-	/** The settings the views follow: the sample's while it shows. */
+	/** The settings the views follow: the sample's while it shows, but with your own look of the speed bar, and whether it moves. */
 	shownConfig() {
-		return this.demo ? demoConfig() : this.config;
+		if (!this.demo) return this.config;
+		const c = demoConfig();
+		c.speed.style = this.config.speed.style;
+		c.animation = this.config.animation;
+		return c;
+	}
+	/** The requests of the last minute, for the speed bar's moving looks. */
+	requests() {
+		const now = Date.now();
+		return this.demo ? demoRequests(now) : this.meter.recent(now, RECENT_MS, this.config.speed.count);
 	}
 	model() {
 		const now = Date.now() / 1e3;
@@ -7154,7 +7413,8 @@ var Hub = class {
 				perMin: this.speedPerMin,
 				tokensPerPct: this.tokensPerPct,
 				scaleMax: this.scaleMax,
-				recentPerMin: this.recentPerMin
+				recentPerMin: this.recentPerMin,
+				moves: nowMs - this.lastStir < STILL_AFTER_MS
 			},
 			curve: this.curve,
 			windowTokens: share?.total ?? null,
@@ -7564,7 +7824,7 @@ function kindFromName(dev) {
 	return "other";
 }
 /** Wi-Fi band from a frequency in MHz. */
-function band(mhz) {
+function band$1(mhz) {
 	if (mhz === null || !Number.isFinite(mhz) || mhz <= 0) return null;
 	if (mhz < 3e3) return "2.4 GHz";
 	if (mhz < 5925) return "5 GHz";
@@ -7656,7 +7916,7 @@ function parseLinux(text) {
 		kind,
 		ssid,
 		signal,
-		band: band(mhz),
+		band: band$1(mhz),
 		rateMbps: rate,
 		ipv4: r4.src,
 		ipv6,
@@ -9279,6 +9539,9 @@ const SIZE = {
 	row: 28,
 	/** An agent row with its "now doing" line. */
 	row2: 40,
+	/** The speed bar's height, plain, and with a moving look. */
+	tape: 10,
+	band: 36,
 	/** Padding of the panel's content. */
 	pad: 16,
 	/** The panel's width; its height follows what it shows. */
@@ -9833,6 +10096,96 @@ function renderDates(v, width, p, a) {
 	return v_flex().id("dates-body").gap(20).child(chart(v, width, p)).child(list(v, p, a));
 }
 
+// src/ui/scenes.ts
+/** White on the water, and on whatever else shines. */
+const SHINE = "#ffffffb0";
+/** A picture's color: the accent while all is well, amber near the speed limit, red past it. */
+function tint(p, level) {
+	return level === "crit" ? p.crit : level === "warn" ? p.warn : p.accent;
+}
+/**
+* The four corners outside a rounded box. Herdr clips to rectangles, so they're
+* painted over what's in the box, in the color behind it.
+*/
+function corners(w, h, r) {
+	return PathBuilder.fill().move_to(0, 0).line_to(r, 0).arc_to(r, r, 0, false, false, 0, r).close().move_to(w, 0).line_to(w, r).arc_to(r, r, 0, false, false, w - r, 0).close().move_to(w, h).line_to(w - r, h).arc_to(r, r, 0, false, false, w, h - r).close().move_to(0, h).line_to(0, h - r).arc_to(r, r, 0, false, false, r, h).close().build();
+}
+/** What every picture has: its ground, the stripes past the speed limit under it, and the red line over it. */
+function band(s, picture) {
+	const { width: w, height: h, limitFraction, p } = s;
+	const limit = limitFraction === null ? null : Math.round(w * Math.min(1, limitFraction));
+	let el = div$1().id(s.id).relative().flex_none().w(w).h(h).rounded(RADIUS.md).overflow_hidden().bg(p.hover);
+	if (limit !== null && limit < w) {
+		const box = PathBuilder.fill().move_to("0%", "0%").line_to("100%", "0%").line_to("100%", "100%").line_to("0%", "100%").close().build();
+		el = el.child(window.paint_path(box, Background.pattern_slash(alpha(p.crit, "44"), 2, 6)).absolute().top(0).left(limit).w(w - limit).h(h));
+	}
+	el = el.children([...picture]);
+	if (limitFraction !== null) el = el.child(glide$1(div$1().absolute().top(0).left(markLeft(w, RADIUS.md * 2, limitFraction)).w(2).h(h).bg(p.crit), "left", p));
+	return s.behind.length > 7 ? el : el.child(window.paint_path(corners(w, h, RADIUS.md), s.behind).absolute().top(0).left(0).w(w).h(h));
+}
+/** The part of the picture up to the speed, which glides along with it. */
+function upTo(s, id, picture) {
+	return glide$1(div$1().id(id).absolute().top(0).left(0).w(Math.round(s.width * s.fraction)).h(s.height).overflow_hidden().children([...picture]), "width", s.p);
+}
+/** The two layers a change of pace or color fades between. An empty one costs nothing. */
+function layers(s, id, draw) {
+	return s.state.layers.map((look, i) => {
+		const el = div$1().id(`${id}-${i}`).absolute().top(0).left(0).size_full().opacity(s.state.front === i ? 1 : 0).transition("opacity", {
+			duration: 450,
+			easing: "linear"
+		});
+		return look === null ? el : el.children([...draw(look)]);
+	});
+}
+function gridOf(height) {
+	const z = height / SIZE.band;
+	return {
+		font: 14 * z,
+		cell: 8.4 * z,
+		line: 18.2 * z,
+		step: 2.275 * z
+	};
+}
+/** A line of blocks; `list` plays when it moves, and its first frame stands still otherwise. */
+function blocks(list, ms, moves, color, top, g) {
+	const el = div$1().absolute().left(0).top(top).h(g.line).font_family(MONO).text_size(g.font).line_height(`${g.line}px`).text_color(color).whitespace_nowrap();
+	return moves ? el.frames(list, ms) : el.child(list[0] ?? "");
+}
+/** How long the big wave takes from one end to the other. */
+const CREST_MS = 2e3;
+/** Two lines of water, white where it's high, and more water under them for when they're raised. */
+function water(f, moves, color, height, g) {
+	const low = height - g.line;
+	return [
+		blocks(f.low, 66, moves, color, low, g),
+		blocks(f.high, 66, moves, color, low - g.line, g),
+		blocks(f.foam, 66, moves, SHINE, low - g.line, g)
+	];
+}
+function tide(s) {
+	const { height: h, p, state } = s;
+	const g = gridOf(h);
+	const columns = Math.ceil(s.width / g.cell) + 1;
+	const front = state.layers[state.front];
+	const pace = front?.pace ?? 0;
+	const level = front?.level ?? "ok";
+	const crest = (a) => {
+		const width = 17 * g.cell;
+		return div$1().id(`crest-${a.id}`).absolute().top(0).left(a.first ? -width : s.width).w(width).h(h).transition("left", {
+			duration: CREST_MS,
+			easing: "linear"
+		}).children(water(seaCrest(a.size, pace), false, tint(p, level), h, g));
+	};
+	return band(s, [blocks(seaFrames(columns, "rest").low, 66, front?.moves ?? false, alpha(p.accent, "33"), h - g.line, g), upTo(s, "tide-lit", [glide$1(div$1().id("tide-sea").absolute().left(0).top(-seaLift(s.energy, pace) * g.step).w(s.width).h(h).children([...layers(s, "tide-layer", (look) => [...water(seaFrames(columns, look.pace), look.moves, tint(p, look.level), h, g), div$1().absolute().left(0).top(h).w_full().h(8 * g.step).bg(tint(p, look.level))]), ...state.accents.map(crest)]), "top", p)])]);
+}
+/** The moving look `style`; null for the plain bar. */
+function scene(style, s) {
+	switch (style) {
+		case "tide": return tide(s);
+		default: return null;
+	}
+}
+
 // src/ui/panel.ts
 /**
 * The height an open dropdown needs from the panel's top, so a short panel
@@ -9941,20 +10294,38 @@ function rangeRow(m, p) {
 	if (!m.range) return null;
 	return div$1().id("panel-range").text_size(TEXT.meta).text_color(levelText(p, m.range.level)).tooltip("Range: how long what's left of the 5-hour limit lasts at your current speed. Amber when that's before the reset, red under 30 minutes.").child(m.range.text);
 }
-function speed(m, cfg, p, width) {
+/** The speed on its scale: the plain bar, or a moving look. A click goes to the next one. */
+function speedBar(m, cfg, p, width, state, a) {
+	const t = m.tape;
+	const { style } = cfg.speed;
+	const { fraction, limitFraction, level } = t;
+	const look = scene(style, {
+		id: "panel-scene",
+		width,
+		height: SIZE.band,
+		fraction,
+		limitFraction,
+		energy: energyOf(t),
+		state,
+		behind: p.popover,
+		p
+	}) ?? tape({
+		id: "panel-tape",
+		width,
+		height: SIZE.tape,
+		fraction,
+		limitFraction,
+		level,
+		p
+	});
+	return v_flex().gap(SPACE.xs).child(control(look.tooltip(`${styleInfo(style).name}. Click for the next look.`), (cx) => a.nextStyle(cx))).child(tapeTicks("panel-ticks", width, t.ticks, p));
+}
+function speed(m, cfg, p, width, state, a) {
 	const t = m.tape;
 	const color = t.level === "crit" ? p.crit : t.level === "warn" ? p.warn : p.foreground;
 	const note = t.perMin === null ? div$1().text_color(p.dim).child("waiting for transcripts") : t.limitLabel ? div$1().text_color(p.crit).tooltip("The speed that would use exactly what's left of the 5-hour limit by its reset.").child(`speed limit ≈ ${t.limitLabel}`) : t.learning ? div$1().text_color(p.dim).tooltip("It shows once the transcripts are read back to the start of the 5-hour window.").child("learning the speed limit") : null;
 	const range = cfg.panel.range ? rangeRow(m, p) : null;
-	return v_flex().id("panel-speed").gap(SPACE.md).child(h_flex().items_end().gap(SPACE.sm).child(div$1().text_size(TEXT.hero).font_semibold().text_color(color).child(t.label)).child(div$1().pb(HERO_LIFT).text_size(TEXT.meta).text_color(p.muted).when(t.unitPending, (el) => el.tooltip("The speed shows as a share of the 5-hour limit once the speed limit is learned.")).child(t.unit)).child(div$1().flex_1()).when(note !== null, (el) => el.child((note ?? div$1()).flex_none().pb(HERO_LIFT).text_size(TEXT.meta)))).child(v_flex().gap(SPACE.xs).child(tape({
-		id: "panel-tape",
-		width,
-		height: 10,
-		fraction: t.fraction,
-		limitFraction: t.limitFraction,
-		level: t.level,
-		p
-	})).child(tapeTicks("panel-ticks", width, t.ticks, p))).when(range !== null, (el) => el.child(range ?? div$1()));
+	return v_flex().id("panel-speed").gap(SPACE.md).child(h_flex().items_end().gap(SPACE.sm).child(div$1().text_size(TEXT.hero).font_semibold().text_color(color).child(t.label)).child(div$1().pb(HERO_LIFT).text_size(TEXT.meta).text_color(p.muted).when(t.unitPending, (el) => el.tooltip("The speed shows as a share of the 5-hour limit once the speed limit is learned.")).child(t.unit)).child(div$1().flex_1()).when(note !== null, (el) => el.child((note ?? div$1()).flex_none().pb(HERO_LIFT).text_size(TEXT.meta)))).child(speedBar(m, cfg, p, width, state, a)).when(range !== null, (el) => el.child(range ?? div$1()));
 }
 function fuelColumn(f, p, width) {
 	const color = levelColor(p, f.level);
@@ -10178,7 +10549,7 @@ function renderPanel(m, cfg, warnings, p, state, a) {
 		placed: true,
 		note: null,
 		busy: false
-	}, p, a))).when(claude && cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner))).when(claude && rangeAlone !== null, (el) => el.child(rangeAlone ?? div$1())).when(claude && cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a))).when(claude && saver !== null, (el) => el.child(saver ? saverRow(saver, p, a) : div$1())).when(claude && glideSection !== null, (el) => el.child(glideSection ?? div$1())).when(claude && cfg.panel.agents, (el) => el.child(agents(m, cfg, p, a))).when(claude && warnings.length > 0, (el) => el.child(control(div$1().id("panel-warnings").self_start().text_size(TEXT.meta).text_color(p.warn).hover((s) => s.opacity(.8)).child(`config.json has ${warnings.length === 1 ? "a problem" : `${warnings.length} problems`}: see Settings`), (cx) => a.go("settings", cx))))).when(lights.length > 0, (el) => el.child(lightsFooter(lights, p, a))).child(pageMenu(state.page, state.updateWaiting, p, (page, cx) => a.go(page, cx))).when(state.note !== null, (el) => el.child(noteToast(state.note ?? {
+	}, p, a))).when(claude && cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner, state.scene, a))).when(claude && rangeAlone !== null, (el) => el.child(rangeAlone ?? div$1())).when(claude && cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a))).when(claude && saver !== null, (el) => el.child(saver ? saverRow(saver, p, a) : div$1())).when(claude && glideSection !== null, (el) => el.child(glideSection ?? div$1())).when(claude && cfg.panel.agents, (el) => el.child(agents(m, cfg, p, a))).when(claude && warnings.length > 0, (el) => el.child(control(div$1().id("panel-warnings").self_start().text_size(TEXT.meta).text_color(p.warn).hover((s) => s.opacity(.8)).child(`config.json has ${warnings.length === 1 ? "a problem" : `${warnings.length} problems`}: see Settings`), (cx) => a.go("settings", cx))))).when(lights.length > 0, (el) => el.child(lightsFooter(lights, p, a))).child(pageMenu(state.page, state.updateWaiting, p, (page, cx) => a.go(page, cx))).when(state.note !== null, (el) => el.child(noteToast(state.note ?? {
 		text: "",
 		error: false
 	}, p))).when(claude && state.dropdown !== null && target !== null, (el) => el.child(control(div$1().id("dropdown-backdrop").absolute().top(0).left(0).size_full(), (cx) => a.toggleDropdown(null, cx))).child(headerDropdown(state.dropdown ?? "model", target ?? NO_TARGET, top.spots, width, p, a)));
@@ -10279,6 +10650,36 @@ function fitWithRepeats(full, compact, available, o) {
 function label(f, p) {
 	return v_flex().flex_1().min_w(0).gap(2).child(div$1().text_size(TEXT.body).text_color(p.foreground).child(f.label)).when(f.hint !== void 0, (el) => el.child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(f.hint ?? "")));
 }
+/** What a tile's picture shows: a speed that's fine, and the limit further on. */
+const SAMPLE = {
+	fraction: .62,
+	limitFraction: .82,
+	energy: .62
+};
+const TILES_A_ROW = 4;
+const TILE_HEIGHT = 32;
+/** A look of the speed bar: a small picture of it, its name under it, and a ring around the picked one. */
+function styleTile(look, picked, moves, p, onPick) {
+	const width = Math.floor((SIZE.panelWidth - SIZE.pad * 2 - SPACE.md * 3) / TILES_A_ROW);
+	const id = `style-${look.id}`;
+	const picture = scene(look.id, {
+		...SAMPLE,
+		id: `${id}-scene`,
+		width,
+		height: TILE_HEIGHT,
+		state: sampleState(picked && moves),
+		behind: p.popover,
+		p
+	}) ?? h_flex().size_full().rounded(RADIUS.md).bg(p.hover).items_center().justify_center().child(tape({
+		...SAMPLE,
+		id: `${id}-tape`,
+		width: width - SPACE.md * 2,
+		height: SIZE.tape - 2,
+		level: "ok",
+		p
+	}));
+	return control(v_flex().id(id).w(width).gap(SPACE.xs).items_center().tooltip(look.about).text_size(TEXT.meta).text_color(picked ? p.foreground : p.muted).when(picked, (el) => el.font_medium()).hover((s) => s.text_color(p.foreground)).child(div$1().relative().w(width).h(TILE_HEIGHT).child(picture).child(div$1().absolute().inset_0().rounded(RADIUS.md).when(picked, (el) => el.border_2().border_color(p.accent)).when(!picked, (el) => el.border_1().border_color(p.border)))).child(look.name), onPick);
+}
 function fieldRow(f, cfg, p, a) {
 	const value = getAt(cfg, f.path);
 	const row = h_flex().id(`row-${f.path}`).min_h(36).py(SPACE.sm).gap(SPACE.lg).items_center().tooltip(f.help).child(label(f, p));
@@ -10288,6 +10689,10 @@ function fieldRow(f, cfg, p, a) {
 		const labels = f.control.choices.map((c) => c.label);
 		if (stackChoices(f.label, f.hint !== void 0, labels, SIZE.panelWidth - SIZE.pad * 2)) return v_flex().id(`row-${f.path}`).py(SPACE.sm).gap(SPACE.md).tooltip(f.help).child(label(f, p)).child(h_flex().child(choices));
 		return row.child(choices);
+	}
+	if (f.control.kind === "styles") {
+		const moves = cfg.animation !== "off";
+		return v_flex().id(`row-${f.path}`).py(SPACE.sm).gap(SPACE.md).child(h_flex().id(`about-${f.path}`).tooltip(f.help).child(label(f, p))).child(h_flex().flex_wrap().gap(SPACE.md).children(SPEED_STYLES.map((look) => styleTile(look, look.id === value, moves, p, (cx) => a.set(cx, f.path, look.id)))));
 	}
 	return null;
 }
@@ -10613,6 +11018,8 @@ const NOTE_MS = 8e3;
 const SETUP_NOTE_MS = 6e4;
 /** How long "Copied …" shows. */
 const FLASH_MS = 2500;
+/** How long a request's accent on the speed bar stands where it starts, so that Herdr has drawn it there. */
+const PLACED_MS = 40;
 /**
 * The page the panel showed last and the limit its glide chart shows, shared
 * by every copy and kept across restarts (ui.json).
@@ -10739,6 +11146,8 @@ var Cockpit = class extends View {
 	flash = null;
 	/** When Settings copied the path of dates.json, for its button's "Copied". */
 	copiedAt = 0;
+	/** What the speed bar's moving look is in the middle of. */
+	scene = new SceneMemory();
 	init(_props, cx) {
 		const p = props();
 		const given = isRecord(p) ? p : {};
@@ -10770,6 +11179,7 @@ var Cockpit = class extends View {
 		cx.spawn(async (cx) => {
 			for (;;) {
 				await hub.changed();
+				this.lookForRequests(cx);
 				cx.notify();
 			}
 		});
@@ -10809,6 +11219,7 @@ var Cockpit = class extends View {
 		tick(cx);
 		cx.timer.every(1e3, (cx) => {
 			tick(cx);
+			this.lookForRequests(cx);
 			closeReplaced(HANDOVER_MS);
 			this.refit();
 		});
@@ -11022,6 +11433,22 @@ var Cockpit = class extends View {
 		const url = updater.notesUrl();
 		if (url !== null) hub.openUrl(url);
 	}
+	/** Whether this copy shows a moving look of the speed bar that may move. */
+	showsScene(cfg) {
+		return this.role === "panel" && this.page === "claude" && cfg.panel.speed && cfg.speed.style !== "bar" && cfg.animation !== "off";
+	}
+	/** A request that finished gets an accent on the speed bar: drawn where it starts, then on its way. */
+	lookForRequests(cx) {
+		const cfg = hub.shownConfig();
+		if (!this.showsScene(cfg)) return;
+		if (!this.scene.see(hub.requests(), cfg.speed.count, Date.now())) return;
+		cx.notify();
+		cx.spawn(async (cx) => {
+			await cx.sleep(PLACED_MS);
+			this.scene.start();
+			cx.notify();
+		});
+	}
 	/** What a lit warning light does: jump to the agent it's about, or open its page. */
 	act(action) {
 		if (hub.demo) return;
@@ -11031,6 +11458,9 @@ var Cockpit = class extends View {
 	panelActions() {
 		return {
 			go: (page, cx) => this.go(page, cx),
+			nextStyle: (cx) => {
+				hub.job(this, cx, () => hub.setConfig("speed.style", nextStyle(hub.config.speed.style)));
+			},
 			hideSaver: (key, cx) => {
 				hiddenSaver = key;
 				cx.notify();
@@ -11322,7 +11752,9 @@ var Cockpit = class extends View {
 	/** Claude's page, Network, Dates or CO₂. */
 	homePage(page, cfg, p) {
 		if (page === "co2") hub.watchingUse();
-		return renderPanel(hub.model(), cfg, hub.warnings, p, {
+		const m = hub.model();
+		const moves = m.tape.moves && this.showsScene(cfg);
+		return renderPanel(m, cfg, hub.warnings, p, {
 			width: this.width,
 			maxHeight: this.room(),
 			dropdown: this.dropdown,
@@ -11330,6 +11762,7 @@ var Cockpit = class extends View {
 			note: this.note(),
 			setup: this.setupState(),
 			page,
+			scene: this.scene.show(energyOf(m.tape), m.tape.level, moves, Date.now()),
 			glideSpan,
 			hiddenSaver,
 			network: page === "network" ? this.network(cfg) : null,

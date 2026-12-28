@@ -1,0 +1,209 @@
+import { describe, expect, it } from "vitest";
+import {
+  CREST_COLUMNS,
+  energyOf,
+  FADE_MS,
+  nextStyle,
+  paceOf,
+  requestSize,
+  sampleState,
+  SceneMemory,
+  seaCrest,
+  seaFrames,
+  seaLift,
+  SPEED_STYLES,
+  styleInfo,
+  type FinishedRequest,
+  type Pace,
+  type SpeedStyle,
+} from "../src/core/scenes.ts";
+
+const T0 = 1_798_440_000_000;
+const done = (ago: number, tokens = 1000): FinishedRequest => ({ t: T0 - ago, tokens });
+
+/** How high a frame of blocks is at each column, 0 to 16. */
+const levels = (low: string, high: string) =>
+  low.split("").map((c, i) => " ▁▂▃▄▅▆▇█".indexOf(c) + " ▁▂▃▄▅▆▇█".indexOf(high[i] ?? " "));
+
+/** How many columns differ between two frames. */
+const change = (list: readonly string[], a: number, b: number) =>
+  (list[a] ?? "").split("").filter((c, i) => c !== list[b]?.[i]).length;
+
+const lowestSea = (pace: Pace) => {
+  const { low, high } = seaFrames(52, pace);
+  return Math.min(...low.flatMap((l, k) => levels(l, high[k] ?? "")));
+};
+
+const crestLevels = (size: number, pace: Pace) => {
+  const w = seaCrest(size, pace);
+  return levels(w.low[0] ?? "", w.high[0] ?? "");
+};
+
+describe("the looks", () => {
+  it("start with the plain bar, each with a name and a line about it", () => {
+    expect(SPEED_STYLES[0]?.id).toBe("bar");
+    expect(new Set(SPEED_STYLES.map((s) => s.name)).size).toBe(SPEED_STYLES.length);
+    for (const s of SPEED_STYLES) expect(s.about.length).toBeGreaterThan(20);
+    expect(styleInfo("tide").name).toBe("Tide");
+  });
+
+  it("come one after the other with each click, and round again", () => {
+    const seen: SpeedStyle[] = ["bar"];
+    while (seen.length <= SPEED_STYLES.length) seen.push(nextStyle(seen.at(-1) ?? "bar"));
+    expect(seen).toEqual([...SPEED_STYLES.map((s) => s.id), "bar"]);
+  });
+});
+
+describe("energyOf", () => {
+  it("is the speed against the speed limit, and a little more past it", () => {
+    expect(energyOf({ perMin: 3000, limitPerMin: 6000, fraction: 0.1 })).toBe(0.5);
+    expect(energyOf({ perMin: 6600, limitPerMin: 6000, fraction: 0.1 })).toBeCloseTo(1.1);
+    expect(energyOf({ perMin: 60_000, limitPerMin: 6000, fraction: 1 })).toBe(1.25);
+  });
+
+  it("goes by the scale without a limit", () => {
+    expect(energyOf({ perMin: 3000, limitPerMin: null, fraction: 0.3 })).toBe(0.3);
+  });
+
+  it("is nothing without a speed, and at its most with nothing left to use", () => {
+    expect(energyOf({ perMin: null, limitPerMin: 6000, fraction: 0 })).toBe(0);
+    expect(energyOf({ perMin: 0, limitPerMin: 0, fraction: 0 })).toBe(0);
+    expect(energyOf({ perMin: 10, limitPerMin: 0, fraction: 0.01 })).toBe(1.25);
+  });
+});
+
+describe("paceOf", () => {
+  it("has three steps", () => {
+    expect([0, 0.39, 0.4, 0.84, 0.85, 1.25].map((e) => paceOf(e, null))).toEqual([
+      0, 0, 1, 1, 2, 2,
+    ]);
+  });
+
+  it("doesn't go back and forth with a speed that hovers around a step", () => {
+    expect(paceOf(0.39, 1)).toBe(1);
+    expect(paceOf(0.35, 1)).toBe(0);
+    expect(paceOf(0.83, 2)).toBe(2);
+    expect(paceOf(0.8, 2)).toBe(1);
+    expect(paceOf(0.1, 2)).toBe(0);
+  });
+});
+
+describe("requestSize", () => {
+  it("grows a step with each ten times the tokens, from a quarter to one", () => {
+    const sizes = [1, 300, 3000, 30_000, 1_000_000].map((n) => requestSize(n, "new"));
+    expect(sizes).toEqual(sizes.toSorted((a, b) => a - b));
+    expect(sizes[0]).toBe(0.25);
+    expect(sizes[4]).toBe(1);
+    expect((sizes[2] ?? 0) - (sizes[1] ?? 0)).toBeCloseTo((sizes[3] ?? 0) - (sizes[2] ?? 0));
+  });
+
+  it("minds that all tokens are far more than new ones", () => {
+    expect(requestSize(120_000, "all")).toBeLessThan(0.75);
+    expect(requestSize(120_000, "new")).toBe(1);
+  });
+});
+
+describe("SceneMemory", () => {
+  it("starts one accent for the requests that finished since the last look", () => {
+    const m = new SceneMemory();
+    expect(m.see([done(9000)], "new", T0)).toBe(false);
+    expect(m.see([done(9000)], "new", T0)).toBe(false);
+    expect(m.see([done(9000), done(800, 4000), done(200, 6000)], "new", T0)).toBe(true);
+    const { accents } = m.show(0.5, "ok", true, T0);
+    expect(accents).toEqual([
+      { id: T0 - 200, size: requestSize(10_000, "new"), since: T0, first: true },
+    ]);
+    m.start();
+    expect(m.show(0.5, "ok", true, T0 + 40).accents[0]?.first).toBe(false);
+    expect(m.show(0.5, "ok", true, T0 + 5000).accents).toEqual([]);
+  });
+
+  it("gives none for a request that was only read late", () => {
+    const m = new SceneMemory();
+    m.see([], "new", T0);
+    expect(m.see([done(45_000)], "new", T0)).toBe(false);
+  });
+
+  it("fades to another pace or color, and then forgets the layer behind", () => {
+    const m = new SceneMemory();
+    const calm = { pace: 0, level: "ok", moves: true };
+    const fast = { pace: 2, level: "warn", moves: true };
+    expect(m.show(0.2, "ok", true, T0)).toMatchObject({ layers: [calm, null], front: 0 });
+    expect(m.show(0.25, "ok", true, T0 + 1000)).toMatchObject({ layers: [calm, null], front: 0 });
+    expect(m.show(0.9, "warn", true, T0 + 2000)).toMatchObject({ layers: [calm, fast], front: 1 });
+    expect(m.show(0.9, "warn", true, T0 + 2100)).toMatchObject({ layers: [calm, fast], front: 1 });
+    expect(m.show(0.9, "warn", true, T0 + 2100 + FADE_MS)).toMatchObject({
+      layers: [null, fast],
+      front: 1,
+    });
+  });
+
+  it("drops its accents when it stands still", () => {
+    const m = new SceneMemory();
+    m.see([], "new", T0);
+    m.see([done(100)], "new", T0);
+    expect(m.show(0, "ok", false, T0)).toMatchObject({
+      layers: [{ moves: false }, null],
+      accents: [],
+    });
+    expect(sampleState(false).layers[0]?.moves).toBe(false);
+  });
+});
+
+describe("Tide", () => {
+  it("fills every column of every frame with water", () => {
+    for (const pace of [0, 1, 2, "rest"] as const) {
+      const sea = seaFrames(52, pace);
+      expect(sea.low).toHaveLength(120);
+      for (const [k, low] of sea.low.entries()) {
+        const at = levels(low, sea.high[k] ?? "");
+        expect(at).toHaveLength(52);
+        expect(Math.min(...at)).toBeGreaterThanOrEqual(1);
+      }
+    }
+  });
+
+  it("goes round without a jump, faster and higher at a faster pace", () => {
+    const steps = ([0, 1, 2] as const).map((pace) => {
+      const { low, high } = seaFrames(52, pace);
+      const all = low.map((_, k) => change(low, k, (k + 1) % 120) + change(high, k, (k + 1) % 120));
+      expect(all[119]).toBeLessThanOrEqual(Math.max(...all.slice(0, 119)));
+      const mean = low.map((l, k) => levels(l, high[k] ?? "").reduce((a, b) => a + b, 0) / 52);
+      return {
+        change: all.reduce((a, b) => a + b, 0),
+        height: mean.reduce((a, b) => a + b, 0) / 120,
+      };
+    });
+    expect(steps.map((s) => s.change)).toEqual(
+      steps.map((s) => s.change).toSorted((a, b) => a - b),
+    );
+    expect(steps.map((s) => s.height)).toEqual(
+      steps.map((s) => s.height).toSorted((a, b) => a - b),
+    );
+  });
+
+  it("stays low beyond the speed", () => {
+    expect(seaFrames(52, "rest").high.every((l) => l.trim() === "")).toBe(true);
+  });
+
+  it("is made once for each width and pace", () => {
+    expect(seaFrames(52, 1)).toBe(seaFrames(52, 1));
+    expect(seaFrames(16, 1).low[0]).toHaveLength(16);
+  });
+
+  it("rises and falls between two paces' seas", () => {
+    expect(seaLift(0.62, 1)).toBeCloseTo(0);
+    expect(seaLift(0.8, 1)).toBeGreaterThan(0);
+    expect(seaLift(0.9, 2)).toBeLessThan(0);
+  });
+
+  it("sends a wave through that's higher for a bigger request, with its sides under water", () => {
+    for (const pace of [0, 1, 2] as const) {
+      const wave = crestLevels(1, pace);
+      expect(wave).toHaveLength(CREST_COLUMNS);
+      expect(wave[0]).toBeLessThanOrEqual(lowestSea(pace) + 1);
+      expect(wave.at(-1)).toBe(wave[0]);
+      expect(Math.max(...crestLevels(0.3, pace))).toBeLessThan(Math.max(...wave));
+    }
+  });
+});

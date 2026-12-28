@@ -6,6 +6,7 @@
 import { CALENDARS } from "./calendars/index.ts";
 import { GRIDS } from "./co2.ts";
 import type { DateKind } from "./dates.ts";
+import { SPEED_STYLES, type SpeedStyle } from "./scenes.ts";
 
 export type CountMode = "new" | "all" | "output";
 export type SpeedUnit = "tokens" | "pctPerHour";
@@ -72,6 +73,7 @@ export interface CockpitConfig {
   resume: { auto: boolean };
   status: { watch: StatusWatch };
   speed: {
+    style: SpeedStyle;
     unit: SpeedUnit;
     count: CountMode;
     windowSec: number;
@@ -111,6 +113,8 @@ export interface Choice {
 export type Control =
   | { kind: "switch" }
   | { kind: "choice"; choices: readonly Choice[] }
+  /** The speed bar's looks, a small picture each. */
+  | { kind: "styles"; choices: readonly Choice[] }
   | { kind: "file" };
 
 interface FieldBase {
@@ -481,6 +485,19 @@ export const FIELDS: readonly Field[] = [
     ],
   ),
 
+  {
+    path: "speed.style",
+    type: "enum",
+    def: "tide",
+    values: SPEED_STYLES.map((s) => s.id),
+    label: "Speed bar",
+    hint: "What your speed looks like on Claude's page. A click on it there goes to the next one.",
+    help: "Every look fills to your speed on the same scale, with the speed limit in red. The moving ones stand still when no agent works, or with Bar animation (General) off.",
+    control: {
+      kind: "styles",
+      choices: SPEED_STYLES.map((s) => ({ value: s.id, label: s.name })),
+    },
+  },
   choice(
     "speed.unit",
     "tokens",
@@ -691,7 +708,7 @@ export const FIELDS: readonly Field[] = [
     "animation",
     "smooth",
     "Bar animation",
-    "How bars move to a new value: they jump, or glide quickly or smoothly.",
+    "How bars move to a new value: they jump, or glide quickly or smoothly. Off also stops the moving looks of the speed bar.",
     [
       ["off", "Off"],
       ["quick", "Quick"],
@@ -857,7 +874,7 @@ export const SETTINGS_GROUPS: ReadonlyArray<{
     about: "How fast you use tokens",
     parts: [
       { title: STRIP, settings: ["strip.speed"] },
-      { title: PANEL, settings: ["panel.speed", "agents.speed"] },
+      { title: PANEL, settings: ["panel.speed", "speed.style", "agents.speed"] },
       {
         title: HOW,
         settings: [

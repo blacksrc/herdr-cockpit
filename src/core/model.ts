@@ -112,6 +112,8 @@ export interface ModelInput {
     scaleMax: number;
     /** Tokens per minute over the last 30 minutes, for the recent run-dry estimate. */
     recentPerMin?: number | null;
+    /** An agent works, tokens still count, or did a moment ago: a moving speed bar moves. */
+    moves?: boolean;
   };
   /** Claude Code agents in Herdr, in Herdr's order. */
   agents: readonly AgentLite[];
@@ -154,6 +156,8 @@ export interface TapeModel {
   /** The tape's end, in the chosen unit. */
   scaleMax: number;
   ticks: string[];
+  /** Something is going on, so a moving look of the speed bar moves. */
+  moves: boolean;
 }
 
 export interface RangeModel {
@@ -486,6 +490,7 @@ function tape(input: ModelInput): TapeModel {
       level,
       scaleMax: scale,
       ticks: scaleTicks(scale).map((v) => formatPctRate(v)),
+      moves: speed.moves === true,
     };
   }
   const scale = Math.max(1, speed.scaleMax);
@@ -503,6 +508,7 @@ function tape(input: ModelInput): TapeModel {
     level,
     scaleMax: scale,
     ticks: scaleTicks(scale).map((v) => formatTokens(v)),
+    moves: speed.moves === true,
   };
 }
 

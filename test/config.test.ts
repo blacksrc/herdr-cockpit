@@ -58,7 +58,7 @@ describe("defaults", () => {
 
   it("offers only choices its own checks accept", () => {
     for (const f of FIELDS) {
-      if (f.control.kind !== "choice") continue;
+      if (f.control.kind !== "choice" && f.control.kind !== "styles") continue;
       for (const c of f.control.choices) {
         expect({ path: f.path, value: c.value, ...checkValue(f, c.value) }).toMatchObject({
           ok: true,
@@ -225,6 +225,22 @@ describe("update settings", () => {
 describe("network settings", () => {
   it("charts pings, shows the external IP and leaves the NET light off by default", () => {
     expect(DEFAULT_CONFIG.net).toEqual({ ping: true, light: false, hideIp: false });
+  });
+});
+
+describe("the speed bar's look", () => {
+  it("is Tide until another is picked, also with an older config.json", () => {
+    expect(DEFAULT_CONFIG.speed.style).toBe("tide");
+    expect(resolveConfig({ version: 1, speed: { unit: "tokens" } }).config.speed.style).toBe(
+      "tide",
+    );
+    expect(withValue(DEFAULT_CONFIG, "speed.style", "bar").speed.style).toBe("bar");
+  });
+
+  it("falls back to Tide for one it doesn't know", () => {
+    const { config, warnings } = resolveConfig({ speed: { style: "disco" } });
+    expect(config.speed.style).toBe("tide");
+    expect(warnings.join()).toContain("speed.style");
   });
 });
 

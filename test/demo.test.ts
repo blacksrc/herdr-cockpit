@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { datesView, dayOf } from "../src/core/dates.ts";
-import { demoInput, demoOwnDates } from "../src/core/demo.ts";
+import { demoInput, demoOwnDates, demoRequests } from "../src/core/demo.ts";
 import { buildModel } from "../src/core/model.ts";
 
 describe("demo", () => {
@@ -22,6 +22,16 @@ describe("demo", () => {
     expect(m.fiveHour?.range?.level).toBe("warn");
     expect(m.glide?.curve.length).toBeGreaterThan(100);
     expect(m.lights.filter((l) => l.on).map((l) => l.id)).toEqual(["pace", "wait"]);
+  });
+
+  it("finishes a request every few seconds, the same ones however often you look", () => {
+    const now = Date.UTC(2026, 11, 28, 12, 0, 0, 400);
+    const list = demoRequests(now);
+    expect(list.length).toBeGreaterThan(8);
+    expect(list.length).toBeLessThan(25);
+    expect(list.every((r) => r.t <= now && r.t > now - 60_000)).toBe(true);
+    const later = demoRequests(now + 5000);
+    expect(later.filter((r) => r.t <= now)).toEqual(list.filter((r) => r.t > now + 5000 - 60_000));
   });
 
   it("fills the CO₂ page: a month of days, and today by agent", () => {
