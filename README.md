@@ -3,7 +3,7 @@
 A speed tape, fuel gauges and warning lights for your Claude Code agents, in
 [Herdr](https://herdr.dev)'s status bar.
 
-![Cockpit's panel, its Network and Claude pages side by side with the menu along their bottom edge (the Claude page showing the fuel saver, 14 days of daily use and each agent's 5-hour share), above its strip in Herdr's status bar (sample data)](preview.png)
+![Cockpit's panel, its Network and Claude pages side by side with the menu along their bottom edge (the Claude page showing your speed as a sea, the fuel saver, 14 days of daily use and each agent's 5-hour share), above its strip in Herdr's status bar (sample data)](preview.png)
 
 ## Install
 
@@ -30,6 +30,9 @@ Or tell your Herdr agent: "Add herdr.dev/mods/blacksrc/herdr-cockpit".
   (Tide), a small plane over the hills (Flight), a gas flame (Fire), an Equalizer, Stars,
   soft Waves, a Heartbeat with a beat for every finished request, or a plain Bar. Click it
   for the next look, or pick one in Settings → Speed. It stands still while no agent works.
+
+  ![The speed bar's eight looks, moving: Tide, Flight, Fire, Equalizer, Stars, Waves, Heartbeat and Bar go from calm to faster, show a finished request, turn amber near the speed limit's red line, and calm down again (sample data)](looks.gif)
+
 - **5h and 7d:** what's left of each usage limit and when it resets, with a glide-slope
   mark (▲ too fast, ◆ on pace, ▼ fuel to spare) and the range at your current speed.
 - **Warning lights:** PACE, CTX, CACHE, FAST, STALE, RUNAWAY, WAIT, HOLD and STATUS
