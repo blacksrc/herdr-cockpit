@@ -9,8 +9,9 @@ import { CITY } from "./city.ts";
 import { HAMSTER } from "./hamster.ts";
 import { RACE } from "./race.ts";
 import { SNAKE } from "./snake.ts";
+import { TRAIN } from "./train.ts";
 
-const DRAWINGS: Drawings = { ...SNAKE, ...HAMSTER, ...RACE, ...CITY };
+const DRAWINGS: Drawings = { ...SNAKE, ...HAMSTER, ...RACE, ...CITY, ...TRAIN };
 
 const out = fileURLToPath(new URL("../mods/cockpit/looks/", import.meta.url));
 mkdirSync(out, { recursive: true });

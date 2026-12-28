@@ -191,7 +191,7 @@ export function veil(s: SceneSpec, x: number, strength = "b0"): NativeElement {
   const soft = (SOFT * h) / SIZE.band;
   return follow(
     div()
-      .id("veil")
+      .id(`${s.id}-veil`)
       .absolute()
       .top(0)
       .left(x - soft)
@@ -237,6 +237,27 @@ export function block(
     .line_to(x + width, y + height)
     .line_to(x, y + height)
     .close();
+}
+
+/** After how many px hills come round again. */
+export const HILLS = 240;
+
+/** Hills from one end to the other, and one round more; `size` px high at most, and `late` tells them apart. */
+export function hills(s: SceneSpec, base: number, size: number, late: number): Path {
+  const z = s.height / SIZE.band;
+  const end = s.width / z + HILLS;
+  let path = PathBuilder.fill().move_to(0, s.height);
+  for (let x = 0; x <= end + 6; x += 6) {
+    const u = (2 * Math.PI * x) / HILLS + late;
+    path = path.line_to(
+      x * z,
+      (base - size * (0.5 + 0.3 * Math.sin(u) + 0.2 * Math.sin(3 * u + 1))) * z,
+    );
+  }
+  return path
+    .line_to((end + 6) * z, s.height)
+    .close()
+    .build();
 }
 
 /** A layer that's there while `shows`; it fades in and out, with animations off at once. */

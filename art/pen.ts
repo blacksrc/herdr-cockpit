@@ -27,7 +27,11 @@ export function chance(a: number, b = 0): number {
   return s - Math.floor(s);
 }
 
-const num = (v: number): string => String(Math.round(v * 100) / 100 || 0);
+function num(v: number): string {
+  if (!Number.isFinite(v))
+    throw new Error("A drawing has a length or a strength that is no number.");
+  return String(Math.round(v * 100) / 100 || 0);
+}
 
 /** A line through these points: x, y, x, y… */
 export function through(points: readonly number[]): string {
@@ -99,7 +103,7 @@ export class Pen {
 
   /** The color of the shapes that follow. In a part of one color only how much it covers counts. */
   ink(ink: Ink, alpha = 1): this {
-    this.paint = ` fill="${ink}"${alpha < 1 ? ` fill-opacity="${num(alpha)}"` : ""}`;
+    this.paint = ` fill="${ink}"${!(alpha >= 1) ? ` fill-opacity="${num(alpha)}"` : ""}`;
     return this;
   }
 
@@ -128,7 +132,7 @@ export class Pen {
   line(ink: Ink, width: number, d: string, alpha = 1): this {
     const { edge } = this;
     const wide = edge === null ? width : width + edge.width * 2;
-    const see = alpha < 1 ? ` stroke-opacity="${num(alpha)}"` : "";
+    const see = !(alpha >= 1) ? ` stroke-opacity="${num(alpha)}"` : "";
     this.put(
       `<path d="${d}" fill="none" stroke="${edge?.ink ?? ink}"${see} stroke-width="${num(wide)}" stroke-linecap="round" stroke-linejoin="round"/>`,
     );

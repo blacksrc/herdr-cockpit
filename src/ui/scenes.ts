@@ -48,6 +48,7 @@ import { city } from "./looks/city.ts";
 import { hamster } from "./looks/hamster.ts";
 import { race } from "./looks/race.ts";
 import { snake } from "./looks/snake.ts";
+import { train } from "./looks/train.ts";
 import { follow } from "./parts.ts";
 import {
   band,
@@ -803,6 +804,8 @@ export function scene(style: SpeedStyle, s: SceneSpec): NativeElement | null {
       return race(s);
     case "city":
       return city(s);
+    case "train":
+      return train(s);
     default:
       return null;
   }

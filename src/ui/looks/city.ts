@@ -2,12 +2,11 @@
 // go faster with it. A finished request is a firework, and past the speed limit
 // a monster walks through the streets.
 
-import { div, PathBuilder, svg, type Color, type NativeElement } from "gpui-kit";
+import { div, PathBuilder, type Color, type NativeElement } from "gpui-kit";
 import { clamp } from "../../core/format.ts";
-import { FILMS } from "../../core/films.ts";
 import { EVENINGS, firework, HOUSES, PANE, panesOf, street } from "../../core/looks.ts";
 import type { Accent, Pace, SceneLook } from "../../core/scenes.ts";
-import { fileOf, film, roll, shine, type Beat } from "../films.ts";
+import { film, grow, roll, shine, type Beat } from "../films.ts";
 import { follow } from "../parts.ts";
 import {
   band,
@@ -65,7 +64,7 @@ const STARS = [
 
 /** How long a rocket goes up, and how long its stars are to be seen. */
 const RISE_MS = 300;
-const BURST_MS = 1250;
+const BURST_MS = 1200;
 
 const step = (look: SceneLook): number => DRIVES[look.pace];
 
@@ -163,8 +162,7 @@ export function city(s: SceneSpec): NativeElement {
   const fires = (a: Accent): NativeElement[] =>
     firework(a, x).flatMap((r, i) => {
       const color = colors[r.color % colors.length] ?? p.accent;
-      const [k, cell] = [(0.55 + 0.45 * a.size) * (a.first ? 0.15 : 1), FILMS.burst];
-      const grows = { delay: r.at + RISE_MS, duration: 900, easing: "ease-out" } as const;
+      const size = 0.55 + 0.45 * a.size;
       return [
         shine(
           a,
@@ -180,22 +178,18 @@ export function city(s: SceneSpec): NativeElement {
             .bg(mix(color, day ? "#000000" : "#ffffff", 0.4))
             .transition("top", { delay: r.at, duration: RISE_MS, easing: "ease-out" }),
         ),
-        shine(
+        grow(
+          s,
           a,
-          `burst${i}`,
-          { at: r.at + RISE_MS, rise: 40, stay: 160, fall: BURST_MS - 200 },
-          div()
-            .id(`burst${i}-${a.id}`)
-            .absolute()
-            .left((r.x - (cell.width / 2) * k) * z)
-            .top((r.y - (cell.height / 2) * k + (a.first ? 0 : 4)) * z)
-            .w(cell.width * k * z)
-            .h(cell.height * k * z)
-            .transition("left", grows)
-            .transition("top", grows)
-            .transition("width", grows)
-            .transition("height", grows)
-            .child(svg(fileOf("burst", "sparks")).text_color(color).size_full()),
+          {
+            id: `burst${i}`,
+            name: "burst",
+            part: "sparks",
+            color,
+            from: { x: r.x, y: r.y, size: 0.15 * size },
+            to: { x: r.x, y: r.y + 4, size },
+          },
+          { at: r.at + RISE_MS, ms: BURST_MS },
         ),
         shine(
           a,

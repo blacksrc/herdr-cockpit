@@ -21,7 +21,8 @@ export type SpeedStyle =
   | "snake"
   | "hamster"
   | "race"
-  | "city";
+  | "city"
+  | "train";
 
 export interface StyleInfo {
   id: SpeedStyle;
@@ -102,6 +103,12 @@ export const SPEED_STYLES: readonly StyleInfo[] = [
     name: "City",
     about:
       "The lights go on up to your speed, and every finished request is a firework. Past the speed limit a monster walks through the streets.",
+  },
+  {
+    id: "train",
+    name: "Train",
+    about:
+      "More speed, more wagons. A finished request makes them hop, one after the other. Past the speed limit the engine does a wheelie.",
   },
 ];
 

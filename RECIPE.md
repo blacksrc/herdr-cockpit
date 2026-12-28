@@ -124,6 +124,10 @@ item.
     - City: houses at night whose lights are on up to the speed and blink a little, over a
       street with cars that go faster with it; fireworks. Past the limit a monster stands at
       the speed and breathes fire. With nobody at work a few windows are lit;
+    - Train: a steam engine at the speed, with as many wagons behind it as fit (coal, a coach,
+      a tank, crates, a giraffe), over hills and poles that go by. For a request they hop, one
+      after the other. Past the limit the engine is up on its back wheels, and the wagons
+      rattle. With nobody at work it waits at a station;
     - Bar: a plain 10px tape.
 
     The motion has three paces (it's faster from 40% and from 85% of the limit), and stops 8

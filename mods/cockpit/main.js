@@ -2343,6 +2343,11 @@ const SPEED_STYLES = [
 		id: "city",
 		name: "City",
 		about: "The lights go on up to your speed, and every finished request is a firework. Past the speed limit a monster walks through the streets."
+	},
+	{
+		id: "train",
+		name: "Train",
+		about: "More speed, more wagons. A finished request makes them hop, one after the other. Past the speed limit the engine does a wheelie."
 	}
 ];
 function styleInfo(style) {
@@ -2553,7 +2558,7 @@ const LOW = `${BLOCKS}████████`;
 const HIGH = `        ${BLOCKS}`;
 const FOAM = `          ${BLOCKS.slice(2)}`;
 const text$1 = (levels, blocks) => levels.map((l) => blocks.charAt(l)).join("");
-const TAU$1 = Math.PI * 2;
+const TAU = Math.PI * 2;
 const gcd = (a, b) => b === 0 ? a : gcd(b, a % b);
 /** A ring of levels that rolls to the left, `by` columns every `every` frames, seen `columns` wide. */
 function roll$1(ring, by, every, columns) {
@@ -2566,7 +2571,7 @@ function roll$1(ring, by, every, columns) {
 }
 /** A ring of levels, 0 to 8, by how far round it they are. */
 function ringOf(length, height) {
-	return Array.from({ length }, (_, i) => clamp(Math.round(height(TAU$1 * i / length)), 0, 8));
+	return Array.from({ length }, (_, i) => clamp(Math.round(height(TAU * i / length)), 0, 8));
 }
 /** Makes a list of frames once for each width and pace, and keeps it. */
 function kept(make) {
@@ -2615,7 +2620,7 @@ function rollingSea(columns, round, middle, height) {
 		[]
 	];
 	for (let x = 0; x < columns; x++) {
-		const u = TAU$1 * x / 51;
+		const u = TAU * x / 51;
 		const [long, short, back] = [
 			u * 1.4,
 			u * 3.2 + 1.3,
@@ -2632,7 +2637,7 @@ function rollingSea(columns, round, middle, height) {
 		foam: []
 	};
 	for (let k = 0; k < round; k++) {
-		const t = TAU$1 * k / round;
+		const t = TAU * k / round;
 		const [c1, s1, c2, s2] = [
 			Math.cos(t),
 			Math.sin(t),
@@ -2674,7 +2679,7 @@ const seaEnd = kept((columns, pace) => {
 	const top = seaMiddle(SEA_ENERGY[pace]) + 1.6 * (1 + 2 * SEA_ENERGY[pace]);
 	const frames = [];
 	for (let k = 0; k < round; k++) {
-		const t = TAU$1 * k / round;
+		const t = TAU * k / round;
 		const high = top * (1 + .05 * Math.cos(t));
 		const at = (x) => high * lastWaveAt((x + .5 - .5 * Math.sin(t)) / columns);
 		frames.push(Array.from({ length: columns }, (_, x) => clamp(Math.round(at(x)), 0, 16)));
@@ -3016,7 +3021,7 @@ function waveTop(layer, pace) {
 function waveAt(layer, x, pace) {
 	const { under, height, length } = WAVES[layer];
 	const by = pace === "calm" ? .6 : WAVES_BY[pace];
-	const a = TAU$1 * x / length;
+	const a = TAU * x / length;
 	return under * (pace === "calm" ? .6 : 1) + height * by * (Math.sin(a) + .35 * Math.sin(a / .43));
 }
 /**
@@ -11595,6 +11600,74 @@ const FILMS = {
 			face: "own"
 		}
 	},
+	engine: {
+		width: 52,
+		height: 30,
+		x: 51,
+		y: 28,
+		poses: 8,
+		parts: {
+			skin: "tint",
+			iron: "tint",
+			brass: "own"
+		}
+	},
+	"engine-up": {
+		width: 56,
+		height: 37,
+		x: 55,
+		y: 33,
+		poses: 16,
+		parts: {
+			skin: "tint",
+			iron: "tint",
+			brass: "own"
+		}
+	},
+	wagon: {
+		width: 38,
+		height: 34,
+		x: 17,
+		y: 33,
+		poses: 5,
+		parts: {
+			skin: "tint",
+			iron: "tint",
+			load: "own"
+		}
+	},
+	wheels: {
+		width: 26,
+		height: 8,
+		x: 13,
+		y: 7,
+		poses: 8,
+		parts: { iron: "own" }
+	},
+	smoke: {
+		width: 190,
+		height: 26,
+		x: 184,
+		y: 15,
+		poses: 4,
+		parts: { clouds: "tint" }
+	},
+	sparks: {
+		width: 54,
+		height: 18,
+		x: 52,
+		y: 17,
+		poses: 8,
+		parts: { fire: "own" }
+	},
+	station: {
+		width: 44,
+		height: 26,
+		x: 22,
+		y: 24,
+		poses: 1,
+		parts: { house: "own" }
+	},
 	zz: {
 		width: 14,
 		height: 14,
@@ -11675,7 +11748,7 @@ function softly(s, id, x, color, strength) {
 function veil(s, x, strength = "b0") {
 	const { width: w, height: h, p } = s;
 	const soft = SOFT * h / SIZE.band;
-	return follow(div$1().id("veil").absolute().top(0).left(x - soft).w(w + soft).h(h).child(fade(over(s.behind, p.hover), "00", strength, 0, soft / (w + soft))), "left", p);
+	return follow(div$1().id(`${s.id}-veil`).absolute().top(0).left(x - soft).w(w + soft).h(h).child(fade(over(s.behind, p.hover), "00", strength, 0, soft / (w + soft))), "left", p);
 }
 /** How far along the scale the picture has to be drawn: a glide back still shows what's beyond the speed. */
 function reachOf(s) {
@@ -11688,6 +11761,19 @@ function round(path, x, y, across, down = across) {
 /** Adds a box to a path. */
 function block(path, x, y, width, height) {
 	return path.move_to(x, y).line_to(x + width, y).line_to(x + width, y + height).line_to(x, y + height).close();
+}
+/** After how many px hills come round again. */
+const HILLS = 240;
+/** Hills from one end to the other, and one round more; `size` px high at most, and `late` tells them apart. */
+function hills(s, base, size, late) {
+	const z = s.height / SIZE.band;
+	const end = s.width / z + 240;
+	let path = PathBuilder.fill().move_to(0, s.height);
+	for (let x = 0; x <= end + 6; x += 6) {
+		const u = 2 * Math.PI * x / 240 + late;
+		path = path.line_to(x * z, (base - size * (.5 + .3 * Math.sin(u) + .2 * Math.sin(3 * u + 1))) * z);
+	}
+	return path.line_to((end + 6) * z, s.height).close().build();
 }
 /** A layer that's there while `shows`; it fades in and out, with animations off at once. */
 function layer(s, id, shows) {
@@ -11758,6 +11844,19 @@ function roll(s, { id, period, beat, step, to = "left" }, picture) {
 	});
 }
 /**
+* Takes what's in it from one place to the next, px to the right and down, at
+* the look's pace; still, it stays at the first one. Spaces push it to the
+* right as in a film, and lines push it down.
+*/
+function wander(s, look, { places, beat, grain = 1 }, el) {
+	const unit = grain * s.height / SIZE.band;
+	const xs = places.map(([x]) => Math.round(x / grain));
+	const ys = places.map(([, y]) => Math.round(y / grain));
+	const [left, top] = [Math.min(...xs), Math.min(...ys)];
+	const down = div$1().flex_none().w(1);
+	return v_flex().absolute().left(left * unit).top((top - 1) * unit).child(look.moves ? down.font_family(MONO).text_size(1).line_height(`${unit}px`).whitespace_nowrap().frames(ys.map((y) => `${"\n".repeat(y - top)} `), beat[look.pace]) : down.h(((ys[0] ?? 0) - top + 1) * unit)).child(h_flex().child(push(look, beat, unit, xs.map((x) => x - left))).child(div$1().relative().flex_none().w(1).h(1).child(el)));
+}
+/**
 * What an accent shows for a moment. Herdr doesn't draw what's in a box that
 * can't be seen, nor move it: so the outer box falls, and the inner one rises.
 * A motion belongs to its element's id, so both need one of their own.
@@ -11772,9 +11871,39 @@ function shine(a, id, { at, rise, stay = 0, fall }, el) {
 		duration: rise
 	}).child(el));
 }
+/** Lets something jump for an accent: one box goes up, and the one in it down again. */
+function leap(a, id, { at, ms, high }, el) {
+	const box = (part, top) => div$1().id(`${id}-${a.id}-${part}`).absolute().left(0).top(a.first ? 0 : top).size_full();
+	return box("up", -high).transition("top", {
+		delay: at,
+		duration: ms,
+		easing: "ease-out"
+	}).child(box("down", high).transition("top", {
+		delay: at + ms,
+		duration: ms,
+		easing: "ease-in"
+	}).child(el));
+}
+/** A drawing of one pose and one color that grows for an accent, and is gone: smoke, or a firework. */
+function grow(s, a, spec, { at, ms, rise = 40, stay = 160 }) {
+	const z = s.height / SIZE.band;
+	const f = FILMS[spec.name];
+	const { x, y, size } = a.first ? spec.from : spec.to;
+	const grows = {
+		delay: at,
+		duration: ms,
+		easing: "ease-out"
+	};
+	return shine(a, spec.id, {
+		at,
+		rise,
+		stay,
+		fall: Math.max(0, ms - rise - stay)
+	}, div$1().id(`${spec.id}-${a.id}`).absolute().left((x - f.x * size) * z).top((y - f.y * size) * z).w(f.width * size * z).h(f.height * size * z).transition("left", grows).transition("top", grows).transition("width", grows).transition("height", grows).child(svg(fileOf(spec.name, spec.part)).text_color(spec.color).size_full()));
+}
 
 // src/ui/looks/city.ts
-const beat$3 = [
+const beat$4 = [
 	80,
 	60,
 	45
@@ -11835,6 +11964,7 @@ const STARS = [
 ];
 /** How long a rocket goes up, and how long its stars are to be seen. */
 const RISE_MS = 300;
+const BURST_MS = 1200;
 const step = (look) => DRIVES[look.pace];
 function city(s) {
 	const { width: w, height: h, p, state } = s;
@@ -11897,7 +12027,7 @@ function city(s) {
 		return roll(s, {
 			id: `lane-${to}`,
 			period: TRAFFIC,
-			beat: beat$3,
+			beat: beat$4,
 			step,
 			to
 		}, () => window.paint_path(lane, lights).w(w + TRAFFIC * z).h(h));
@@ -11905,12 +12035,7 @@ function city(s) {
 	const colors = level === "ok" ? party(p) : [tint(p, level), mix(p.warn, "#ffffff", .25)];
 	const fires = (a) => firework(a, x).flatMap((r, i) => {
 		const color = colors[r.color % colors.length] ?? p.accent;
-		const [k, cell] = [(.55 + .45 * a.size) * (a.first ? .15 : 1), FILMS.burst];
-		const grows = {
-			delay: r.at + RISE_MS,
-			duration: 900,
-			easing: "ease-out"
-		};
+		const size = .55 + .45 * a.size;
 		return [
 			shine(a, `rocket${i}`, {
 				at: r.at,
@@ -11922,12 +12047,25 @@ function city(s) {
 				duration: RISE_MS,
 				easing: "ease-out"
 			})),
-			shine(a, `burst${i}`, {
+			grow(s, a, {
+				id: `burst${i}`,
+				name: "burst",
+				part: "sparks",
+				color,
+				from: {
+					x: r.x,
+					y: r.y,
+					size: .15 * size
+				},
+				to: {
+					x: r.x,
+					y: r.y + 4,
+					size
+				}
+			}, {
 				at: r.at + RISE_MS,
-				rise: 40,
-				stay: 160,
-				fall: 1050
-			}, div$1().id(`burst${i}-${a.id}`).absolute().left((r.x - cell.width / 2 * k) * z).top((r.y - cell.height / 2 * k + (a.first ? 0 : 4)) * z).w(cell.width * k * z).h(cell.height * k * z).transition("left", grows).transition("top", grows).transition("width", grows).transition("height", grows).child(svg(fileOf("burst", "sparks")).text_color(color).size_full())),
+				ms: BURST_MS
+			}),
 			shine(a, `flash${i}`, {
 				at: r.at + RISE_MS - 20,
 				rise: 40,
@@ -11939,7 +12077,7 @@ function city(s) {
 	const rises = div$1().id("monster-rises").absolute().left(0).top(comes ? 0 : h + z).size_full().children(state.layers.some((look) => look?.level === "crit") ? [film(s, "monster", {
 		x: 0,
 		y: 35,
-		beat: beat$3,
+		beat: beat$4,
 		order: Array.from({ length: 30 }, (_, i) => Math.floor(i / 3)),
 		tint: () => p.crit
 	}), ...state.accents.map((a) => shine(a, "breath", {
@@ -11952,7 +12090,7 @@ function city(s) {
 		x: 13,
 		y: 8.2,
 		size: .85,
-		beat: beat$3
+		beat: beat$4
 	})))] : []);
 	const monster = follow(div$1().id("monster").absolute().top(0).left(clamp(x - 24, 22, wide - 24) * z).w(z).h(h).child(p.glide > 0 ? rises.transition("top", {
 		duration: 420,
@@ -11985,7 +12123,7 @@ function city(s) {
 }
 
 // src/ui/looks/hamster.ts
-const beat$2 = [
+const beat$3 = [
 	80,
 	60,
 	45
@@ -12075,7 +12213,7 @@ function hamster(s) {
 			look,
 			x,
 			y,
-			beat: beat$2,
+			beat: beat$3,
 			order: flicker.map((_, j) => flicker[(j + i * 5) % flicker.length] ?? 0),
 			tint: () => color
 		}).opacity(awake ? lit(x) : 0);
@@ -12120,23 +12258,20 @@ function hamster(s) {
 		layer(s, "awake", awake).children(layers(s, "wheel", (look) => [film(s, look.level === "crit" ? "hamster-rides" : "hamster-runs", {
 			look,
 			...HUB,
-			beat: beat$2,
+			beat: beat$3,
 			tint: wheel
 		})]))
 	]);
 }
 
 // src/ui/looks/race.ts
-const beat$1 = [
+const beat$2 = [
 	80,
 	60,
 	45
 ];
-const TAU = Math.PI * 2;
 /** Where the ground is, px from the top. */
-const GROUND = 33;
-/** After how many px the scenery comes round again. */
-const ROUND = 240;
+const GHILLS = 33;
 const WAYS = {
 	snail: {
 		ground: 1,
@@ -12198,21 +12333,10 @@ const STONE = {
 	to: -118,
 	ms: 1200
 };
-/** Hills from one end to the other, and one round more; `size` px high at most. */
-function hills(s, base, size, late) {
-	const z = s.height / SIZE.band;
-	const end = s.width / z + ROUND;
-	let path = PathBuilder.fill().move_to(0, s.height);
-	for (let x = 0; x <= end + 6; x += 6) {
-		const u = TAU * x / ROUND + late;
-		path = path.line_to(x * z, (base - size * (.5 + .3 * Math.sin(u) + .2 * Math.sin(3 * u + 1))) * z);
-	}
-	return path.line_to((end + 6) * z, s.height).close().build();
-}
 function grass(s) {
 	const z = s.height / SIZE.band;
 	let path = PathBuilder.fill();
-	for (let from = 0; from < s.width / z + ROUND; from += ROUND) for (const [x, size] of TUFTS) {
+	for (let from = 0; from < s.width / z + 240; from += 240) for (const [x, size] of TUFTS) {
 		const at = (dx, dy) => [(from + x + dx * size) * z, (34 + dy * size) * z];
 		path = path.move_to(...at(-3.4, 0)).line_to(...at(-4.6, -4)).line_to(...at(-1.4, -1.6)).line_to(...at(0, -6)).line_to(...at(1.4, -1.6)).line_to(...at(4.6, -4)).line_to(...at(3.4, 0)).close();
 	}
@@ -12231,23 +12355,10 @@ function race(s) {
 	const cloud = mix(ground, p.foreground, isLight(p) ? .35 : .85);
 	const scenery = (id, path, strength, speed) => roll(s, {
 		id,
-		period: ROUND,
-		beat: beat$1,
+		period: 240,
+		beat: beat$2,
 		step: (look) => wayOf(look)[speed]
-	}, (look) => window.paint_path(path, alpha(tint(p, look.level), strength)).w(w + ROUND * z).h(h));
-	/** Up for an accent, and down again: one box goes up, and the one in it down. */
-	const jumping = (inner, a) => {
-		const high = WAYS[running].jump * (.6 + .4 * a.size) * z;
-		return box(`jump-${a.id}`).top(a.first ? 0 : -high).transition("top", {
-			delay: JUMPS_AT,
-			duration: JUMP_MS,
-			easing: "ease-out"
-		}).child(box(`land-${a.id}`).top(a.first ? 0 : high).transition("top", {
-			delay: 500,
-			duration: JUMP_MS,
-			easing: "ease-in"
-		}).child(inner));
-	};
+	}, (look) => window.paint_path(path, alpha(tint(p, look.level), strength)).w(w + 240 * z).h(h));
 	const stone = (a) => shine(a, "stone", {
 		at: 0,
 		rise: 120,
@@ -12258,7 +12369,7 @@ function race(s) {
 		easing: "linear"
 	}).child(film(s, "stone", {
 		x: 0,
-		y: GROUND,
+		y: GHILLS,
 		size: .85 + .3 * a.size
 	})));
 	/** A cloud of smoke when another one takes over: it comes with the one that leaves, and grows. */
@@ -12290,19 +12401,26 @@ function race(s) {
 		const el = film(s, "dust", {
 			look,
 			x: -tail,
-			y: GROUND,
-			beat: beat$1,
+			y: GHILLS,
+			beat: beat$2,
 			tint: () => cloud
 		});
 		return dust > 0 ? [el.opacity(dust)] : [];
-	})).children(running === "rocket" ? [] : state.accents.map(stone)).child(state.accents.reduce(jumping, box("runs").top(0).children(layers(s, "runner", (look) => [film(s, look.runner ?? "snail", {
+	})).children(running === "rocket" ? [] : state.accents.map(stone)).child(state.accents.reduce((inner, a) => {
+		const high = WAYS[running].jump * (.6 + .4 * a.size) * z;
+		return leap(a, "jump", {
+			at: JUMPS_AT,
+			ms: JUMP_MS,
+			high
+		}, inner);
+	}, box("runs").top(0).children(layers(s, "runner", (look) => [film(s, look.runner ?? "snail", {
 		look,
 		x: 0,
-		y: GROUND,
-		beat: beat$1,
+		y: GHILLS,
+		beat: beat$2,
 		tint: (level) => tint(p, level)
 	})])))).children(p.glide > 0 ? smoke : []), "left", p);
-	const line = (id, el) => div$1().id(id).absolute().left(0).top(GROUND * z).w(w).h(h - GROUND * z).child(el);
+	const line = (id, el) => div$1().id(id).absolute().left(0).top(GHILLS * z).w(w).h(h - GHILLS * z).child(el);
 	return band(s, [
 		...scenery("far", hills(s, 34, 22, 0), "4d", "far"),
 		...scenery("near", hills(s, 35, 11, 2), "4d", "near"),
@@ -12311,7 +12429,7 @@ function race(s) {
 		line("ground", div$1().size_full().bg(alpha(p.foreground, "24"))),
 		layer(s, "asleep", !awake).child(film(s, "shell", {
 			x: 22,
-			y: GROUND,
+			y: GHILLS,
 			tint: () => p.accent
 		})).child(film(s, "zz", {
 			x: 34,
@@ -12323,7 +12441,7 @@ function race(s) {
 }
 
 // src/ui/looks/snake.ts
-const beat = [
+const beat$1 = [
 	80,
 	60,
 	45
@@ -12380,7 +12498,7 @@ function snake(s) {
 		look,
 		x,
 		y: 18,
-		beat,
+		beat: beat$1,
 		order: Array.from({ length: 10 }, (_, i) => (i + 12 - late) % 10),
 		tint: () => near ? light : dark
 	});
@@ -12423,32 +12541,32 @@ function snake(s) {
 	const ahead = div$1().absolute().top(0).left(14 * z).w(w).h(h).overflow_hidden().children(roll(s, {
 		id: "dots",
 		period: DOTS,
-		beat,
+		beat: beat$1,
 		step: () => LONG / SNAKE_WAVE.poses
 	}, () => window.paint_path(dots.build(), alpha(p.foreground, "4d")).w(w + DOTS * z).h(h))).child(div$1().absolute().top(0).left(0).w(DOTS * z).h(h).child(fade(over(s.behind, p.hover), "ff", "00")));
 	const body = follow(div$1().id("snake").absolute().top(0).left(head * z).w(z).h(h).child(ahead).children(whenDragon("far-wing", (look) => [wing(look, "far", -28, 2, false)])).children(back.map((x) => film(s, "snake-body", {
 		id: `body${x}`,
 		x,
 		y: 0,
-		beat,
+		beat: beat$1,
 		tint: skin
 	}))).child(film(s, "snake-neck", {
 		x: 0,
 		y: 0,
-		beat,
+		beat: beat$1,
 		tint: skin
 	})).children(whenDragon("spikes", (look) => [...back.map((x) => film(s, "dragon-back", {
 		id: `back${x}`,
 		look,
 		x,
 		y: 0,
-		beat,
+		beat: beat$1,
 		tint: () => dark
 	})), film(s, "dragon-neck", {
 		look,
 		x: 0,
 		y: 0,
-		beat,
+		beat: beat$1,
 		tint: () => dark
 	})])).children(state.accents.flatMap(meal)).children(whenDragon("dragon", (look) => [
 		wing(look, "near", -35, 0, true),
@@ -12456,7 +12574,7 @@ function snake(s) {
 			look,
 			x: 10,
 			y: 22,
-			beat
+			beat: beat$1
 		}),
 		film(s, "dragon-horns", {
 			look,
@@ -12467,7 +12585,7 @@ function snake(s) {
 	])).child(film(s, "snake-head", {
 		x: 0,
 		y: MIDDLE,
-		beat,
+		beat: beat$1,
 		order: TONGUE$1,
 		tint: skin
 	})).children(state.accents.flatMap(bite)), "left", p);
@@ -12480,6 +12598,184 @@ function snake(s) {
 		y: 17,
 		tint: () => p.muted
 	})), layer(s, "awake", awake).child(body)]);
+}
+
+// src/ui/looks/train.ts
+const beat = [
+	80,
+	60,
+	45
+];
+/** Where the rail is, px from the top. */
+const RAIL = 33;
+/** The way beside it comes round again after so many px, and goes by as fast as the wheels turn: px a tick. */
+const WAY = {
+	period: 96,
+	step: 4
+};
+/** From the engine's nose to the middle of the first wagon, from there to the next, and half of one. */
+const WAGONS = {
+	first: 65,
+	apart: 34,
+	half: 20
+};
+/** In the station its nose is here. */
+const HOME = 56;
+/** How high the wagons hop, px, how long up or down, and how much later than the one before, ms. */
+const HOP = {
+	high: 6,
+	ms: 150,
+	later: 100
+};
+const up = (look) => look.level === "crit";
+/** Coal first, and then the others in turn. */
+const kindOf = (k) => k === 0 ? 0 : 1 + (k - 1) % 4;
+/** Past the speed limit the wagons rattle, each a little later than the one before. */
+const rattle = (k) => Array.from({ length: 8 }, (_, i) => [0, -1.8 * Math.abs(Math.sin(Math.PI * (i + 3 * k) / 8))]);
+/** Sleepers under the rail, and beside it poles with a wire. */
+function way(s) {
+	const z = s.height / SIZE.band;
+	let path = PathBuilder.fill();
+	for (let from = 0; from < s.width / z + WAY.period; from += WAY.period) {
+		for (let x = from; x < from + WAY.period; x += 12) path = block(path, x * z, 34.4 * z, 6 * z, 1.6 * z);
+		const pole = from + 40;
+		path = block(path, pole * z, 9 * z, 1.4 * z, 24 * z);
+		path = block(path, (pole - 3.3) * z, 11.4 * z, 8 * z, 1.2 * z);
+		const wire = Array.from({ length: 13 }, (_, i) => {
+			const u = i / 12;
+			return [(pole + WAY.period * u) * z, (11.4 + 16 * u * (1 - u)) * z];
+		});
+		for (const [i, [x, y]] of wire.entries()) path = i === 0 ? path.move_to(x, y) : path.line_to(x, y);
+		for (const [x, y] of wire.toReversed()) path = path.line_to(x, y + .7 * z);
+		path = path.close();
+	}
+	return path.build();
+}
+function train(s) {
+	const { width: w, height: h, p, state } = s;
+	const z = h / SIZE.band;
+	const wide = w / z;
+	const awake = s.energy > 0;
+	/** The engine's nose. */
+	const x = clamp(wide * s.fraction, HOME, wide - 4);
+	const day = isLight(p);
+	const cloud = mix(over(s.behind, p.hover), p.foreground, day ? .45 : .9);
+	const light = day ? p.warn : "#ffe8aa";
+	const scenery = (id, path, strength, period, by) => roll(s, {
+		id,
+		period,
+		beat,
+		step: () => by
+	}, (look) => window.paint_path(path, alpha(tint(p, look.level), strength)).w(w + period * z).h(h));
+	const end = Math.max(x, wide * reachOf(s));
+	const count = Math.ceil((end - WAGONS.first + WAGONS.half) / WAGONS.apart);
+	const colors = (look, lighter = 0) => (_, part) => {
+		const c = tint(p, look.level);
+		return part === "iron" ? mix(c, "#181d24", .5) : mix(c, "#ffffff", lighter);
+	};
+	const wagon = (look, k) => {
+		const kind = kindOf(k);
+		const at = {
+			look,
+			x: 0,
+			y: RAIL
+		};
+		const parts = div$1().children([film(s, "wagon", {
+			...at,
+			order: [kind],
+			tint: colors(look, kind === 2 ? .25 : 0)
+		}), film(s, "wheels", {
+			...at,
+			beat
+		})]);
+		const hops = state.accents.reduce((inner, a) => leap(a, `wagon${k}`, {
+			at: 80 + HOP.later * k,
+			ms: HOP.ms,
+			high: HOP.high * (.5 + .5 * a.size) * z
+		}, inner), up(look) ? wander(s, look, {
+			places: rattle(k),
+			beat,
+			grain: .5
+		}, parts) : parts);
+		return div$1().absolute().top(0).left(-(WAGONS.first + WAGONS.apart * k) * z).w(z).h(h).child(hops);
+	};
+	const engine = (look) => state.accents.reduce((inner, a) => leap(a, "engine", {
+		at: 0,
+		ms: 125,
+		high: 3 * z
+	}, inner), film(s, up(look) ? "engine-up" : "engine", {
+		look,
+		x: 0,
+		y: RAIL,
+		beat,
+		tint: colors(look)
+	}));
+	/** The light of its lamp, on the way ahead. */
+	const beam = (look) => {
+		const [from, near, far] = up(look) ? [
+			-7.8,
+			[12.4, 14.8],
+			[-6.7, 16.3]
+		] : [
+			-5,
+			[18, 20.4],
+			[8, 31]
+		];
+		return div$1().absolute().top(0).left(from * z).w(55 * z).h(h).child(painted(PathBuilder.fill().move_to(0, near[0] * z).line_to(55 * z, far[0] * z).line_to(55 * z, far[1] * z).line_to(0, near[1] * z).close().build(), Background.linear_gradient(90, Background.stop(alpha(light, "70"), 0), Background.stop(alpha(light, "00"), 1))));
+	};
+	const whole = follow(div$1().id("train").absolute().top(0).left(x * z).w(z).h(h).child(layer(s, "steam", awake).children(layers(s, "smoke", (look) => [beam(look), film(s, "smoke", {
+		look,
+		x: up(look) ? -18.5 : -14,
+		y: up(look) ? 4.6 : 7.6,
+		beat,
+		tint: () => cloud
+	})])).children(state.accents.map((a) => grow(s, a, {
+		id: "puff",
+		name: "puff",
+		part: "smoke",
+		color: cloud,
+		from: {
+			x: -14,
+			y: 7,
+			size: .12
+		},
+		to: {
+			x: -34,
+			y: 5,
+			size: .4 + .3 * a.size
+		}
+	}, {
+		at: 0,
+		ms: 900,
+		stay: 300
+	})))).children(layers(s, "wagons", (look) => [
+		...Array.from({ length: Math.max(0, count) }, (_, k) => wagon(look, k)),
+		engine(look),
+		...up(look) ? [film(s, "sparks", {
+			look,
+			x: -40,
+			y: RAIL,
+			beat
+		})] : []
+	])), "left", p);
+	const rail = (el) => el.absolute().left(0).top(RAIL * z).w(w).h(1.2 * z);
+	return band(s, [
+		...scenery("far", hills(s, 34, 20, 1), "38", 240, 1),
+		...scenery("near", hills(s, 35, 10, 3), "38", 240, 2),
+		...scenery("track", way(s), "66", WAY.period, WAY.step),
+		veil(s, awake ? (x + 8) * z : 0),
+		rail(div$1()).bg(alpha(p.foreground, "38")),
+		...layers(s, "rail", (look) => [rail(div$1()).child(softly(s, "rail-lit", (x + 6) * z, tint(p, look.level), "e6"))]),
+		layer(s, "asleep", !awake).child(film(s, "station", {
+			x: 92,
+			y: RAIL
+		})).child(film(s, "zz", {
+			x: 46,
+			y: 12,
+			tint: () => p.muted
+		})),
+		whole
+	]);
 }
 
 // src/ui/scenes.ts
@@ -12926,6 +13222,7 @@ function scene(style, s) {
 		case "hamster": return hamster(s);
 		case "race": return race(s);
 		case "city": return city(s);
+		case "train": return train(s);
 		default: return null;
 	}
 }

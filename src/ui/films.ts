@@ -5,7 +5,7 @@
 // plays at the same rate stays in step, and is drawn at the same moments.
 
 import { div, image, svg, type Color, type NativeElement } from "gpui-kit";
-import { h_flex } from "gpui-base";
+import { h_flex, v_flex } from "gpui-base";
 import { filmFile, FILMS, type Film, type FilmName } from "../core/films.ts";
 import type { Level } from "../core/model.ts";
 import type { Accent, Pace, SceneLook } from "../core/scenes.ts";
@@ -155,6 +155,58 @@ export function roll(
   });
 }
 
+export type Place = readonly [x: number, y: number];
+
+/**
+ * Takes what's in it from one place to the next, px to the right and down, at
+ * the look's pace; still, it stays at the first one. Spaces push it to the
+ * right as in a film, and lines push it down.
+ */
+export function wander(
+  s: SceneSpec,
+  look: SceneLook,
+  { places, beat, grain = 1 }: { places: readonly Place[]; beat: Beat; grain?: number },
+  el: NativeElement,
+): NativeElement {
+  const unit = (grain * s.height) / SIZE.band;
+  const xs = places.map(([x]) => Math.round(x / grain));
+  const ys = places.map(([, y]) => Math.round(y / grain));
+  const [left, top] = [Math.min(...xs), Math.min(...ys)];
+  const down = div().flex_none().w(1);
+  return (
+    v_flex()
+      .absolute()
+      .left(left * unit)
+      // A text without a line break is one line high too.
+      .top((top - 1) * unit)
+      .child(
+        look.moves
+          ? down
+              .font_family(MONO)
+              .text_size(1)
+              .line_height(`${unit}px`)
+              .whitespace_nowrap()
+              .frames(
+                ys.map((y) => `${"\n".repeat(y - top)} `),
+                beat[look.pace],
+              )
+          : down.h(((ys[0] ?? 0) - top + 1) * unit),
+      )
+      .child(
+        h_flex()
+          .child(
+            push(
+              look,
+              beat,
+              unit,
+              xs.map((x) => x - left),
+            ),
+          )
+          .child(div().relative().flex_none().w(1).h(1).child(el)),
+      )
+  );
+}
+
 /** When something shows for a moment, ms from the start: it rises and falls again. */
 export interface Moment {
   at: number;
@@ -185,4 +237,64 @@ export function shine(
         .transition("opacity", { delay: at, duration: rise })
         .child(el),
     );
+}
+
+/** Lets something jump for an accent: one box goes up, and the one in it down again. */
+export function leap(
+  a: Accent,
+  id: string,
+  { at, ms, high }: { at: number; ms: number; high: number },
+  el: NativeElement,
+): NativeElement {
+  const box = (part: string, top: number) =>
+    div()
+      .id(`${id}-${a.id}-${part}`)
+      .absolute()
+      .left(0)
+      .top(a.first ? 0 : top)
+      .size_full();
+  return box("up", -high)
+    .transition("top", { delay: at, duration: ms, easing: "ease-out" })
+    .child(
+      box("down", high)
+        .transition("top", { delay: at + ms, duration: ms, easing: "ease-in" })
+        .child(el),
+    );
+}
+
+/** Where a drawing is, and how large: px in a picture 36 px high. */
+export interface Spot {
+  x: number;
+  y: number;
+  size: number;
+}
+
+/** A drawing of one pose and one color that grows for an accent, and is gone: smoke, or a firework. */
+export function grow(
+  s: SceneSpec,
+  a: Accent,
+  spec: { id: string; name: FilmName; part: string; color: Color; from: Spot; to: Spot },
+  { at, ms, rise = 40, stay = 160 }: { at: number; ms: number; rise?: number; stay?: number },
+): NativeElement {
+  const z = s.height / SIZE.band;
+  const f: Film = FILMS[spec.name];
+  const { x, y, size } = a.first ? spec.from : spec.to;
+  const grows = { delay: at, duration: ms, easing: "ease-out" } as const;
+  return shine(
+    a,
+    spec.id,
+    { at, rise, stay, fall: Math.max(0, ms - rise - stay) },
+    div()
+      .id(`${spec.id}-${a.id}`)
+      .absolute()
+      .left((x - f.x * size) * z)
+      .top((y - f.y * size) * z)
+      .w(f.width * size * z)
+      .h(f.height * size * z)
+      .transition("left", grows)
+      .transition("top", grows)
+      .transition("width", grows)
+      .transition("height", grows)
+      .child(svg(fileOf(spec.name, spec.part)).text_color(spec.color).size_full()),
+  );
 }

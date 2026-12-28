@@ -128,6 +128,37 @@ export const FILMS = {
     poses: 10,
     parts: { skin: "tint", face: "own" },
   },
+  // The Train look's engine with its nose at 0, 0, on the rail and up on its back wheels.
+  engine: {
+    width: 52,
+    height: 30,
+    x: 51,
+    y: 28,
+    poses: 8,
+    parts: { skin: "tint", iron: "tint", brass: "own" },
+  },
+  "engine-up": {
+    width: 56,
+    height: 37,
+    x: 55,
+    y: 33,
+    poses: 16,
+    parts: { skin: "tint", iron: "tint", brass: "own" },
+  },
+  // Coal, a coach, a tank, crates and a giraffe, with 0, 0 between the wheels.
+  wagon: {
+    width: 38,
+    height: 34,
+    x: 17,
+    y: 33,
+    poses: 5,
+    parts: { skin: "tint", iron: "tint", load: "own" },
+  },
+  wheels: { width: 26, height: 8, x: 13, y: 7, poses: 8, parts: { iron: "own" } },
+  // From the chimney back, over the wagons.
+  smoke: { width: 190, height: 26, x: 184, y: 15, poses: 4, parts: { clouds: "tint" } },
+  sparks: { width: 54, height: 18, x: 52, y: 17, poses: 8, parts: { fire: "own" } },
+  station: { width: 44, height: 26, x: 22, y: 24, poses: 1, parts: { house: "own" } },
   zz: { width: 14, height: 14, x: 1, y: 12, poses: 1, parts: { letters: "tint" } },
 } as const satisfies Record<string, Film>;
 

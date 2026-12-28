@@ -6,18 +6,25 @@ import { div, PathBuilder, svg, type NativeElement, type Path } from "gpui-kit";
 import { clamp } from "../../core/format.ts";
 import { FILMS } from "../../core/films.ts";
 import type { Accent, Runner, SceneLook } from "../../core/scenes.ts";
-import { fileOf, film, roll, shine, type Beat } from "../films.ts";
+import { fileOf, film, leap, roll, shine, type Beat } from "../films.ts";
 import { follow } from "../parts.ts";
-import { band, layer, layers, softly, tint, veil, type SceneSpec } from "../scene-parts.ts";
+import {
+  band,
+  hills,
+  HILLS,
+  layer,
+  layers,
+  softly,
+  tint,
+  veil,
+  type SceneSpec,
+} from "../scene-parts.ts";
 import { alpha, isLight, mix, over } from "../theme.ts";
 import { SIZE } from "../tokens.ts";
 
 const beat: Beat = [80, 60, 45];
-const TAU = Math.PI * 2;
 /** Where the ground is, px from the top. */
-const GROUND = 33;
-/** After how many px the scenery comes round again. */
-const ROUND = 240;
+const GHILLS = 33;
 
 interface Way {
   /** How many px a tick the ground, the hills and the ones far away go by. */
@@ -56,31 +63,13 @@ const JUMP_MS = 270;
 /** The stone comes from this far ahead of the speed, and goes on past it. */
 const STONE = { from: 62, to: -118, ms: 1200 } as const;
 
-/** Hills from one end to the other, and one round more; `size` px high at most. */
-function hills(s: SceneSpec, base: number, size: number, late: number): Path {
-  const z = s.height / SIZE.band;
-  const end = s.width / z + ROUND;
-  let path = PathBuilder.fill().move_to(0, s.height);
-  for (let x = 0; x <= end + 6; x += 6) {
-    const u = (TAU * x) / ROUND + late;
-    path = path.line_to(
-      x * z,
-      (base - size * (0.5 + 0.3 * Math.sin(u) + 0.2 * Math.sin(3 * u + 1))) * z,
-    );
-  }
-  return path
-    .line_to((end + 6) * z, s.height)
-    .close()
-    .build();
-}
-
 function grass(s: SceneSpec): Path {
   const z = s.height / SIZE.band;
   let path = PathBuilder.fill();
-  for (let from = 0; from < s.width / z + ROUND; from += ROUND)
+  for (let from = 0; from < s.width / z + HILLS; from += HILLS)
     for (const [x, size] of TUFTS) {
       const at = (dx: number, dy: number) =>
-        [(from + x + dx * size) * z, (GROUND + 1 + dy * size) * z] as const;
+        [(from + x + dx * size) * z, (GHILLS + 1 + dy * size) * z] as const;
       path = path
         .move_to(...at(-3.4, 0))
         .line_to(...at(-4.6, -4))
@@ -108,25 +97,12 @@ export function race(s: SceneSpec): NativeElement {
   const cloud = mix(ground, p.foreground, isLight(p) ? 0.35 : 0.85);
 
   const scenery = (id: string, path: Path, strength: string, speed: "ground" | "near" | "far") =>
-    roll(s, { id, period: ROUND, beat, step: (look) => wayOf(look)[speed] }, (look) =>
+    roll(s, { id, period: HILLS, beat, step: (look) => wayOf(look)[speed] }, (look) =>
       window
         .paint_path(path, alpha(tint(p, look.level), strength))
-        .w(w + ROUND * z)
+        .w(w + HILLS * z)
         .h(h),
     );
-  /** Up for an accent, and down again: one box goes up, and the one in it down. */
-  const jumping = (inner: NativeElement, a: Accent): NativeElement => {
-    const high = WAYS[running].jump * (0.6 + 0.4 * a.size) * z;
-    return box(`jump-${a.id}`)
-      .top(a.first ? 0 : -high)
-      .transition("top", { delay: JUMPS_AT, duration: JUMP_MS, easing: "ease-out" })
-      .child(
-        box(`land-${a.id}`)
-          .top(a.first ? 0 : high)
-          .transition("top", { delay: JUMPS_AT + JUMP_MS, duration: JUMP_MS, easing: "ease-in" })
-          .child(inner),
-      );
-  };
   const stone = (a: Accent): NativeElement =>
     shine(
       a,
@@ -139,7 +115,7 @@ export function race(s: SceneSpec): NativeElement {
         .left((a.first ? STONE.from : STONE.to) * z)
         .size_full()
         .transition("left", { duration: STONE.ms, easing: "linear" })
-        .child(film(s, "stone", { x: 0, y: GROUND, size: 0.85 + 0.3 * a.size })),
+        .child(film(s, "stone", { x: 0, y: GHILLS, size: 0.85 + 0.3 * a.size })),
     );
   /** A cloud of smoke when another one takes over: it comes with the one that leaves, and grows. */
   const smoke = ([0, 1] as const).map((i) => {
@@ -181,14 +157,17 @@ export function race(s: SceneSpec): NativeElement {
       .children(
         layers(s, "dust", (look) => {
           const { dust, tail } = wayOf(look);
-          const el = film(s, "dust", { look, x: -tail, y: GROUND, beat, tint: () => cloud });
+          const el = film(s, "dust", { look, x: -tail, y: GHILLS, beat, tint: () => cloud });
           return dust > 0 ? [el.opacity(dust)] : [];
         }),
       )
       .children(running === "rocket" ? [] : state.accents.map(stone))
       .child(
         state.accents.reduce(
-          jumping,
+          (inner, a) => {
+            const high = WAYS[running].jump * (0.6 + 0.4 * a.size) * z;
+            return leap(a, "jump", { at: JUMPS_AT, ms: JUMP_MS, high }, inner);
+          },
           box("runs")
             .top(0)
             .children(
@@ -196,7 +175,7 @@ export function race(s: SceneSpec): NativeElement {
                 film(s, look.runner ?? "snail", {
                   look,
                   x: 0,
-                  y: GROUND,
+                  y: GHILLS,
                   beat,
                   tint: (level) => tint(p, level),
                 }),
@@ -214,9 +193,9 @@ export function race(s: SceneSpec): NativeElement {
       .id(id)
       .absolute()
       .left(0)
-      .top(GROUND * z)
+      .top(GHILLS * z)
       .w(w)
-      .h(h - GROUND * z)
+      .h(h - GHILLS * z)
       .child(el);
   return band(s, [
     ...scenery("far", hills(s, 34, 22, 0), "4d", "far"),
@@ -225,7 +204,7 @@ export function race(s: SceneSpec): NativeElement {
     veil(s, awake ? x * z : 0),
     line("ground", div().size_full().bg(alpha(p.foreground, "24"))),
     layer(s, "asleep", !awake)
-      .child(film(s, "shell", { x: 22, y: GROUND, tint: () => p.accent }))
+      .child(film(s, "shell", { x: 22, y: GHILLS, tint: () => p.accent }))
       .child(film(s, "zz", { x: 34, y: 18, tint: () => p.muted })),
     layer(s, "awake", awake)
       .children(
