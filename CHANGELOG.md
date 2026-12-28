@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.9.0](https://github.com/blacksrc/herdr-cockpit/compare/v0.8.0...v0.9.0) (2026-12-28)
+
+
+### Features
+
+* a small arrow for the speed limit, and a speed bar that ends softly and glides ([960e55a](https://github.com/blacksrc/herdr-cockpit/commit/960e55a1364245bc06ee45eebae4094caddc8b5c))
+* Cockpit opens at the side, next to your terminals; a window over them is a choice in Settings ([96c77cc](https://github.com/blacksrc/herdr-cockpit/commit/96c77ccfb93cba3d3612b22d4b826ca1ec0ffaac))
+* every version your account can use in the model dropdown, not only the newest ([535cbe2](https://github.com/blacksrc/herdr-cockpit/commit/535cbe2e2142181cf93d5f2a86408fa3016ccf81))
+
+
+### Bug Fixes
+
+* a new 5-hour window's first points don't throw off the speed in percent, the speed limit and the range ([da94798](https://github.com/blacksrc/herdr-cockpit/commit/da947985f8d9f45f718dde3352365152cdf15735))
+* the speed test's arrows follow Herdr's zoom ([1b4257b](https://github.com/blacksrc/herdr-cockpit/commit/1b4257b6a701d0ec3aa60f55b9f00368ce953f94))
+
 ## [0.8.0](https://github.com/blacksrc/herdr-cockpit/compare/v0.7.0...v0.8.0) (2026-12-28)
 
 
