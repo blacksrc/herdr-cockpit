@@ -26,6 +26,10 @@ Or tell your Herdr agent: "Add herdr.dev/mods/blacksrc/herdr-cockpit".
 
 - **Speed:** tokens per minute across your agents, against a red **speed limit**, the
   pace that uses what's left of your 5-hour limit exactly by its reset.
+- **A speed bar that moves:** in the panel your speed is a sea that rises and rolls faster
+  (Tide), a small plane over the hills (Flight), a gas flame (Fire), an Equalizer, Stars,
+  soft Waves, a Heartbeat with a beat for every finished request, or a plain Bar. Click it
+  for the next look, or pick one in Settings → Speed. It stands still while no agent works.
 - **5h and 7d:** what's left of each usage limit and when it resets, with a glide-slope
   mark (▲ too fast, ◆ on pace, ▼ fuel to spare) and the range at your current speed.
 - **Warning lights:** PACE, CTX, CACHE, FAST, STALE, RUNAWAY, WAIT, HOLD and STATUS

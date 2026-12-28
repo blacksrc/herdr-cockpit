@@ -79,8 +79,31 @@ by day and by agent) and Settings, which switches every item on or off.
     <alias>` or `/effort <level>` into that agent with `hc send`.
     While the agent waits on a question the list is disabled and says why;
   - speed: a 26px readout and its unit, the speed limit ("speed limit ≈ 22k", red) or
-    "learning the speed limit", a 10px tape across the panel with round tick labels, then
-    the range line ("Range 42m at this speed · resets in 4h 41m");
+    "learning the speed limit", the speed bar, then the range line ("Range 42m at this
+    speed · resets in 4h 41m");
+  - the speed bar (Settings → Speed → Speed bar; a click on it goes to the next look): a
+    band across the panel, 36px high with 6px corners, filled up to the speed, the speed
+    limit a red line over it with faint red stripes past it, and round tick labels under it.
+    In the accent color, amber from 85% of the limit and red past it. A finished request
+    shows as one big wave or the like, bigger for more tokens. Its looks:
+    - Tide (the default): a sea in small blocks that rises and rolls faster with the speed,
+      white where it's high, and a low, faint one beyond the speed; one big wave;
+    - Flight: a small plane with its nose at the speed and a trail behind it, over hills and
+      clouds of blocks that go by faster with the speed; a push up and ahead;
+    - Fire: three rows of gas flames, blue instead of the accent; they flare up, with sparks;
+    - Equalizer: 5px bars that dance, green, then amber, then red by their place on the
+      scale; they all jump;
+    - Stars: rows of stars that fly by, longer and faster with the speed, veiled beyond it;
+      a comet;
+    - Waves: three soft layers of sea that sway, and rise with the speed; a swell;
+    - Heartbeat: a line over the last minute with a beat for every finished request, higher
+      for a bigger one, "60 s ago" to "now" under it instead of the scale, and no limit line;
+    - Bar: a plain 10px tape.
+
+    The motion has three paces (it's faster from 40% and from 85% of the limit), and stops 8
+    seconds after the last agent did and the speed fell to nothing, or with Settings →
+    General → Bar animation off;
+
   - fuel: 5-hour and 7-day side by side, each with its value ("65% left"), a 6px bar, the
     reset and the pace ("empty by Sat at this pace", amber), or near a reset with fuel
     that would go unused, "58% to spare: use it before the reset" in green;
@@ -233,8 +256,9 @@ by day and by agent) and Settings, which switches every item on or off.
   "Panel", then "How it works", and each explains itself in a tooltip. A group taller than
   there's room for scrolls, with a bar that stays visible. New kinds of thing get a group of
   their own:
-  - Speed: the tape in either place, each agent's speed, the unit, what counts, the average,
-    the tape's scale and the speed limit line;
+  - Speed: the tape in either place, the speed bar's look (a small picture of each, four a
+    row, of which only the picked one moves), each agent's speed, the unit, what counts, the
+    average, the tape's scale and the speed limit line;
   - Limits: the 5-hour and 7-day gauges, glide-slope mark, range, resets, fuel saver, the
     charts, the 5-hour share, what's left or used, the run-dry estimate, amber and red, spare
     fuel;
@@ -444,6 +468,14 @@ by day and by agent) and Settings, which switches every item on or off.
   lift the smaller text by 0.454 × the size difference (Geist's metrics at GPUI's 1.618
   line height); measure on a `herdr-app shot`, since a row centred on a fractional pixel can
   round a pixel off.
+- Herdr stops a `render` that takes longer than about 50 ms and keeps the last view that
+  worked. The speed bar's lists of frames are made with little work (slices of one string,
+  no sine per block), once for each width and pace, and only what's in sight gets an element.
+- Let Herdr do the moving: text `frames`, a `loop` on a size or place, a `transition` to a
+  new one. `loop` starts over when its `from`, `to` or `period` changes, and `frames` when
+  its time does: a change of pace or color fades between two layers that are always there,
+  the one out of sight empty, and a new height is a glide of the box around them.
+- A gradient's `stop` takes its place as 0 to 1, not in percent.
 - Typing into an agent (`hc send`) presses Enter: never do it while the agent is blocked on
   a question or permission, where Enter would answer it.
 - status.claude.com lists every Claude product; most incidents (claude.ai, add-ins) don't
@@ -466,6 +498,8 @@ by day and by agent) and Settings, which switches every item on or off.
   connecting.
 - Clicking the strip's gauges opens the panel above it on Claude's page; a second click
   closes it.
+- A click on the speed bar goes to its next look, each fills up to the speed, and with no
+  agent working nothing in it moves.
 - Changing pages, groups of Settings too, leaves the menu where it is, and there's never a
   moment without the panel.
 - The glide chart's switch shows the week day by day, at the same height, and the panel
