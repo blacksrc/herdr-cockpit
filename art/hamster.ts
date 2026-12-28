@@ -1,7 +1,7 @@
 import { FILMS } from "../src/core/films.ts";
 import { NIGHT, PINK, WHITE } from "./inks.ts";
 import type { Pen } from "./pen.ts";
-import type { Drawings } from "./shared.ts";
+import { leg, type Drawings } from "./shared.ts";
 
 const TAU = Math.PI * 2;
 const FUR = "#e6a862";
@@ -27,17 +27,6 @@ function wheel(pen: Pen, turn: number, apart: { spokes: number; rungs: number })
   for (let a = turn; a < turn + TAU - 0.01; a += apart.rungs)
     pen.line(NIGHT, 1.3, `M${from(a, R - 2.6)}L${from(a, R)}`, 0.9);
   pen.ink(NIGHT).oval(0, 0, 1.7);
-}
-
-/** A leg from its hip to where the foot is in its step, `turn` from 0 to 1. */
-function leg(pen: Pen, x: number, turn: number): void {
-  const foot = 3.6 * Math.sin(TAU * turn);
-  const up = 2 * Math.max(0, Math.cos(TAU * turn));
-  pen.line(
-    SHADE,
-    2,
-    `M${x} ${FLOOR - 3.4}Q${(x + foot / 2).toFixed(2)} ${(FLOOR - 2.2).toFixed(2)} ${(x + foot).toFixed(2)} ${(FLOOR - 1 - up).toFixed(2)}`,
-  );
 }
 
 function hamster(pen: Pen, face: "runs" | "rides" | "sleeps"): void {
@@ -73,7 +62,7 @@ export const HAMSTER = {
       [-2.4, 0.52],
       [6.6, 0.89],
     ] as const)
-      leg(pen, x, t + turn);
+      pen.at(x, FLOOR, () => leg(pen, SHADE, 2, 0, -3.4, { reach: 3.6, lift: 2, turn: t + turn }));
     pen.at(0, -0.8 * Math.abs(Math.sin(TAU * t)), () => hamster(pen, "runs"));
   },
   "hamster-rides": (pen, t) => {

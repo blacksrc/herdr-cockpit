@@ -45,6 +45,7 @@ import {
   type WaveLayer,
 } from "../core/scenes.ts";
 import { hamster } from "./looks/hamster.ts";
+import { race } from "./looks/race.ts";
 import { snake } from "./looks/snake.ts";
 import { follow } from "./parts.ts";
 import {
@@ -797,6 +798,8 @@ export function scene(style: SpeedStyle, s: SceneSpec): NativeElement | null {
       return snake(s);
     case "hamster":
       return hamster(s);
+    case "race":
+      return race(s);
     default:
       return null;
   }

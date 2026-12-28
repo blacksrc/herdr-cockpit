@@ -5,7 +5,7 @@ import { Background, div, PathBuilder, type Color, type NativeElement, type Path
 import type { Level } from "../core/model.ts";
 import { FADE_MS, type SceneLook, type SceneState } from "../core/scenes.ts";
 import { follow } from "./parts.ts";
-import { alpha, MONO, type Palette } from "./theme.ts";
+import { alpha, MONO, over, type Palette } from "./theme.ts";
 import { RADIUS, SIZE } from "./tokens.ts";
 
 export interface SceneSpec {
@@ -73,14 +73,17 @@ export function painted(path: Path, paint: Color | Background): NativeElement {
   return window.paint_path(path, paint).absolute().top(0).left(0).size_full();
 }
 
-/** A box that gets from one strength of a color to another, from left to right. */
-export function fade(color: Color, from: string, to: string): NativeElement {
+/**
+ * A box that gets from one strength of a color to another, from left to right:
+ * between `start` and `end`, 0–1 of its width.
+ */
+export function fade(color: Color, from: string, to: string, start = 0, end = 1): NativeElement {
   return painted(
     filled(),
     Background.linear_gradient(
       90,
-      Background.stop(alpha(color, from), 0),
-      Background.stop(alpha(color, to), 1),
+      Background.stop(alpha(color, from), start),
+      Background.stop(alpha(color, to), end),
     ),
   );
 }
@@ -145,6 +148,51 @@ export function upTo(
           .children([...picture]),
       ),
     "width",
+    p,
+  );
+}
+
+/** How soft an edge at the speed is, px in a picture 36 px high. */
+const SOFT = 44;
+
+/** A line or an area in `color` that ends softly at `x`, and glides there. */
+export function softly(
+  s: SceneSpec,
+  id: string,
+  x: number,
+  color: Color,
+  strength: string,
+): NativeElement {
+  const { width: w, height: h, p } = s;
+  const soft = (SOFT * h) / SIZE.band / w;
+  return follow(
+    div()
+      .id(id)
+      .absolute()
+      .top(0)
+      .left(x - w)
+      .w(w)
+      .h_full()
+      .child(fade(color, strength, "00", 1 - soft)),
+    "left",
+    p,
+  );
+}
+
+/** What's beyond the speed gets paler: a veil in the ground's color, softly from `x` on. */
+export function veil(s: SceneSpec, x: number, strength = "b0"): NativeElement {
+  const { width: w, height: h, p } = s;
+  const soft = (SOFT * h) / SIZE.band;
+  return follow(
+    div()
+      .id("veil")
+      .absolute()
+      .top(0)
+      .left(x - soft)
+      .w(w + soft)
+      .h(h)
+      .child(fade(over(s.behind, p.hover), "00", strength, 0, soft / (w + soft))),
+    "left",
     p,
   );
 }

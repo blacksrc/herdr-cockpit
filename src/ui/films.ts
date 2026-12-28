@@ -40,6 +40,10 @@ function push(
   );
 }
 
+/** A part of a film, as Herdr finds it. */
+export const fileOf = (name: FilmName, part: string): string =>
+  `mods/cockpit/looks/${filmFile(name, part)}`;
+
 export interface FilmSpec {
   /** Tells it from the others, where its name doesn't. */
   id?: string;
@@ -76,7 +80,7 @@ export function film(s: SceneSpec, name: FilmName, spec: FilmSpec): NativeElemen
       .h(height)
       .children(
         Object.entries(f.parts).map(([part, kind]) => {
-          const file = `mods/cockpit/looks/${filmFile(name, part)}`;
+          const file = fileOf(name, part);
           const color = kind === "tint" ? spec.tint?.(look.level, part) : undefined;
           const el = color === undefined ? image(file) : svg(file).text_color(color);
           return el.absolute().top(0).left(0).size_full();
@@ -115,30 +119,35 @@ export function film(s: SceneSpec, name: FilmName, spec: FilmSpec): NativeElemen
 
 export interface RollSpec {
   id: string;
-  /** After how many px the picture comes round again, and how many it moves at a time; px in a picture 36 px high. */
+  /** After how many px the picture comes round again; px in a picture 36 px high. */
   period: number;
-  step: number;
   beat: Beat;
+  /** How many of them it moves at a time, a whole part of the period; at 0 it stands still. */
+  step: (look: SceneLook) => number;
 }
 
 /** Scenery that goes by to the left: `picture` is as wide as what's to be filled, and a period more. */
 export function roll(
   s: SceneSpec,
-  { id, period, step, beat }: RollSpec,
+  { id, period, beat, step }: RollSpec,
   picture: (look: SceneLook) => NativeElement,
 ): NativeElement[] {
-  const px = step * (s.height / SIZE.band);
-  const times = period / step;
-  return layers(s, id, (look) => [
-    h_flex()
-      .absolute()
-      .top(0)
-      .left(-(times - 1) * px)
-      .w(s.width + 2 * times * px)
-      .h(s.height)
-      .child(push(look, beat, px, upTo(times).toReversed()))
-      .child(picture(look).flex_none()),
-  ]);
+  const z = s.height / SIZE.band;
+  return layers(s, id, (look) => {
+    const by = step(look);
+    if (by === 0) return [picture(look).absolute().top(0).left(0)];
+    const times = period / by;
+    return [
+      h_flex()
+        .absolute()
+        .top(0)
+        .left(-(times - 1) * by * z)
+        .w(s.width + 2 * period * z)
+        .h(s.height)
+        .child(push(look, beat, by * z, upTo(times).toReversed()))
+        .child(picture(look).flex_none()),
+    ];
+  });
 }
 
 /** When something shows for a moment, ms from the start: it rises and falls again. */

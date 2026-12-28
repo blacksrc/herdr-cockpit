@@ -117,6 +117,10 @@ item.
     - Hamster: a hamster in a wheel powers a string of lights that's lit up to the speed; a
       flash runs along all of it. Past the limit the lights are red and flicker, and the
       wheel takes the hamster around; with nobody at work it sleeps in there;
+    - Race: an animal runs at the speed, over a ground that goes by faster and faster: a
+      snail, from 25% of the limit a turtle, from 55% a rabbit, from 85% a cheetah, and past
+      it the snail on a rocket. One takes over from another in a puff of smoke, and it jumps
+      over a stone. With nobody at work the snail is in its shell;
     - Bar: a plain 10px tape.
 
     The motion has three paces (it's faster from 40% and from 85% of the limit), and stops 8

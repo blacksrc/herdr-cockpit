@@ -74,6 +74,39 @@ export const FILMS = {
   // From bright to almost out.
   bulb: { width: 24, height: 24, x: 12, y: 5, poses: 6, parts: { light: "tint" } },
   "bulb-flash": { width: 36, height: 36, x: 18, y: 11, poses: 1, parts: { light: "tint" } },
+  // The runners, with 0, 0 on the ground at their noses.
+  snail: {
+    width: 36,
+    height: 22,
+    x: 32,
+    y: 20,
+    poses: 8,
+    parts: { body: "own", shell: "tint", marks: "own" },
+  },
+  turtle: {
+    width: 38,
+    height: 20,
+    x: 36,
+    y: 18,
+    poses: 10,
+    parts: { body: "own", shell: "tint", marks: "own" },
+  },
+  rabbit: { width: 34, height: 31, x: 32, y: 29, poses: 10, parts: { body: "own" } },
+  cheetah: { width: 57, height: 27, x: 55, y: 25, poses: 10, parts: { body: "own" } },
+  rocket: {
+    width: 84,
+    height: 36,
+    x: 82,
+    y: 32,
+    poses: 8,
+    parts: { back: "own", fins: "tint", body: "own", stripes: "tint", window: "own" },
+  },
+  // The snail at home.
+  shell: { width: 20, height: 20, x: 10, y: 18, poses: 1, parts: { shell: "tint", marks: "own" } },
+  // Behind their feet, and around them when another one takes over.
+  dust: { width: 44, height: 16, x: 44, y: 14, poses: 4, parts: { dust: "tint" } },
+  puff: { width: 60, height: 36, x: 30, y: 18, poses: 1, parts: { smoke: "tint" } },
+  stone: { width: 12, height: 8, x: 6, y: 7, poses: 1, parts: { stone: "own" } },
   zz: { width: 14, height: 14, x: 1, y: 12, poses: 1, parts: { letters: "tint" } },
 } as const satisfies Record<string, Film>;
 

@@ -6,9 +6,10 @@ import { filmFile, FILMS, type Film, type FilmName } from "../src/core/films.ts"
 import { Pen, sheet } from "./pen.ts";
 import type { Drawings } from "./shared.ts";
 import { HAMSTER } from "./hamster.ts";
+import { RACE } from "./race.ts";
 import { SNAKE } from "./snake.ts";
 
-const DRAWINGS: Drawings = { ...SNAKE, ...HAMSTER };
+const DRAWINGS: Drawings = { ...SNAKE, ...HAMSTER, ...RACE };
 
 const out = fileURLToPath(new URL("../mods/cockpit/looks/", import.meta.url));
 mkdirSync(out, { recursive: true });

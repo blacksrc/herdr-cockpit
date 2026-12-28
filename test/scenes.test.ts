@@ -22,6 +22,7 @@ import {
   paceOf,
   requestSize,
   rowSink,
+  runnerOf,
   sampleState,
   SceneMemory,
   seaCrest,
@@ -41,6 +42,7 @@ import {
   styleInfo,
   type FinishedRequest,
   type Pace,
+  type Runner,
   type SpeedStyle,
   type StarRow,
   type WaveLayer,
@@ -226,6 +228,43 @@ describe("SceneMemory", () => {
   it("gives a kick more time to get there than a wave needs to be drawn", () => {
     expect(holdMs("tide")).toBeLessThan(60);
     expect(holdMs("flight")).toBeGreaterThan(120);
+  });
+});
+
+describe("the race", () => {
+  it("has a faster animal for more speed, and the rocket past the limit", () => {
+    const runners = [0, 0.2, 0.25, 0.5, 0.55, 0.8].map((e) => runnerOf(e, "ok", null));
+    expect(runners).toEqual(["snail", "snail", "turtle", "turtle", "rabbit", "rabbit"]);
+    expect(runnerOf(0.85, "warn", null)).toBe("cheetah");
+    expect(runnerOf(1.25, "crit", "cheetah")).toBe("rocket");
+    // Without a known limit nothing gets amber or red: the cheetah is the fastest there is.
+    expect(runnerOf(1.25, "ok", null)).toBe("cheetah");
+  });
+
+  it("doesn't swap back and forth at a speed that hovers", () => {
+    let was: Runner | null = null;
+    const now = (energy: number) => (was = runnerOf(energy, "ok", was));
+    expect([0.24, 0.25, 0.24, 0.22, 0.2].map(now)).toEqual([
+      "snail",
+      "turtle",
+      "turtle",
+      "turtle",
+      "snail",
+    ]);
+    expect(runnerOf(0.98, "warn", "rocket")).toBe("cheetah");
+  });
+
+  it("fades when another one runs, but not when the look is picked", () => {
+    const m = new SceneMemory();
+    const at = (energy: number, ms: number, style: SpeedStyle) =>
+      m.show(speedAt(energy), true, T0 + ms, style);
+    expect(at(0.3, 0, "tide")).toMatchObject({ layers: [{ runner: null }, null], front: 0 });
+    expect(at(0.3, 1000, "race")).toMatchObject({ layers: [{ runner: "turtle" }, null], front: 0 });
+    expect(at(0.2, 2000, "race")).toMatchObject({
+      layers: [{ runner: "turtle" }, { runner: "snail" }],
+      front: 1,
+    });
+    expect(at(0.2, 2100, "tide")).toMatchObject({ layers: [null, { runner: null }], front: 1 });
   });
 });
 

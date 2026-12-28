@@ -2323,6 +2323,11 @@ const SPEED_STYLES = [
 		id: "hamster",
 		name: "Hamster",
 		about: "Its wheel powers a string of lights, up to your speed. A finished request sends a flash along it. Past the speed limit the wheel takes the hamster for a ride."
+	},
+	{
+		id: "race",
+		name: "Race",
+		about: "Snail, turtle, rabbit or cheetah: the faster you work, the faster the animal. It jumps for every finished request. Past the speed limit the snail is back, on a rocket."
 	}
 ];
 function styleInfo(style) {
@@ -2350,6 +2355,26 @@ function paceOf(energy, was) {
 	if (energy >= (was === 2 ? FAST - SLACK : FAST)) return 2;
 	if (energy >= (was !== null && was > 0 ? .36000000000000004 : BRISK)) return 1;
 	return 0;
+}
+/** Who runs in the Race look: from the slowest to the fastest, and past the speed limit. */
+const RUNNERS = [
+	"snail",
+	"turtle",
+	"rabbit",
+	"cheetah"
+];
+/** From how much of the limit on each but the first one runs. */
+const RUNS_FROM = [
+	.25,
+	.55,
+	NEAR_LIMIT
+];
+/** Who runs at this energy, when `was` did until now. */
+function runnerOf(energy, level, was) {
+	if (level === "crit") return "rocket";
+	const now = RUNNERS.findIndex((r) => r === was);
+	const steps = RUNS_FROM.filter((from, i) => energy >= from - (now > i ? SLACK : 0)).length;
+	return RUNNERS[steps] ?? "cheetah";
 }
 /** How long a finished request counts as recent: what the Heartbeat look shows, and a scene remembers. */
 const RECENT_MS = 6e4;
@@ -2424,8 +2449,8 @@ var SceneMemory = class {
 			first: false
 		}));
 	}
-	/** What to draw now, at this energy, this far along the scale. */
-	show(speed, moves, now) {
+	/** What to draw now in this look, at this energy, this far along the scale. */
+	show(speed, moves, now, style = "tide") {
 		const { energy, fraction, level } = speed;
 		if (fraction < this.fraction) this.past.push({
 			fraction: this.fraction,
@@ -2435,13 +2460,17 @@ var SceneMemory = class {
 		this.fraction = fraction;
 		const reach = Math.max(fraction, ...this.past.map((s) => s.fraction));
 		const was = this.layers[this.front];
+		const runner = style === "race" ? runnerOf(energy, level, was?.runner ?? null) : null;
 		const next = {
 			pace: paceOf(energy, was?.pace ?? null),
 			level,
-			moves
+			moves,
+			runner
 		};
-		if (was === null) this.layers[this.front] = next;
-		else if (was.pace !== next.pace || was.level !== level || was.moves !== moves) {
+		if (was === null || was.runner === null !== (runner === null)) {
+			this.layers[this.front] = next;
+			this.layers[this.front === 0 ? 1 : 0] = null;
+		} else if (was.pace !== next.pace || was.level !== level || was.moves !== moves || was.runner !== runner) {
 			this.front = this.front === 0 ? 1 : 0;
 			this.layers[this.front] = next;
 			this.turnedAt = now;
@@ -2474,7 +2503,8 @@ function sampleState(moves) {
 		layers: [{
 			pace: 1,
 			level: "ok",
-			moves
+			moves,
+			runner: "rabbit"
 		}, null],
 		front: 0,
 		reach: 0,
@@ -2510,7 +2540,7 @@ const LOW = `${BLOCKS}████████`;
 const HIGH = `        ${BLOCKS}`;
 const FOAM = `          ${BLOCKS.slice(2)}`;
 const text$1 = (levels, blocks) => levels.map((l) => blocks.charAt(l)).join("");
-const TAU = Math.PI * 2;
+const TAU$1 = Math.PI * 2;
 const gcd = (a, b) => b === 0 ? a : gcd(b, a % b);
 /** Numbers from 0 to 1 that look random, the same ones each time. */
 function dice(seed) {
@@ -2531,7 +2561,7 @@ function roll$1(ring, by, every, columns) {
 }
 /** A ring of levels, 0 to 8, by how far round it they are. */
 function ringOf(length, height) {
-	return Array.from({ length }, (_, i) => clamp(Math.round(height(TAU * i / length)), 0, 8));
+	return Array.from({ length }, (_, i) => clamp(Math.round(height(TAU$1 * i / length)), 0, 8));
 }
 /** Makes a list of frames once for each width and pace, and keeps it. */
 function kept(make) {
@@ -2580,7 +2610,7 @@ function rollingSea(columns, round, middle, height) {
 		[]
 	];
 	for (let x = 0; x < columns; x++) {
-		const u = TAU * x / 51;
+		const u = TAU$1 * x / 51;
 		const [long, short, back] = [
 			u * 1.4,
 			u * 3.2 + 1.3,
@@ -2597,7 +2627,7 @@ function rollingSea(columns, round, middle, height) {
 		foam: []
 	};
 	for (let k = 0; k < round; k++) {
-		const t = TAU * k / round;
+		const t = TAU$1 * k / round;
 		const [c1, s1, c2, s2] = [
 			Math.cos(t),
 			Math.sin(t),
@@ -2639,7 +2669,7 @@ const seaEnd = kept((columns, pace) => {
 	const top = seaMiddle(SEA_ENERGY[pace]) + 1.6 * (1 + 2 * SEA_ENERGY[pace]);
 	const frames = [];
 	for (let k = 0; k < round; k++) {
-		const t = TAU * k / round;
+		const t = TAU$1 * k / round;
 		const high = top * (1 + .05 * Math.cos(t));
 		const at = (x) => high * lastWaveAt((x + .5 - .5 * Math.sin(t)) / columns);
 		frames.push(Array.from({ length: columns }, (_, x) => clamp(Math.round(at(x)), 0, 16)));
@@ -2981,7 +3011,7 @@ function waveTop(layer, pace) {
 function waveAt(layer, x, pace) {
 	const { under, height, length } = WAVES[layer];
 	const by = pace === "calm" ? .6 : WAVES_BY[pace];
-	const a = TAU * x / length;
+	const a = TAU$1 * x / length;
 	return under * (pace === "calm" ? .6 : 1) + height * by * (Math.sin(a) + .35 * Math.sin(a / .43));
 }
 /**
@@ -8535,7 +8565,7 @@ async function until(cx, test, ms = 3e3) {
 	}
 	return test();
 }
-const fileOf = (name) => `${paths().layoutsDir}/${name}.json`;
+const fileOf$1 = (name) => `${paths().layoutsDir}/${name}.json`;
 const why = (e) => e instanceof Error ? e.message : String(e);
 /** Is this layout one of Herdr's own? A newer Herdr may have more: it keeps a list of what it installed. */
 async function isShipped(name) {
@@ -8550,7 +8580,7 @@ async function isShipped(name) {
 * has more with a bar along the bottom.)
 */
 async function rewrite(change, mod, done, cx) {
-	const file = fileOf(shownLayout());
+	const file = fileOf$1(shownLayout());
 	try {
 		const before = await readTextFile(file);
 		const tree = change(JSON.parse(before ?? "null"), mod);
@@ -8588,7 +8618,7 @@ async function put(change, mod, there, text, cx) {
 		text: "Herdr didn't say which layout is showing."
 	};
 	const copy = copyNameFor(name, layouts());
-	const file = fileOf(copy);
+	const file = fileOf$1(copy);
 	try {
 		if (await readTextFile(file).catch(() => null) !== null) throw new Error(`${copy}.json exists already`);
 		await writeTextFile(file, `${JSON.stringify(tree, null, 2)}\n`, null);
@@ -11329,6 +11359,95 @@ const FILMS = {
 		poses: 1,
 		parts: { light: "tint" }
 	},
+	snail: {
+		width: 36,
+		height: 22,
+		x: 32,
+		y: 20,
+		poses: 8,
+		parts: {
+			body: "own",
+			shell: "tint",
+			marks: "own"
+		}
+	},
+	turtle: {
+		width: 38,
+		height: 20,
+		x: 36,
+		y: 18,
+		poses: 10,
+		parts: {
+			body: "own",
+			shell: "tint",
+			marks: "own"
+		}
+	},
+	rabbit: {
+		width: 34,
+		height: 31,
+		x: 32,
+		y: 29,
+		poses: 10,
+		parts: { body: "own" }
+	},
+	cheetah: {
+		width: 57,
+		height: 27,
+		x: 55,
+		y: 25,
+		poses: 10,
+		parts: { body: "own" }
+	},
+	rocket: {
+		width: 84,
+		height: 36,
+		x: 82,
+		y: 32,
+		poses: 8,
+		parts: {
+			back: "own",
+			fins: "tint",
+			body: "own",
+			stripes: "tint",
+			window: "own"
+		}
+	},
+	shell: {
+		width: 20,
+		height: 20,
+		x: 10,
+		y: 18,
+		poses: 1,
+		parts: {
+			shell: "tint",
+			marks: "own"
+		}
+	},
+	dust: {
+		width: 44,
+		height: 16,
+		x: 44,
+		y: 14,
+		poses: 4,
+		parts: { dust: "tint" }
+	},
+	puff: {
+		width: 60,
+		height: 36,
+		x: 30,
+		y: 18,
+		poses: 1,
+		parts: { smoke: "tint" }
+	},
+	stone: {
+		width: 12,
+		height: 8,
+		x: 6,
+		y: 7,
+		poses: 1,
+		parts: { stone: "own" }
+	},
 	zz: {
 		width: 14,
 		height: 14,
@@ -11363,9 +11482,12 @@ function filled() {
 function painted(path, paint) {
 	return window.paint_path(path, paint).absolute().top(0).left(0).size_full();
 }
-/** A box that gets from one strength of a color to another, from left to right. */
-function fade(color, from, to) {
-	return painted(filled(), Background.linear_gradient(90, Background.stop(alpha(color, from), 0), Background.stop(alpha(color, to), 1)));
+/**
+* A box that gets from one strength of a color to another, from left to right:
+* between `start` and `end`, 0–1 of its width.
+*/
+function fade(color, from, to, start = 0, end = 1) {
+	return painted(filled(), Background.linear_gradient(90, Background.stop(alpha(color, from), start), Background.stop(alpha(color, to), end)));
 }
 /** What every picture has: its ground, and round corners. */
 function band(s, picture) {
@@ -11382,6 +11504,20 @@ function upTo$1(s, id, width, picture) {
 	const { width: w, height: h, p } = s;
 	const out = 80 * (h / SIZE.band);
 	return follow(div$1().id(id).absolute().top(0).left(-out).w(Math.max(0, out + width)).h(h).overflow_hidden().child(div$1().absolute().top(0).left(out).w(w).h(h).children([...picture])), "width", p);
+}
+/** How soft an edge at the speed is, px in a picture 36 px high. */
+const SOFT = 44;
+/** A line or an area in `color` that ends softly at `x`, and glides there. */
+function softly(s, id, x, color, strength) {
+	const { width: w, height: h, p } = s;
+	const soft = SOFT * h / SIZE.band / w;
+	return follow(div$1().id(id).absolute().top(0).left(x - w).w(w).h_full().child(fade(color, strength, "00", 1 - soft)), "left", p);
+}
+/** What's beyond the speed gets paler: a veil in the ground's color, softly from `x` on. */
+function veil(s, x, strength = "b0") {
+	const { width: w, height: h, p } = s;
+	const soft = SOFT * h / SIZE.band;
+	return follow(div$1().id("veil").absolute().top(0).left(x - soft).w(w + soft).h(h).child(fade(over(s.behind, p.hover), "00", strength, 0, soft / (w + soft))), "left", p);
 }
 /** How far along the scale the picture has to be drawn: a glide back still shows what's beyond the speed. */
 function reachOf(s) {
@@ -11432,6 +11568,8 @@ function push(look, beat, width, counts) {
 	if (!look.moves || beat === void 0 || counts.length === 1) return box.w(width * (counts[0] ?? 0));
 	return box.font_family(MONO).text_size(width / .6).line_height("1px").whitespace_nowrap().frames(counts.map((n) => " ".repeat(n)), beat[look.pace]);
 }
+/** A part of a film, as Herdr finds it. */
+const fileOf = (name, part) => `mods/cockpit/looks/${filmFile(name, part)}`;
 const upTo = (n) => Array.from({ length: n }, (_, i) => i);
 /** One of the drawings that art/ makes, playing. */
 function film(s, name, spec) {
@@ -11442,7 +11580,7 @@ function film(s, name, spec) {
 	const last = f.poses - 1;
 	const order = spec.order ?? upTo(f.poses);
 	const sheet = (look) => div$1().relative().flex_none().w(width * f.poses).h(height).children(Object.entries(f.parts).map(([part, kind]) => {
-		const file = `mods/cockpit/looks/${filmFile(name, part)}`;
+		const file = fileOf(name, part);
 		const color = kind === "tint" ? spec.tint?.(look.level, part) : void 0;
 		return (color === void 0 ? image(file) : svg(file).text_color(color)).absolute().top(0).left(0).size_full();
 	}));
@@ -11450,10 +11588,14 @@ function film(s, name, spec) {
 	return div$1().id(spec.id ?? name).absolute().left(spec.x * z - f.x * k).top(spec.y * z - f.y * k).w(width).h(height).overflow_hidden().children(spec.look === void 0 ? layers(s, "look", (look) => [poses(look)]) : [poses(spec.look)]);
 }
 /** Scenery that goes by to the left: `picture` is as wide as what's to be filled, and a period more. */
-function roll(s, { id, period, step, beat }, picture) {
-	const px = step * (s.height / SIZE.band);
-	const times = period / step;
-	return layers(s, id, (look) => [h_flex().absolute().top(0).left(-(times - 1) * px).w(s.width + 2 * times * px).h(s.height).child(push(look, beat, px, upTo(times).toReversed())).child(picture(look).flex_none())]);
+function roll(s, { id, period, beat, step }, picture) {
+	const z = s.height / SIZE.band;
+	return layers(s, id, (look) => {
+		const by = step(look);
+		if (by === 0) return [picture(look).absolute().top(0).left(0)];
+		const times = period / by;
+		return [h_flex().absolute().top(0).left(-(times - 1) * by * z).w(s.width + 2 * period * z).h(s.height).child(push(look, beat, by * z, upTo(times).toReversed())).child(picture(look).flex_none())];
+	});
 }
 /**
 * What an accent shows for a moment. Herdr doesn't draw what's in a box that
@@ -11472,7 +11614,7 @@ function shine(a, id, { at, rise, stay = 0, fall }, el) {
 }
 
 // src/ui/looks/hamster.ts
-const beat$1 = [
+const beat$2 = [
 	80,
 	60,
 	45
@@ -11568,7 +11710,7 @@ function hamster(s) {
 			look,
 			x,
 			y,
-			beat: beat$1,
+			beat: beat$2,
 			order: flicker.map((_, j) => flicker[(j + i * 5) % flicker.length] ?? 0),
 			tint: () => color
 		}).opacity(awake ? lit(x) : 0);
@@ -11613,9 +11755,205 @@ function hamster(s) {
 		layer(s, "awake", awake).children(layers(s, "wheel", (look) => [film(s, look.level === "crit" ? "hamster-rides" : "hamster-runs", {
 			look,
 			...HUB,
-			beat: beat$1,
+			beat: beat$2,
 			tint: wheel
 		})]))
+	]);
+}
+
+// src/ui/looks/race.ts
+const beat$1 = [
+	80,
+	60,
+	45
+];
+const TAU = Math.PI * 2;
+/** Where the ground is, px from the top. */
+const GROUND = 33;
+/** After how many px the scenery comes round again. */
+const ROUND = 240;
+const WAYS = {
+	snail: {
+		ground: 1,
+		near: 0,
+		far: 0,
+		jump: 12,
+		dust: 0,
+		tail: 0
+	},
+	turtle: {
+		ground: 2,
+		near: 1,
+		far: 0,
+		jump: 13,
+		dust: .35,
+		tail: 30
+	},
+	rabbit: {
+		ground: 4,
+		near: 2,
+		far: 1,
+		jump: 9,
+		dust: .8,
+		tail: 26
+	},
+	cheetah: {
+		ground: 6,
+		near: 3,
+		far: 1,
+		jump: 10,
+		dust: 1,
+		tail: 34
+	},
+	rocket: {
+		ground: 8,
+		near: 4,
+		far: 2,
+		jump: 3,
+		dust: 1,
+		tail: 62
+	}
+};
+const wayOf = (look) => WAYS[look.runner ?? "snail"];
+/** Tufts of grass: where they are, and how large. */
+const TUFTS = [
+	[13, 1],
+	[49, .75],
+	[97, 1.2],
+	[128, .85],
+	[181, 1.05],
+	[222, .7]
+];
+/** When the runner jumps, ms after the request, and how long it takes to get up or down. */
+const JUMPS_AT = 230;
+const JUMP_MS = 270;
+/** The stone comes from this far ahead of the speed, and goes on past it. */
+const STONE = {
+	from: 62,
+	to: -118,
+	ms: 1200
+};
+/** Hills from one end to the other, and one round more; `size` px high at most. */
+function hills(s, base, size, late) {
+	const z = s.height / SIZE.band;
+	const end = s.width / z + ROUND;
+	let path = PathBuilder.fill().move_to(0, s.height);
+	for (let x = 0; x <= end + 6; x += 6) {
+		const u = TAU * x / ROUND + late;
+		path = path.line_to(x * z, (base - size * (.5 + .3 * Math.sin(u) + .2 * Math.sin(3 * u + 1))) * z);
+	}
+	return path.line_to((end + 6) * z, s.height).close().build();
+}
+function grass(s) {
+	const z = s.height / SIZE.band;
+	let path = PathBuilder.fill();
+	for (let from = 0; from < s.width / z + ROUND; from += ROUND) for (const [x, size] of TUFTS) {
+		const at = (dx, dy) => [(from + x + dx * size) * z, (34 + dy * size) * z];
+		path = path.move_to(...at(-3.4, 0)).line_to(...at(-4.6, -4)).line_to(...at(-1.4, -1.6)).line_to(...at(0, -6)).line_to(...at(1.4, -1.6)).line_to(...at(4.6, -4)).line_to(...at(3.4, 0)).close();
+	}
+	return path.build();
+}
+const box = (id) => div$1().id(id).absolute().left(0).size_full();
+function race(s) {
+	const { width: w, height: h, p, state } = s;
+	const z = h / SIZE.band;
+	const wide = w / z;
+	const awake = s.energy > 0;
+	const running = state.layers[state.front]?.runner ?? "snail";
+	/** Its nose. */
+	const x = clamp(wide * s.fraction, 34, wide - 4);
+	const ground = over(s.behind, p.hover);
+	const cloud = mix(ground, p.foreground, isLight(p) ? .35 : .85);
+	const scenery = (id, path, strength, speed) => roll(s, {
+		id,
+		period: ROUND,
+		beat: beat$1,
+		step: (look) => wayOf(look)[speed]
+	}, (look) => window.paint_path(path, alpha(tint(p, look.level), strength)).w(w + ROUND * z).h(h));
+	/** Up for an accent, and down again: one box goes up, and the one in it down. */
+	const jumping = (inner, a) => {
+		const high = WAYS[running].jump * (.6 + .4 * a.size) * z;
+		return box(`jump-${a.id}`).top(a.first ? 0 : -high).transition("top", {
+			delay: JUMPS_AT,
+			duration: JUMP_MS,
+			easing: "ease-out"
+		}).child(box(`land-${a.id}`).top(a.first ? 0 : high).transition("top", {
+			delay: 500,
+			duration: JUMP_MS,
+			easing: "ease-in"
+		}).child(inner));
+	};
+	const stone = (a) => shine(a, "stone", {
+		at: 0,
+		rise: 120,
+		stay: 730,
+		fall: 300
+	}, div$1().id(`stone-${a.id}`).absolute().top(0).left((a.first ? STONE.from : STONE.to) * z).size_full().transition("left", {
+		duration: STONE.ms,
+		easing: "linear"
+	}).child(film(s, "stone", {
+		x: 0,
+		y: GROUND,
+		size: .85 + .3 * a.size
+	})));
+	/** A cloud of smoke when another one takes over: it comes with the one that leaves, and grows. */
+	const smoke = [0, 1].map((i) => {
+		const leaves = state.front !== i;
+		const [one, other] = state.layers;
+		const swap = one !== null && other !== null && one.runner !== other.runner;
+		const size = leaves ? 1.15 : .5;
+		const cell = FILMS.puff;
+		return box(`smoke-${i}`).top(0).opacity(leaves ? 0 : 1).transition("opacity", {
+			delay: 160,
+			duration: 340
+		}).child(div$1().id(`puff-${i}`).absolute().left((-16 - cell.width / 2 * size) * z).top((21 - cell.height / 2 * size) * z).w(cell.width * size * z).h(cell.height * size * z).opacity(leaves ? 1 : 0).transition("opacity", { duration: 90 }).transition("left", {
+			duration: 420,
+			easing: "ease-out"
+		}).transition("top", {
+			duration: 420,
+			easing: "ease-out"
+		}).transition("width", {
+			duration: 420,
+			easing: "ease-out"
+		}).transition("height", {
+			duration: 420,
+			easing: "ease-out"
+		}).children(swap ? [svg(fileOf("puff", "smoke")).text_color(cloud).size_full()] : []));
+	});
+	const runner = follow(div$1().id("runner").absolute().top(0).left(x * z).w(z).h(h).children(layers(s, "dust", (look) => {
+		const { dust, tail } = wayOf(look);
+		const el = film(s, "dust", {
+			look,
+			x: -tail,
+			y: GROUND,
+			beat: beat$1,
+			tint: () => cloud
+		});
+		return dust > 0 ? [el.opacity(dust)] : [];
+	})).children(running === "rocket" ? [] : state.accents.map(stone)).child(state.accents.reduce(jumping, box("runs").top(0).children(layers(s, "runner", (look) => [film(s, look.runner ?? "snail", {
+		look,
+		x: 0,
+		y: GROUND,
+		beat: beat$1,
+		tint: (level) => tint(p, level)
+	})])))).children(p.glide > 0 ? smoke : []), "left", p);
+	const line = (id, el) => div$1().id(id).absolute().left(0).top(GROUND * z).w(w).h(h - GROUND * z).child(el);
+	return band(s, [
+		...scenery("far", hills(s, 34, 22, 0), "4d", "far"),
+		...scenery("near", hills(s, 35, 11, 2), "4d", "near"),
+		...scenery("grass", grass(s), "b0", "ground"),
+		veil(s, awake ? x * z : 0),
+		line("ground", div$1().size_full().bg(alpha(p.foreground, "24"))),
+		layer(s, "asleep", !awake).child(film(s, "shell", {
+			x: 22,
+			y: GROUND,
+			tint: () => p.accent
+		})).child(film(s, "zz", {
+			x: 34,
+			y: 18,
+			tint: () => p.muted
+		})),
+		layer(s, "awake", awake).children(layers(s, "way", (look) => [line("way", softly(s, "way-lit", (x + 4) * z, tint(p, look.level), "e6"))])).child(runner)
 	]);
 }
 
@@ -11720,8 +12058,8 @@ function snake(s) {
 	const ahead = div$1().absolute().top(0).left(14 * z).w(w).h(h).overflow_hidden().children(roll(s, {
 		id: "dots",
 		period: DOTS,
-		step: LONG / SNAKE_WAVE.poses,
-		beat
+		beat,
+		step: () => LONG / SNAKE_WAVE.poses
 	}, () => window.paint_path(dots.build(), alpha(p.foreground, "4d")).w(w + DOTS * z).h(h))).child(div$1().absolute().top(0).left(0).w(DOTS * z).h(h).child(fade(over(s.behind, p.hover), "ff", "00")));
 	const body = follow(div$1().id("snake").absolute().top(0).left(head * z).w(z).h(h).child(ahead).children(whenDragon("far-wing", (look) => [wing(look, "far", -28, 2, false)])).children(back.map((x) => film(s, "snake-body", {
 		id: `body${x}`,
@@ -12221,6 +12559,7 @@ function scene(style, s) {
 		case "heartbeat": return heartbeat(s);
 		case "snake": return snake(s);
 		case "hamster": return hamster(s);
+		case "race": return race(s);
 		default: return null;
 	}
 }
@@ -13909,7 +14248,7 @@ var Cockpit = class extends View {
 			scene: this.scene.show({
 				...m.tape,
 				energy: energyOf(m.tape)
-			}, moves, Date.now()),
+			}, moves, Date.now(), cfg.speed.style),
 			glideSpan,
 			hiddenSaver,
 			network: page === "network" ? this.network(cfg) : null,

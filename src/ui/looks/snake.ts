@@ -95,7 +95,7 @@ export function snake(s: SceneSpec): NativeElement {
     .h(h)
     .overflow_hidden()
     .children(
-      roll(s, { id: "dots", period: DOTS, step: LONG / SNAKE_WAVE.poses, beat }, () =>
+      roll(s, { id: "dots", period: DOTS, beat, step: () => LONG / SNAKE_WAVE.poses }, () =>
         window
           .paint_path(dots.build(), alpha(p.foreground, "4d"))
           .w(w + DOTS * z)

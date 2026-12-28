@@ -18,7 +18,8 @@ export type SpeedStyle =
   | "waves"
   | "heartbeat"
   | "snake"
-  | "hamster";
+  | "hamster"
+  | "race";
 
 export interface StyleInfo {
   id: SpeedStyle;
@@ -88,6 +89,12 @@ export const SPEED_STYLES: readonly StyleInfo[] = [
     about:
       "Its wheel powers a string of lights, up to your speed. A finished request sends a flash along it. Past the speed limit the wheel takes the hamster for a ride.",
   },
+  {
+    id: "race",
+    name: "Race",
+    about:
+      "Snail, turtle, rabbit or cheetah: the faster you work, the faster the animal. It jumps for every finished request. Past the speed limit the snail is back, on a rocket.",
+  },
 ];
 
 export function styleInfo(style: SpeedStyle): StyleInfo {
@@ -131,6 +138,20 @@ export function paceOf(energy: number, was: Pace | null): Pace {
   return 0;
 }
 
+/** Who runs in the Race look: from the slowest to the fastest, and past the speed limit. */
+const RUNNERS = ["snail", "turtle", "rabbit", "cheetah"] as const;
+export type Runner = (typeof RUNNERS)[number] | "rocket";
+/** From how much of the limit on each but the first one runs. */
+const RUNS_FROM = [0.25, 0.55, NEAR_LIMIT] as const;
+
+/** Who runs at this energy, when `was` did until now. */
+export function runnerOf(energy: number, level: Level, was: Runner | null): Runner {
+  if (level === "crit") return "rocket";
+  const now = RUNNERS.findIndex((r) => r === was);
+  const steps = RUNS_FROM.filter((from, i) => energy >= from - (now > i ? SLACK : 0)).length;
+  return RUNNERS[steps] ?? "cheetah";
+}
+
 // ---- finished requests ------------------------------------------------------
 
 /** A request to Claude that finished. Cockpit reads its tokens then, all at once. */
@@ -164,6 +185,8 @@ export interface SceneLook {
   level: Level;
   /** Off, the picture stands still. */
   moves: boolean;
+  /** Who runs; null in the looks without runners. */
+  runner: Runner | null;
 }
 
 /** A finished request, as a picture shows it: one big wave, a flare, a jump. */
@@ -260,11 +283,12 @@ export class SceneMemory {
     this.accents = this.accents.map((a) => ({ ...a, first: false }));
   }
 
-  /** What to draw now, at this energy, this far along the scale. */
+  /** What to draw now in this look, at this energy, this far along the scale. */
   show(
     speed: { energy: number; fraction: number; level: Level },
     moves: boolean,
     now: number,
+    style: SpeedStyle = "tide",
   ): SceneState {
     const { energy, fraction, level } = speed;
     if (fraction < this.fraction) this.past.push({ fraction: this.fraction, at: now });
@@ -272,10 +296,18 @@ export class SceneMemory {
     this.fraction = fraction;
     const reach = Math.max(fraction, ...this.past.map((s) => s.fraction));
     const was = this.layers[this.front];
-    const next: SceneLook = { pace: paceOf(energy, was?.pace ?? null), level, moves };
-    if (was === null) {
+    const runner = style === "race" ? runnerOf(energy, level, was?.runner ?? null) : null;
+    const next: SceneLook = { pace: paceOf(energy, was?.pace ?? null), level, moves, runner };
+    if (was === null || (was.runner === null) !== (runner === null)) {
+      // There's nothing to fade from: it's the first one, or another look.
       this.layers[this.front] = next;
-    } else if (was.pace !== next.pace || was.level !== level || was.moves !== moves) {
+      this.layers[this.front === 0 ? 1 : 0] = null;
+    } else if (
+      was.pace !== next.pace ||
+      was.level !== level ||
+      was.moves !== moves ||
+      was.runner !== runner
+    ) {
       this.front = this.front === 0 ? 1 : 0;
       this.layers[this.front] = next;
       this.turnedAt = now;
@@ -293,7 +325,7 @@ export class SceneMemory {
 export function sampleState(moves: boolean): SceneState {
   const beats = [51, 40, 28, 17, 7].map((s, i) => ({ ago: s * 1000, size: 0.4 + 0.15 * (i % 4) }));
   return {
-    layers: [{ pace: 1, level: "ok", moves }, null],
+    layers: [{ pace: 1, level: "ok", moves, runner: "rabbit" }, null],
     front: 0,
     reach: 0,
     accents: [],
