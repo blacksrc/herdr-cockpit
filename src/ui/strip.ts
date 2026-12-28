@@ -4,7 +4,7 @@
 // the dates dot), then whole items: the 7-day gauge, the dates dot (after it's
 // down to a name), then context, while warning lights stay as long as they can.
 
-import { div, type Color, type NativeElement } from "gpui-kit";
+import { div, type Color, type Context, type NativeElement } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import type { CockpitConfig } from "../core/config.ts";
 import { fitWithRepeats, overflow } from "../core/fit.ts";
@@ -38,7 +38,7 @@ export interface StripActions {
    * gauges' is Claude, today's CO₂'s is CO₂, the NET light's Network, the dates
    * dot's Dates and "connect Claude"'s Settings.
    */
-  open(page: Page): void;
+  open(page: Page, cx: Context): void;
   /** What a lit light does when clicked: jump to an agent, or open a page. */
   act(action: LightAction): void;
 }
@@ -81,7 +81,7 @@ function dotItem(dot: DatesDot, full: boolean, p: Palette, a: StripActions): Ite
       .child(div().flex_none().size(6).rounded(3).bg(color))
       .child(text);
     if (width !== null) el = el.w(width);
-    return control(el, () => a.open("dates"));
+    return control(el, (cx) => a.open("dates", cx));
   };
   const key = "light-dates";
   const priority = PRIORITY.dates;
@@ -249,7 +249,7 @@ function items(
           .tooltip("See your 5-hour and 7-day limits: connect Claude Code's status line")
           .child(icon("plug", 12, p.accent))
           .child("connect Claude"),
-        () => a.open("settings/general"),
+        (cx) => a.open("settings/general", cx),
       ),
     });
   }
@@ -299,7 +299,7 @@ function items(
               .gap(3)
               .children(co2.today.split(" ").map((t) => mono(t, TEXT.strip, p.foreground))),
           ),
-        () => a.open("co2"),
+        (cx) => a.open("co2", cx),
       ),
     });
   }
@@ -341,7 +341,7 @@ function items(
           .hover((st) => st.opacity(0.8))
           .child(div().size(6).rounded(3).bg(color))
           .child(div().text_color(color).child(word)),
-        () => a.open("network"),
+        (cx) => a.open("network", cx),
       ),
     });
   }
@@ -444,7 +444,7 @@ export function renderStrip(
         .border_color(p.border)
         .cursor_pointer()
         .hover((st) => st.bg(p.hover))
-        .on_click(() => a.open("claude"))
+        .on_click((_e, cx) => a.open("claude", cx))
         .children(content),
     );
 }

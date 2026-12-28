@@ -20,6 +20,8 @@ export type StatusWatch = "claude" | "all";
 export type ClockStyle = "24h" | "12h";
 export type ResetStyle = "relative" | "clock";
 export type Animation = "off" | "quick" | "smooth";
+/** Where the panel opens: in a column of the layout, or in a window over it. */
+export type Place = "side" | "window";
 
 export interface CockpitConfig {
   strip: {
@@ -35,6 +37,7 @@ export interface CockpitConfig {
     quiet: boolean;
   };
   panel: {
+    place: Place;
     setup: boolean;
     speed: boolean;
     range: boolean;
@@ -253,6 +256,17 @@ export const FIELDS: readonly Field[] = [
     "While no agent is working, the status bar shows only the gauge icon and any warning lights that are on.",
   ),
 
+  choice(
+    "panel.place",
+    "side",
+    "Cockpit opens",
+    "At the side is a column next to your terminals, like Files and Changes: it can stay open while you work, and the terminals are narrower for as long. Drag its edge to make it wider or narrower. A window goes over the terminals, just above the status bar, and you can drag it anywhere.",
+    [
+      ["side", "At the side"],
+      ["window", "In a window"],
+    ],
+    "Where you see its pages",
+  ),
   bool(
     "panel.setup",
     true,
@@ -1020,15 +1034,15 @@ export const SETTINGS_GROUPS: ReadonlyArray<{
   {
     id: "general",
     label: "General",
-    about: "Connection, updates, clock, colors",
+    about: "Connection, where it opens, updates, clock",
     parts: [
+      { title: PANEL, settings: ["panel.place", "panel.setup"] },
       { title: "Updates", settings: ["updates.check", "updates.auto"] },
       {
         title: "Look",
         settings: ["display.clock", "display.resets", "display.colorBlind", "animation"],
       },
       { title: STRIP, settings: ["strip.smart", "strip.quiet"] },
-      { title: PANEL, settings: ["panel.setup"] },
       { title: HOW, settings: ["pollSec"] },
     ],
   },

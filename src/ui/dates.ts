@@ -21,12 +21,19 @@ const LABEL_W = 56;
 const LANE_H = 18;
 /** A date's mark; two or three on a day stack up. */
 const DOT = 5;
+/** The least a day takes of a lane. */
+const DAY_MIN = 6;
 /** The list's dates: "Tomorrow", "Thu 31 Dec". */
 const DATE_W = 74;
 
+/** Where a day starts in lanes this wide: whole pixels, and no room left over at the end. */
+function dayLeft(index: number, across: number): number {
+  return Math.round((index * across) / CHART_DAYS);
+}
+
 function lane(
   l: DatesLane,
-  cell: number,
+  across: number,
   weekends: ReadonlySet<number>,
   p: Palette,
 ): NativeElement {
@@ -38,7 +45,7 @@ function lane(
     let col = v_flex()
       .id(`dates-${l.id}-${i}`)
       .flex_none()
-      .w(cell)
+      .w(dayLeft(i + 1, across) - dayLeft(i, across))
       .h(LANE_H)
       .items_center()
       .justify_center()
@@ -76,7 +83,7 @@ function lane(
       h_flex()
         .relative()
         .flex_none()
-        .w(cell * CHART_DAYS)
+        .w(across)
         .h(LANE_H)
         // A hairline along the lane, so one with nothing coming still shows.
         .child(
@@ -84,7 +91,7 @@ function lane(
             .absolute()
             .left(0)
             .top(LANE_H / 2)
-            .w(cell * CHART_DAYS)
+            .w(across)
             .h(1)
             .bg(p.border),
         )
@@ -93,14 +100,14 @@ function lane(
 }
 
 function chart(v: DatesView, width: number, p: Palette): NativeElement {
-  const cell = Math.max(6, Math.floor((width - LABEL_W - SPACE.md) / CHART_DAYS));
-  const weekends = new Set(v.weekends);
   const left = LABEL_W + SPACE.md;
+  const across = Math.max(DAY_MIN * CHART_DAYS, width - left);
+  const weekends = new Set(v.weekends);
   return v_flex()
     .id("dates-chart")
     .gap(SPACE.sm)
     .child(sectionTitle("Next four weeks", p))
-    .child(v_flex().children(v.lanes.map((l) => lane(l, cell, weekends, p))))
+    .child(v_flex().children(v.lanes.map((l) => lane(l, across, weekends, p))))
     .child(
       // A date each week under the lanes, today's brighter.
       div()
@@ -114,7 +121,7 @@ function chart(v: DatesView, width: number, p: Palette): NativeElement {
             div()
               .absolute()
               .top(0)
-              .left(left + t.index * cell)
+              .left(left + dayLeft(t.index, across))
               .whitespace_nowrap()
               .when(t.index === 0, (el) => el.text_color(p.foreground).font_medium())
               .child(t.label),

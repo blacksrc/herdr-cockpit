@@ -7,13 +7,13 @@ It isn't a copy of Cockpit. The page runs Cockpit's own code from `../src`, unch
 the stand-ins in `herdr/` give it what Herdr gives a mod: elements, windows, colors and
 files. So a change in Cockpit is a change in the demo too.
 
-| Here                                | What it is                                                                                                                                       |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `herdr/`                            | The stand-ins: `kit.ts` for `gpui-kit`, `base.ts` for `gpui-base`, `app.ts` for `herdr`, `files.ts` for `fs/promises`, and what they're made of. |
-| `sample.ts`                         | The numbers: Cockpit's own demo mode, at a speed that goes up and down.                                                                          |
-| `page.ts`, `page.css`, `index.html` | The page around it. The install command comes from the README.                                                                                   |
-| `themes.json`                       | The colors of Herdr's own themes.                                                                                                                |
-| `fonts/`                            | Geist and Geist Mono, which Herdr draws with (SIL Open Font License, `OFL.txt`).                                                                 |
+| Here                                | What it is                                                                                                                                                                              |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `herdr/`                            | The stand-ins: `kit.ts` for `gpui-kit`, `base.ts` for `gpui-base`, `app.ts` for `herdr` (with a layout that has Cockpit in it), `files.ts` for `fs/promises`, and what they're made of. |
+| `sample.ts`                         | The numbers: Cockpit's own demo mode, at a speed that goes up and down.                                                                                                                 |
+| `page.ts`, `page.css`, `index.html` | The page around it. The install command comes from the README.                                                                                                                          |
+| `themes.json`                       | The colors of Herdr's own themes.                                                                                                                                                       |
+| `fonts/`                            | Geist and Geist Mono, which Herdr draws with (SIL Open Font License, `OFL.txt`).                                                                                                        |
 
 ## Working on it
 

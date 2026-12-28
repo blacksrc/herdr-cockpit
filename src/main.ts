@@ -1,11 +1,15 @@
 // Cockpit for Herdr: a speed tape and fuel gauges for Claude Code usage.
 //
-// One view, two roles, set by its props:
+// One view, three roles, set by its props:
 // - "strip": the instruments in the status bar (a block in the layout);
-// - "panel": everything at full size, plus settings (an overlay).
+// - "side": the panel, with everything at full size, plus settings, in a column
+//   of the layout next to the terminals;
+// - "panel": the panel in a window, for who picked that, and in a dialog as
+//   long as Cockpit isn't in the layout.
 // All copies share the Hub, which reads Claude Code's numbers.
 
 import {
+  div,
   View,
   type AsyncContext,
   type Context,
@@ -16,7 +20,18 @@ import type { Props } from "gpui-shell";
 import { checking, closeOverlay, nextCommand, openOverlay, props, run, settings } from "herdr";
 import { paths } from "./host/env.ts";
 import { hub, type HubView, type Role } from "./host/hub.ts";
-import { addToStatusBar, inStatusBar, removeFromStatusBar, shownLayout } from "./host/setup.ts";
+import {
+  addToStatusBar,
+  inStatusBar,
+  openAtSide,
+  openInWindow,
+  removeFromLayout,
+  removeFromStatusBar,
+  shownLayout,
+  sideColumn,
+  until,
+  type SetupResult,
+} from "./host/setup.ts";
 import type { LightAction } from "./core/model.ts";
 import { net } from "./host/net.ts";
 import { updater } from "./host/update.ts";
@@ -48,9 +63,9 @@ import {
 import { renderSettings, type SettingsActions } from "./ui/settings.ts";
 import { renderStrip } from "./ui/strip.ts";
 import { withPresses } from "./ui/parts.ts";
-import { palette, type Palette } from "./ui/theme.ts";
+import { palette, readable, type Palette } from "./ui/theme.ts";
 import { SIZE } from "./ui/tokens.ts";
-import { glideMs, type CockpitConfig } from "./core/config.ts";
+import { glideMs, type CockpitConfig, type Place } from "./core/config.ts";
 import {
   clickCloses,
   groupOf,
@@ -64,6 +79,7 @@ import {
   cornerFrom,
   dialogRoom,
   roomFor,
+  sideWidth,
   windowCorner,
   type Corner,
   type Spot,
@@ -81,7 +97,13 @@ const REFIT_PX = 4;
 const REFIT_MS = 1000;
 /** A window that another took over from closes after this long, even if that one never showed. */
 const HANDOVER_MS = 1000;
-/** How long the panel says what it typed into an agent. */
+/**
+ * How long the column keeps its place after a click on its ×. A terminal takes
+ * that place, with its own × right there, and that one ends what runs in it
+ * without asking: the second click of a double one mustn't get to it.
+ */
+const DOUBLE_CLICK_MS = 400;
+/** How long the panel says what it typed into an agent, or where it opens now. */
 const NOTE_MS = 8000;
 /** How long the setup card and Settings say what adding or removing did. */
 const SETUP_NOTE_MS = 60_000;
@@ -108,6 +130,21 @@ interface OpenPanel extends Shown {
 }
 /** Null while it's closed. */
 let panel: OpenPanel | null = null;
+/**
+ * The column at the side, where the panel opens unless a window was picked.
+ * Its copy starts the first time it shows, and stays while the column is hidden.
+ */
+const side: {
+  copy: Cockpit | null;
+  /** Its page; null is the one shown last. */
+  page: Page | null;
+  /** The status bar item that picked that. */
+  by: Page | null;
+  /** The panel is moving into a window, which takes the column out once it shows. */
+  leaving: boolean;
+  /** It couldn't be added to the layout: windows it is, until Settings says otherwise. */
+  failed: boolean;
+} = { copy: null, page: null, by: null, leaving: false, failed: false };
 /** When the panel's window last moved back into its place. */
 let refitAt = 0;
 /** Windows another has taken over from, and since when: they close once that one shows. */
@@ -179,6 +216,28 @@ function closeReplaced(ms = 0): void {
   }
 }
 
+/** Closes the panel's window. If it had the keyboard, Herdr gives it back to the terminal. */
+function closeWindow(): void {
+  if (panel !== null) closeOverlay(panel.id);
+  panel = null;
+  closeReplaced();
+}
+
+/** Does the panel open in the column at the side? Else it's a window. */
+function opensAtSide(): boolean {
+  return hub.config.panel.place === "side" && (!side.failed || sideColumn(modName()) !== null);
+}
+
+/** Is the column at the side open? */
+function sideOpen(): boolean {
+  return sideColumn(modName())?.hidden === false;
+}
+
+/** What Cockpit shows now, in the column at the side or in a window; null while it's closed. */
+function shown(): Shown | null {
+  return sideOpen() ? { page: side.page ?? lastPage, by: side.by } : panel;
+}
+
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
@@ -206,6 +265,10 @@ export default class Cockpit extends View implements HubView {
   private overlay: string | null = null;
   /** Opened from the strip as a window, which needs its own close button. */
   private inWindow = false;
+  /** In the column at the side, which it fills. */
+  private atSide = false;
+  /** At the side, its × was clicked: gone from sight, and in a moment from its place too. */
+  private closing = false;
   /** Where this window opened; null when it opened unseen, to be measured. */
   private at: Corner | null = null;
   /** How tall a page it opened there for, logical px. */
@@ -239,12 +302,14 @@ export default class Cockpit extends View implements HubView {
     const p: unknown = props();
     const given = isRecord(p) ? p : {};
     this.role = given.role === "strip" ? "strip" : "panel";
+    this.atSide = given.role === "side";
     this.picked = isPage(given.page) ? given.page : null;
     this.inWindow = given.window === true;
     this.at = cornerFrom(given.at);
     this.opened = typeof given.height === "number" ? given.height : null;
     this.natural = this.opened;
     this.overlay = typeof given.overlay === "string" ? given.overlay : null;
+    if (this.toSide()) return;
     if (this.overlay !== null) {
       // One panel at a time: the palette's dialog closes the window it's opened over.
       if (!this.inWindow && panel !== null) {
@@ -264,6 +329,7 @@ export default class Cockpit extends View implements HubView {
     // One that opened unseen only gets measured, and is gone a moment later.
     if (checking() || this.unseen) return;
     if (this.inWindow) this.keys = cx.focus_handle();
+    if (this.atSide) side.copy = this;
     readUi(cx);
     if (this.role === "strip") hub.strips.add(this);
 
@@ -328,6 +394,7 @@ export default class Cockpit extends View implements HubView {
     net.detach(this);
     updater.detach(this);
     detachUi(this);
+    if (side.copy === this) side.copy = null;
     if (this.overlay === null || this.left) return;
     // Closed, not handed over to another window: what Settings said last is old news.
     hub.clearMessage();
@@ -336,7 +403,7 @@ export default class Cockpit extends View implements HubView {
 
   /** The page this copy shows. */
   private get page(): Page {
-    return this.picked ?? lastPage;
+    return (this.atSide ? side.page : this.picked) ?? lastPage;
   }
 
   /** In a window that opened unseen, to be measured. */
@@ -353,7 +420,8 @@ export default class Cockpit extends View implements HubView {
   private command(c: string, cx: AsyncContext): void {
     // For an agent installing or removing Cockpit: works from the panel as well as the strip.
     if (c === "setup" || c === "remove") {
-      this.setup(c === "setup" ? "add" : "remove", cx);
+      if (c === "setup") this.addToStatusBar(cx);
+      else this.takeOut(removeFromLayout, cx);
       return;
     }
     // With a strip showing, it answers; without one, the panel does.
@@ -362,9 +430,9 @@ export default class Cockpit extends View implements HubView {
     const page = c === "speedtest" ? "network" : c;
     if (isPage(page)) {
       if (this.role === "panel") this.go(page, cx);
-      else this.show(page);
+      else this.show(page, cx);
     } else if (c === "panel") {
-      if (this.role === "strip") this.toggle();
+      if (this.role === "strip" || this.atSide) this.toggle(cx);
     } else if (c === "demo") hub.toggleDemo();
     else if (c === "update") updater.checkNow(true);
     else if (c === "whatsnew") this.whatsNew();
@@ -383,37 +451,114 @@ export default class Cockpit extends View implements HubView {
   }
 
   /** Opens the panel on the page it showed last, or closes it when it's open. */
-  private toggle(): void {
-    if (panel !== null) this.shut();
-    else this.show(lastPage);
+  private toggle(cx: Context | AsyncContext): void {
+    if (shown() !== null) this.shut();
+    else this.show(lastPage, cx);
   }
 
   /** A click on the status bar item for `page`. */
-  private clicked(page: Page): void {
-    if (clickCloses(page, panel)) {
-      this.shut();
-      return;
-    }
-    this.show(page, page);
+  private clicked(page: Page, cx: Context): void {
+    if (clickCloses(page, shown())) this.shut();
+    else this.show(page, cx, page);
   }
 
   /** Opens the panel on `page`, or turns the open one to it; `by` is the status bar item's page. */
-  private show(page: Page, by: Page | null = null): void {
-    if (panel?.page === page) return;
-    remember(page);
-    this.open(page, null, by);
+  private show(page: Page, cx: Context | AsyncContext, by: Page | null = null): void {
+    if (shown()?.page === page) return;
+    const column = sideColumn(modName());
+    if (!opensAtSide()) {
+      remember(page);
+      // A column that's still there goes out once the window shows.
+      side.leaving = column !== null;
+      this.open(page, null, by);
+      return;
+    }
+    closeWindow();
+    if (side.copy === null) {
+      remember(page);
+      side.page = page;
+    } else side.copy.go(page, cx);
+    side.by = by;
+    if (column?.hidden) run("layout.show", { id: column.id });
+    hub.publish();
+    if (column !== null) return;
+    // The first time: this layout has Cockpit's strip, from before there was a column.
+    this.addSide(cx, (ok) => {
+      if (ok) hub.say("Cockpit opens at the side now. For a window: Settings → General.");
+      else this.open(page, null, by);
+    });
   }
 
-  /** Closes the panel. If it had the keyboard, Herdr gives it back to the terminal. */
+  /** Puts the column at the side in the layout, open; `then` hears whether that worked. */
+  private addSide(cx: Context | AsyncContext, then: (ok: boolean) => void): void {
+    const width = this.sideWidth();
+    this.setup(
+      (mod, cx) => openAtSide(mod, cx, width),
+      cx,
+      (ok) => {
+        side.failed = !ok;
+        then(ok);
+      },
+    );
+  }
+
+  /** How wide the column at the side starts in this Herdr window, logical px. */
+  private sideWidth(): number {
+    this.lookAround();
+    return sideWidth(this.windowSize.width / this.zoom());
+  }
+
+  /**
+   * The palette's "Cockpit" opens this mod in a dialog. Once Cockpit is in the
+   * layout it shows at the side instead, and the dialog closes unseen.
+   */
+  private toSide(): boolean {
+    if (this.overlay === null || this.inWindow || !opensAtSide()) return false;
+    const column = sideColumn(modName());
+    if (column === null && hub.strips.size === 0) return false;
+    // The strip adds a column that isn't there yet: this copy won't be here to.
+    if (column === null) run(`${modName()}.${lastPage}`);
+    else if (column.hidden) run("layout.show", { id: column.id });
+    closeOverlay(this.overlay);
+    this.closing = true;
+    return true;
+  }
+
+  /** Closes the panel, or hides the column it's in. */
   private shut(): void {
-    if (panel !== null) closeOverlay(panel.id);
-    panel = null;
-    closeReplaced();
+    const column = sideColumn(modName());
+    if (column !== null && !column.hidden) {
+      run("layout.hide", { id: column.id });
+      hub.clearMessage();
+      side.copy?.forget();
+    }
+    closeWindow();
+  }
+
+  /** Lets go of what a window loses by closing: the column's copy lives on while it's hidden. */
+  private forget(): void {
+    this.dropdown = null;
+    this.revealed = false;
+    this.flash = null;
+  }
+
+  /** The column's ×: the panel is gone from sight at once, and a moment later from its place. */
+  private dismiss(cx: Context): void {
+    if (this.closing) return;
+    this.closing = true;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      await cx.sleep(DOUBLE_CLICK_MS);
+      // Meanwhile the status bar may have turned it to another page.
+      if (this.closing) this.shut();
+      this.closing = false;
+    });
   }
 
   /** Turns this panel to another page, from the menu or a link. */
   private go(page: Page, cx: Context | AsyncContext): void {
     const from = this.page;
+    this.closing = false;
     if (this.left || page === from) return;
     // What Claude's card on it said last is old news.
     if (from === "settings/general") hub.clearMessage();
@@ -423,7 +568,8 @@ export default class Cockpit extends View implements HubView {
       this.open(page);
       return;
     }
-    this.picked = page;
+    if (this.atSide) side.page = page;
+    else this.picked = page;
     this.natural = null;
     cx.notify();
   }
@@ -476,9 +622,10 @@ export default class Cockpit extends View implements HubView {
     return typeof z === "number" && z > 0 ? z : 1;
   }
 
-  /** The tallest the panel may be on this screen, logical px. */
+  /** The tallest the panel may be on this screen, logical px; at the side, as tall as the column. */
   private room(): number {
     const { height } = this.windowSize;
+    if (this.atSide && this.height !== null) return this.height;
     return this.role === "panel" && !this.inWindow
       ? dialogRoom(height, this.zoom(), FRAME)
       : roomFor(height, this.zoom(), PANEL_MARGIN);
@@ -503,7 +650,7 @@ export default class Cockpit extends View implements HubView {
   }
 
   /** The page was laid out: puts its window in its place, now that its height is known. */
-  private measured(): void {
+  private measured(cx: Context): void {
     const height = this.tall;
     // An open dropdown stretches a short panel for a moment.
     if (height === null || this.dropdown !== null || this.left || !this.inWindow) return;
@@ -515,6 +662,10 @@ export default class Cockpit extends View implements HubView {
     if (panel !== null && panel.keys === null) {
       panel.keys = this.keys;
       if (panel.takesKeys) this.keys?.focus();
+    }
+    if (side.leaving) {
+      side.leaving = false;
+      this.setup(openInWindow, cx);
     }
     this.refit();
   }
@@ -599,7 +750,7 @@ export default class Cockpit extends View implements HubView {
         net.refresh();
         cx.notify();
       },
-      close: this.inWindow ? () => this.shut() : null,
+      close: this.closes,
       focusAgent: (pane) => {
         if (!hub.demo) run("pane.focus", { pane });
       },
@@ -617,7 +768,7 @@ export default class Cockpit extends View implements HubView {
         hub.job(this, cx, () => hub.typeInto(target.terminal, `/${kind} ${value}`, target.name));
       },
       act: (action) => this.act(action),
-      addToStatusBar: (cx) => this.setup("add", cx),
+      addToStatusBar: (cx) => this.addToStatusBar(cx),
       connect: (cx) => {
         hub.job(
           this,
@@ -636,25 +787,88 @@ export default class Cockpit extends View implements HubView {
     };
   }
 
+  /** What the panel's × does; null in a dialog, which closes with Esc. */
+  private get closes(): ((cx: Context) => void) | null {
+    if (this.inWindow) return closeWindow;
+    return this.atSide ? (cx) => this.dismiss(cx) : null;
+  }
+
   /**
-   * Adds Cockpit to the status bar, or takes it out. Adding to one of Herdr's
-   * own layouts switches to a copy, which closes this window: the hub keeps
+   * Changes the layout, and then tells how that went. Adding to one of Herdr's
+   * own layouts switches to a copy, which can close this window: the hub keeps
    * the outcome for whichever copy shows next.
    */
-  private setup(kind: "add" | "remove", cx: Context | AsyncContext): void {
-    if (hub.demo || !hub.beginSetup()) return;
-    // Adding can switch layouts, which closes this copy and stops this task:
-    // the hub's busy mark lapses then.
-    cx.spawn(async (cx) => {
-      const mod = modName();
-      try {
-        hub.endSetup(
-          kind === "add" ? await addToStatusBar(mod, cx) : await removeFromStatusBar(mod, cx),
-        );
-      } catch (e) {
-        hub.endSetup({ ok: false, text: e instanceof Error ? e.message : String(e) });
-      }
+  private setup(
+    change: (mod: string, cx: AsyncContext) => Promise<SetupResult>,
+    cx: Context | AsyncContext,
+    then: (ok: boolean, cx: AsyncContext) => void | Promise<void> = () => {},
+  ): void {
+    if (!hub.beginSetup()) return;
+    let result: SetupResult | null = null;
+    hub.job(
+      this,
+      cx,
+      async (cx) => {
+        try {
+          result = await change(modName(), cx);
+        } catch (e) {
+          result = { ok: false, text: e instanceof Error ? e.message : String(e) };
+        }
+        hub.endSetup(result);
+        await then(result.ok, cx);
+      },
+      // Taking Cockpit out can close this copy halfway.
+      () => {
+        if (result === null) hub.endSetup(null);
+      },
+    );
+  }
+
+  /** Puts Cockpit in the status bar, and its column at the side when it opens there, on the page this shows. */
+  private addToStatusBar(cx: Context | AsyncContext): void {
+    if (hub.demo) return;
+    const width = opensAtSide() ? this.sideWidth() : null;
+    if (this.overlay !== null) side.page = this.page;
+    this.setup(
+      (mod, cx) => addToStatusBar(mod, cx, width),
+      cx,
+      async (ok, cx) => {
+        // The column takes over from the dialog this was in.
+        if (ok && width !== null && (await until(cx, sideOpen))) closeWindow();
+      },
+    );
+  }
+
+  /** Takes Cockpit's strip out of the layout, or all of Cockpit. */
+  private takeOut(part: typeof removeFromLayout, cx: Context | AsyncContext): void {
+    if (!hub.demo) this.setup(part, cx);
+  }
+
+  /** Changes the settings. If that changes where the panel opens, this one moves there. */
+  private save(change: () => Promise<void>, cx: Context): void {
+    const before = hub.config.panel.place;
+    hub.job(this, cx, async (cx) => {
+      await change();
+      const { place } = hub.config.panel;
+      if (place !== before) this.moveTo(place, cx);
     });
+  }
+
+  /** Goes on at the side, or in a window, with the page it's on; the old place closes once the new one shows. */
+  private moveTo(place: Place, cx: AsyncContext): void {
+    side.failed = false;
+    const column = sideColumn(modName());
+    if (place === "side") {
+      // Without Cockpit in the layout there's no side to go to yet: Add comes with one.
+      if (column === null && !inStatusBar(modName())) return;
+      Object.assign(side, { page: this.page, by: null, leaving: false });
+      this.addSide(cx, (ok) => {
+        if (ok) closeWindow();
+      });
+    } else if (this.atSide) {
+      side.leaving = true;
+      this.open(this.page);
+    } else if (column !== null) this.setup(openInWindow, cx);
   }
 
   /** The panel's setup card while something is left to set up, or null. */
@@ -665,6 +879,7 @@ export default class Cockpit extends View implements HubView {
     const n = hub.setupNote;
     return {
       placed,
+      side: opensAtSide(),
       note: n && Date.now() - n.at < SETUP_NOTE_MS ? { text: n.text, ok: n.ok } : null,
       busy: hub.setupBusy,
     };
@@ -673,7 +888,7 @@ export default class Cockpit extends View implements HubView {
   /** The note over the panel's foot: what was typed into an agent, or "Copied …". */
   private note(): { text: string; error: boolean } | null {
     const now = Date.now();
-    const n = hub.agentNote && now - hub.agentNote.at < NOTE_MS ? hub.agentNote : null;
+    const n = hub.note && now - hub.note.at < NOTE_MS ? hub.note : null;
     const f = this.flash && now - this.flash.at < FLASH_MS ? this.flash : null;
     const newest = n && f ? (n.at > f.at ? n : f) : (n ?? f);
     return newest ? { text: newest.text, error: newest.error } : null;
@@ -759,14 +974,10 @@ export default class Cockpit extends View implements HubView {
           cx.notify();
         });
       },
-      close: this.inWindow ? () => this.shut() : null,
+      close: this.closes,
       go: (page, cx) => this.go(page, cx),
-      set: (cx, path, value) => {
-        hub.job(this, cx, () => hub.setConfig(path, value));
-      },
-      reset: (cx) => {
-        hub.job(this, cx, () => hub.resetConfig());
-      },
+      set: (cx, path, value) => this.save(() => hub.setConfig(path, value), cx),
+      reset: (cx) => this.save(() => hub.resetConfig(), cx),
       prepare: (cx, action) => {
         hub.job(
           this,
@@ -784,8 +995,8 @@ export default class Cockpit extends View implements HubView {
         );
       },
       cancel: () => hub.cancel(),
-      addToStatusBar: (cx) => this.setup("add", cx),
-      removeFromStatusBar: (cx) => this.setup("remove", cx),
+      addToStatusBar: (cx) => this.addToStatusBar(cx),
+      removeFromStatusBar: (cx) => this.takeOut(removeFromStatusBar, cx),
       checkUpdates: (cx, install) => {
         updater.checkNow(install);
         cx.notify();
@@ -797,6 +1008,10 @@ export default class Cockpit extends View implements HubView {
   override render(_cx: Context): NativeElement {
     const cfg = hub.shownConfig();
     const p = palette(glideMs(cfg.animation), cfg.display.colorBlind);
+    // At the side the panel is part of the layout, on the terminals' own ground.
+    // (A theme can have black terminals and dark text, as Herdr's Windows 98 has.)
+    if (this.atSide && readable(p.background, p.foreground)) p.popover = p.chrome = p.background;
+    if (this.closing) return div().size_full().bg(p.popover);
     this.lookAround();
     // Sizes come in window px.
     const zoom = this.zoom();
@@ -814,7 +1029,7 @@ export default class Cockpit extends View implements HubView {
         p,
         this.width,
         {
-          open: (page) => this.clicked(page),
+          open: (page, cx) => this.clicked(page, cx),
           act: (action) => this.act(action),
         },
         net.light(hub.config.net.light),
@@ -834,7 +1049,7 @@ export default class Cockpit extends View implements HubView {
         : el.track_focus(keys).on_key_down((e, cx) => {
             if (e.keystroke !== "escape") return;
             cx.stop_propagation();
-            if (this.dropdown === null) this.shut();
+            if (this.dropdown === null) closeWindow();
             this.dropdown = null;
             cx.notify();
           });
@@ -842,7 +1057,7 @@ export default class Cockpit extends View implements HubView {
       .when(this.unseen, (it) => it.invisible())
       .on_mouse_down("left", (e) => {
         // Presses on the panel's controls stop before they get here.
-        this.pressedFrom = cornerOf(e);
+        this.pressedFrom = this.inWindow ? cornerOf(e) : null;
       })
       .on_mouse_up("left", () => {
         this.pressedFrom = null;
@@ -861,8 +1076,15 @@ export default class Cockpit extends View implements HubView {
       })
       .on_size_change((size, cx) => {
         onSize(size, cx);
-        if (this.dropdown === null) this.height = size.height / zoom;
-        this.measured();
+        const height = size.height / zoom;
+        if (this.atSide) {
+          // The page fills the column, so it's drawn for how tall that is.
+          if (height !== this.height) cx.notify();
+          this.height = height;
+          return;
+        }
+        if (this.dropdown === null) this.height = height;
+        this.measured(cx);
       });
   }
 
@@ -899,6 +1121,8 @@ export default class Cockpit extends View implements HubView {
       p,
       this.settingsActions(),
       {
+        width: this.width || SIZE.panelWidth - 2 * FRAME,
+        fills: this.atSide,
         height: this.settingsHeight(),
         room: this.room(),
         scrolls: this.natural !== null && this.natural > this.room(),
@@ -907,7 +1131,7 @@ export default class Cockpit extends View implements HubView {
           if (natural === this.natural) return;
           this.natural = natural;
           cx.notify();
-          this.measured();
+          this.measured(cx);
         },
       },
     );
@@ -926,6 +1150,7 @@ export default class Cockpit extends View implements HubView {
       {
         width: this.width,
         maxHeight: this.room(),
+        fills: this.atSide,
         dropdown: this.dropdown,
         nameWidth: this.nameWidth,
         note: this.note(),

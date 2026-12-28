@@ -3,6 +3,7 @@ import {
   fitByPriority,
   fitStrip,
   fitWithRepeats,
+  noteFits,
   overflow,
   stackChoices,
   totalWidth,
@@ -109,32 +110,51 @@ describe("fitStrip", () => {
 });
 
 describe("stackChoices", () => {
-  const W = 428;
+  const W = 426;
+  const long = "What the setting does, in more words than fit on one line";
 
   it("stacks wide choices that would squeeze a hint", () => {
-    expect(stackChoices("Count", true, ["New tokens", "All tokens", "Output only"], W)).toBe(true);
-    expect(stackChoices("Refresh every", true, ["1 s", "2 s", "5 s", "15 s", "30 s"], W)).toBe(
+    expect(stackChoices("Count", long, ["New tokens", "All tokens", "Output only"], W)).toBe(true);
+    expect(stackChoices("Refresh every", long, ["1 s", "2 s", "5 s", "15 s", "30 s"], W)).toBe(
       true,
     );
   });
 
   it("keeps choices beside a label that has room", () => {
-    expect(stackChoices("Bar animation", true, ["Off", "Quick", "Smooth"], W)).toBe(false);
-    expect(stackChoices("Show the context of", false, ["Focused agent", "Fullest agent"], W)).toBe(
-      false,
-    );
-    expect(stackChoices("Show", false, ["What's left", "What's used"], W)).toBe(false);
-    expect(stackChoices("Average over", false, ["1 min", "2 min", "5 min"], W)).toBe(false);
+    expect(stackChoices("Bar animation", long, ["Off", "Quick", "Smooth"], W)).toBe(false);
+    expect(
+      stackChoices("Show the context of", undefined, ["Focused agent", "Fullest agent"], W),
+    ).toBe(false);
+    expect(stackChoices("Show", undefined, ["What's left", "What's used"], W)).toBe(false);
+    expect(stackChoices("Average over", undefined, ["1 min", "2 min", "5 min"], W)).toBe(false);
+  });
+
+  it("keeps choices beside a hint that fits on its line, also in a narrow column", () => {
+    const hint = "Where you see its pages";
+    for (const width of [336, W])
+      expect(stackChoices("Cockpit opens", hint, ["At the side", "In a window"], width)).toBe(
+        false,
+      );
   });
 
   it("stacks anything in a narrow panel", () => {
-    expect(stackChoices("Show", false, ["What's left", "What's used"], 200)).toBe(true);
+    expect(stackChoices("Show", undefined, ["What's left", "What's used"], 200)).toBe(true);
   });
 });
 
 const strip = { gap: 14, padding: 12 };
 const five = (w: number) => ({ key: "fiveHour", priority: 1, width: w });
 const seven = (w: number) => ({ key: "sevenDay", priority: 4, width: w });
+
+describe("noteFits", () => {
+  it('shows a note whole, or cut to a few words, but never as a lonely "…"', () => {
+    expect(noteFits("· faster than usual", 120)).toBe(true);
+    expect(noteFits("· faster than usual", 60)).toBe(true);
+    expect(noteFits("· faster than usual", 20)).toBe(false);
+    expect(noteFits("· faster than usual", -8)).toBe(false);
+    expect(noteFits("· ok", 30)).toBe(true);
+  });
+});
 
 describe("fitWithRepeats", () => {
   const speed = { key: "speed", priority: 0, width: 134 };

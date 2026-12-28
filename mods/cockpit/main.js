@@ -2906,6 +2906,7 @@ const FIELDS = [
 	bool("strip.resetTimes", false, "Time to reset", "When each limit refills, after its gauge (↻3h12m). Dropped first when the status bar is narrow."),
 	bool("strip.smart", false, "Smart strip", "One instrument instead of all of them: whichever matters most right now. The speed normally; the 5-hour fuel when it runs low; the context when it's nearly full. Warning lights still show."),
 	bool("strip.quiet", false, "Quiet while idle", "While no agent is working, the status bar shows only the gauge icon and any warning lights that are on."),
+	choice("panel.place", "side", "Cockpit opens", "At the side is a column next to your terminals, like Files and Changes: it can stay open while you work, and the terminals are narrower for as long. Drag its edge to make it wider or narrower. A window goes over the terminals, just above the status bar, and you can drag it anywhere.", [["side", "At the side"], ["window", "In a window"]], "Where you see its pages"),
 	bool("panel.setup", true, "Setup card", "A card at the top of the panel until Cockpit is in your status bar and Claude Code is connected, with a button for each. Hide it to set Cockpit up your own way."),
 	bool("panel.speed", true, "Speed tape", "The big speed readout and tape, with the speed limit line and its scale."),
 	bool("panel.range", true, "Range", "A line under the tape: how long the 5-hour limit lasts at this speed, and when it resets."),
@@ -3302,8 +3303,12 @@ const SETTINGS_GROUPS = [
 	{
 		id: "general",
 		label: "General",
-		about: "Connection, updates, clock, colors",
+		about: "Connection, where it opens, updates, clock",
 		parts: [
+			{
+				title: PANEL,
+				settings: ["panel.place", "panel.setup"]
+			},
 			{
 				title: "Updates",
 				settings: ["updates.check", "updates.auto"]
@@ -3320,10 +3325,6 @@ const SETTINGS_GROUPS = [
 			{
 				title: STRIP,
 				settings: ["strip.smart", "strip.quiet"]
-			},
-			{
-				title: PANEL,
-				settings: ["panel.setup"]
 			},
 			{
 				title: HOW,
@@ -6918,8 +6919,8 @@ var Hub = class {
 	setupAt = 0;
 	/** What the last Add or Remove did, or why it couldn't. */
 	setupNote = null;
-	/** A note above the panel's menu after typing into an agent, or why it failed. */
-	agentNote = null;
+	/** A note above the panel's menu: what was typed into an agent or why not, or where Cockpit opens now. */
+	note = null;
 	seen = new BoundedSet(5e4);
 	offsets = /* @__PURE__ */ new Map();
 	/** Per transcript: from when its usage is fully known (unix seconds); -Infinity when read from its start. */
@@ -6951,6 +6952,16 @@ var Hub = class {
 	changed() {
 		return new Promise((resolve) => this.waiters.push(resolve));
 	}
+	/** Shows a note above the panel's menu for a moment. */
+	say(text, error = false) {
+		this.note = {
+			text,
+			error,
+			at: Date.now()
+		};
+		this.publish();
+	}
+	/** Draws every copy again: something they all show has changed. */
 	publish() {
 		const waiting = this.waiters;
 		this.waiters = [];
@@ -7530,12 +7541,7 @@ var Hub = class {
 		const agent = agents$2().find((a) => isClaude(a) && a.address === terminal);
 		const refused = !/^\/(model|effort) [a-z0-9][a-z0-9.-]*$/.test(text) ? `${text} isn't a model or effort command.` : !agent ? `${who} isn't running any more.` : agent.status === "blocked" ? `${who} is waiting for you. Answer it first: Enter there would answer its question.` : null;
 		if (refused !== null) {
-			this.agentNote = {
-				text: `Didn't type into ${who}: ${refused}`,
-				error: true,
-				at: Date.now()
-			};
-			this.publish();
+			this.say(`Didn't type into ${who}: ${refused}`, true);
 			return;
 		}
 		const r = await exec("hc", [
@@ -7548,16 +7554,8 @@ var Hub = class {
 			stderr: errorText(e)
 		}));
 		const why = r.stderr.trim() || r.stdout.trim() || `hc exited with ${r.code}`;
-		this.agentNote = r.code === 0 ? {
-			text: `Typed ${text} into ${who}.`,
-			error: false,
-			at: Date.now()
-		} : {
-			text: `Couldn't type into ${who}: ${why}`,
-			error: true,
-			at: Date.now()
-		};
-		this.publish();
+		if (r.code === 0) this.say(`Typed ${text} into ${who}.`);
+		else this.say(`Couldn't type into ${who}: ${why}`, true);
 	}
 	/** The latest reading of each terminal's session. */
 	latestByTerminal() {
@@ -7638,12 +7636,8 @@ var Hub = class {
 		if (!waits()) return;
 		const screen = await exec("hc", ["read", terminal], { timeout: 1e4 }).catch(() => null);
 		if (!screen || screen.code !== 0 || menuShowing(screen.stdout)) {
-			this.agentNote = {
-				text: screen?.code === 0 ? `Didn't resume ${who}: it shows a menu. Pick an option there yourself.` : `Didn't resume ${who}: couldn't read its screen.`,
-				error: true,
-				at: Date.now()
-			};
-			this.publish();
+			const why = screen?.code === 0 ? "it shows a menu. Pick an option there yourself." : "couldn't read its screen.";
+			this.say(`Didn't resume ${who}: ${why}`, true);
 			return;
 		}
 		if (!waits()) return;
@@ -7657,16 +7651,8 @@ var Hub = class {
 			stderr: errorText(e)
 		}));
 		const why = r.stderr.trim() || r.stdout.trim() || `hc exited with ${r.code}`;
-		this.agentNote = r.code === 0 ? {
-			text: `Typed ${RESUME_TEXT} into ${who}: its ${limitName(hit.kind)} limit reset.`,
-			error: false,
-			at: Date.now()
-		} : {
-			text: `Couldn't resume ${who}: ${why}`,
-			error: true,
-			at: Date.now()
-		};
-		this.publish();
+		if (r.code === 0) this.say(`Typed ${RESUME_TEXT} into ${who}: its ${limitName(hit.kind)} limit reset.`);
+		else this.say(`Couldn't resume ${who}: ${why}`, true);
 	}
 	/** Opens a web page in the default browser, without waiting for it. */
 	async openUrl(url) {
@@ -7929,10 +7915,7 @@ var Hub = class {
 			error: this.serviceError
 		};
 	}
-	/**
-	* Marks an Add or Remove as running; false when one runs already. A layout
-	* switch can end the task that started it, so a mark older than 15 s lapses.
-	*/
+	/** Marks a change of the layout as running; false when one runs already. */
 	beginSetup() {
 		if (Date.now() - this.setupAt < 15e3) return false;
 		this.setupAt = Date.now();
@@ -7940,9 +7923,10 @@ var Hub = class {
 		this.publish();
 		return true;
 	}
+	/** It's done, with this outcome; null when the change closed the copy that made it. */
 	endSetup(result) {
 		this.setupAt = 0;
-		this.setupNote = {
+		if (result !== null) this.setupNote = {
 			...result,
 			at: Date.now()
 		};
@@ -8023,12 +8007,65 @@ var Hub = class {
 };
 const hub = new Hub();
 
+// src/core/place.ts
+/** The column at the side, logical px: how far its edge can be dragged, and as wide as a window at first. */
+const SIDE = {
+	min: 368,
+	max: 640,
+	first: 460
+};
+/** On a small screen it starts narrower: the terminals need the room more. */
+const SIDE_SHARE = .28;
+/** How wide the column at the side opens the first time, in a Herdr window this wide. */
+function sideWidth(windowWidth) {
+	return Math.round(Math.max(SIDE.min, Math.min(SIDE.first, windowWidth * SIDE_SHARE)));
+}
+/** A `Corner` from a window's props, or null. */
+function cornerFrom(v) {
+	if (typeof v !== "object" || v === null) return null;
+	const { x, y } = v;
+	return typeof x === "number" && typeof y === "number" ? {
+		x,
+		y
+	} : null;
+}
+/**
+* Where a panel of this size (logical px) puts its top left corner in a Herdr
+* window of `room` (window px): in the bottom right corner, less the margins,
+* or with its bottom edge where it was dragged to. Its top never leaves the window.
+*/
+function windowCorner(size, room, zoom, margins, spot) {
+	const height = size.height * zoom;
+	if (spot !== null) return {
+		x: spot.x,
+		y: Math.max(0, Math.round(spot.bottom - height))
+	};
+	return {
+		x: Math.max(margins.top, Math.round(room.width - (size.width + margins.right) * zoom)),
+		y: Math.max(margins.top, Math.round(room.height - margins.bottom * zoom - height))
+	};
+}
+/** The least the panel is drawn at, however low Herdr's window is. */
+const LEAST = 160;
+/** Herdr cuts off a dialog, its frame included, at this much of the window's height. */
+const DIALOG_SHARE = .85;
+/** The tallest the panel can be between the margins above and below it, logical px. */
+function roomFor(windowHeight, zoom, margins) {
+	return Math.max(LEAST, Math.floor(windowHeight / zoom - margins.bottom - margins.top));
+}
+/** The tallest it can be in a dialog, inside a frame of `frame` on each side, logical px. */
+function dialogRoom(windowHeight, zoom, frame) {
+	return Math.max(LEAST, Math.floor(windowHeight * DIALOG_SHARE / zoom - 2 * frame));
+}
+
 // src/core/setup.ts
 /** The strip's width in the status bar, and the height of a bar of its own. */
 const STRIP_PX = 580;
 const BAR_PX = 30;
 /** The id of the column Cockpit wraps a layout in to give it a bottom bar. */
 const WRAP_ID = "cockpit-root";
+/** The id of the row it wraps the terminals in when they have none, for its column beside them. */
+const BESIDE_ID = "cockpit-beside";
 /** What a node is made of; anything else on the top node is the layout's look. */
 const NODE_KEYS = /* @__PURE__ */ new Set([
 	"id",
@@ -8037,6 +8074,13 @@ const NODE_KEYS = /* @__PURE__ */ new Set([
 	"children",
 	"content",
 	"resizable"
+]);
+/** How much room a node takes in the row or column it's in. */
+const ROOM_KEYS = /* @__PURE__ */ new Set([
+	"size",
+	"min",
+	"max",
+	"hidden"
 ]);
 function isNode(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -8050,15 +8094,35 @@ function contentOf(n) {
 function copy(v) {
 	return JSON.parse(JSON.stringify(v));
 }
-/** Is this block Cockpit's strip (the mod in `mod`, with role "strip")? */
-function isStrip(n, mod) {
+/** Is this block Cockpit's (the mod in `mod`), in this role? */
+function hasRole(n, mod, role) {
 	const c = contentOf(n);
 	const props = c && isNode(c.props) ? c.props : null;
-	return n.type === "block" && c?.mod === mod && props?.role === "strip";
+	return n.type === "block" && c?.mod === mod && props?.role === role;
+}
+/** The first node that `is` what's looked for, and the one it's in. */
+function find(n, is, parent = null) {
+	if (is(n, parent)) return {
+		node: n,
+		parent
+	};
+	for (const k of kids(n)) {
+		const found = find(k, is, n);
+		if (found) return found;
+	}
+	return null;
 }
 function hasStrip(tree, mod) {
-	if (!isNode(tree)) return false;
-	return isStrip(tree, mod) || kids(tree).some((k) => hasStrip(k, mod));
+	return isNode(tree) && find(tree, (n) => hasRole(n, mod, "strip")) !== null;
+}
+/** Cockpit's column at the side: null when the layout has none. */
+function findSide(tree, mod) {
+	const side = isNode(tree) ? find(tree, (n) => hasRole(n, mod, "side")) : null;
+	if (typeof side?.node.id !== "string") return null;
+	return {
+		id: side.node.id,
+		hidden: side.node.hidden === true
+	};
 }
 function ids(n, out = /* @__PURE__ */ new Set()) {
 	if (typeof n.id === "string") out.add(n.id);
@@ -8085,24 +8149,50 @@ function strip(mod, id, px) {
 function isHerdrStatus(n) {
 	return contentOf(n)?.mod === "workspace-status";
 }
-/** Herdr's status bar and where it sits. */
-function findStatus(n, parent = null) {
-	if (n.id === "status" || n.type === "block" && isHerdrStatus(n)) return {
-		node: n,
-		parent
+/** `n` in a new row or column that takes over the keys `up` says, with `added` after it. */
+function wrap(n, outer, added, up) {
+	const over = {};
+	const inner = {};
+	for (const [k, v] of Object.entries(n)) (up(k) ? over : inner)[k] = v;
+	return {
+		...over,
+		...outer,
+		children: [inner, added]
 	};
-	for (const k of kids(n)) {
-		const found = findStatus(k, n);
-		if (found) return found;
+}
+/** Is this a row or column that `wrap` made? */
+function isWrap(n) {
+	return [WRAP_ID, BESIDE_ID].some((id) => n.id === id || String(n.id).startsWith(`${id}-`));
+}
+/** The tree without the blocks that are `gone`, and without what Cockpit made to hold them. */
+function without(n, gone) {
+	if (!Array.isArray(n.children)) return n;
+	const before = kids(n);
+	const left = before.filter((k) => !gone(k)).map((k) => without(k, gone));
+	n.children = left;
+	const only = left[0];
+	if (only === void 0 || left.length !== 1 || before.length === 1) return n;
+	if (n.type === "row" && isHerdrStatus(only)) {
+		const { id: _inner, size: _none, ...block } = only;
+		return {
+			...block,
+			id: n.id,
+			...n.size === void 0 ? {} : { size: n.size }
+		};
 	}
-	return null;
+	if (!isWrap(n)) return n;
+	const { id: _id, type: _type, children: _children, ...over } = n;
+	return {
+		...over,
+		...only
+	};
 }
 /** The layout with Cockpit's strip in its status bar; null when it's there already. */
 function addStrip(tree, mod) {
 	if (!isNode(tree) || hasStrip(tree, mod)) return null;
 	const root = copy(tree);
 	const taken = ids(root);
-	const found = findStatus(root);
+	const found = find(root, (n) => n.id === "status" || n.type === "block" && isHerdrStatus(n));
 	if (found?.node.type === "row") {
 		found.node.children = [...kids(found.node), strip(mod, freeId("cockpit", taken), 580)];
 		return {
@@ -8136,49 +8226,56 @@ function addStrip(tree, mod) {
 			where: "bottom"
 		};
 	}
-	const look = {};
-	const inner = {};
-	for (const [k, v] of Object.entries(root)) (NODE_KEYS.has(k) ? inner : look)[k] = v;
 	return {
-		tree: {
-			...look,
+		tree: wrap(root, {
 			id: freeId(WRAP_ID, taken),
-			type: "column",
-			children: [inner, bar]
-		},
+			type: "column"
+		}, bar, (k) => !NODE_KEYS.has(k)),
 		where: "bottom"
 	};
 }
 /** The layout without Cockpit's strip, put back as it was; null when it isn't there. */
 function removeStrip(tree, mod) {
 	if (!isNode(tree) || !hasStrip(tree, mod)) return null;
+	return without(copy(tree), (n) => hasRole(n, mod, "strip"));
+}
+/** The layout with Cockpit's column at the side, open and this wide; null when it's there already. */
+function addSide(tree, mod, width) {
+	if (!isNode(tree) || findSide(tree, mod)) return null;
 	const root = copy(tree);
-	const prune = (n) => {
-		if (!Array.isArray(n.children)) return n;
-		const left = kids(n).filter((k) => !isStrip(k, mod)).map(prune);
-		n.children = left;
-		const only = left[0];
-		if (n.type === "row" && left.length === 1 && only && isHerdrStatus(only)) {
-			const { id: _inner, size: _none, ...block } = only;
-			return {
-				...block,
-				id: n.id,
-				...n.size === void 0 ? {} : { size: n.size }
-			};
+	const taken = ids(root);
+	const side = {
+		id: freeId("cockpit-side", taken),
+		type: "block",
+		size: { px: width },
+		min: SIDE.min,
+		max: SIDE.max,
+		content: {
+			mod,
+			props: { role: "side" }
 		}
-		return n;
 	};
-	const out = prune(root);
-	const inner = kids(out)[0];
-	if (out.id === WRAP_ID && kids(out).length === 1 && inner) {
-		const look = {};
-		for (const [k, v] of Object.entries(out)) if (!NODE_KEYS.has(k)) look[k] = v;
-		return {
-			...look,
-			...inner
-		};
+	const { node, parent } = find(root, (n, up) => n.id === "panel" && up?.type === "row") ?? find(root, (n) => contentOf(n)?.tab !== void 0) ?? {
+		node: root,
+		parent: null
+	};
+	if (parent?.type === "row") {
+		parent.children = kids(parent).flatMap((k) => k === node ? [k, side] : [k]);
+		return root;
 	}
-	return out;
+	const outer = {
+		id: freeId(BESIDE_ID, taken),
+		type: "row"
+	};
+	if (parent === null) return wrap(root, outer, side, (k) => !NODE_KEYS.has(k));
+	const row = wrap(node, outer, side, (k) => ROOM_KEYS.has(k));
+	parent.children = kids(parent).map((k) => k === node ? row : k);
+	return root;
+}
+/** The layout without Cockpit's column at the side, put back as it was; null when it isn't there. */
+function removeSide(tree, mod) {
+	if (!isNode(tree) || !findSide(tree, mod)) return null;
+	return without(copy(tree), (n) => hasRole(n, mod, "side"));
 }
 /**
 * The name for a copy of a layout with Cockpit in it ("main-cockpit"), made
@@ -8209,6 +8306,11 @@ function shownLayout() {
 function inStatusBar(mod) {
 	return hasStrip(layout(), mod);
 }
+/** Cockpit's column at the side, in the layout showing now; null when that has none. */
+function sideColumn(mod) {
+	return findSide(layout(), mod);
+}
+/** Waits for something to be so, 3 s at most; false when it isn't by then. */
 async function until(cx, test, ms = 3e3) {
 	for (let waited = 0; waited < ms; waited += 150) {
 		if (test()) return true;
@@ -8216,66 +8318,143 @@ async function until(cx, test, ms = 3e3) {
 	}
 	return test();
 }
+const fileOf = (name) => `${paths().layoutsDir}/${name}.json`;
+const why = (e) => e instanceof Error ? e.message : String(e);
+/** Is this layout one of Herdr's own? A newer Herdr may have more: it keeps a list of what it installed. */
+async function isShipped(name) {
+	if (SHIPPED.has(name)) return true;
+	return (await readTextFile(`${appHome()}/installed.json`).catch(() => null))?.includes(`"layout:${name}"`) === true;
+}
 /**
-* Adds the strip to the layout showing now. A layout of Herdr's gets a copy
-* ("main-cockpit"), written as a file and switched to as the very last step:
-* a switch closes windows, the panel's included, so nothing may follow it.
+* Changes the person's own layout, the one showing now, in its file: Herdr
+* shows that at once, and windows stay open. `done` tells whether it did; if
+* not, the file is put back. Null when it worked, else what went wrong.
+* (`layout.set` can't do this: it takes 16 levels, and Herdr's main layout
+* has more with a bar along the bottom.)
 */
-async function addToStatusBar(mod, cx) {
-	const name = shownLayout();
-	const tree = layout();
-	if (hasStrip(tree, mod)) return {
-		ok: true,
-		text: "Cockpit is in your status bar already."
-	};
-	const placed = addStrip(tree, mod);
-	if (!placed) return {
+async function rewrite(change, mod, done, cx) {
+	const file = fileOf(shownLayout());
+	try {
+		const before = await readTextFile(file);
+		const tree = change(JSON.parse(before ?? "null"), mod);
+		if (tree === null) return `There's nothing to change in ${file}.`;
+		const after = JSON.stringify(tree, null, 2) + (before?.endsWith("\n") ? "\n" : "");
+		await writeTextFile(file, after, before);
+		if (await until(cx, done)) return null;
+		await writeTextFile(file, before ?? "", after);
+		return "Herdr didn't take the change to your layout.";
+	} catch (e) {
+		return `Couldn't change ${file}: ${why(e)}`;
+	}
+}
+/**
+* Puts Cockpit into the layout showing now. A layout of Herdr's gets a copy
+* ("main-cockpit"), written as a file and switched to as the very last step:
+* a switch ends the old layout's copies and closes their windows, so nothing
+* may follow it. (The palette's dialog stays.)
+*/
+async function put(change, mod, there, text, cx) {
+	const name = shownLayout() || "main";
+	if (!await isShipped(name)) {
+		const problem = await rewrite(change, mod, there, cx);
+		return problem === null ? {
+			ok: true,
+			text: `${text}.`
+		} : {
+			ok: false,
+			text: problem
+		};
+	}
+	const tree = change(layout(), mod);
+	if (!tree) return {
 		ok: false,
 		text: "Herdr didn't say which layout is showing."
 	};
-	const where = placed.where === "status" ? "at the right end of your status bar" : "in a bar of its own along the bottom (your layout has no status bar)";
-	if (name !== "" && !SHIPPED.has(name)) {
-		run("layout.set", { layout: placed.tree });
-		if (await until(cx, () => hasStrip(layout(), mod))) return {
-			ok: true,
-			text: `Cockpit is ${where}.`
-		};
-	}
-	const base = name || "main";
-	const copy = copyNameFor(base, layouts());
-	const file = `${paths().layoutsDir}/${copy}.json`;
+	const copy = copyNameFor(name, layouts());
+	const file = fileOf(copy);
 	try {
 		if (await readTextFile(file).catch(() => null) !== null) throw new Error(`${copy}.json exists already`);
-		await writeTextFile(file, `${JSON.stringify(placed.tree, null, 2)}\n`, null);
+		await writeTextFile(file, `${JSON.stringify(tree, null, 2)}\n`, null);
 	} catch (e) {
 		return {
 			ok: false,
-			text: `Couldn't write ${file}: ${e instanceof Error ? e.message : String(e)}`
+			text: `Couldn't write ${file}: ${why(e)}`
 		};
 	}
 	await until(cx, () => layouts().includes(copy));
 	run("layout.switch", { name: copy });
 	return {
 		ok: true,
-		text: `Cockpit is ${where}, in a copy of "${base}" called "${copy}". "${base}" stays as it was.`
+		text: `${text}, in a copy of "${name}" called "${copy}". "${name}" stays as it was.`
 	};
+}
+/** Takes Cockpit, or a part of it, out of the layout showing now, and puts that back as it was. */
+async function take(change, mod, gone, text, cx) {
+	const problem = await rewrite(change, mod, gone, cx);
+	return problem === null ? {
+		ok: true,
+		text
+	} : {
+		ok: false,
+		text: problem
+	};
+}
+/** Adds the strip to the layout showing now, and the column at the side when that gets a `width`. */
+async function addToStatusBar(mod, cx, width) {
+	if (inStatusBar(mod)) return {
+		ok: true,
+		text: "Cockpit is in your status bar already."
+	};
+	const where = addStrip(layout(), mod)?.where === "bottom" ? "in a bar of its own along the bottom (your layout has no status bar)" : "at the right end of your status bar";
+	const change = (tree) => {
+		const placed = addStrip(tree, mod)?.tree ?? null;
+		return width === null ? placed : addSide(placed ?? tree, mod, width) ?? placed;
+	};
+	const there = () => inStatusBar(mod) && (width === null || sideColumn(mod) !== null);
+	return put(change, mod, there, `Cockpit is ${where}${width === null ? "" : ", and opens at the side"}`, cx);
 }
 /** Takes the strip out of the layout showing now, putting its status bar back as it was. */
 async function removeFromStatusBar(mod, cx) {
-	const out = removeStrip(layout(), mod);
-	if (!out) return {
+	const gone = () => !inStatusBar(mod);
+	if (gone()) return {
 		ok: true,
 		text: "Cockpit isn't in this layout's status bar."
 	};
-	run("layout.set", { layout: out });
-	const ok = await until(cx, () => !hasStrip(layout(), mod));
-	return ok ? {
-		ok,
-		text: "Cockpit is out of the status bar. The panel still opens from the palette."
-	} : {
-		ok,
-		text: "Herdr didn't take the change; remove the cockpit block from the layout by hand."
+	return take(removeStrip, mod, gone, "Cockpit is out of the status bar. The panel still opens from the palette.", cx);
+}
+/** Shows the column at the side; a layout that has none gets one, this wide. */
+async function openAtSide(mod, cx, width) {
+	const there = () => sideColumn(mod) !== null;
+	const text = "Cockpit opens at the side now";
+	const result = there() ? {
+		ok: true,
+		text: `${text}.`
+	} : await put((tree) => addSide(tree, mod, width), mod, there, text, cx);
+	const column = sideColumn(mod);
+	if (column?.hidden) run("layout.show", { id: column.id });
+	return result;
+}
+/** Takes the column out of the layout showing now, for a panel that opens in a window. */
+async function openInWindow(mod, cx) {
+	const gone = () => sideColumn(mod) === null;
+	const text = "Cockpit opens in a window now.";
+	return gone() ? {
+		ok: true,
+		text
+	} : take(removeSide, mod, gone, text, cx);
+}
+/** Takes all of Cockpit out of the layout showing now, in one go: its copies in there end with it. */
+async function removeFromLayout(mod, cx) {
+	const gone = () => !inStatusBar(mod) && sideColumn(mod) === null;
+	if (gone()) return {
+		ok: true,
+		text: "Cockpit isn't in this layout."
 	};
+	const change = (tree) => {
+		const bare = removeStrip(tree, mod);
+		return removeSide(bare ?? tree, mod) ?? bare;
+	};
+	return take(change, mod, gone, "Cockpit is out of the layout. The panel still opens from the palette.", cx);
 }
 
 // src/core/net.ts
@@ -10013,6 +10192,10 @@ function lightness(c) {
 	const b = n & 255;
 	return (.2126 * r + .7152 * g + .0722 * b) / 255;
 }
+/** Can `text` be read on `ground`? */
+function readable(ground, text) {
+	return Math.abs(lightness(ground) - lightness(text)) > .4;
+}
 /**
 * Okabe and Ito's color-blind-safe blue, orange and vermillion, in place of
 * green, amber and red; darker on a light background so they stay readable.
@@ -10306,12 +10489,25 @@ function segmented(id, choices, value, p, onPick) {
 		return control(h_flex().id(`${id}-${i}`).h(22).px(SPACE.md + 1).items_center().rounded(RADIUS.sm + 1).text_size(TEXT.meta + .5).when(on, (el) => el.bg(p.popover).text_color(p.foreground).font_medium()).when(!on, (el) => el.text_color(p.muted).hover((s) => s.text_color(p.foreground))).child(c.label), (cx) => onPick(c.value, cx));
 	}));
 }
+/** The box of a page: a window's, or one that `fills` the column at the side. */
+function pageBox(id, fills, p) {
+	return v_flex().id(id).w_full().when(fills, (el) => el.h_full()).when(!fills, (el) => el.rounded(RADIUS.window)).bg(p.popover).text_color(p.foreground);
+}
+/**
+* A page's list, with lines this high: as tall as its lines up to `most`, or
+* less on a short screen, and then only the list scrolls. Null shows it whole.
+*/
+function listOf(id, lines, height, most) {
+	const list = v_flex().id(id).children(lines);
+	if (most === null) return list.flex_none();
+	return list.flex_initial().min_h(0).h(Math.min(lines.length, most) * height).overflow_y_scrollbar();
+}
 /**
 * A page's top bar: what it's about, what goes with that, then the page's
 * buttons and × (null in a dialog, which closes with Esc).
 */
 function topBar(id, title, rest, close, p) {
-	return h_flex().id(id).flex_none().h(SIZE.header).pl(SIZE.pad).pr(SPACE.md + 2).gap(SPACE.md).items_center().border_b(1).border_color(p.border).child(title).children([...rest]).when(close !== null, (el) => el.child(iconButton("close-panel", "close", "Close", p, () => close?.())));
+	return h_flex().id(id).flex_none().h(SIZE.header).pl(SIZE.pad).pr(SPACE.md + 2).gap(SPACE.md).items_center().border_b(1).border_color(p.border).child(title).children([...rest]).when(close !== null, (el) => el.child(iconButton("close-panel", "close", "Close", p, (cx) => close?.(cx))));
 }
 /** A top bar's title: the page's name, or on Claude's page the agent's. */
 function pageTitle(text) {
@@ -10577,43 +10773,96 @@ function checkedWords(check, clock) {
 	return check ? `checked ${formatClock(check.at / 1e3, clock)}` : null;
 }
 
-// src/core/place.ts
-/** A `Corner` from a window's props, or null. */
-function cornerFrom(v) {
-	if (typeof v !== "object" || v === null) return null;
-	const { x, y } = v;
-	return typeof x === "number" && typeof y === "number" ? {
-		x,
-		y
-	} : null;
+// src/core/fit.ts
+function totalWidth(items, o) {
+	return items.reduce((w, i) => w + i.width, 0) + o.gap * Math.max(0, items.length - 1) + o.padding * 2;
 }
 /**
-* Where a panel of this size (logical px) puts its top left corner in a Herdr
-* window of `room` (window px): in the bottom right corner, less the margins,
-* or with its bottom edge where it was dragged to. Its top never leaves the window.
+* The items that fit in `available`, dropping the highest priority numbers
+* first; at least one stays. One with a `minWidth` shrinks to it before it's
+* dropped (`overflow` then says by how much the shown items are too wide).
+* Then the dropped ones come back, most important first, if they fit after
+* all: dropping a wide item (the dates dot) can leave room for a narrower one
+* dropped before it (the 7-day gauge).
 */
-function windowCorner(size, room, zoom, margins, spot) {
-	const height = size.height * zoom;
-	if (spot !== null) return {
-		x: spot.x,
-		y: Math.max(0, Math.round(spot.bottom - height))
-	};
-	return {
-		x: Math.max(margins.top, Math.round(room.width - (size.width + margins.right) * zoom)),
-		y: Math.max(margins.top, Math.round(room.height - margins.bottom * zoom - height))
-	};
+function fitByPriority(items, available, o) {
+	if (available <= 0) return [...items];
+	let shown = [...items];
+	const order = items.toSorted((a, b) => b.priority - a.priority);
+	const shrunk = /* @__PURE__ */ new Set();
+	const least = (list) => totalWidth(list.map((i) => shrunk.has(i) ? {
+		...i,
+		width: i.minWidth ?? i.width
+	} : i), o);
+	const dropped = [];
+	while (shown.length > 1 && least(shown) > available) {
+		const next = order[0];
+		if (next === void 0) break;
+		if (next.minWidth !== void 0 && next.minWidth < next.width && !shrunk.has(next)) {
+			shrunk.add(next);
+			continue;
+		}
+		order.shift();
+		dropped.unshift(next);
+		shown = shown.filter((i) => i !== next);
+	}
+	for (const back of dropped) {
+		const tried = items.filter((i) => i === back || shown.includes(i));
+		if (least(tried) <= available) shown = tried;
+	}
+	return shown;
 }
-/** The least the panel is drawn at, however low Herdr's window is. */
-const LEAST = 160;
-/** Herdr cuts off a dialog, its frame included, at this much of the window's height. */
-const DIALOG_SHARE = .85;
-/** The tallest the panel can be between the margins above and below it, logical px. */
-function roomFor(windowHeight, zoom, margins) {
-	return Math.max(LEAST, Math.floor(windowHeight / zoom - margins.bottom - margins.top));
+/** How much wider than `available` the items are: what one that shrinks has to give. */
+function overflow(items, available, o) {
+	return available <= 0 ? 0 : Math.max(0, totalWidth(items, o) - available);
 }
-/** The tallest it can be in a dialog, inside a frame of `frame` on each side, logical px. */
-function dialogRoom(windowHeight, zoom, frame) {
-	return Math.max(LEAST, Math.floor(windowHeight * DIALOG_SHARE / zoom - 2 * frame));
+/** All but the extras; those too when there's nothing else. */
+function withoutExtras(items) {
+	const rest = items.filter((i) => i.extra !== true);
+	return rest.length > 0 ? rest : [...items];
+}
+/**
+* Tries the full layout, then the one without its extras, then the compact one
+* (no reset times either), then drops items.
+*/
+function fitStrip(full, compact, available, o) {
+	if (available <= 0 || totalWidth(full, o) <= available) return [...full];
+	for (const list of [withoutExtras(full), withoutExtras(compact)]) if (totalWidth(list, o) <= available) return list;
+	return fitByPriority(withoutExtras(compact), available, o);
+}
+/** About how wide a row of choices is in Settings: labels at 11.5px, padding and gaps. */
+function choicesWidth(labels) {
+	return labels.reduce((w, l) => w + l.length * 6.4 + 20, 4);
+}
+/** Beside the choices, a hint that's longer than this wraps. */
+const HINT_WIDTH = 240;
+/**
+* Whether a row of choices goes under its label in Settings: beside it, the
+* label would get less room than it needs, or a hint would wrap into a column
+* of short lines.
+*/
+function stackChoices(label, hint, labels, available) {
+	return available - choicesWidth(labels) - 12 < Math.max(label.length * 7, Math.min(HINT_WIDTH, (hint ?? "").length * 6));
+}
+/** Cut shorter than this, a note at the end of a row says nothing any more. */
+const NOTE_MIN = 48;
+/** Whether a note is worth showing in `room`: all of it fits, or enough of its beginning. */
+function noteFits(text, room) {
+	return room >= Math.min(NOTE_MIN, text.length * 6);
+}
+/**
+* fitStrip, minding lights that repeat a gauge: fit without them first, so
+* they take no room while their gauge shows; only if a gauge has to go does
+* its light come back in its place.
+*/
+function fitWithRepeats(full, compact, available, o) {
+	const plain = (list) => list.filter((i) => i.repeats === void 0);
+	const first = fitStrip(plain(full), plain(compact), available, o);
+	const shown = new Set(first.map((i) => i.key));
+	if (!full.some((i) => i.repeats !== void 0 && !shown.has(i.repeats))) return first;
+	const second = fitStrip(full, compact, available, o);
+	const keys = new Set(second.map((i) => i.key));
+	return second.filter((i) => i.repeats === void 0 || !keys.has(i.repeats));
 }
 
 // src/ui/co2.ts
@@ -10647,17 +10896,17 @@ function agentLine(a, p, focus) {
 	const line = h_flex().id(`co2-agent-${a.address ?? "rest"}`).flex_none().h(ROW_H).px(SPACE.md).gap(SPACE.lg).items_center().rounded(RADIUS.lg).tooltip(a.tip).child(div$1().flex_1().min_w(0).truncate().text_size(TEXT.body).text_color(color).child(a.name)).child(bar(`co2-bar-${a.address ?? "rest"}`, BAR_W, 5, a.fraction, pane === null ? p.dim : p.accent, p)).child(div$1().flex_none().w(GRAMS_W).text_right().whitespace_nowrap().text_size(TEXT.body).text_color(color).child(a.value));
 	return pane === null ? line : control(line.hover((s) => s.bg(p.hover)), () => focus(pane));
 }
-/** As tall as its lines, up to six agents; past that, and on a short screen, only the agents scroll. */
-function agents$1(list, p, focus) {
+/** Today's agents, up to `most` in sight, with the ones that are closed under them. */
+function agents$1(list, p, most, focus) {
 	const open = list.filter((a) => a.pane !== null);
 	const rest = list.filter((a) => a.pane === null);
-	return v_flex().id("co2-agents").flex_initial().min_h(0).mx(-SPACE.md).child(div$1().flex_none().px(SPACE.md).pb(SPACE.xs).child(sectionTitle("Agents today", p))).child(v_flex().id("co2-agent-rows").flex_initial().min_h(0).h(Math.min(open.length, 6) * ROW_H).overflow_y_scrollbar().children(open.map((a) => agentLine(a, p, focus)))).children(rest.map((a) => agentLine(a, p, focus)));
+	return v_flex().id("co2-agents").when(most === null, (el) => el.flex_none()).when(most !== null, (el) => el.flex_initial().min_h(0)).mx(-SPACE.md).child(div$1().flex_none().px(SPACE.md).pb(SPACE.xs).child(sectionTitle("Agents today", p))).child(listOf("co2-agent-rows", open.map((a) => agentLine(a, p, focus)), ROW_H, most)).children(rest.map((a) => agentLine(a, p, focus)));
 }
 /** The CO₂ page's body. */
-function renderCo2(m, width, p, focus) {
+function renderCo2(m, width, p, most, focus) {
 	const v = m.view;
 	if (v === null) return div$1().id("co2-empty").text_size(TEXT.body).text_color(p.muted).whitespace_normal().child(m.state === "counting" ? "Reading the last month of Claude Code's transcripts, once. That can take a few minutes; your numbers show here when it's done." : "There's nothing to count yet. Once Claude Code has answered you, its CO₂ shows here.");
-	return v_flex().id("co2-body").flex_initial().min_h(0).gap(20).child(hero(v, p)).child(days(v, width, p)).child(figures("co2-totals", v.totals, true, p)).when(v.comparisons.length > 0, (el) => el.child(v_flex().flex_none().gap(SPACE.sm).child(sectionTitle("Today is about the same as", p)).child(figures("co2-same", v.comparisons, false, p)))).when(v.agents.length > 0, (el) => el.child(agents$1(v.agents, p, focus))).child(div$1().id("co2-note").flex_none().pt(SPACE.lg).border_t(1).border_color(p.border).text_size(TEXT.meta).text_color(p.dim).whitespace_normal().child(v.note));
+	return v_flex().id("co2-body").when(most === null, (el) => el.flex_none()).when(most !== null, (el) => el.flex_initial().min_h(0)).gap(20).child(hero(v, p)).child(days(v, width, p)).child(figures("co2-totals", v.totals, true, p)).when(v.comparisons.length > 0, (el) => el.child(v_flex().flex_none().gap(SPACE.sm).child(sectionTitle("Today is about the same as", p)).child(figures("co2-same", v.comparisons, false, p)))).when(v.agents.length > 0, (el) => el.child(agents$1(v.agents, p, most, focus))).child(div$1().id("co2-note").flex_none().pt(SPACE.lg).border_t(1).border_color(p.border).text_size(TEXT.meta).text_color(p.dim).whitespace_normal().child(v.note));
 }
 
 // src/ui/dates.ts
@@ -10666,26 +10915,32 @@ const LABEL_W = 56;
 const LANE_H = 18;
 /** A date's mark; two or three on a day stack up. */
 const DOT = 5;
+/** The least a day takes of a lane. */
+const DAY_MIN = 6;
 /** The list's dates: "Tomorrow", "Thu 31 Dec". */
 const DATE_W = 74;
-function lane(l, cell, weekends, p) {
+/** Where a day starts in lanes this wide: whole pixels, and no room left over at the end. */
+function dayLeft(index, across) {
+	return Math.round(index * across / 28);
+}
+function lane(l, across, weekends, p) {
 	const marks = new Map(l.marks.map((m) => [m.index, m]));
 	const days = Array.from({ length: 28 }, (_, i) => {
 		const m = marks.get(i);
 		const tint = i === 0 ? alpha(p.accent, "26") : weekends.has(i) ? alpha(p.foreground, "0a") : null;
-		let col = v_flex().id(`dates-${l.id}-${i}`).flex_none().w(cell).h(LANE_H).items_center().justify_center().gap(1);
+		let col = v_flex().id(`dates-${l.id}-${i}`).flex_none().w(dayLeft(i + 1, across) - dayLeft(i, across)).h(LANE_H).items_center().justify_center().gap(1);
 		if (tint !== null) col = col.bg(tint);
 		if (!m) return col;
 		const color = m.dayOff ? p.accent : alpha(p.foreground, "b3");
 		return col.tooltip(m.tip).children(Array.from({ length: Math.min(3, m.count) }, () => div$1().size(DOT).rounded(DOT / 2).bg(color)));
 	});
-	return h_flex().id(`dates-lane-${l.id}`).h(LANE_H).items_center().gap(SPACE.md).child(div$1().id(`dates-label-${l.id}`).flex_none().w(LABEL_W).truncate().text_size(TEXT.meta).text_color(p.muted).tooltip(l.tip).child(l.label)).child(h_flex().relative().flex_none().w(cell * 28).h(LANE_H).child(div$1().absolute().left(0).top(LANE_H / 2).w(cell * 28).h(1).bg(p.border)).children(days));
+	return h_flex().id(`dates-lane-${l.id}`).h(LANE_H).items_center().gap(SPACE.md).child(div$1().id(`dates-label-${l.id}`).flex_none().w(LABEL_W).truncate().text_size(TEXT.meta).text_color(p.muted).tooltip(l.tip).child(l.label)).child(h_flex().relative().flex_none().w(across).h(LANE_H).child(div$1().absolute().left(0).top(LANE_H / 2).w(across).h(1).bg(p.border)).children(days));
 }
 function chart(v, width, p) {
-	const cell = Math.max(6, Math.floor((width - LABEL_W - SPACE.md) / 28));
-	const weekends = new Set(v.weekends);
 	const left = LABEL_W + SPACE.md;
-	return v_flex().id("dates-chart").gap(SPACE.sm).child(sectionTitle("Next four weeks", p)).child(v_flex().children(v.lanes.map((l) => lane(l, cell, weekends, p)))).child(div$1().relative().w(width).h(14).text_size(TEXT.micro).text_color(p.dim).children(v.ticks.map((t) => div$1().absolute().top(0).left(left + t.index * cell).whitespace_nowrap().when(t.index === 0, (el) => el.text_color(p.foreground).font_medium()).child(t.label))));
+	const across = Math.max(DAY_MIN * 28, width - left);
+	const weekends = new Set(v.weekends);
+	return v_flex().id("dates-chart").gap(SPACE.sm).child(sectionTitle("Next four weeks", p)).child(v_flex().children(v.lanes.map((l) => lane(l, across, weekends, p)))).child(div$1().relative().w(width).h(14).text_size(TEXT.micro).text_color(p.dim).children(v.ticks.map((t) => div$1().absolute().top(0).left(left + dayLeft(t.index, across)).whitespace_nowrap().when(t.index === 0, (el) => el.text_color(p.foreground).font_medium()).child(t.label))));
 }
 /** A date in the list; clicking one looks it up, unless it's one of your own that names no search. */
 function row(r, i, p, a) {
@@ -11177,8 +11432,9 @@ function scene(style, s) {
 */
 const DROPDOWN_ROOM = 300;
 const CHART_HEIGHT = 64;
-/** The note toast's height. */
+/** The note toast's height with one line, and the most it grows to for a long note. */
 const NOTE_HEIGHT = 30;
+const NOTE_MAX = 86;
 /** Claude Code's model aliases: each picks that family's latest model. */
 const MODELS = [
 	["fable", "Fable"],
@@ -11270,7 +11526,7 @@ function setupStep(id, done, doneText, title, hint, action, p) {
 }
 function setupCard(m, s, p, a) {
 	const connected = m.connected === true;
-	return v_flex().id("panel-setup").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().items_center().child(div$1().flex_1().text_size(TEXT.body).font_medium().child("Set up Cockpit")).child(iconButton("hide-setup", "close", "Hide this card (Settings → General → Setup card)", p, (cx) => a.hideSetup(cx)))).child(setupStep("setup-strip", s.placed, "In your status bar.", "Put Cockpit in your status bar", "At its right end, next to Herdr's own. On one of Herdr's layouts, in a copy of it.", button("setup-add", s.busy ? "Adding…" : "Add", "solid", p, (cx) => {
+	return v_flex().id("panel-setup").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().items_center().child(div$1().flex_1().text_size(TEXT.body).font_medium().child("Set up Cockpit")).child(iconButton("hide-setup", "close", "Hide this card (Settings → General → Setup card)", p, (cx) => a.hideSetup(cx)))).child(setupStep("setup-strip", s.placed, "In your status bar.", "Put Cockpit in your status bar", `At its right end, next to Herdr's own.${s.side ? " A click there opens this at the side." : ""} On one of Herdr's layouts, in a copy of it.`, button("setup-add", s.busy ? "Adding…" : "Add", "solid", p, (cx) => {
 		if (!s.busy) a.addToStatusBar(cx);
 	}), p)).child(setupStep("setup-connect", connected, "Claude Code reports to Cockpit.", "Connect Claude Code", "So Cockpit sees your limits and context. It shows the change to settings.json first.", button("setup-connect-button", "Connect…", s.placed ? "solid" : "quiet", p, (cx) => a.connect(cx)), p)).when(s.note !== null, (el) => el.child(div$1().text_size(TEXT.meta).text_color(s.note?.ok ? p.muted : p.crit).whitespace_normal().child(s.note?.text ?? "")));
 }
@@ -11387,7 +11643,10 @@ function glide(m, p, width, pick, a, cfg) {
 	const showNow = nowX > 56 && nowX < width - 56;
 	const explain = weekly ? [`The weekly glide path runs straight from nothing used when the week opens (${g.openedLabel}) to everything used at its reset (${g.resetLabel}). Above it you burn too fast to last the week; below it you have fuel to spare. The dashed line ahead is where the average pace since the week opened takes you.`, g.curveNote].filter(Boolean).join(" ") : "The glide path runs straight from nothing used when the window opens to everything used at its reset. Above it you burn too fast to last; below it you have fuel to spare.";
 	const days = g.days ?? [];
-	return v_flex().id("panel-glide").gap(SPACE.sm).child(spanHead("Glide path", spans, g.span, p, a, g.usual === null ? null : div$1().id("glide-usual").min_w(0).truncate().text_size(TEXT.meta).text_color(p.muted).tooltip(g.usual.detail).child(`· ${g.usual.text}`), div$1().id("glide-mark").flex_none().text_size(TEXT.meta).text_color(gl.level === "idle" ? p.muted : color).tooltip(explain).child(gl.label))).child(glideChart({
+	const usual = g.usual === null ? "" : `· ${g.usual.text}`;
+	const names = spans.length > 1 ? choicesWidth(spans.map((s) => s.label)) : 40;
+	const room = width - TITLE_W - names - gl.label.length * 6 - SPACE.sm * 3;
+	return v_flex().id("panel-glide").gap(SPACE.sm).child(spanHead("Glide path", spans, g.span, p, a, g.usual === null || !noteFits(usual, room) ? null : div$1().id("glide-usual").min_w(0).truncate().text_size(TEXT.meta).text_color(p.muted).tooltip(g.usual.detail).child(usual), div$1().id("glide-mark").flex_none().text_size(TEXT.meta).text_color(gl.level === "idle" ? p.muted : color).tooltip(explain).child(gl.label))).child(glideChart({
 		id: weekly ? "glide-chart-week" : "glide-chart",
 		width,
 		height: CHART_HEIGHT,
@@ -11496,11 +11755,11 @@ function agentRow(r, cols, connected, p, a) {
 	].filter(Boolean).join(" · ");
 	return control(h_flex().id(`agent-${r.address}`).flex_none().h(doing ? SIZE.row2 : SIZE.row).px(SPACE.md).gap(SPACE.md).items_center().rounded(RADIUS.lg).when(r.focused, (el) => el.bg(p.selected)).hover((s) => s.bg(p.hover)).tooltip(connected || r.reporting ? tip : `${tip} · not reporting yet`).child(statusDot(r.status, p)).child(doing ? v_flex().flex_1().min_w(0).child(name).child(div$1().min_w(0).truncate().text_size(TEXT.meta).text_color(doing.level === "idle" ? p.muted : levelColor(p, doing.level)).child(doing.text)) : name.flex_1()).when(!doing && r.hold !== null, (el) => el.child(div$1().flex_none().text_size(TEXT.meta).text_color(p.warn).child(r.hold?.label ?? ""))).children(cols.map((c) => c.cell(r))), () => a.focusAgent(r.pane));
 }
-function agents(m, cfg, p, a) {
+function agents(m, cfg, p, most, a) {
 	const rows = m.agents;
 	const cols = columns(cfg, p);
 	const head = (c) => div$1().w(c.width).flex_none().text_right().text_size(TEXT.meta).text_color(p.dim).tooltip(c.tip).child(c.head);
-	return v_flex().id("panel-agents").flex_initial().min_h(0).mx(-SPACE.md).gap(SPACE.xs).child(h_flex().px(SPACE.md).gap(SPACE.md).items_end().child(h_flex().flex_1().min_w(0).items_end().gap(SPACE.sm).child(sectionTitle("Agents", p)).when(rows.length > 0, (el) => el.child(div$1().text_size(TEXT.meta).text_color(p.dim).child(String(rows.length))))).when(rows.length > 0, (el) => el.children(cols.map(head)))).when(rows.length === 0, (el) => el.child(h_flex().flex_none().h(SIZE.row).px(SPACE.md).items_center().text_size(TEXT.body).text_color(p.dim).child("No Claude Code agent is running in Herdr."))).when(rows.length > 0, (el) => el.child(v_flex().id("agents-rows").flex_initial().min_h(0).h(Math.min(rows.length, 6) * (cfg.agents.doing ? SIZE.row2 : SIZE.row)).overflow_y_scrollbar().children(rows.map((r) => agentRow(r, cols, m.connected === true, p, a)))));
+	return v_flex().id("panel-agents").when(most === null, (el) => el.flex_none()).when(most !== null, (el) => el.flex_initial().min_h(0)).mx(-SPACE.md).gap(SPACE.xs).child(h_flex().px(SPACE.md).gap(SPACE.md).items_end().child(h_flex().flex_1().min_w(0).items_end().gap(SPACE.sm).child(sectionTitle("Agents", p)).when(rows.length > 0, (el) => el.child(div$1().text_size(TEXT.meta).text_color(p.dim).child(String(rows.length))))).when(rows.length > 0, (el) => el.children(cols.map(head)))).when(rows.length === 0, (el) => el.child(h_flex().flex_none().h(SIZE.row).px(SPACE.md).items_center().text_size(TEXT.body).text_color(p.dim).child("No Claude Code agent is running in Herdr."))).when(rows.length > 0, (el) => el.child(listOf("agents-rows", rows.map((r) => agentRow(r, cols, m.connected === true, p, a)), cfg.agents.doing ? SIZE.row2 : SIZE.row, most)));
 }
 /**
 * For a few seconds after typing into an agent: what was typed, or why it
@@ -11508,7 +11767,7 @@ function agents(m, cfg, p, a) {
 * height; only the toast itself takes clicks.
 */
 function noteToast(note, p) {
-	return h_flex().absolute().left(0).bottom(SIZE.menu + SPACE.md).w_full().px(SIZE.pad).justify_center().child(h_flex().id("agent-note").min_w(0).h(NOTE_HEIGHT).px(SPACE.lg).items_center().rounded(RADIUS.lg).bg(p.popover).border_1().border_color(note.error ? alpha(p.crit, "99") : p.border).shadow_lg().tooltip(note.text).child(div$1().min_w(0).truncate().text_size(TEXT.meta).text_color(note.error ? p.crit : p.foreground).child(note.text)));
+	return h_flex().absolute().left(0).bottom(SIZE.menu + SPACE.md).w_full().px(SIZE.pad).justify_center().child(h_flex().id("agent-note").min_w(0).min_h(NOTE_HEIGHT).max_h(NOTE_MAX).overflow_hidden().px(SPACE.lg).py(SPACE.sm).items_center().rounded(RADIUS.lg).bg(p.popover).border_1().border_color(note.error ? alpha(p.crit, "99") : p.border).shadow_lg().tooltip(note.text).child(div$1().min_w(0).whitespace_normal().text_size(TEXT.meta).text_color(note.error ? p.crit : p.foreground).child(note.text)));
 }
 function lightsFooter(lights, p, a) {
 	return h_flex().id("panel-lights").flex_none().flex_wrap().gap(SPACE.xs).px(SIZE.pad).py(SPACE.md + 2).border_t(1).border_color(p.border).children(lights.map((l) => {
@@ -11529,11 +11788,13 @@ function renderPanel(m, cfg, warnings, p, state, a) {
 	const glideSection = glide(m, p, inner, state.glideSpan, a, cfg);
 	const saver = m.saver !== null && m.saver.key !== state.hiddenSaver ? m.saver : null;
 	const rangeAlone = !cfg.panel.speed && cfg.panel.range ? rangeRow(m, p) : null;
-	return v_flex().id("cockpit-panel").relative().w_full().max_h(state.maxHeight).when(state.dropdown !== null, (el) => el.min_h(Math.min(DROPDOWN_ROOM, state.maxHeight))).bg(p.popover).rounded(RADIUS.window).text_color(p.foreground).child(net ? networkBar(net.checked, p, a) : dates ? datesBar(dates.view.today, p, a) : co2 ? co2Bar(p, a) : top.el).child(v_flex().id("panel-body").flex_initial().min_h(0).overflow_hidden().px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).when(net !== null, (el) => el.child(net ? renderNetwork(net.info, inner, p, net.actions) : div$1())).when(dates !== null, (el) => el.child(dates ? renderDates(dates.view, inner, p, dates.actions) : div$1())).when(co2, (el) => el.child(renderCo2(m.co2, inner, p, (pane) => a.focusAgent(pane)))).when(claude && state.setup !== null, (el) => el.child(setupCard(m, state.setup ?? {
+	const most = state.fills ? null : 6;
+	return pageBox("cockpit-panel", state.fills, p).relative().when(!state.fills, (el) => el.max_h(state.maxHeight)).when(state.dropdown !== null, (el) => el.min_h(Math.min(DROPDOWN_ROOM, state.maxHeight))).child(net ? networkBar(net.checked, p, a) : dates ? datesBar(dates.view.today, p, a) : co2 ? co2Bar(p, a) : top.el).child(v_flex().id(`panel-body-${state.page}`).when(!state.fills, (el) => el.flex_initial().overflow_hidden()).when(state.fills, (el) => el.flex_1().overflow_y_scrollbar()).min_h(0).px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).when(net !== null, (el) => el.child(net ? renderNetwork(net.info, inner, p, net.actions) : div$1())).when(dates !== null, (el) => el.child(dates ? renderDates(dates.view, inner, p, dates.actions) : div$1())).when(co2, (el) => el.child(renderCo2(m.co2, inner, p, most, (pane) => a.focusAgent(pane)))).when(claude && state.setup !== null, (el) => el.child(setupCard(m, state.setup ?? {
 		placed: true,
+		side: false,
 		note: null,
 		busy: false
-	}, p, a))).when(claude && cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner, state.scene, a))).when(claude && rangeAlone !== null, (el) => el.child(rangeAlone ?? div$1())).when(claude && cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a))).when(claude && saver !== null, (el) => el.child(saver ? saverRow(saver, p, a) : div$1())).when(claude && glideSection !== null, (el) => el.child(glideSection ?? div$1())).when(claude && cfg.panel.agents, (el) => el.child(agents(m, cfg, p, a))).when(claude && warnings.length > 0, (el) => el.child(control(div$1().id("panel-warnings").self_start().text_size(TEXT.meta).text_color(p.warn).hover((s) => s.opacity(.8)).child(`config.json has ${warnings.length === 1 ? "a problem" : `${warnings.length} problems`}: see Settings`), (cx) => a.go("settings", cx))))).when(lights.length > 0, (el) => el.child(lightsFooter(lights, p, a))).child(pageMenu(state.page, state.updateWaiting, p, (page, cx) => a.go(page, cx))).when(state.note !== null, (el) => el.child(noteToast(state.note ?? {
+	}, p, a))).when(claude && cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner, state.scene, a))).when(claude && rangeAlone !== null, (el) => el.child(rangeAlone ?? div$1())).when(claude && cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a))).when(claude && saver !== null, (el) => el.child(saver ? saverRow(saver, p, a) : div$1())).when(claude && glideSection !== null, (el) => el.child(glideSection ?? div$1())).when(claude && cfg.panel.agents, (el) => el.child(agents(m, cfg, p, most, a))).when(claude && warnings.length > 0, (el) => el.child(control(div$1().id("panel-warnings").self_start().text_size(TEXT.meta).text_color(p.warn).hover((s) => s.opacity(.8)).child(`config.json has ${warnings.length === 1 ? "a problem" : `${warnings.length} problems`}: see Settings`), (cx) => a.go("settings", cx))))).when(lights.length > 0, (el) => el.child(lightsFooter(lights, p, a))).child(pageMenu(state.page, state.updateWaiting, p, (page, cx) => a.go(page, cx))).when(state.note !== null, (el) => el.child(noteToast(state.note ?? {
 		text: "",
 		error: false
 	}, p))).when(claude && state.dropdown !== null && target !== null, (el) => el.child(control(div$1().id("dropdown-backdrop").absolute().top(0).left(0).size_full(), (cx) => a.toggleDropdown(null, cx))).child(headerDropdown(state.dropdown ?? "model", target ?? NO_TARGET, top.spots, width, p, a)));
@@ -11545,90 +11806,6 @@ const NO_TARGET = {
 	modelKey: null,
 	effort: null
 };
-
-// src/core/fit.ts
-function totalWidth(items, o) {
-	return items.reduce((w, i) => w + i.width, 0) + o.gap * Math.max(0, items.length - 1) + o.padding * 2;
-}
-/**
-* The items that fit in `available`, dropping the highest priority numbers
-* first; at least one stays. One with a `minWidth` shrinks to it before it's
-* dropped (`overflow` then says by how much the shown items are too wide).
-* Then the dropped ones come back, most important first, if they fit after
-* all: dropping a wide item (the dates dot) can leave room for a narrower one
-* dropped before it (the 7-day gauge).
-*/
-function fitByPriority(items, available, o) {
-	if (available <= 0) return [...items];
-	let shown = [...items];
-	const order = items.toSorted((a, b) => b.priority - a.priority);
-	const shrunk = /* @__PURE__ */ new Set();
-	const least = (list) => totalWidth(list.map((i) => shrunk.has(i) ? {
-		...i,
-		width: i.minWidth ?? i.width
-	} : i), o);
-	const dropped = [];
-	while (shown.length > 1 && least(shown) > available) {
-		const next = order[0];
-		if (next === void 0) break;
-		if (next.minWidth !== void 0 && next.minWidth < next.width && !shrunk.has(next)) {
-			shrunk.add(next);
-			continue;
-		}
-		order.shift();
-		dropped.unshift(next);
-		shown = shown.filter((i) => i !== next);
-	}
-	for (const back of dropped) {
-		const tried = items.filter((i) => i === back || shown.includes(i));
-		if (least(tried) <= available) shown = tried;
-	}
-	return shown;
-}
-/** How much wider than `available` the items are: what one that shrinks has to give. */
-function overflow(items, available, o) {
-	return available <= 0 ? 0 : Math.max(0, totalWidth(items, o) - available);
-}
-/** All but the extras; those too when there's nothing else. */
-function withoutExtras(items) {
-	const rest = items.filter((i) => i.extra !== true);
-	return rest.length > 0 ? rest : [...items];
-}
-/**
-* Tries the full layout, then the one without its extras, then the compact one
-* (no reset times either), then drops items.
-*/
-function fitStrip(full, compact, available, o) {
-	if (available <= 0 || totalWidth(full, o) <= available) return [...full];
-	for (const list of [withoutExtras(full), withoutExtras(compact)]) if (totalWidth(list, o) <= available) return list;
-	return fitByPriority(withoutExtras(compact), available, o);
-}
-/** About how wide a row of choices is in Settings: labels at 11.5px, padding and gaps. */
-function choicesWidth(labels) {
-	return labels.reduce((w, l) => w + l.length * 6.4 + 20, 4);
-}
-/**
-* Whether a row of choices goes under its label in Settings: beside it, the
-* label would get less room than it needs, or a hint would wrap into a column
-* of short lines.
-*/
-function stackChoices(label, hasHint, labels, available) {
-	return available - choicesWidth(labels) - 12 < Math.max(label.length * 7, hasHint ? 240 : 0);
-}
-/**
-* fitStrip, minding lights that repeat a gauge: fit without them first, so
-* they take no room while their gauge shows; only if a gauge has to go does
-* its light come back in its place.
-*/
-function fitWithRepeats(full, compact, available, o) {
-	const plain = (list) => list.filter((i) => i.repeats === void 0);
-	const first = fitStrip(plain(full), plain(compact), available, o);
-	const shown = new Set(first.map((i) => i.key));
-	if (!full.some((i) => i.repeats !== void 0 && !shown.has(i.repeats))) return first;
-	const second = fitStrip(full, compact, available, o);
-	const keys = new Set(second.map((i) => i.key));
-	return second.filter((i) => i.repeats === void 0 || !keys.has(i.repeats));
-}
 
 // src/ui/settings.ts
 function label(f, p) {
@@ -11643,9 +11820,8 @@ const SAMPLE = {
 const TILES_A_ROW = 4;
 const TILE_HEIGHT = 32;
 /** A look of the speed bar: a small picture of it, its name under it, and a ring around the picked one. */
-function styleTile(look, picked, moves, p, onPick) {
-	const room = SIZE.panelWidth - 2 - SIZE.pad * 2;
-	const width = Math.floor((room - SPACE.md * 3) / TILES_A_ROW);
+function styleTile(look, picked, moves, inner, p, onPick) {
+	const width = Math.floor((inner - SPACE.md * 3) / TILES_A_ROW);
 	const id = `style-${look.id}`;
 	const picture = scene(look.id, {
 		...SAMPLE,
@@ -11665,19 +11841,19 @@ function styleTile(look, picked, moves, p, onPick) {
 	}));
 	return control(v_flex().id(id).w(width).gap(SPACE.xs).items_center().tooltip(look.about).text_size(TEXT.meta).text_color(picked ? p.foreground : p.muted).when(picked, (el) => el.font_medium()).hover((s) => s.text_color(p.foreground)).child(div$1().relative().w(width).h(TILE_HEIGHT).child(picture).child(div$1().absolute().inset_0().rounded(RADIUS.md).when(picked, (el) => el.border_2().border_color(p.accent)).when(!picked, (el) => el.border_1().border_color(p.border)))).child(look.name), onPick);
 }
-function fieldRow(f, cfg, p, a) {
+function fieldRow(f, cfg, inner, p, a) {
 	const value = getAt(cfg, f.path);
 	const row = h_flex().id(`row-${f.path}`).min_h(36).py(SPACE.sm).gap(SPACE.lg).items_center().tooltip(f.help).child(label(f, p));
 	if (f.control.kind === "switch") return row.child(toggle(`set-${f.path}`, value === true, p, (cx) => a.set(cx, f.path, value !== true)));
 	if (f.control.kind === "choice") {
 		const choices = segmented(`set-${f.path}`, f.control.choices, value, p, (v, cx) => a.set(cx, f.path, v));
 		const labels = f.control.choices.map((c) => c.label);
-		if (stackChoices(f.label, f.hint !== void 0, labels, SIZE.panelWidth - SIZE.pad * 2)) return v_flex().id(`row-${f.path}`).py(SPACE.sm).gap(SPACE.md).tooltip(f.help).child(label(f, p)).child(h_flex().child(choices));
+		if (stackChoices(f.label, f.hint, labels, inner)) return v_flex().id(`row-${f.path}`).py(SPACE.sm).gap(SPACE.md).tooltip(f.help).child(label(f, p)).child(h_flex().child(choices));
 		return row.child(choices);
 	}
 	if (f.control.kind === "styles") {
 		const moves = cfg.animation !== "off";
-		return v_flex().id(`row-${f.path}`).py(SPACE.sm).gap(SPACE.md).child(h_flex().id(`about-${f.path}`).tooltip(f.help).child(label(f, p))).child(h_flex().flex_wrap().gap(SPACE.md).children(SPEED_STYLES.map((look) => styleTile(look, look.id === value, moves, p, (cx) => a.set(cx, f.path, look.id)))));
+		return v_flex().id(`row-${f.path}`).py(SPACE.sm).gap(SPACE.md).child(h_flex().id(`about-${f.path}`).tooltip(f.help).child(label(f, p))).child(h_flex().flex_wrap().gap(SPACE.md).children(SPEED_STYLES.map((look) => styleTile(look, look.id === value, moves, inner, p, (cx) => a.set(cx, f.path, look.id)))));
 	}
 	return null;
 }
@@ -11783,22 +11959,23 @@ function groupList(info, p, a) {
 	})).when(info.warnings.length > 0, (el) => el.child(div$1().px(SIZE.pad).py(SIZE.pad).border_t(1).border_color(p.border).child(problems(info.warnings, p))));
 }
 /** One group: its settings by where they show, with the cards that belong there. */
-function groupPage(group, info, p, a) {
+function groupPage(group, info, inner, p, a) {
 	const general = group.id === "general";
 	return v_flex().p(SIZE.pad).gap(20).when(general, (el) => el.child(claudeCard(info, p, a)).child(statusBarCard(info.placement, p, a))).children(group.parts.map((part) => v_flex().id(`part-${part.title}`).child(sectionTitle(part.title, p)).when(part.title === "Updates", (el) => el.child(div$1().pt(SPACE.xs).pb(SPACE.sm).child(updateCard(info.update, info.config, p, a)))).children(part.settings.flatMap((path) => {
 		const field = fieldFor(path);
-		const row = field ? fieldRow(field, info.config, p, a) : null;
+		const row = field ? fieldRow(field, info.config, inner, p, a) : null;
 		return row ? [row] : [];
 	})))).when(group.id === "dates", (el) => el.child(ownDatesCard(info.ownDates, p, a))).when(general && info.warnings.length > 0, (el) => el.child(problems(info.warnings, p))).when(general, (el) => el.child(fileNote(info, p, a)));
 }
 /** Settings: the list of its groups, or one of them with an arrow back to the list. */
 function renderSettings(info, p, a, size) {
-	const { height } = size;
+	const { fills, height } = size;
+	const scrollable = fills || height !== null;
 	const group = SETTINGS_GROUPS.find((g) => g.id === info.group);
 	const body = `settings-body-${group?.id ?? "groups"}`;
-	const content = v_flex().id(`${body}-content`).flex_none().w_full().on_size_change((s, cx) => size.measured(s.height, cx)).child(group ? groupPage(group, info, p, a) : groupList(info, p, a));
+	const content = v_flex().id(`${body}-content`).flex_none().w_full().on_size_change((s, cx) => size.measured(s.height, cx)).child(group ? groupPage(group, info, size.width - SIZE.pad * 2, p, a) : groupList(info, p, a));
 	const title = group ? h_flex().gap(SPACE.xs).items_center().ml(-SPACE.sm).child(iconButton("back", "back", "All settings", p, (cx) => a.go("settings", cx))).child(pageTitle(group.label)) : pageTitle(PAGE_NAMES.settings);
-	return v_flex().id("cockpit-settings").w_full().when(height === null, (el) => el.max_h(size.room)).when(height !== null, (el) => el.h(height ?? size.room)).bg(p.popover).rounded(RADIUS.window).text_color(p.foreground).child(topBar("settings-header", title, [div$1().flex_1()], a.close, p)).child(v_flex().relative().min_h(0).when(height === null, (el) => el.flex_initial().overflow_hidden().child(content)).when(height !== null, (el) => el.flex_1().child(v_flex().id(body).size_full().overflow_y_scroll().child(content))).when(size.scrolls, (el) => el.child(Scrollbar.vertical(body).mode("always").absolute().inset_0()))).child(pageMenu("settings", info.updateWaiting, p, (page, cx) => a.go(page, cx)));
+	return pageBox("cockpit-settings", fills, p).when(!scrollable, (el) => el.max_h(size.room)).when(!fills && height !== null, (el) => el.h(height ?? size.room)).child(topBar("settings-header", title, [div$1().flex_1()], a.close, p)).child(v_flex().relative().min_h(0).when(!scrollable, (el) => el.flex_initial().overflow_hidden().child(content)).when(scrollable, (el) => el.flex_1().child(v_flex().id(body).size_full().overflow_y_scroll().child(content))).when(size.scrolls, (el) => el.child(Scrollbar.vertical(body).mode("always").absolute().inset_0()))).child(pageMenu("settings", info.updateWaiting, p, (page, cx) => a.go(page, cx)));
 }
 
 // src/ui/strip.ts
@@ -11829,7 +12006,7 @@ function dotItem(dot, full, p, a) {
 	const draw = (text, width) => {
 		let el = h_flex().id("strip-dates").flex_none().gap(5).items_center().text_color(color).tooltip(dot.tip).hover((st) => st.opacity(.8)).child(div$1().flex_none().size(6).rounded(3).bg(color)).child(text);
 		if (width !== null) el = el.w(width);
-		return control(el, () => a.open("dates"));
+		return control(el, (cx) => a.open("dates", cx));
 	};
 	const key = "light-dates";
 	const priority = PRIORITY.dates;
@@ -11902,7 +12079,7 @@ function items(m, cfg, p, withResets, a, net, dot) {
 		key: "connect",
 		priority: PRIORITY.connect,
 		width: 17 + textWidth("connect Claude"),
-		el: control(h_flex().id("strip-connect").flex_none().gap(5).items_center().text_color(p.accent).hover((st) => st.opacity(.8)).tooltip("See your 5-hour and 7-day limits: connect Claude Code's status line").child(icon("plug", 12, p.accent)).child("connect Claude"), () => a.open("settings/general"))
+		el: control(h_flex().id("strip-connect").flex_none().gap(5).items_center().text_color(p.accent).hover((st) => st.opacity(.8)).tooltip("See your 5-hour and 7-day limits: connect Claude Code's status line").child(icon("plug", 12, p.accent)).child("connect Claude"), (cx) => a.open("settings/general", cx))
 	});
 	if (s.sevenDay && m.sevenDay) out.push(fuelItem(m.sevenDay, p, cfg, withResets && s.resetTimes));
 	if (s.context && m.context) {
@@ -11921,7 +12098,7 @@ function items(m, cfg, p, withResets, a, net, dot) {
 		priority: PRIORITY.co2,
 		extra: true,
 		width: textWidth("CO₂") + 5 + textWidth(co2.today, true),
-		el: control(h_flex().id("strip-co2").flex_none().gap(5).items_center().tooltip(`An estimate: ${co2.todayTip} Click for the CO₂ page.`).hover((st) => st.opacity(.8)).child(div$1().child("CO₂")).child(h_flex().gap(3).children(co2.today.split(" ").map((t) => mono(t, TEXT.strip, p.foreground)))), () => a.open("co2"))
+		el: control(h_flex().id("strip-co2").flex_none().gap(5).items_center().tooltip(`An estimate: ${co2.todayTip} Click for the CO₂ page.`).hover((st) => st.opacity(.8)).child(div$1().child("CO₂")).child(h_flex().gap(3).children(co2.today.split(" ").map((t) => mono(t, TEXT.strip, p.foreground)))), (cx) => a.open("co2", cx))
 	});
 	if (m.spare) {
 		const word = m.spare.label;
@@ -11939,7 +12116,7 @@ function items(m, cfg, p, withResets, a, net, dot) {
 			key: "light-net",
 			priority: PRIORITY.light,
 			width: 11 + textWidth(word),
-			el: control(h_flex().id("strip-light-net").flex_none().gap(5).items_center().tooltip(`${net.detail} Click for the Network page.`).hover((st) => st.opacity(.8)).child(div$1().size(6).rounded(3).bg(color)).child(div$1().text_color(color).child(word)), () => a.open("network"))
+			el: control(h_flex().id("strip-light-net").flex_none().gap(5).items_center().tooltip(`${net.detail} Click for the Network page.`).hover((st) => st.opacity(.8)).child(div$1().size(6).rounded(3).bg(color)).child(div$1().text_color(color).child(word)), (cx) => a.open("network", cx))
 		});
 	}
 	if (dot) out.push(dotItem(dot, withResets, p, a));
@@ -11977,7 +12154,7 @@ function renderStrip(m, cfg, p, width, a, net = null, dot = null) {
 		...shown.length === 0 && !m.quiet ? [div$1().child("Cockpit")] : [],
 		...shown.map((i) => over > 0 && i.shrink ? i.shrink(Math.max(i.minWidth ?? 0, i.width - over)) : i.el)
 	];
-	return h_flex().id("cockpit-strip").size_full().justify_end().items_center().overflow_hidden().bg(p.chrome).border_t(1).border_color(p.border).text_size(TEXT.strip).text_color(p.muted).child(h_flex().id("cockpit-instruments").h_full().flex_none().pl(PAD).pr(PAD).gap(GAP).items_center().border_l(1).border_color(p.border).cursor_pointer().hover((st) => st.bg(p.hover)).on_click(() => a.open("claude")).children(content));
+	return h_flex().id("cockpit-strip").size_full().justify_end().items_center().overflow_hidden().bg(p.chrome).border_t(1).border_color(p.border).text_size(TEXT.strip).text_color(p.muted).child(h_flex().id("cockpit-instruments").h_full().flex_none().pl(PAD).pr(PAD).gap(GAP).items_center().border_l(1).border_color(p.border).cursor_pointer().hover((st) => st.bg(p.hover)).on_click((_e, cx) => a.open("claude", cx)).children(content));
 }
 
 // src/main.ts
@@ -11997,7 +12174,13 @@ const REFIT_PX = 4;
 const REFIT_MS = 1e3;
 /** A window that another took over from closes after this long, even if that one never showed. */
 const HANDOVER_MS = 1e3;
-/** How long the panel says what it typed into an agent. */
+/**
+* How long the column keeps its place after a click on its ×. A terminal takes
+* that place, with its own × right there, and that one ends what runs in it
+* without asking: the second click of a double one mustn't get to it.
+*/
+const DOUBLE_CLICK_MS = 400;
+/** How long the panel says what it typed into an agent, or where it opens now. */
 const NOTE_MS = 8e3;
 /** How long the setup card and Settings say what adding or removing did. */
 const SETUP_NOTE_MS = 6e4;
@@ -12014,6 +12197,17 @@ let hiddenSaver = null;
 let uiRead = false;
 /** Null while it's closed. */
 let panel = null;
+/**
+* The column at the side, where the panel opens unless a window was picked.
+* Its copy starts the first time it shows, and stays while the column is hidden.
+*/
+const side = {
+	copy: null,
+	page: null,
+	by: null,
+	leaving: false,
+	failed: false
+};
 /** When the panel's window last moved back into its place. */
 let refitAt = 0;
 /** Windows another has taken over from, and since when: they close once that one shows. */
@@ -12074,6 +12268,27 @@ function closeReplaced(ms = 0) {
 		closeOverlay(id);
 	}
 }
+/** Closes the panel's window. If it had the keyboard, Herdr gives it back to the terminal. */
+function closeWindow() {
+	if (panel !== null) closeOverlay(panel.id);
+	panel = null;
+	closeReplaced();
+}
+/** Does the panel open in the column at the side? Else it's a window. */
+function opensAtSide() {
+	return hub.config.panel.place === "side" && (!side.failed || sideColumn(modName()) !== null);
+}
+/** Is the column at the side open? */
+function sideOpen() {
+	return sideColumn(modName())?.hidden === false;
+}
+/** What Cockpit shows now, in the column at the side or in a window; null while it's closed. */
+function shown() {
+	return sideOpen() ? {
+		page: side.page ?? lastPage,
+		by: side.by
+	} : panel;
+}
 function isRecord(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
@@ -12100,6 +12315,10 @@ var Cockpit = class extends View {
 	overlay = null;
 	/** Opened from the strip as a window, which needs its own close button. */
 	inWindow = false;
+	/** In the column at the side, which it fills. */
+	atSide = false;
+	/** At the side, its × was clicked: gone from sight, and in a moment from its place too. */
+	closing = false;
 	/** Where this window opened; null when it opened unseen, to be measured. */
 	at = null;
 	/** How tall a page it opened there for, logical px. */
@@ -12135,12 +12354,14 @@ var Cockpit = class extends View {
 		const p = props();
 		const given = isRecord(p) ? p : {};
 		this.role = given.role === "strip" ? "strip" : "panel";
+		this.atSide = given.role === "side";
 		this.picked = isPage(given.page) ? given.page : null;
 		this.inWindow = given.window === true;
 		this.at = cornerFrom(given.at);
 		this.opened = typeof given.height === "number" ? given.height : null;
 		this.natural = this.opened;
 		this.overlay = typeof given.overlay === "string" ? given.overlay : null;
+		if (this.toSide()) return;
 		if (this.overlay !== null) {
 			if (!this.inWindow && panel !== null) {
 				closeOverlay(panel.id);
@@ -12157,6 +12378,7 @@ var Cockpit = class extends View {
 		}
 		if (checking() || this.unseen) return;
 		if (this.inWindow) this.keys = cx.focus_handle();
+		if (this.atSide) side.copy = this;
 		readUi(cx);
 		if (this.role === "strip") hub.strips.add(this);
 		cx.spawn(async (cx) => {
@@ -12214,13 +12436,14 @@ var Cockpit = class extends View {
 		net.detach(this);
 		updater.detach(this);
 		detachUi(this);
+		if (side.copy === this) side.copy = null;
 		if (this.overlay === null || this.left) return;
 		hub.clearMessage();
 		panel = null;
 	}
 	/** The page this copy shows. */
 	get page() {
-		return this.picked ?? lastPage;
+		return (this.atSide ? side.page : this.picked) ?? lastPage;
 	}
 	/** In a window that opened unseen, to be measured. */
 	get unseen() {
@@ -12233,7 +12456,8 @@ var Cockpit = class extends View {
 	/** Commands from keys.json, the palette or `herdr-app do cockpit.<command>`. */
 	command(c, cx) {
 		if (c === "setup" || c === "remove") {
-			this.setup(c === "setup" ? "add" : "remove", cx);
+			if (c === "setup") this.addToStatusBar(cx);
+			else this.takeOut(removeFromLayout, cx);
 			return;
 		}
 		if (this.role === "panel" && hub.strips.size > 0) return;
@@ -12241,9 +12465,9 @@ var Cockpit = class extends View {
 		const page = c === "speedtest" ? "network" : c;
 		if (isPage(page)) {
 			if (this.role === "panel") this.go(page, cx);
-			else this.show(page);
+			else this.show(page, cx);
 		} else if (c === "panel") {
-			if (this.role === "strip") this.toggle();
+			if (this.role === "strip" || this.atSide) this.toggle(cx);
 		} else if (c === "demo") hub.toggleDemo();
 		else if (c === "update") updater.checkNow(true);
 		else if (c === "whatsnew") this.whatsNew();
@@ -12253,33 +12477,97 @@ var Cockpit = class extends View {
 		});
 	}
 	/** Opens the panel on the page it showed last, or closes it when it's open. */
-	toggle() {
-		if (panel !== null) this.shut();
-		else this.show(lastPage);
+	toggle(cx) {
+		if (shown() !== null) this.shut();
+		else this.show(lastPage, cx);
 	}
 	/** A click on the status bar item for `page`. */
-	clicked(page) {
-		if (clickCloses(page, panel)) {
-			this.shut();
-			return;
-		}
-		this.show(page, page);
+	clicked(page, cx) {
+		if (clickCloses(page, shown())) this.shut();
+		else this.show(page, cx, page);
 	}
 	/** Opens the panel on `page`, or turns the open one to it; `by` is the status bar item's page. */
-	show(page, by = null) {
-		if (panel?.page === page) return;
-		remember(page);
-		this.open(page, null, by);
+	show(page, cx, by = null) {
+		if (shown()?.page === page) return;
+		const column = sideColumn(modName());
+		if (!opensAtSide()) {
+			remember(page);
+			side.leaving = column !== null;
+			this.open(page, null, by);
+			return;
+		}
+		closeWindow();
+		if (side.copy === null) {
+			remember(page);
+			side.page = page;
+		} else side.copy.go(page, cx);
+		side.by = by;
+		if (column?.hidden) run("layout.show", { id: column.id });
+		hub.publish();
+		if (column !== null) return;
+		this.addSide(cx, (ok) => {
+			if (ok) hub.say("Cockpit opens at the side now. For a window: Settings → General.");
+			else this.open(page, null, by);
+		});
 	}
-	/** Closes the panel. If it had the keyboard, Herdr gives it back to the terminal. */
+	/** Puts the column at the side in the layout, open; `then` hears whether that worked. */
+	addSide(cx, then) {
+		const width = this.sideWidth();
+		this.setup((mod, cx) => openAtSide(mod, cx, width), cx, (ok) => {
+			side.failed = !ok;
+			then(ok);
+		});
+	}
+	/** How wide the column at the side starts in this Herdr window, logical px. */
+	sideWidth() {
+		this.lookAround();
+		return sideWidth(this.windowSize.width / this.zoom());
+	}
+	/**
+	* The palette's "Cockpit" opens this mod in a dialog. Once Cockpit is in the
+	* layout it shows at the side instead, and the dialog closes unseen.
+	*/
+	toSide() {
+		if (this.overlay === null || this.inWindow || !opensAtSide()) return false;
+		const column = sideColumn(modName());
+		if (column === null && hub.strips.size === 0) return false;
+		if (column === null) run(`${modName()}.${lastPage}`);
+		else if (column.hidden) run("layout.show", { id: column.id });
+		closeOverlay(this.overlay);
+		this.closing = true;
+		return true;
+	}
+	/** Closes the panel, or hides the column it's in. */
 	shut() {
-		if (panel !== null) closeOverlay(panel.id);
-		panel = null;
-		closeReplaced();
+		const column = sideColumn(modName());
+		if (column !== null && !column.hidden) {
+			run("layout.hide", { id: column.id });
+			hub.clearMessage();
+			side.copy?.forget();
+		}
+		closeWindow();
+	}
+	/** Lets go of what a window loses by closing: the column's copy lives on while it's hidden. */
+	forget() {
+		this.dropdown = null;
+		this.revealed = false;
+		this.flash = null;
+	}
+	/** The column's ×: the panel is gone from sight at once, and a moment later from its place. */
+	dismiss(cx) {
+		if (this.closing) return;
+		this.closing = true;
+		cx.notify();
+		cx.spawn(async (cx) => {
+			await cx.sleep(DOUBLE_CLICK_MS);
+			if (this.closing) this.shut();
+			this.closing = false;
+		});
 	}
 	/** Turns this panel to another page, from the menu or a link. */
 	go(page, cx) {
 		const from = this.page;
+		this.closing = false;
 		if (this.left || page === from) return;
 		if (from === "settings/general") hub.clearMessage();
 		this.dropdown = null;
@@ -12288,7 +12576,8 @@ var Cockpit = class extends View {
 			this.open(page);
 			return;
 		}
-		this.picked = page;
+		if (this.atSide) side.page = page;
+		else this.picked = page;
 		this.natural = null;
 		cx.notify();
 	}
@@ -12357,9 +12646,10 @@ var Cockpit = class extends View {
 		const z = settings().zoom;
 		return typeof z === "number" && z > 0 ? z : 1;
 	}
-	/** The tallest the panel may be on this screen, logical px. */
+	/** The tallest the panel may be on this screen, logical px; at the side, as tall as the column. */
 	room() {
 		const { height } = this.windowSize;
+		if (this.atSide && this.height !== null) return this.height;
 		return this.role === "panel" && !this.inWindow ? dialogRoom(height, this.zoom(), FRAME) : roomFor(height, this.zoom(), PANEL_MARGIN);
 	}
 	/** How tall the page is, logical px: a home page as it was drawn, Settings as its content. */
@@ -12379,7 +12669,7 @@ var Cockpit = class extends View {
 		return Math.min(moves && opened !== null ? opened : natural, this.room());
 	}
 	/** The page was laid out: puts its window in its place, now that its height is known. */
-	measured() {
+	measured(cx) {
 		const height = this.tall;
 		if (height === null || this.dropdown !== null || this.left || !this.inWindow) return;
 		if (this.unseen) {
@@ -12390,6 +12680,10 @@ var Cockpit = class extends View {
 		if (panel !== null && panel.keys === null) {
 			panel.keys = this.keys;
 			if (panel.takesKeys) this.keys?.focus();
+		}
+		if (side.leaving) {
+			side.leaving = false;
+			this.setup(openInWindow, cx);
 		}
 		this.refit();
 	}
@@ -12462,7 +12756,7 @@ var Cockpit = class extends View {
 				net.refresh();
 				cx.notify();
 			},
-			close: this.inWindow ? () => this.shut() : null,
+			close: this.closes,
 			focusAgent: (pane) => {
 				if (!hub.demo) run("pane.focus", { pane });
 			},
@@ -12480,7 +12774,7 @@ var Cockpit = class extends View {
 				hub.job(this, cx, () => hub.typeInto(target.terminal, `/${kind} ${value}`, target.name));
 			},
 			act: (action) => this.act(action),
-			addToStatusBar: (cx) => this.setup("add", cx),
+			addToStatusBar: (cx) => this.addToStatusBar(cx),
 			connect: (cx) => {
 				hub.job(this, cx, async (cx) => {
 					await hub.prepare("connect");
@@ -12492,24 +12786,74 @@ var Cockpit = class extends View {
 			}
 		};
 	}
+	/** What the panel's × does; null in a dialog, which closes with Esc. */
+	get closes() {
+		if (this.inWindow) return closeWindow;
+		return this.atSide ? (cx) => this.dismiss(cx) : null;
+	}
 	/**
-	* Adds Cockpit to the status bar, or takes it out. Adding to one of Herdr's
-	* own layouts switches to a copy, which closes this window: the hub keeps
+	* Changes the layout, and then tells how that went. Adding to one of Herdr's
+	* own layouts switches to a copy, which can close this window: the hub keeps
 	* the outcome for whichever copy shows next.
 	*/
-	setup(kind, cx) {
-		if (hub.demo || !hub.beginSetup()) return;
-		cx.spawn(async (cx) => {
-			const mod = modName();
+	setup(change, cx, then = () => {}) {
+		if (!hub.beginSetup()) return;
+		let result = null;
+		hub.job(this, cx, async (cx) => {
 			try {
-				hub.endSetup(kind === "add" ? await addToStatusBar(mod, cx) : await removeFromStatusBar(mod, cx));
+				result = await change(modName(), cx);
 			} catch (e) {
-				hub.endSetup({
+				result = {
 					ok: false,
 					text: e instanceof Error ? e.message : String(e)
-				});
+				};
 			}
+			hub.endSetup(result);
+			await then(result.ok, cx);
+		}, () => {
+			if (result === null) hub.endSetup(null);
 		});
+	}
+	/** Puts Cockpit in the status bar, and its column at the side when it opens there, on the page this shows. */
+	addToStatusBar(cx) {
+		if (hub.demo) return;
+		const width = opensAtSide() ? this.sideWidth() : null;
+		if (this.overlay !== null) side.page = this.page;
+		this.setup((mod, cx) => addToStatusBar(mod, cx, width), cx, async (ok, cx) => {
+			if (ok && width !== null && await until(cx, sideOpen)) closeWindow();
+		});
+	}
+	/** Takes Cockpit's strip out of the layout, or all of Cockpit. */
+	takeOut(part, cx) {
+		if (!hub.demo) this.setup(part, cx);
+	}
+	/** Changes the settings. If that changes where the panel opens, this one moves there. */
+	save(change, cx) {
+		const before = hub.config.panel.place;
+		hub.job(this, cx, async (cx) => {
+			await change();
+			const { place } = hub.config.panel;
+			if (place !== before) this.moveTo(place, cx);
+		});
+	}
+	/** Goes on at the side, or in a window, with the page it's on; the old place closes once the new one shows. */
+	moveTo(place, cx) {
+		side.failed = false;
+		const column = sideColumn(modName());
+		if (place === "side") {
+			if (column === null && !inStatusBar(modName())) return;
+			Object.assign(side, {
+				page: this.page,
+				by: null,
+				leaving: false
+			});
+			this.addSide(cx, (ok) => {
+				if (ok) closeWindow();
+			});
+		} else if (this.atSide) {
+			side.leaving = true;
+			this.open(this.page);
+		} else if (column !== null) this.setup(openInWindow, cx);
 	}
 	/** The panel's setup card while something is left to set up, or null. */
 	setupState() {
@@ -12519,6 +12863,7 @@ var Cockpit = class extends View {
 		const n = hub.setupNote;
 		return {
 			placed,
+			side: opensAtSide(),
 			note: n && Date.now() - n.at < SETUP_NOTE_MS ? {
 				text: n.text,
 				ok: n.ok
@@ -12529,7 +12874,7 @@ var Cockpit = class extends View {
 	/** The note over the panel's foot: what was typed into an agent, or "Copied …". */
 	note() {
 		const now = Date.now();
-		const n = hub.agentNote && now - hub.agentNote.at < NOTE_MS ? hub.agentNote : null;
+		const n = hub.note && now - hub.note.at < NOTE_MS ? hub.note : null;
 		const f = this.flash && now - this.flash.at < FLASH_MS ? this.flash : null;
 		const newest = n && f ? n.at > f.at ? n : f : n ?? f;
 		return newest ? {
@@ -12622,14 +12967,10 @@ var Cockpit = class extends View {
 					cx.notify();
 				});
 			},
-			close: this.inWindow ? () => this.shut() : null,
+			close: this.closes,
 			go: (page, cx) => this.go(page, cx),
-			set: (cx, path, value) => {
-				hub.job(this, cx, () => hub.setConfig(path, value));
-			},
-			reset: (cx) => {
-				hub.job(this, cx, () => hub.resetConfig());
-			},
+			set: (cx, path, value) => this.save(() => hub.setConfig(path, value), cx),
+			reset: (cx) => this.save(() => hub.resetConfig(), cx),
 			prepare: (cx, action) => {
 				hub.job(this, cx, () => hub.prepare(action), () => hub.connectEnded());
 			},
@@ -12637,8 +12978,8 @@ var Cockpit = class extends View {
 				hub.job(this, cx, () => hub.apply(), () => hub.connectEnded());
 			},
 			cancel: () => hub.cancel(),
-			addToStatusBar: (cx) => this.setup("add", cx),
-			removeFromStatusBar: (cx) => this.setup("remove", cx),
+			addToStatusBar: (cx) => this.addToStatusBar(cx),
+			removeFromStatusBar: (cx) => this.takeOut(removeFromStatusBar, cx),
 			checkUpdates: (cx, install) => {
 				updater.checkNow(install);
 				cx.notify();
@@ -12649,6 +12990,8 @@ var Cockpit = class extends View {
 	render(_cx) {
 		const cfg = hub.shownConfig();
 		const p = palette(glideMs(cfg.animation), cfg.display.colorBlind);
+		if (this.atSide && readable(p.background, p.foreground)) p.popover = p.chrome = p.background;
+		if (this.closing) return div$1().size_full().bg(p.popover);
 		this.lookAround();
 		const zoom = this.zoom();
 		const onSize = (size, cx) => {
@@ -12658,7 +13001,7 @@ var Cockpit = class extends View {
 			cx.notify();
 		};
 		if (this.role === "strip") return renderStrip(hub.model(), cfg, p, this.width, {
-			open: (page) => this.clicked(page),
+			open: (page, cx) => this.clicked(page, cx),
 			act: (action) => this.act(action)
 		}, net.light(hub.config.net.light), dotFor(cfg)).on_size_change(onSize);
 		if (panel?.id === this.overlay) panel.page = this.page;
@@ -12667,11 +13010,11 @@ var Cockpit = class extends View {
 		return (keys === null ? el : el.track_focus(keys).on_key_down((e, cx) => {
 			if (e.keystroke !== "escape") return;
 			cx.stop_propagation();
-			if (this.dropdown === null) this.shut();
+			if (this.dropdown === null) closeWindow();
 			this.dropdown = null;
 			cx.notify();
 		})).when(this.unseen, (it) => it.invisible()).on_mouse_down("left", (e) => {
-			this.pressedFrom = cornerOf(e);
+			this.pressedFrom = this.inWindow ? cornerOf(e) : null;
 		}).on_mouse_up("left", () => {
 			this.pressedFrom = null;
 		}).on_mouse_move((e) => {
@@ -12691,8 +13034,14 @@ var Cockpit = class extends View {
 			};
 		}).on_size_change((size, cx) => {
 			onSize(size, cx);
-			if (this.dropdown === null) this.height = size.height / zoom;
-			this.measured();
+			const height = size.height / zoom;
+			if (this.atSide) {
+				if (height !== this.height) cx.notify();
+				this.height = height;
+				return;
+			}
+			if (this.dropdown === null) this.height = height;
+			this.measured(cx);
 		});
 	}
 	/** Settings' list, or one of its groups. */
@@ -12724,6 +13073,8 @@ var Cockpit = class extends View {
 				copied: Date.now() - this.copiedAt < FLASH_MS
 			}
 		}, p, this.settingsActions(), {
+			width: this.width || SIZE.panelWidth - 2,
+			fills: this.atSide,
 			height: this.settingsHeight(),
 			room: this.room(),
 			scrolls: this.natural !== null && this.natural > this.room(),
@@ -12732,7 +13083,7 @@ var Cockpit = class extends View {
 				if (natural === this.natural) return;
 				this.natural = natural;
 				cx.notify();
-				this.measured();
+				this.measured(cx);
 			}
 		});
 	}
@@ -12744,6 +13095,7 @@ var Cockpit = class extends View {
 		return renderPanel(m, cfg, hub.warnings, p, {
 			width: this.width,
 			maxHeight: this.room(),
+			fills: this.atSide,
 			dropdown: this.dropdown,
 			nameWidth: this.nameWidth,
 			note: this.note(),

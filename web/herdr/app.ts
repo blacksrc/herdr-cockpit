@@ -1,9 +1,18 @@
 // `herdr` for a browser: a computer with nothing on it but the demo's files,
-// kept in memory, and a window that Cockpit opens its panel in. Every function
+// kept in memory, and a window with a layout that Cockpit is in. Every function
 // has the type Herdr gives it.
 
 import type * as Herdr from "../../types/herdr/herdr.d.ts";
-import { Copy, currentProps, screenScale, screenSize, setScreen, type View } from "./view.ts";
+import {
+  Copy,
+  currentProps,
+  redraw,
+  screenScale,
+  screenSize,
+  setScreen,
+  type Props,
+  type View,
+} from "./view.ts";
 
 export type { AgentInfo } from "../../types/herdr/herdr.d.ts";
 
@@ -20,6 +29,7 @@ export const readTextFile: typeof Herdr.readTextFile = async (path) => files.get
 export const writeTextFile: typeof Herdr.writeTextFile = async (path, text, expected) => {
   if ((files.get(path) ?? null) !== expected) throw new Error("the file changed meanwhile");
   files.set(path, text);
+  if (path === layoutFile) queueMicrotask(showLayout);
   return null;
 };
 /** Only Cockpit itself changes files here, so there's never news of a change. */
@@ -41,7 +51,6 @@ export const agents: typeof Herdr.agents = () => [];
 export const focused: typeof Herdr.focused = () => null;
 export const settings: typeof Herdr.settings = () => ({ zoom: 1 });
 export const notify: typeof Herdr.notify = () => "";
-export const run: typeof Herdr.run = () => null;
 export const window: typeof Herdr.window = () => ({
   platform: "linux",
   titlebar: "none",
@@ -51,18 +60,11 @@ export const window: typeof Herdr.window = () => ({
   active: true,
   visible: !document.hidden,
 });
-/** A layout with Cockpit in its status bar, where the page draws it. */
-export const layout: typeof Herdr.layout = () => ({
-  type: "row",
-  children: [{ type: "block", content: { mod: "cockpit", props: { role: "strip" } } }],
-});
-export const layouts: typeof Herdr.layouts = () => ["main"];
-export const shared: typeof Herdr.shared = (key) => (key === "layout" ? "main" : null);
-
 let colors: Record<string, string> = {};
 export const theme: typeof Herdr.theme = () => colors;
 export function setTheme(to: Record<string, string>): void {
   colors = to;
+  redraw();
 }
 
 let waiting: ((command: string) => void)[] = [];
@@ -75,17 +77,106 @@ export function command(name: string): void {
   for (const done of all) done(name);
 }
 
-// ---- windows ----------------------------------------------------------------------
+// ---- the layout ---------------------------------------------------------------------
+
+const LAYOUT = "main-cockpit";
+/** The layout that shows. A change to its file shows at once, as in Herdr. */
+export const layoutFile = `${appHome()}/layouts/${LAYOUT}.json`;
+export const layouts: typeof Herdr.layouts = () => ["main", LAYOUT];
+export const shared: typeof Herdr.shared = (key) => (key === "layout" ? LAYOUT : null);
+
+interface LayoutNode {
+  id?: string;
+  size?: { px?: number };
+  min?: number;
+  max?: number;
+  hidden?: boolean;
+  content?: { mod?: string; props?: Props };
+  children?: LayoutNode[];
+}
+let shown: LayoutNode = {};
+export const layout: typeof Herdr.layout = () => shown;
+
+/** What Herdr remembers of blocks apart from the layout's file, by their ids. */
+const hidden = new Set<string>();
+const dragged = new Map<string, number>();
+export const run: typeof Herdr.run = (name, args) => {
+  const id = String(args?.id);
+  if (name === "layout.hide") hidden.add(id);
+  else if (name === "layout.show") hidden.delete(id);
+  else return null;
+  queueMicrotask(showLayout);
+  return null;
+};
+
+/** Where the page draws the mod's blocks, by their role, and the copies in there. */
+interface Place {
+  at: HTMLElement;
+  copy: Copy | null;
+  node: LayoutNode | null;
+}
+const places = new Map<string, Place>();
+const flat = (n: LayoutNode): LayoutNode[] => [n, ...(n.children ?? []).flatMap(flat)];
+
+/**
+ * Shows the layout as its file has it. The mod's copy in a block starts the
+ * first time that shows, and ends when the layout no longer has it.
+ */
+function showLayout(): void {
+  shown = JSON.parse(files.get(layoutFile) ?? "{}");
+  const nodes = flat(shown);
+  for (const node of nodes) {
+    if (node.id === undefined) continue;
+    node.hidden = hidden.has(node.id);
+    const px = dragged.get(node.id);
+    if (px !== undefined) node.size = { px };
+  }
+  for (const [role, place] of places) {
+    place.node = nodes.find((n) => n.content?.props?.role === role) ?? null;
+    place.at.hidden = place.node?.hidden !== false;
+    if (place.node === null) {
+      place.copy?.close();
+      place.copy = null;
+    } else if (!place.at.hidden && mod !== null) {
+      place.at.style.setProperty("--width", `${place.node.size?.px}px`);
+      place.copy ??= new Copy(mod, place.node.content?.props ?? {}, place.at);
+    }
+  }
+  redraw();
+}
 
 let mod: (new () => View) | null = null;
 let into: HTMLElement | null = null;
-/** Starts the mod: its copy in the status bar is drawn in `strip`, and its windows open in `screen`. */
-export function start(Mod: new () => View, screen: HTMLElement, strip: HTMLElement): Copy {
+/** Starts the mod in the layout: its blocks are drawn `where` their roles say, its windows open in `screen`. */
+export function start(
+  Mod: new () => View,
+  screen: HTMLElement,
+  where: Record<string, HTMLElement>,
+): void {
   mod = Mod;
   into = screen;
   setScreen(screen);
-  return new Copy(Mod, { role: "strip" }, strip);
+  for (const [role, at] of Object.entries(where)) places.set(role, { at, copy: null, node: null });
+  showLayout();
 }
+
+/** Dragging `edge` makes the block with this role, on its right, wider or narrower. */
+export function stretch(edge: HTMLElement, role: string): void {
+  let from = { x: 0, width: 0 };
+  edge.addEventListener("pointerdown", (e) => {
+    from = { x: e.clientX, width: places.get(role)?.at.offsetWidth ?? 0 };
+    edge.setPointerCapture(e.pointerId);
+  });
+  edge.addEventListener("pointermove", (e) => {
+    const { id, min = 0, max = Infinity } = places.get(role)?.node ?? {};
+    if (id === undefined || !edge.hasPointerCapture(e.pointerId)) return;
+    const px = from.width - (e.clientX - from.x) / screenScale();
+    dragged.set(id, Math.round(Math.min(max, Math.max(min, px))));
+    showLayout();
+  });
+}
+
+// ---- windows ----------------------------------------------------------------------
 
 interface Open {
   frame: HTMLElement;

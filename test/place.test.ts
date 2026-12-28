@@ -1,9 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { cornerFrom, dialogRoom, roomFor, windowCorner } from "../src/core/place.ts";
+import {
+  cornerFrom,
+  dialogRoom,
+  roomFor,
+  SIDE,
+  sideWidth,
+  windowCorner,
+} from "../src/core/place.ts";
 
 const MARGINS = { top: 8, right: 10, bottom: 40 };
 const ROOM = { width: 1920, height: 1200 };
 const panel = (height: number) => ({ width: 460, height });
+
+describe("sideWidth", () => {
+  it("starts the column as wide as the panel's window", () => {
+    for (const w of [1680, 1920, 3840]) expect(sideWidth(w)).toBe(460);
+  });
+
+  it("starts narrower on a small screen, but never narrower than it can be dragged", () => {
+    expect(sideWidth(1440)).toBe(403);
+    expect(sideWidth(1280)).toBe(SIDE.min);
+    expect(sideWidth(800)).toBe(SIDE.min);
+  });
+});
 
 describe("windowCorner", () => {
   it("puts the panel in the bottom right corner, just above the status bar", () => {

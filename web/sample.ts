@@ -1,12 +1,14 @@
 // The sample, alive: demo mode's own made-up numbers, at a speed that goes up
 // and down by itself or that the visitor picks, with the visitor's settings.
 
-import { files } from "herdr";
+import { files, layoutFile } from "herdr";
 import { DEFAULT_CONFIG, serializeConfig } from "../src/core/config.ts";
 import { planConnect, tapPathExpr } from "../src/core/connect.ts";
 import { demoConfig, demoInput, demoRequests } from "../src/core/demo.ts";
 import { buildModel } from "../src/core/model.ts";
+import { sideWidth } from "../src/core/place.ts";
 import { RECENT_MS, type FinishedRequest } from "../src/core/scenes.ts";
+import { addSide, addStrip } from "../src/core/setup.ts";
 import { paths } from "../src/host/env.ts";
 import { hub } from "../src/host/hub.ts";
 import { net } from "../src/host/net.ts";
@@ -32,7 +34,7 @@ let picked: number | null = null;
 /** The speed the visitor picked, or null to let it go up and down. */
 export function pick(perMin: number | null): void {
   picked = perMin;
-  hub["publish"]();
+  hub.publish();
 }
 
 /** Tokens per minute, now. */
@@ -75,8 +77,8 @@ function model() {
   });
 }
 
-/** Puts the sample in Cockpit's place of facts. */
-export function begin(version: string): void {
+/** Puts the sample in Cockpit's place of facts. `width` is the drawn window's. */
+export function begin(version: string, width: number): void {
   // The computer it runs on: demo mode's settings, and Claude Code connected.
   const p = paths();
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -86,6 +88,12 @@ export function begin(version: string): void {
     '{\n  "statusLine": { "type": "command", "command": "~/.claude/statusline.sh" }\n}\n';
   const connected = planConnect(claude, tapPathExpr(p.home, p.tapScript));
   if (connected.ok) files.set(`${p.home}/.claude/settings.json`, connected.text);
+  // And Cockpit in the layout, put there by its own "Add to status bar".
+  const terminals = { id: "main", type: "block", content: { tab: "active" } };
+  const status = { id: "status", type: "block", content: { mod: "workspace-status" } };
+  const bare = { id: "root", type: "column", children: [terminals, status] };
+  const placed = addStrip(bare, "cockpit")?.tree;
+  files.set(layoutFile, JSON.stringify(addSide(placed, "cockpit", sideWidth(width))));
 
   hub.demo = true;
   // Demo mode shows its own settings; here the visitor's changes show too.
@@ -98,6 +106,6 @@ export function begin(version: string): void {
   updater["info"] = { ...updater["info"], version, status: "current", checkedAt: Date.now() };
   setInterval(() => {
     work();
-    hub["publish"]();
+    hub.publish();
   }, 1000);
 }

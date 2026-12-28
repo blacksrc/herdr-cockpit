@@ -34,7 +34,7 @@ a {
   color: inherit;
 }
 .wide {
-  width: min(1320px, 100% - 32px);
+  width: min(1440px, 100% - 32px);
   margin-inline: auto;
 }
 button,
@@ -264,18 +264,44 @@ header nav {
 }
 #sheet {
   grid-area: 2 / 2 / 3 / 3;
+  display: flex;
   background: var(--background);
   border-radius: 11px;
   overflow: hidden;
 }
-#sheet > p {
+#pane {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+#column {
+  position: relative;
+  flex: none;
+  width: var(--width);
+  box-shadow: -1px 0 var(--border);
+}
+.small #column {
+  width: 100%;
+}
+.small #edge {
+  display: none;
+}
+#edge {
+  position: absolute;
+  inset: 0 auto 0 -5px;
+  z-index: 1;
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+}
+#pane > p {
   display: flex;
   gap: 9px;
   margin: 0;
   padding: 6px 15px;
   color: var(--foreground);
 }
-#sheet > p span {
+#pane > p span {
   color: var(--dim);
 }
 #term {
@@ -330,7 +356,8 @@ header nav {
   outline: none;
   white-space: pre-wrap;
 }
-#strip > .k {
+#strip > .k,
+#column > .k {
   height: 100%;
 }
 .window {

@@ -216,6 +216,22 @@ describe("Settings' groups", () => {
   });
 });
 
+describe("where the panel opens", () => {
+  it("is at the side until a window is picked, also with an older config.json", () => {
+    expect(DEFAULT_CONFIG.panel.place).toBe("side");
+    expect(resolveConfig({ version: 1, panel: { setup: false } }).config.panel).toMatchObject({
+      place: "side",
+      setup: false,
+    });
+    expect(withValue(DEFAULT_CONFIG, "panel.place", "window").panel.place).toBe("window");
+  });
+
+  it("is the first choice in General", () => {
+    const general = SETTINGS_GROUPS.find((g) => g.id === "general");
+    expect(general?.parts[0]?.settings[0]).toBe("panel.place");
+  });
+});
+
 describe("update settings", () => {
   it("checks once a day and installs by itself by default", () => {
     expect(DEFAULT_CONFIG.updates).toEqual({ check: true, auto: true });

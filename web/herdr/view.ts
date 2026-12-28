@@ -67,6 +67,12 @@ window.viewport_size = screenSize;
 let current: Props = {};
 export const currentProps = (): Props => current;
 
+const running = new Set<Copy>();
+/** Draws every copy again, as Herdr does when its theme or the layout changed. */
+export function redraw(): void {
+  for (const copy of running) copy.notify();
+}
+
 /** One running copy of a view, drawn in `into`. */
 export class Copy implements Listener {
   private readonly view: View;
@@ -110,6 +116,7 @@ export class Copy implements Listener {
     this.view = this.run(() => new Mod());
     this.run(() => this.view.init(props, this.cx));
     this.draw();
+    running.add(this);
   }
 
   /** Runs `body` as this copy: `props()` answers for it. */
@@ -123,7 +130,7 @@ export class Copy implements Listener {
     }
   }
 
-  private notify(): void {
+  notify(): void {
     if (this.asked || !this.open) return;
     this.asked = true;
     // Not on the next frame: a page in the background has none, and would fall behind.
@@ -161,6 +168,7 @@ export class Copy implements Listener {
   close(): void {
     if (!this.open) return;
     this.open = false;
+    running.delete(this);
     for (const t of this.timers) clearTimeout(t);
     this.run(() => this.view.close(this.cx));
     this.node?.remove();

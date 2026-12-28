@@ -1,7 +1,7 @@
 // The page around Cockpit: a drawing of Herdr's window in Herdr's own colors,
 // and the visitor's controls for the speed and the theme.
 
-import { command, setTheme, start } from "herdr";
+import { command, setTheme, start, stretch } from "herdr";
 import mod from "../mods/cockpit/mod.json";
 import Cockpit from "../src/main.ts";
 import { begin, pick, speed } from "./sample.ts";
@@ -42,8 +42,6 @@ function wear(name: Theme): void {
   root.setProperty("color-scheme", light ? "light" : "dark");
   for (const b of $("themes").querySelectorAll("button"))
     b.setAttribute("aria-pressed", String(b.dataset.name === name));
-  // Cockpit reads the colors when it draws.
-  pick(drifting ? null : speed());
 }
 $("themes").innerHTML = Object.entries(NAMES)
   .map(([id, name]) => `<button data-name="${id}">${name}</button>`)
@@ -65,17 +63,21 @@ $("themes").addEventListener("click", (e) => {
 
 // ---- the window's size --------------------------------------------------------------
 
-/** As wide as the page and as high as fits below the title; on a phone a small window, made smaller. */
+/**
+ * As wide as the page and as high as fits below the title; on a phone a small
+ * window, made smaller, that Cockpit's column fills.
+ */
 function fit(): void {
   const room = stage.clientWidth;
   const scale = room < 640 ? room / 480 : 1;
   const width = room / scale;
-  const height = Math.round(Math.min(880, Math.max(620, (innerHeight - 170) / scale)));
+  const height = Math.round(Math.min(880, Math.max(680, (innerHeight - 170) / scale)));
   screen.style.width = `${width}px`;
   screen.style.height = `${height}px`;
   screen.style.transform = scale === 1 ? "" : `scale(${scale})`;
   stage.style.height = `${height * scale}px`;
   screen.classList.toggle("narrow", width < 1000);
+  screen.classList.toggle("small", scale !== 1);
 }
 addEventListener("resize", fit);
 
@@ -191,10 +193,12 @@ $("copy").addEventListener("click", () => {
 // ---- Cockpit itself ---------------------------------------------------------------------------
 
 fit();
-begin(mod.version);
+begin(mod.version, screen.clientWidth);
 follow();
-start(Cockpit, screen, $("strip"));
+start(Cockpit, screen, { strip: $("strip"), side: $("column") });
+stretch($("edge"), "side");
 tell();
 setInterval(tell, 1000);
-// `?open=network` and so on: which of Cockpit's commands opens the panel.
-setTimeout(() => command(asked.get("open") ?? "claude"), 500);
+// `?open=network` and so on: one of Cockpit's own commands, to start with.
+const first = asked.get("open");
+if (first !== null) setTimeout(() => command(first), 500);

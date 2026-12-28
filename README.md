@@ -17,11 +17,11 @@ With Herdr open, run:
 curl -fsSL https://github.com/blacksrc/herdr-cockpit/releases/latest/download/cockpit.tar.gz | tar -xz -C ~/.config/herdr-app/mods && sleep 2 && herdr-app do mod.open '{"name":"cockpit"}'
 ```
 
-Cockpit opens with two buttons: **Add** puts it in your status bar, and **Connect…**
-lets Claude Code report its limits to it (you see the change to
-`~/.claude/settings.json` first, and a backup is kept). If it doesn't open, choose
-**Cockpit** in the command palette. From then on it keeps itself up to date (Settings →
-General → Updates).
+Cockpit opens with two buttons: **Add** puts it in your status bar and its panel at the
+side, next to your terminals, and **Connect…** lets Claude Code report its limits to it
+(you see the change to `~/.claude/settings.json` first, and a backup is kept). If it
+doesn't open, choose **Cockpit** in the command palette. From then on it keeps itself up to
+date (Settings → General → Updates).
 
 Or tell your Herdr agent: "Add herdr.dev/mods/blacksrc/herdr-cockpit".
 
@@ -50,9 +50,10 @@ Or tell your Herdr agent: "Add herdr.dev/mods/blacksrc/herdr-cockpit".
   5 minutes after the limit resets, Cockpit types "continue" into it (HOLD shows when).
   Never into an agent asking you something or showing a menu. Switch it off in Settings →
   Warning lights.
-- **The panel** (click the gauges; click them again to close it, or press Esc once you've
-  clicked in it) has a menu along its bottom edge: Claude, Network, Dates, CO₂ and
-  Settings.
+- **The panel** opens at the side, like Herdr's Files and Changes, when you click the
+  gauges, and closes when you click them again. Drag its edge to make it wider. If you'd
+  rather have a window over your terminals, pick that in Settings → General → Cockpit
+  opens. It has a menu along its bottom edge: Claude, Network, Dates, CO₂ and Settings.
   - **Claude:** everything at full size, a glide path chart of the 5-hour window with your
     usual one faintly behind it, or of the week, day by day, or your daily use over the
     last 14 days, a bar a day with its tokens and cost on hover (a switch picks which), and
@@ -222,12 +223,11 @@ Clicking a date opens a web search for it in your browser.
 
 ## Uninstall
 
-In Settings → General, **Remove** Cockpit from the status bar and **Disconnect…** Claude
-Code.
-Then:
+In Settings → General, **Disconnect…** Claude Code. Then, with Cockpit still open, take it
+out of your layout and delete it:
 
 ```sh
-rm -rf ~/.config/herdr-app/mods/cockpit ~/.config/herdr-app/data/cockpit ~/.cache/herdr-cockpit
+herdr-app do cockpit.remove && sleep 3 && rm -rf ~/.config/herdr-app/mods/cockpit ~/.config/herdr-app/data/cockpit ~/.cache/herdr-cockpit
 ```
 
 `data/cockpit` holds your settings and your own dates: keep a copy of `dates.json` if

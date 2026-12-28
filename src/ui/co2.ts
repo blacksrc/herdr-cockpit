@@ -5,8 +5,7 @@
 import { div, type NativeElement } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import type { Co2Agent, Co2Model, Co2View, Figure } from "../core/co2.ts";
-import { MAX_ROWS } from "../core/place.ts";
-import { bar, control, dayBars, sectionTitle } from "./parts.ts";
+import { bar, control, dayBars, listOf, sectionTitle } from "./parts.ts";
 import type { Palette } from "./theme.ts";
 import { HERO_LIFT, RADIUS, SPACE, TEXT } from "./tokens.ts";
 
@@ -132,10 +131,11 @@ function agentLine(a: Co2Agent, p: Palette, focus: (pane: string) => void): Nati
       );
 }
 
-/** As tall as its lines, up to six agents; past that, and on a short screen, only the agents scroll. */
+/** Today's agents, up to `most` in sight, with the ones that are closed under them. */
 function agents(
   list: readonly Co2Agent[],
   p: Palette,
+  most: number | null,
   focus: (pane: string) => void,
 ): NativeElement {
   const open = list.filter((a) => a.pane !== null);
@@ -143,19 +143,18 @@ function agents(
   return (
     v_flex()
       .id("co2-agents")
-      .flex_initial()
-      .min_h(0)
+      .when(most === null, (el) => el.flex_none())
+      .when(most !== null, (el) => el.flex_initial().min_h(0))
       // Room around a line's highlight, with its text in line with the page's.
       .mx(-SPACE.md)
       .child(div().flex_none().px(SPACE.md).pb(SPACE.xs).child(sectionTitle("Agents today", p)))
       .child(
-        v_flex()
-          .id("co2-agent-rows")
-          .flex_initial()
-          .min_h(0)
-          .h(Math.min(open.length, MAX_ROWS) * ROW_H)
-          .overflow_y_scrollbar()
-          .children(open.map((a) => agentLine(a, p, focus))),
+        listOf(
+          "co2-agent-rows",
+          open.map((a) => agentLine(a, p, focus)),
+          ROW_H,
+          most,
+        ),
       )
       .children(rest.map((a) => agentLine(a, p, focus)))
   );
@@ -166,6 +165,7 @@ export function renderCo2(
   m: Co2Model,
   width: number,
   p: Palette,
+  most: number | null,
   focus: (pane: string) => void,
 ): NativeElement {
   const v = m.view;
@@ -183,8 +183,8 @@ export function renderCo2(
   }
   return v_flex()
     .id("co2-body")
-    .flex_initial()
-    .min_h(0)
+    .when(most === null, (el) => el.flex_none())
+    .when(most !== null, (el) => el.flex_initial().min_h(0))
     .gap(20)
     .child(hero(v, p))
     .child(days(v, width, p))
@@ -198,7 +198,7 @@ export function renderCo2(
           .child(figures("co2-same", v.comparisons, false, p)),
       ),
     )
-    .when(v.agents.length > 0, (el) => el.child(agents(v.agents, p, focus)))
+    .when(v.agents.length > 0, (el) => el.child(agents(v.agents, p, most, focus)))
     .child(
       div()
         .id("co2-note")

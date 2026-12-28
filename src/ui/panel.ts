@@ -6,6 +6,7 @@
 import { div, type Color, type Context, type NativeElement } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import type { Choice, CockpitConfig } from "../core/config.ts";
+import { choicesWidth, noteFits } from "../core/fit.ts";
 import { formatDuration, formatTokens } from "../core/format.ts";
 import { MAX_ROWS } from "../core/place.ts";
 import type {
@@ -33,7 +34,9 @@ import {
   icon,
   iconButton,
   lightPill,
+  listOf,
   mono,
+  pageBox,
   pageMenu,
   pageTitle,
   sectionTitle,
@@ -58,8 +61,9 @@ import { HERO_LIFT, RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
 const DROPDOWN_ROOM = 300;
 
 const CHART_HEIGHT = 64;
-/** The note toast's height. */
+/** The note toast's height with one line, and the most it grows to for a long note. */
 const NOTE_HEIGHT = 30;
+const NOTE_MAX = 86;
 
 export type DropdownKind = "model" | "effort";
 /** What the chart under the fuel gauges shows: a limit's glide path, or daily use. */
@@ -76,8 +80,8 @@ export interface PanelActions {
   hideSaver(key: string, cx: Context): void;
   /** The Network page's ↻: check again now. */
   refresh(cx: Context): void;
-  /** Null when the panel isn't a window (a dialog closes with Esc). */
-  close: (() => void) | null;
+  /** Null in a dialog, which closes with Esc. */
+  close: ((cx: Context) => void) | null;
   focusAgent(pane: string): void;
   /** Opens a dropdown, or closes the open one (null). */
   toggleDropdown(kind: DropdownKind | null, cx: Context): void;
@@ -96,6 +100,8 @@ export interface PanelActions {
 export interface SetupState {
   /** Cockpit's strip is in the layout showing now. */
   placed: boolean;
+  /** Add puts the column at the side in too. */
+  side: boolean;
   /** What the last Add did, or why it couldn't. */
   note: { text: string; ok: boolean } | null;
   busy: boolean;
@@ -105,6 +111,8 @@ export interface PanelState {
   width: number;
   /** The tallest the panel may be on this screen; beyond it, the agent list gives way. */
   maxHeight: number;
+  /** In the column at the side: it fills that, however little it shows. */
+  fills: boolean;
   dropdown: DropdownKind | null;
   /** How wide the top bar's agent name was drawn, logical px; null before it was. */
   nameWidth: number | null;
@@ -402,7 +410,7 @@ function setupCard(m: Model, s: SetupState, p: Palette, a: PanelActions): Native
         s.placed,
         "In your status bar.",
         "Put Cockpit in your status bar",
-        "At its right end, next to Herdr's own. On one of Herdr's layouts, in a copy of it.",
+        `At its right end, next to Herdr's own.${s.side ? " A click there opens this at the side." : ""} On one of Herdr's layouts, in a copy of it.`,
         button("setup-add", s.busy ? "Adding…" : "Add", "solid", p, (cx) => {
           if (!s.busy) a.addToStatusBar(cx);
         }),
@@ -822,6 +830,10 @@ function glide(
         .join(" ")
     : "The glide path runs straight from nothing used when the window opens to everything used at its reset. Above it you burn too fast to last; below it you have fuel to spare.";
   const days = g.days ?? [];
+  // Against your usual window, the faint line; in a narrow column there's no room to say so.
+  const usual = g.usual === null ? "" : `· ${g.usual.text}`;
+  const names = spans.length > 1 ? choicesWidth(spans.map((s) => s.label)) : 40;
+  const room = width - TITLE_W - names - gl.label.length * 6 - SPACE.sm * 3;
   return v_flex()
     .id("panel-glide")
     .gap(SPACE.sm)
@@ -832,8 +844,7 @@ function glide(
         g.span,
         p,
         a,
-        // Against your usual window, the faint line.
-        g.usual === null
+        g.usual === null || !noteFits(usual, room)
           ? null
           : div()
               .id("glide-usual")
@@ -842,7 +853,7 @@ function glide(
               .text_size(TEXT.meta)
               .text_color(p.muted)
               .tooltip(g.usual.detail)
-              .child(`· ${g.usual.text}`),
+              .child(usual),
         div()
           .id("glide-mark")
           .flex_none()
@@ -1151,7 +1162,13 @@ function agentRow(
   );
 }
 
-function agents(m: Model, cfg: CockpitConfig, p: Palette, a: PanelActions): NativeElement {
+function agents(
+  m: Model,
+  cfg: CockpitConfig,
+  p: Palette,
+  most: number | null,
+  a: PanelActions,
+): NativeElement {
   const rows = m.agents;
   const cols = columns(cfg, p);
   const head = (c: Column) =>
@@ -1168,8 +1185,8 @@ function agents(m: Model, cfg: CockpitConfig, p: Palette, a: PanelActions): Nati
   // other sections. Everything inside is inset by the same 8px.
   return v_flex()
     .id("panel-agents")
-    .flex_initial()
-    .min_h(0)
+    .when(most === null, (el) => el.flex_none())
+    .when(most !== null, (el) => el.flex_initial().min_h(0))
     .mx(-SPACE.md)
     .gap(SPACE.xs)
     .child(
@@ -1205,15 +1222,12 @@ function agents(m: Model, cfg: CockpitConfig, p: Palette, a: PanelActions): Nati
     )
     .when(rows.length > 0, (el) =>
       el.child(
-        // As tall as its rows, up to six; past that only the rows scroll. A
-        // scroll area needs a set height: with none it lays out at zero.
-        v_flex()
-          .id("agents-rows")
-          .flex_initial()
-          .min_h(0)
-          .h(Math.min(rows.length, MAX_ROWS) * (cfg.agents.doing ? SIZE.row2 : SIZE.row))
-          .overflow_y_scrollbar()
-          .children(rows.map((r) => agentRow(r, cols, m.connected === true, p, a))),
+        listOf(
+          "agents-rows",
+          rows.map((r) => agentRow(r, cols, m.connected === true, p, a)),
+          cfg.agents.doing ? SIZE.row2 : SIZE.row,
+          most,
+        ),
       ),
     );
 }
@@ -1235,8 +1249,11 @@ function noteToast(note: { text: string; error: boolean }, p: Palette): NativeEl
       h_flex()
         .id("agent-note")
         .min_w(0)
-        .h(NOTE_HEIGHT)
+        .min_h(NOTE_HEIGHT)
+        .max_h(NOTE_MAX)
+        .overflow_hidden()
         .px(SPACE.lg)
+        .py(SPACE.sm)
         .items_center()
         .rounded(RADIUS.lg)
         .bg(p.popover)
@@ -1247,7 +1264,7 @@ function noteToast(note: { text: string; error: boolean }, p: Palette): NativeEl
         .child(
           div()
             .min_w(0)
-            .truncate()
+            .whitespace_normal()
             .text_size(TEXT.meta)
             .text_color(note.error ? p.crit : p.foreground)
             .child(note.text),
@@ -1296,18 +1313,14 @@ export function renderPanel(
   const glideSection = glide(m, p, inner, state.glideSpan, a, cfg);
   const saver = m.saver !== null && m.saver.key !== state.hiddenSaver ? m.saver : null;
   const rangeAlone = !cfg.panel.speed && cfg.panel.range ? rangeRow(m, p) : null;
-
-  // As tall as what it shows: Herdr sizes the window to this. On a short
-  // screen only the agent list gives way (it scrolls).
-  return v_flex()
-    .id("cockpit-panel")
+  // At the side a page that's too tall scrolls. A window is as tall as what it
+  // shows, since Herdr sizes it to this: on a short screen its list of agents
+  // gives way, and scrolls.
+  const most = state.fills ? null : MAX_ROWS;
+  return pageBox("cockpit-panel", state.fills, p)
     .relative()
-    .w_full()
-    .max_h(state.maxHeight)
+    .when(!state.fills, (el) => el.max_h(state.maxHeight))
     .when(state.dropdown !== null, (el) => el.min_h(Math.min(DROPDOWN_ROOM, state.maxHeight)))
-    .bg(p.popover)
-    .rounded(RADIUS.window)
-    .text_color(p.foreground)
     .child(
       net
         ? networkBar(net.checked, p, a)
@@ -1319,10 +1332,11 @@ export function renderPanel(
     )
     .child(
       v_flex()
-        .id("panel-body")
-        .flex_initial()
+        // Named after its page, so another one starts at its top.
+        .id(`panel-body-${state.page}`)
+        .when(!state.fills, (el) => el.flex_initial().overflow_hidden())
+        .when(state.fills, (el) => el.flex_1().overflow_y_scrollbar())
         .min_h(0)
-        .overflow_hidden()
         .px(SIZE.pad)
         .pt(SIZE.pad)
         .pb(SIZE.pad)
@@ -1333,16 +1347,23 @@ export function renderPanel(
         .when(dates !== null, (el) =>
           el.child(dates ? renderDates(dates.view, inner, p, dates.actions) : div()),
         )
-        .when(co2, (el) => el.child(renderCo2(m.co2, inner, p, (pane) => a.focusAgent(pane))))
+        .when(co2, (el) => el.child(renderCo2(m.co2, inner, p, most, (pane) => a.focusAgent(pane))))
         .when(claude && state.setup !== null, (el) =>
-          el.child(setupCard(m, state.setup ?? { placed: true, note: null, busy: false }, p, a)),
+          el.child(
+            setupCard(
+              m,
+              state.setup ?? { placed: true, side: false, note: null, busy: false },
+              p,
+              a,
+            ),
+          ),
         )
         .when(claude && cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner, state.scene, a)))
         .when(claude && rangeAlone !== null, (el) => el.child(rangeAlone ?? div()))
         .when(claude && cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a)))
         .when(claude && saver !== null, (el) => el.child(saver ? saverRow(saver, p, a) : div()))
         .when(claude && glideSection !== null, (el) => el.child(glideSection ?? div()))
-        .when(claude && cfg.panel.agents, (el) => el.child(agents(m, cfg, p, a)))
+        .when(claude && cfg.panel.agents, (el) => el.child(agents(m, cfg, p, most, a)))
         .when(claude && warnings.length > 0, (el) =>
           el.child(
             control(

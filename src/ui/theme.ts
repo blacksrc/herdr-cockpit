@@ -46,6 +46,11 @@ function lightness(c: Color): number {
   return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 }
 
+/** Can `text` be read on `ground`? */
+export function readable(ground: Color, text: Color): boolean {
+  return Math.abs(lightness(ground) - lightness(text)) > 0.4;
+}
+
 /**
  * Okabe and Ito's color-blind-safe blue, orange and vermillion, in place of
  * green, amber and red; darker on a light background so they stay readable.

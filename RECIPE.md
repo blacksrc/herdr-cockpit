@@ -3,7 +3,8 @@
 An instrument strip at the right end of Herdr's status bar for Claude Code usage: a speed
 tape of tokens per minute against a red speed-limit line, fuel gauges for the 5-hour and
 7-day limits, the focused agent's context, warning lights, and a dot on a date's day and
-the day before. Clicking it opens a small window with a menu along its bottom edge: Claude
+the day before. Clicking it opens a panel in a column at the side, next to the terminals (or
+in a window over them, for who picks that), with a menu along its bottom edge: Claude
 (every instrument at full size, each agent's context and prompt cache), Network (a plain
 network tool: online or not and where it breaks, a speed test, a ping chart and the
 connection's details), Dates (days off, flag days and people's days from the calendars
@@ -29,10 +30,13 @@ by day and by agent) and Settings, which switches every item on or off.
    api.github.com for a newer release, which it then installs over its own folder
    (Settings → General → Updates switches either off). Dates are worked out on the
    computer; clicking one opens a web search for it in the browser.
-3. Open it and put it in the status bar: `herdr-app do mod.open '{"name":"cockpit"}'`
-   (wait a second or two after copying), then `herdr-app do cockpit.setup`. On one of
-   Herdr's own layouts this writes a copy with the strip (`main-cockpit`) and switches to
-   it; on the person's own layout it adds the strip in place.
+3. Open it and put it in the layout: `herdr-app do mod.open '{"name":"cockpit"}'`
+   (wait a second or two after copying), then `herdr-app do cockpit.setup`. That adds the
+   strip to the status bar and the column at the side, open. On one of Herdr's own layouts
+   it writes a copy with them (`main-cockpit`) and switches to it; on the person's own
+   layout it adds them in place. If they'd rather have a window over the terminals, they
+   pick it in Settings → General → Cockpit opens (`"panel": { "place": "window" }` in
+   `config.json`). `herdr-app do cockpit.remove` takes all of it out again.
 4. Ask before connecting Claude Code. With their yes, run `herdr-app do cockpit.connect`,
    or let them click Connect…, which previews the change to settings.json.
 5. Offer `keys.json` (`ctrl-shift-g` opens the panel); ask before replacing a key they use.
@@ -69,7 +73,12 @@ by day and by agent) and Settings, which switches every item on or off.
   - Before Claude Code is connected: "connect Claude" in the accent color with a plug icon.
   - Smart strip (a setting): only the instrument that matters most right now. Quiet (a
     setting): only the icon and lit lights while no agent works.
-- **Panel** (a 460px-wide window just above the strip, as tall as what it shows), top to bottom:
+- **Panel**: a column at the right, next to the terminals or to Files and Changes when they
+  show (28% of Herdr's window to begin with, 368 to 460px; drag its edge for 368 to 640px),
+  in the terminals' background color. A page taller than the column scrolls, between its top
+  bar and the menu. For who picks a window: 460px wide, just above the strip, as tall as
+  what it shows.
+  Top to bottom:
   - a 44px top bar with a divider below: the name of the agent whose numbers these are
     ("Claude" when there's none), its model and effort as dropdowns ("Opus 5.5 ▾", "effort
     max ▾"), or "updated 12s ago" when there are none, and a close button. On the other
@@ -162,7 +171,8 @@ by day and by agent) and Settings, which switches every item on or off.
   - agents: column heads, then a row per Claude Code agent (40px, 8px corners, the focused
     one highlighted): a status dot, its name with "now doing" under it, and the chosen
     columns: context (bar and percent), prompt cache, speed, 5h share, cost, lines changed,
-    time. Up to six show; with more, only the rows scroll;
+    time. At the side all of them show; in a window up to six, and with more only the rows
+    scroll;
   - 5h share (on by default): each agent's share of the tokens used in the 5-hour window so
     far ("38%", "<1%"; the biggest in the foreground color), over every session that ran in
     its terminal, subagents included; the total also counts closed sessions and Claude Code
@@ -177,7 +187,8 @@ by day and by agent) and Settings, which switches every item on or off.
   - a footer with a divider above: every enabled light as a pill, lit ones tinted;
   - the menu, on every page and always in the same place: "Claude | Network | Dates | CO₂ |
     Settings", five equal cells 40px high along the bottom edge on the window's chrome
-    color. The open page's is in the accent with a 2px line on its top edge; Settings stands
+    color (the column's own at the side). The open page's is in the accent with a 2px line
+    on its top edge; Settings stands
     behind a divider, with an amber dot while an update waits. The page used last (never
     Settings) is kept in `data/cockpit/ui.json`.
 - **Network page** (nothing in it is about Claude), top to bottom:
@@ -235,8 +246,8 @@ by day and by agent) and Settings, which switches every item on or off.
     car, side by side; left out on a day without use;
   - Agents today: a 26px line per open agent that used any, the most first: its name, a 150px
     bar against the longest and its grams, over every session its terminal ran today. A click
-    jumps to it. Last and dimmer, "Closed, or outside Herdr": all other use. Up to six agents
-    show; with more, or on a short screen, only they scroll;
+    jumps to it. Last and dimmer, "Closed, or outside Herdr": all other use. In a window up
+    to six agents show; with more, or on a short screen, only they scroll;
   - under a divider, what kind of number it is: "An estimate from Watershed's 2026 numbers and
     the average US power grid. It could be a third of this, or double. Anthropic publishes no
     figures.";
@@ -274,9 +285,10 @@ by day and by agent) and Settings, which switches every item on or off.
   - CO₂: today's in the status bar (off by default) and the power grid it's counted with (US,
     EU or World; any other number in config.json);
   - General: Claude Code's connection with Connect…/Disconnect… and a preview of the change,
-    the status bar placement with Add or Remove, Updates, Look (clock, reset times,
-    color-blind palette, bar animation), Smart strip, Quiet while idle, Setup card, Refresh
-    every, and the config file's path with "Reset to defaults".
+    the status bar placement with Add or Remove, Cockpit opens (At the side, the default, or
+    In a window), Setup card, Updates, Look (clock, reset times, color-blind palette, bar
+    animation), Smart strip, Quiet while idle, Refresh every, and the config file's path with
+    "Reset to defaults".
 
 ## How it behaves
 
@@ -325,12 +337,24 @@ by day and by agent) and Settings, which switches every item on or off.
   item closes the panel, wherever the menu went since, and so does a click on an item whose
   page is already showing. "Cockpit" in the command palette and `cockpit.panel` open the page
   shown last.
-- The panel opens without taking the keyboard from the terminal. A click anywhere in it
-  takes it; Esc then closes an open dropdown, or else the panel, and Herdr gives the
+- At the side the panel is a block of the layout that `layout.show` and `layout.hide` open
+  and close, so it stays as it was left: through a restart, in other spaces, next to Files
+  or Changes. Its × empties it at once but keeps its place for 400 ms: a terminal takes that
+  place, whose own × is right there and ends what runs in it without asking, so the second
+  click of a double one mustn't get to it.
+- A layout without the column (Cockpit's from before 0.9, or someone's own) gets it at the
+  first click on the strip, and a note says so and how to have a window. If the layout's file
+  can't be changed, the panel is a window, and Settings → General says why. Picking At the
+  side or In a window moves the open panel there, on the page it was on.
+- "Cockpit" in the palette opens a dialog, since that's what Herdr does with a mod. With
+  Cockpit in the layout that closes unseen and the panel shows in its place; before that it
+  has the setup card, and Add moves on to the column.
+- A window opens without taking the keyboard from the terminal. A click anywhere in it
+  takes it; Esc then closes an open dropdown, or else the window, and Herdr gives the
   keyboard back to the terminal. A page change hands it on to the new window. Clicking an
   agent gives it to that agent's pane.
 - The window can be dragged; its controls don't start a drag.
-- The menu stays put while pages change, though Herdr keeps a window's top edge and makes it
+- Its menu stays put while pages change, though Herdr keeps a window's top edge and makes it
   as tall as what's in it. So every page, each group of Settings too, is a window of its own,
   opened twice: first unseen (no frame, invisible) to be measured, then where that height
   puts its bottom edge; the window before it closes once the new one shows. A dragged panel
@@ -386,8 +410,11 @@ by day and by agent) and Settings, which switches every item on or off.
 ## Built from
 
 - **Layout:** a `row` in place of `status`: `workspace-status`, then `cockpit` with
-  `props.role = "strip"`. The panel is `openOverlay({ kind: "window", at,
-  props: { role: "panel", page, window: true, at, height } })`; `mod.open` shows it as a dialog.
+  `props.role = "strip"`. The column is the block `cockpit-side` with `props.role = "side"`,
+  a size in px, `min` 368 and `max` 640: in the row that has the column `panel` (Files and
+  Changes), after that one, or else in a new row around the terminals. As a window the panel
+  is `openOverlay({ kind: "window", at, props: { role: "panel", page, window: true, at,
+  height } })`; `mod.open` shows it as a dialog.
 - **Mod:** `mods/cockpit/main.js` is built from TypeScript in `src/`. One shared engine
   (`src/host/hub.ts`) reads the data; one copy at a time owns it, and the others redraw when
   it publishes.
@@ -409,7 +436,8 @@ by day and by agent) and Settings, which switches every item on or off.
     person's `data/cockpit/dates.json`.
 - **Herdr functions:** `agents`, `focused`, `theme`, `settings`, `exec` (and `hc send` through
   it), `readTextFile`, `writeTextFile`, `watchFolder`, `openOverlay`, `closeOverlay`,
-  `nextCommand`, `props`, `run("pane.focus")`, `checking`, `window`, `fetch`, `notify`,
+  `layout`, `layouts`, `shared("layout")`, `run` (`pane.focus`, `layout.show`, `layout.hide`,
+  `layout.switch`), `nextCommand`, `props`, `checking`, `window`, `fetch`, `notify`,
   `cx.write_to_clipboard`, and `fs/promises` (`mkdir`, `readdir`, `unlink`).
 - **Commands:** `cockpit.panel`, `cockpit.settings`, `cockpit.connect`, `cockpit.disconnect`,
   `cockpit.claude`, `cockpit.network`, `cockpit.dates` and `cockpit.co2` (the panel on that
@@ -427,6 +455,16 @@ by day and by agent) and Settings, which switches every item on or off.
 
 ## Watch out
 
+- Change the person's layout in its file (`layouts/<name>.json`, with `writeTextFile`'s
+  check): Herdr shows that at once and windows stay open. `layout.set` takes no more than 16
+  levels, and Herdr's main layout has more once it's in a column with a bar under it.
+- Herdr resets its own layouts at every start (`installed.json` lists them as
+  `"layout:<name>"`): put Cockpit in a copy, and switch to it as the very last step.
+- A block's copy of the view starts the first time the block shows, and goes on while it's
+  hidden: let go of what a closed window would lose (an open dropdown, a shown IP address).
+  Commands reach only copies that show.
+- `layout()` tells right after `layout.show` or a new file what was before: ask again until
+  it changed. Herdr remembers a block as hidden by its id, also for one that's new.
 - A layout switch closes every copy of the view, and a closing copy cancels its pending
   calls, even a detached task's (`owner: null`): the promise never settles and `finally`
   never runs. Any busy mark set around such work must also be cleared when the copy
@@ -505,12 +543,14 @@ by day and by agent) and Settings, which switches every item on or off.
 - `herdr-app check mods/cockpit` passes and `pnpm verify` is green.
 - The strip shows a moving speed while an agent works, and fuel gauges within a reply of
   connecting.
-- Clicking the strip's gauges opens the panel above it on Claude's page; a second click
-  closes it.
+- Clicking the strip's gauges opens the panel at the side on Claude's page; a second click
+  closes it. After Settings → General → In a window it's a window above the strip instead,
+  and the terminals have their width back.
+- In a Herdr window of 1280×700 every part of every page can be reached.
 - A click on the speed bar goes to its next look, each fills up to the speed, and with no
   agent working nothing in it moves.
-- Changing pages, groups of Settings too, leaves the menu where it is, and there's never a
-  moment without the panel.
+- Changing pages, groups of Settings too, leaves the menu where it is, in a window too, and
+  there's never a moment without the panel.
 - The glide chart's switch shows the week day by day, at the same height, and the panel
   opens on the one picked last.
 - Switching an item off in Settings removes it at once and writes `config.json`. Editing

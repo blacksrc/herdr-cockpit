@@ -1,7 +1,18 @@
-// Sizing and placing the panel. Herdr makes a dialog or a window as tall as
-// what's in it, and keeps a window's top edge where it opened. The panel's
-// bottom edge, with the menu on it, is the one that should stay in place, so
-// a page is measured first and then opened where its height puts it.
+// Sizing and placing the panel. At the side it's a column of the layout, as
+// tall as that is. Herdr makes a dialog or a window as tall as what's in it,
+// and keeps a window's top edge where it opened. The panel's bottom edge, with
+// the menu on it, is the one that should stay in place, so a page is measured
+// first and then opened where its height puts it.
+
+/** The column at the side, logical px: how far its edge can be dragged, and as wide as a window at first. */
+export const SIDE = { min: 368, max: 640, first: 460 } as const;
+/** On a small screen it starts narrower: the terminals need the room more. */
+const SIDE_SHARE = 0.28;
+
+/** How wide the column at the side opens the first time, in a Herdr window this wide. */
+export function sideWidth(windowWidth: number): number {
+  return Math.round(Math.max(SIDE.min, Math.min(SIDE.first, windowWidth * SIDE_SHARE)));
+}
 
 /** Agent rows the panel shows; with more, the list scrolls. */
 export const MAX_ROWS = 6;

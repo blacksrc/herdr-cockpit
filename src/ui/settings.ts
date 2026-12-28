@@ -26,6 +26,7 @@ import {
   icon,
   iconButton,
   mono,
+  pageBox,
   pageMenu,
   pageTitle,
   sectionTitle,
@@ -43,8 +44,8 @@ import { RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
 export interface SettingsActions {
   /** Shows another page: from the menu, a group, or the list of them. */
   go(page: Page, cx: Context): void;
-  /** Null when the panel isn't a window (a dialog closes with Esc). */
-  close: (() => void) | null;
+  /** Null in a dialog, which closes with Esc. */
+  close: ((cx: Context) => void) | null;
   set(cx: Context, path: string, value: unknown): void;
   reset(cx: Context): void;
   prepare(cx: Context, action: "connect" | "disconnect"): void;
@@ -96,8 +97,11 @@ export interface SettingsInfo {
   ownDates: OwnDatesInfo;
 }
 
-/** How tall the page is. Its content scrolls, and a scroll area needs a set height. */
+/** How big the page is. Its content scrolls, and a scroll area needs a set height. */
 export interface SettingsSize {
+  width: number;
+  /** In the column at the side, which it fills. */
+  fills: boolean;
   /** Null until its content was measured: then the page is as tall as that. */
   height: number | null;
   /** The most there's room for. */
@@ -135,12 +139,11 @@ function styleTile(
   look: StyleInfo,
   picked: boolean,
   moves: boolean,
+  inner: number,
   p: Palette,
   onPick: (cx: Context) => void,
 ): NativeElement {
-  // The panel's own 1 px frame counts too.
-  const room = SIZE.panelWidth - 2 - SIZE.pad * 2;
-  const width = Math.floor((room - SPACE.md * (TILES_A_ROW - 1)) / TILES_A_ROW);
+  const width = Math.floor((inner - SPACE.md * (TILES_A_ROW - 1)) / TILES_A_ROW);
   const id = `style-${look.id}`;
   const picture =
     scene(look.id, {
@@ -202,6 +205,7 @@ function styleTile(
 function fieldRow(
   f: Field,
   cfg: CockpitConfig,
+  inner: number,
   p: Palette,
   a: SettingsActions,
 ): NativeElement | null {
@@ -230,7 +234,7 @@ function fieldRow(
     // A wide row of choices squeezes its label into a column of short lines:
     // put it under the label instead.
     const labels = f.control.choices.map((c) => c.label);
-    if (stackChoices(f.label, f.hint !== undefined, labels, SIZE.panelWidth - SIZE.pad * 2)) {
+    if (stackChoices(f.label, f.hint, labels, inner)) {
       return v_flex()
         .id(`row-${f.path}`)
         .py(SPACE.sm)
@@ -255,7 +259,9 @@ function fieldRow(
           .gap(SPACE.md)
           .children(
             SPEED_STYLES.map((look) =>
-              styleTile(look, look.id === value, moves, p, (cx) => a.set(cx, f.path, look.id)),
+              styleTile(look, look.id === value, moves, inner, p, (cx) =>
+                a.set(cx, f.path, look.id),
+              ),
             ),
           ),
       );
@@ -683,6 +689,7 @@ function groupList(info: SettingsInfo, p: Palette, a: SettingsActions): NativeEl
 function groupPage(
   group: (typeof SETTINGS_GROUPS)[number],
   info: SettingsInfo,
+  inner: number,
   p: Palette,
   a: SettingsActions,
 ): NativeElement {
@@ -709,7 +716,7 @@ function groupPage(
           .children(
             part.settings.flatMap((path) => {
               const field = fieldFor(path);
-              const row = field ? fieldRow(field, info.config, p, a) : null;
+              const row = field ? fieldRow(field, info.config, inner, p, a) : null;
               return row ? [row] : [];
             }),
           ),
@@ -727,7 +734,9 @@ export function renderSettings(
   a: SettingsActions,
   size: SettingsSize,
 ): NativeElement {
-  const { height } = size;
+  const { fills, height } = size;
+  // The column's height is set by itself; a window's once its content was measured.
+  const scrollable = fills || height !== null;
   const group = SETTINGS_GROUPS.find((g) => g.id === info.group);
   // Named after what they show, so another group starts at its top.
   const body = `settings-body-${group?.id ?? "groups"}`;
@@ -736,7 +745,7 @@ export function renderSettings(
     .flex_none()
     .w_full()
     .on_size_change((s, cx) => size.measured(s.height, cx))
-    .child(group ? groupPage(group, info, p, a) : groupList(info, p, a));
+    .child(group ? groupPage(group, info, size.width - SIZE.pad * 2, p, a) : groupList(info, p, a));
   const title = group
     ? h_flex()
         .gap(SPACE.xs)
@@ -747,21 +756,16 @@ export function renderSettings(
         .child(pageTitle(group.label))
     : pageTitle(PAGE_NAMES.settings);
 
-  return v_flex()
-    .id("cockpit-settings")
-    .w_full()
-    .when(height === null, (el) => el.max_h(size.room))
-    .when(height !== null, (el) => el.h(height ?? size.room))
-    .bg(p.popover)
-    .rounded(RADIUS.window)
-    .text_color(p.foreground)
+  return pageBox("cockpit-settings", fills, p)
+    .when(!scrollable, (el) => el.max_h(size.room))
+    .when(!fills && height !== null, (el) => el.h(height ?? size.room))
     .child(topBar("settings-header", title, [div().flex_1()], a.close, p))
     .child(
       v_flex()
         .relative()
         .min_h(0)
-        .when(height === null, (el) => el.flex_initial().overflow_hidden().child(content))
-        .when(height !== null, (el) =>
+        .when(!scrollable, (el) => el.flex_initial().overflow_hidden().child(content))
+        .when(scrollable, (el) =>
           el.flex_1().child(v_flex().id(body).size_full().overflow_y_scroll().child(content)),
         )
         .when(size.scrolls, (el) =>

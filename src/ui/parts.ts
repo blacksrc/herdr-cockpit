@@ -483,6 +483,37 @@ export function segmented(
     );
 }
 
+/** The box of a page: a window's, or one that `fills` the column at the side. */
+export function pageBox(id: string, fills: boolean, p: Palette): NativeElement {
+  return v_flex()
+    .id(id)
+    .w_full()
+    .when(fills, (el) => el.h_full())
+    .when(!fills, (el) => el.rounded(RADIUS.window))
+    .bg(p.popover)
+    .text_color(p.foreground);
+}
+
+/**
+ * A page's list, with lines this high: as tall as its lines up to `most`, or
+ * less on a short screen, and then only the list scrolls. Null shows it whole.
+ */
+export function listOf(
+  id: string,
+  lines: NativeElement[],
+  height: number,
+  most: number | null,
+): NativeElement {
+  const list = v_flex().id(id).children(lines);
+  if (most === null) return list.flex_none();
+  // A scroll area needs a set height: with none it lays out at zero.
+  return list
+    .flex_initial()
+    .min_h(0)
+    .h(Math.min(lines.length, most) * height)
+    .overflow_y_scrollbar();
+}
+
 /**
  * A page's top bar: what it's about, what goes with that, then the page's
  * buttons and × (null in a dialog, which closes with Esc).
@@ -491,7 +522,7 @@ export function topBar(
   id: string,
   title: NativeElement,
   rest: readonly NativeElement[],
-  close: (() => void) | null,
+  close: ((cx: Context) => void) | null,
   p: Palette,
 ): NativeElement {
   return h_flex()
@@ -507,7 +538,7 @@ export function topBar(
     .child(title)
     .children([...rest])
     .when(close !== null, (el) =>
-      el.child(iconButton("close-panel", "close", "Close", p, () => close?.())),
+      el.child(iconButton("close-panel", "close", "Close", p, (cx) => close?.(cx))),
     );
 }
 

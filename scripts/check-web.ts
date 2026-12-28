@@ -1,8 +1,8 @@
 // Opens the built web demo (web/out) in Chrome and clicks through it: every
-// page of the panel, every group of settings, every look of the speed bar and
-// every theme. Fails on any error, on anything asked of another site, and on a
-// page that's wider than its window. `CHROME` names the browser, if it isn't
-// one of the usual.
+// page of the panel, at the side and in a window, every group of settings,
+// every look of the speed bar and every theme. Fails on any error, on anything
+// asked of another site, and on a page that's wider than its window. `CHROME`
+// names the browser, if it isn't one of the usual.
 // Run by CI, and before the demo goes online: `node scripts/check-web.ts`.
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -162,24 +162,37 @@ async function until(what: string, code: string): Promise<void> {
   }
   throw new Error(`it doesn't come: ${what}`);
 }
+const SIDE = "#column:not([hidden])";
+const WINDOW = ".window";
+/** Where Cockpit's panel is: the column at the side, or a window. */
+let place = SIDE;
 /** The part of the panel that Cockpit calls `id`. */
-const part = (id: string): string => `document.querySelector('.window [data-id="${id}"]')`;
+const part = (id: string): string => `document.querySelector('${place} [data-id="${id}"]')`;
 const text = (id: string): Promise<string> => askText(`${part(id)}.textContent`);
 /** The names of the parts that start with `start`. */
 const all = (start: string, and = ""): Promise<string[]> =>
   askList(
-    `[...document.querySelectorAll('.window [data-id^="${start}"]${and}')].map((e) => e.dataset.id)`,
+    `[...document.querySelectorAll('${place} [data-id^="${start}"]${and}')].map((e) => e.dataset.id)`,
   );
-const HEADER = '.window [data-id="panel-header"], .window [data-id="settings-header"]';
 const titled = (title: string): string =>
-  `document.querySelector('${HEADER}').textContent.startsWith(${JSON.stringify(title)})`;
-/** Clicks a part and waits until `then` is true. Cockpit opens the next window before it closes this one. */
-async function click(id: string, then: string): Promise<void> {
+  `(${part("panel-header")} ?? ${part("settings-header")})?.textContent.startsWith(${JSON.stringify(title)})`;
+/** One panel is open, in its place. Cockpit opens the next one before it closes this one. */
+const alone = (): string =>
+  `document.querySelectorAll("${SIDE}, ${WINDOW}").length === 1 && !!document.querySelector("${place}")`;
+/** Clicks a part and waits until `then` is true, in the place the panel has by then. */
+async function click(id: string, then: () => string, to = place): Promise<void> {
   await ask(`${part(id)}.click()`);
-  await until(
-    `what a click on ${id} shows`,
-    `document.querySelectorAll(".window").length === 1 && ${then}`,
-  );
+  place = to;
+  await until(`what a click on ${id} shows`, `${alone()} && ${then()}`);
+}
+/** Goes through the menu, and returns its pages. */
+async function turnPages(): Promise<string[]> {
+  const pages = await all("menu-");
+  for (const page of pages) {
+    const title = page === "menu-claude" ? "" : await text(page);
+    await click(page, () => titled(title));
+  }
+  return pages;
 }
 
 async function open(width: number, theme: string): Promise<void> {
@@ -201,32 +214,42 @@ async function check(): Promise<string> {
   const strip = `document.getElementById("strip").textContent`;
   const before = await askText(strip);
 
-  const pages = await all("menu-");
-  for (const page of pages) {
-    const title = page === "menu-claude" ? "" : await text(page);
-    await click(page, titled(title));
-  }
-  await click("menu-settings", titled("Settings"));
+  const pages = await turnPages();
+  await click("menu-settings", () => titled("Settings"));
   const groups = await all("group-");
   for (const group of groups) {
     const row = await text(group);
-    await click(group, `!!${part("back")}`);
+    await click(group, () => `!!${part("back")}`);
     const title = await text("settings-header");
     if (!row.startsWith(title)) problems.add(`${group} opens ${title}`);
-    await click("back", titled("Settings"));
+    await click("back", () => titled("Settings"));
   }
 
-  await click("group-speed", titled("Speed"));
+  await click("group-speed", () => titled("Speed"));
   // A look's tile says its name under its picture, which can have letters of its own.
   const looks = await Promise.all((await all("style-", "[data-tip]")).map(text));
-  const bar = `document.querySelector('.window [data-tip$="Click for the next look."]')`;
-  await click("menu-claude", `!!${bar}`);
+  const bar = `document.querySelector('${place} [data-tip$="Click for the next look."]')`;
+  await click("menu-claude", () => `!!${bar}`);
   for (const _ of looks) {
     const look = await askText(`${bar}.dataset.tip`);
     if (!looks.some((tile) => tile.endsWith(look.split(".")[0] ?? "")))
       problems.add(`Settings doesn't have the look "${look}"`);
     await ask(`${bar}.click()`);
     await until(`the look after ${look}`, `${bar}.dataset.tip !== ${JSON.stringify(look)}`);
+  }
+
+  await ask(`${part("close-panel")}.click()`);
+  await until("the column's end", `!document.querySelector("${place}")`);
+  await ask(`document.querySelector('#strip [data-id="strip-speed"]').click()`);
+  await until("the column, from the status bar", `${alone()} && !!${bar}`);
+  for (const [choice, to] of [
+    ["set-panel.place-1", WINDOW],
+    ["set-panel.place-0", SIDE],
+  ] as const) {
+    await click("menu-settings", () => titled("Settings"));
+    await click("group-general", () => titled("General"));
+    await click(choice, () => titled("General"), to);
+    await turnPages();
   }
 
   const themes = await askList(

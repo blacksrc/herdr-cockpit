@@ -235,8 +235,8 @@ class Hub {
   private setupAt = 0;
   /** What the last Add or Remove did, or why it couldn't. */
   setupNote: { text: string; ok: boolean; at: number } | null = null;
-  /** A note above the panel's menu after typing into an agent, or why it failed. */
-  agentNote: { text: string; error: boolean; at: number } | null = null;
+  /** A note above the panel's menu: what was typed into an agent or why not, or where Cockpit opens now. */
+  note: { text: string; error: boolean; at: number } | null = null;
   private readonly seen = new BoundedSet<string>(50_000);
   private readonly offsets = new Map<string, number>();
   /** Per transcript: from when its usage is fully known (unix seconds); -Infinity when read from its start. */
@@ -274,7 +274,14 @@ class Hub {
     return new Promise((resolve) => this.waiters.push(resolve));
   }
 
-  private publish(): void {
+  /** Shows a note above the panel's menu for a moment. */
+  say(text: string, error = false): void {
+    this.note = { text, error, at: Date.now() };
+    this.publish();
+  }
+
+  /** Draws every copy again: something they all show has changed. */
+  publish(): void {
     const waiting = this.waiters;
     this.waiters = [];
     for (const wake of waiting) wake();
@@ -994,19 +1001,15 @@ class Hub {
           ? `${who} is waiting for you. Answer it first: Enter there would answer its question.`
           : null;
     if (refused !== null) {
-      this.agentNote = { text: `Didn't type into ${who}: ${refused}`, error: true, at: Date.now() };
-      this.publish();
+      this.say(`Didn't type into ${who}: ${refused}`, true);
       return;
     }
     const r = await exec("hc", ["send", terminal, text], { timeout: 20_000 }).catch(
       (e: unknown) => ({ code: -1, stdout: "", stderr: errorText(e) }),
     );
     const why = r.stderr.trim() || r.stdout.trim() || `hc exited with ${r.code}`;
-    this.agentNote =
-      r.code === 0
-        ? { text: `Typed ${text} into ${who}.`, error: false, at: Date.now() }
-        : { text: `Couldn't type into ${who}: ${why}`, error: true, at: Date.now() };
-    this.publish();
+    if (r.code === 0) this.say(`Typed ${text} into ${who}.`);
+    else this.say(`Couldn't type into ${who}: ${why}`, true);
   }
 
   /** The latest reading of each terminal's session. */
@@ -1117,15 +1120,11 @@ class Hub {
     if (!waits()) return;
     const screen = await exec("hc", ["read", terminal], { timeout: 10_000 }).catch(() => null);
     if (!screen || screen.code !== 0 || menuShowing(screen.stdout)) {
-      this.agentNote = {
-        text:
-          screen?.code === 0
-            ? `Didn't resume ${who}: it shows a menu. Pick an option there yourself.`
-            : `Didn't resume ${who}: couldn't read its screen.`,
-        error: true,
-        at: Date.now(),
-      };
-      this.publish();
+      const why =
+        screen?.code === 0
+          ? "it shows a menu. Pick an option there yourself."
+          : "couldn't read its screen.";
+      this.say(`Didn't resume ${who}: ${why}`, true);
       return;
     }
     // It may have carried on while the screen was read.
@@ -1134,15 +1133,9 @@ class Hub {
       (e: unknown) => ({ code: -1, stdout: "", stderr: errorText(e) }),
     );
     const why = r.stderr.trim() || r.stdout.trim() || `hc exited with ${r.code}`;
-    this.agentNote =
-      r.code === 0
-        ? {
-            text: `Typed ${RESUME_TEXT} into ${who}: its ${limitName(hit.kind)} limit reset.`,
-            error: false,
-            at: Date.now(),
-          }
-        : { text: `Couldn't resume ${who}: ${why}`, error: true, at: Date.now() };
-    this.publish();
+    if (r.code === 0)
+      this.say(`Typed ${RESUME_TEXT} into ${who}: its ${limitName(hit.kind)} limit reset.`);
+    else this.say(`Couldn't resume ${who}: ${why}`, true);
   }
 
   /** Opens a web page in the default browser, without waiting for it. */
@@ -1407,10 +1400,7 @@ class Hub {
     };
   }
 
-  /**
-   * Marks an Add or Remove as running; false when one runs already. A layout
-   * switch can end the task that started it, so a mark older than 15 s lapses.
-   */
+  /** Marks a change of the layout as running; false when one runs already. */
   beginSetup(): boolean {
     if (Date.now() - this.setupAt < 15_000) return false;
     this.setupAt = Date.now();
@@ -1419,9 +1409,10 @@ class Hub {
     return true;
   }
 
-  endSetup(result: { ok: boolean; text: string }): void {
+  /** It's done, with this outcome; null when the change closed the copy that made it. */
+  endSetup(result: { ok: boolean; text: string } | null): void {
     this.setupAt = 0;
-    this.setupNote = { ...result, at: Date.now() };
+    if (result !== null) this.setupNote = { ...result, at: Date.now() };
     this.publish();
   }
 

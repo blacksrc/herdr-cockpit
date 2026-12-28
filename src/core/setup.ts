@@ -1,8 +1,12 @@
-// Putting Cockpit's strip into a layout's status bar, and taking it out again.
-// Pure: a layout tree in (Herdr's layout()), a new tree out (for layout.set or
-// a copy's file). Herdr's status bar is the block with id "status", or the one
-// showing workspace-status; Cockpit turns it into a row of that block and its
-// own strip. A layout without one gets a bar of Cockpit's own along the bottom.
+// Putting Cockpit into a layout, and taking it out again: its strip in the
+// status bar, and the column at the side that its pages can open in.
+// Pure: a layout tree in, a new tree out, for the layout's file or a copy's.
+// Herdr's status bar is the block with id "status", or the one showing
+// workspace-status; Cockpit turns it into a row of that block and its own
+// strip. A layout without one gets a bar of Cockpit's own along the bottom.
+// The column goes next to Files and Changes, or else next to the terminals.
+
+import { SIDE } from "./place.ts";
 
 export type LayoutNode = Record<string, unknown>;
 
@@ -11,8 +15,12 @@ export const STRIP_PX = 580;
 export const BAR_PX = 30;
 /** The id of the column Cockpit wraps a layout in to give it a bottom bar. */
 const WRAP_ID = "cockpit-root";
+/** The id of the row it wraps the terminals in when they have none, for its column beside them. */
+const BESIDE_ID = "cockpit-beside";
 /** What a node is made of; anything else on the top node is the layout's look. */
 const NODE_KEYS = new Set(["id", "type", "size", "children", "content", "resizable"]);
+/** How much room a node takes in the row or column it's in. */
+const ROOM_KEYS = new Set(["size", "min", "max", "hidden"]);
 
 function isNode(v: unknown): v is LayoutNode {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -31,16 +39,41 @@ function copy<T>(v: T): T {
   return JSON.parse(JSON.stringify(v)) as T;
 }
 
-/** Is this block Cockpit's strip (the mod in `mod`, with role "strip")? */
-export function isStrip(n: LayoutNode, mod: string): boolean {
+/** Is this block Cockpit's (the mod in `mod`), in this role? */
+function hasRole(n: LayoutNode, mod: string, role: "strip" | "side"): boolean {
   const c = contentOf(n);
   const props = c && isNode(c.props) ? c.props : null;
-  return n.type === "block" && c?.mod === mod && props?.role === "strip";
+  return n.type === "block" && c?.mod === mod && props?.role === role;
+}
+
+interface Found {
+  node: LayoutNode;
+  parent: LayoutNode | null;
+}
+
+/** The first node that `is` what's looked for, and the one it's in. */
+function find(
+  n: LayoutNode,
+  is: (n: LayoutNode, parent: LayoutNode | null) => boolean,
+  parent: LayoutNode | null = null,
+): Found | null {
+  if (is(n, parent)) return { node: n, parent };
+  for (const k of kids(n)) {
+    const found = find(k, is, n);
+    if (found) return found;
+  }
+  return null;
 }
 
 export function hasStrip(tree: unknown, mod: string): boolean {
-  if (!isNode(tree)) return false;
-  return isStrip(tree, mod) || kids(tree).some((k) => hasStrip(k, mod));
+  return isNode(tree) && find(tree, (n) => hasRole(n, mod, "strip")) !== null;
+}
+
+/** Cockpit's column at the side: null when the layout has none. */
+export function findSide(tree: unknown, mod: string): { id: string; hidden: boolean } | null {
+  const side = isNode(tree) ? find(tree, (n) => hasRole(n, mod, "side")) : null;
+  if (typeof side?.node.id !== "string") return null;
+  return { id: side.node.id, hidden: side.node.hidden === true };
 }
 
 function ids(n: LayoutNode, out = new Set<string>()): Set<string> {
@@ -64,17 +97,40 @@ function isHerdrStatus(n: LayoutNode): boolean {
   return contentOf(n)?.mod === "workspace-status";
 }
 
-/** Herdr's status bar and where it sits. */
-function findStatus(
+/** `n` in a new row or column that takes over the keys `up` says, with `added` after it. */
+function wrap(
   n: LayoutNode,
-  parent: LayoutNode | null = null,
-): { node: LayoutNode; parent: LayoutNode | null } | null {
-  if (n.id === "status" || (n.type === "block" && isHerdrStatus(n))) return { node: n, parent };
-  for (const k of kids(n)) {
-    const found = findStatus(k, n);
-    if (found) return found;
+  outer: { id: string; type: "row" | "column" },
+  added: LayoutNode,
+  up: (key: string) => boolean,
+): LayoutNode {
+  const over: LayoutNode = {};
+  const inner: LayoutNode = {};
+  for (const [k, v] of Object.entries(n)) (up(k) ? over : inner)[k] = v;
+  return { ...over, ...outer, children: [inner, added] };
+}
+
+/** Is this a row or column that `wrap` made? */
+function isWrap(n: LayoutNode): boolean {
+  return [WRAP_ID, BESIDE_ID].some((id) => n.id === id || String(n.id).startsWith(`${id}-`));
+}
+
+/** The tree without the blocks that are `gone`, and without what Cockpit made to hold them. */
+function without(n: LayoutNode, gone: (n: LayoutNode) => boolean): LayoutNode {
+  if (!Array.isArray(n.children)) return n;
+  const before = kids(n);
+  const left = before.filter((k) => !gone(k)).map((k) => without(k, gone));
+  n.children = left;
+  const only = left[0];
+  if (only === undefined || left.length !== 1 || before.length === 1) return n;
+  // A status row left with only Herdr's status is that block again.
+  if (n.type === "row" && isHerdrStatus(only)) {
+    const { id: _inner, size: _none, ...block } = only;
+    return { ...block, id: n.id, ...(n.size === undefined ? {} : { size: n.size }) };
   }
-  return null;
+  if (!isWrap(n)) return n;
+  const { id: _id, type: _type, children: _children, ...over } = n;
+  return { ...over, ...only };
 }
 
 export interface Placement {
@@ -88,7 +144,7 @@ export function addStrip(tree: unknown, mod: string): Placement | null {
   if (!isNode(tree) || hasStrip(tree, mod)) return null;
   const root = copy(tree);
   const taken = ids(root);
-  const found = findStatus(root);
+  const found = find(root, (n) => n.id === "status" || (n.type === "block" && isHerdrStatus(n)));
 
   if (found?.node.type === "row") {
     // Someone's own status row: Cockpit goes at its right end.
@@ -118,44 +174,47 @@ export function addStrip(tree: unknown, mod: string): Placement | null {
     root.children = [...kids(root), bar];
     return { tree: root, where: "bottom" };
   }
-  const look: LayoutNode = {};
-  const inner: LayoutNode = {};
-  for (const [k, v] of Object.entries(root)) (NODE_KEYS.has(k) ? inner : look)[k] = v;
-  return {
-    tree: { ...look, id: freeId(WRAP_ID, taken), type: "column", children: [inner, bar] },
-    where: "bottom",
-  };
+  const outer = { id: freeId(WRAP_ID, taken), type: "column" } as const;
+  return { tree: wrap(root, outer, bar, (k) => !NODE_KEYS.has(k)), where: "bottom" };
 }
 
 /** The layout without Cockpit's strip, put back as it was; null when it isn't there. */
 export function removeStrip(tree: unknown, mod: string): LayoutNode | null {
   if (!isNode(tree) || !hasStrip(tree, mod)) return null;
+  return without(copy(tree), (n) => hasRole(n, mod, "strip"));
+}
+
+/** The layout with Cockpit's column at the side, open and this wide; null when it's there already. */
+export function addSide(tree: unknown, mod: string, width: number): LayoutNode | null {
+  if (!isNode(tree) || findSide(tree, mod)) return null;
   const root = copy(tree);
-
-  const prune = (n: LayoutNode): LayoutNode => {
-    if (!Array.isArray(n.children)) return n;
-    const left = kids(n)
-      .filter((k) => !isStrip(k, mod))
-      .map(prune);
-    n.children = left;
-    // A status row left with only Herdr's status is that block again.
-    const only = left[0];
-    if (n.type === "row" && left.length === 1 && only && isHerdrStatus(only)) {
-      const { id: _inner, size: _none, ...block } = only;
-      return { ...block, id: n.id, ...(n.size === undefined ? {} : { size: n.size }) };
-    }
-    return n;
+  const taken = ids(root);
+  const side: LayoutNode = {
+    id: freeId("cockpit-side", taken),
+    type: "block",
+    size: { px: width },
+    min: SIDE.min,
+    max: SIDE.max,
+    content: { mod, props: { role: "side" } },
   };
-  const out = prune(root);
-
-  // Unwrap the column Cockpit put around a layout for its bottom bar.
-  const inner = kids(out)[0];
-  if (out.id === WRAP_ID && kids(out).length === 1 && inner) {
-    const look: LayoutNode = {};
-    for (const [k, v] of Object.entries(out)) if (!NODE_KEYS.has(k)) look[k] = v;
-    return { ...look, ...inner };
+  // Files and Changes are in the column "panel", beside the terminals.
+  const { node, parent } = find(root, (n, up) => n.id === "panel" && up?.type === "row") ??
+    find(root, (n) => contentOf(n)?.tab !== undefined) ?? { node: root, parent: null };
+  if (parent?.type === "row") {
+    parent.children = kids(parent).flatMap((k) => (k === node ? [k, side] : [k]));
+    return root;
   }
-  return out;
+  const outer = { id: freeId(BESIDE_ID, taken), type: "row" } as const;
+  if (parent === null) return wrap(root, outer, side, (k) => !NODE_KEYS.has(k));
+  const row = wrap(node, outer, side, (k) => ROOM_KEYS.has(k));
+  parent.children = kids(parent).map((k) => (k === node ? row : k));
+  return root;
+}
+
+/** The layout without Cockpit's column at the side, put back as it was; null when it isn't there. */
+export function removeSide(tree: unknown, mod: string): LayoutNode | null {
+  if (!isNode(tree) || !findSide(tree, mod)) return null;
+  return without(copy(tree), (n) => hasRole(n, mod, "side"));
 }
 
 /**

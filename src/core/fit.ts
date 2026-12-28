@@ -96,6 +96,9 @@ export function choicesWidth(labels: readonly string[]): number {
   return labels.reduce((w, l) => w + l.length * 6.4 + 20, 4);
 }
 
+/** Beside the choices, a hint that's longer than this wraps. */
+const HINT_WIDTH = 240;
+
 /**
  * Whether a row of choices goes under its label in Settings: beside it, the
  * label would get less room than it needs, or a hint would wrap into a column
@@ -103,12 +106,20 @@ export function choicesWidth(labels: readonly string[]): number {
  */
 export function stackChoices(
   label: string,
-  hasHint: boolean,
+  hint: string | undefined,
   labels: readonly string[],
   available: number,
 ): boolean {
   const room = available - choicesWidth(labels) - 12;
-  return room < Math.max(label.length * 7, hasHint ? 240 : 0);
+  return room < Math.max(label.length * 7, Math.min(HINT_WIDTH, (hint ?? "").length * 6));
+}
+
+/** Cut shorter than this, a note at the end of a row says nothing any more. */
+const NOTE_MIN = 48;
+
+/** Whether a note is worth showing in `room`: all of it fits, or enough of its beginning. */
+export function noteFits(text: string, room: number): boolean {
+  return room >= Math.min(NOTE_MIN, text.length * 6);
 }
 
 export interface StripItem extends Sized {
