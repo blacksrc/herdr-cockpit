@@ -75,7 +75,7 @@
   },
   "overrides": [
     {
-      "files": ["test/**", "scripts/**", "web/**", "*.config.ts"],
+      "files": ["test/**", "scripts/**", "art/**", "web/**", "*.config.ts"],
       "rules": {
         "no-restricted-globals": "off"
       }

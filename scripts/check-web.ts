@@ -192,7 +192,7 @@ async function click(id: string, then: () => string, to = place): Promise<void> 
   await ask(`${part(id)}.click()`);
   place = to;
   await until(`what a click on ${id} shows`, `${alone()} && ${then()}`);
-  for (const words of await askList(sizeless())) problems.add(`"${words}" has no text size`);
+  for (const said of await askList(sizeless())) problems.add(`"${said}" has no text size`);
 }
 /** Goes through the menu, and returns its pages. */
 async function turnPages(): Promise<string[]> {

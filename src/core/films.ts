@@ -1,0 +1,68 @@
+// The pictures of the speed bar's looks that are drawn ahead: art/ draws them
+// and `pnpm build` writes them to mods/cockpit/looks/, src/ui/films.ts plays them.
+
+/** Poses side by side in one drawing. Lengths are px in a picture 36 px high. */
+export interface Film {
+  /** One pose's size. */
+  width: number;
+  height: number;
+  /** Where the drawing's own 0, 0 is in it. */
+  x: number;
+  y: number;
+  poses: number;
+  /**
+   * Its files, from the back to the front: "own" ones have their own colors, and
+   * a "tint" one has the color that the look gives it.
+   */
+  parts: Readonly<Record<string, "own" | "tint">>;
+}
+
+/** The snake's waves: how long one is, and how many poses it takes to move on by as much. */
+export const SNAKE_WAVE = { length: 64, poses: 16 } as const;
+
+/** A piece of the snake as long as a wave, and 1 px more at both ends, so that no line shows between two. */
+const SNAKE = { width: 66, height: 36, x: 1, y: 0, poses: SNAKE_WAVE.poses } as const;
+/** The last of them, that ends at its head. */
+const NECK = { ...SNAKE, x: 65 } as const;
+
+export const FILMS = {
+  "snake-body": { ...SNAKE, parts: { skin: "tint", marks: "own" } },
+  "snake-neck": { ...NECK, parts: { skin: "tint", marks: "own" } },
+  // Plain, two poses with its tongue out, with an open mouth, and asleep.
+  "snake-head": {
+    width: 34,
+    height: 24,
+    x: 13,
+    y: 12,
+    poses: 5,
+    parts: { skin: "tint", face: "own" },
+  },
+  "snake-lump": { width: 32, height: 20, x: 16, y: 10, poses: 1, parts: { skin: "tint" } },
+  "snake-asleep": {
+    width: 58,
+    height: 36,
+    x: 0,
+    y: 0,
+    poses: 1,
+    parts: { under: "own", skin: "tint", marks: "own" },
+  },
+  "dragon-back": { ...SNAKE, parts: { spikes: "tint" } },
+  "dragon-neck": { ...NECK, parts: { spikes: "tint" } },
+  "dragon-horns": { width: 16, height: 10, x: 9, y: 14, poses: 1, parts: { horns: "tint" } },
+  "dragon-wing": {
+    width: 30,
+    height: 30,
+    x: 21,
+    y: 20,
+    poses: 10,
+    parts: { skin: "tint", ribs: "own" },
+  },
+  flame: { width: 56, height: 18, x: 1, y: 9, poses: 12, parts: { fire: "own" } },
+  apple: { width: 12, height: 14, x: 6, y: 8, poses: 1, parts: { fruit: "own" } },
+  zz: { width: 14, height: 14, x: 1, y: 12, poses: 1, parts: { letters: "tint" } },
+} as const satisfies Record<string, Film>;
+
+export type FilmName = keyof typeof FILMS;
+
+/** Where Herdr finds a film's file. */
+export const filmFile = (name: FilmName, part: string): string => `${name}-${part}.svg`;

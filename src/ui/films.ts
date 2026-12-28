@@ -1,0 +1,133 @@
+// Films: a drawing's poses, one after the other. Herdr can play only a text by
+// itself, so a text does it that nobody sees: it has another number of spaces
+// each time, and that pushes the drawing along behind a window as large as one
+// pose. Scenery goes by in the same way. All texts share one clock, so what
+// plays at the same rate stays in step, and is drawn at the same moments.
+
+import { div, image, svg, type Color, type NativeElement } from "gpui-kit";
+import { h_flex } from "gpui-base";
+import { filmFile, FILMS, type Film, type FilmName } from "../core/films.ts";
+import type { Level } from "../core/model.ts";
+import type { Pace, SceneLook } from "../core/scenes.ts";
+import { layers, type SceneSpec } from "./scene-parts.ts";
+import { MONO } from "./theme.ts";
+import { SIZE } from "./tokens.ts";
+
+/** How long a pose shows, ms, at each pace. */
+export type Beat = Readonly<Record<Pace, number>>;
+
+/** An empty box `width` px wide times each of `counts` in turn, at the look's pace; still, times the first one. */
+function push(
+  look: SceneLook,
+  beat: Beat | undefined,
+  width: number,
+  counts: readonly number[],
+): NativeElement {
+  const box = div().flex_none().h(1);
+  if (!look.moves || beat === undefined || counts.length === 1)
+    return box.w(width * (counts[0] ?? 0));
+  return (
+    box
+      .font_family(MONO)
+      // Geist Mono is 0.6 em wide.
+      .text_size(width / 0.6)
+      .line_height("1px")
+      .whitespace_nowrap()
+      .frames(
+        counts.map((n) => " ".repeat(n)),
+        beat[look.pace],
+      )
+  );
+}
+
+export interface FilmSpec {
+  /** Tells it from the others, where its name doesn't. */
+  id?: string;
+  /** Where the drawing's 0, 0 is; px in a picture 36 px high. */
+  x: number;
+  y: number;
+  /** How large it is, times its own size. */
+  size?: number;
+  /** How long each pose shows; without it, the first one stands still. */
+  beat?: Beat;
+  /** The poses in the order they play, if not one after the other. */
+  order?: readonly number[];
+  /** The color of a part that has none of its own. */
+  tint?: (level: Level, part: string) => Color;
+  /** Only as this look has it, inside a layer; without it, it fades when the pace or color changes. */
+  look?: SceneLook;
+}
+
+const upTo = (n: number): number[] => Array.from({ length: n }, (_, i) => i);
+
+/** One of the drawings that art/ makes, playing. */
+export function film(s: SceneSpec, name: FilmName, spec: FilmSpec): NativeElement {
+  const f: Film = FILMS[name];
+  const z = s.height / SIZE.band;
+  const k = z * (spec.size ?? 1);
+  const [width, height] = [f.width * k, f.height * k];
+  const last = f.poses - 1;
+  const counts = (spec.order ?? upTo(f.poses)).map((pose) => last - pose);
+  const poses = (look: SceneLook) =>
+    h_flex()
+      .absolute()
+      .top(0)
+      .left(-last * width)
+      .w((last + f.poses) * width)
+      .h(height)
+      .child(push(look, spec.beat, width, counts))
+      .child(
+        div()
+          .relative()
+          .flex_none()
+          .w(width * f.poses)
+          .h(height)
+          .children(
+            Object.entries(f.parts).map(([part, kind]) => {
+              const file = `mods/cockpit/looks/${filmFile(name, part)}`;
+              const color = kind === "tint" ? spec.tint?.(look.level, part) : undefined;
+              const el = color === undefined ? image(file) : svg(file).text_color(color);
+              return el.absolute().top(0).left(0).size_full();
+            }),
+          ),
+      );
+  return div()
+    .id(spec.id ?? name)
+    .absolute()
+    .left(spec.x * z - f.x * k)
+    .top(spec.y * z - f.y * k)
+    .w(width)
+    .h(height)
+    .overflow_hidden()
+    .children(
+      spec.look === undefined ? layers(s, "look", (look) => [poses(look)]) : [poses(spec.look)],
+    );
+}
+
+export interface RollSpec {
+  id: string;
+  /** After how many px the picture comes round again, and how many it moves at a time; px in a picture 36 px high. */
+  period: number;
+  step: number;
+  beat: Beat;
+}
+
+/** Scenery that goes by to the left: `picture` is as wide as what's to be filled, and a period more. */
+export function roll(
+  s: SceneSpec,
+  { id, period, step, beat }: RollSpec,
+  picture: (look: SceneLook) => NativeElement,
+): NativeElement[] {
+  const px = step * (s.height / SIZE.band);
+  const times = period / step;
+  return layers(s, id, (look) => [
+    h_flex()
+      .absolute()
+      .top(0)
+      .left(-(times - 1) * px)
+      .w(s.width + 2 * times * px)
+      .h(s.height)
+      .child(push(look, beat, px, upTo(times).toReversed()))
+      .child(picture(look).flex_none()),
+  ]);
+}

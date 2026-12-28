@@ -1,6 +1,6 @@
 // Cockpit for Herdr, built from src/ by Rolldown. Edit the TypeScript in src/, not this file.
 
-import { Background, PathBuilder, View, div as div$1, svg } from "gpui-kit";
+import { Background, PathBuilder, View, div as div$1, image, svg } from "gpui-kit";
 import { agents as agents$2, appHome, checking, closeOverlay, exec, focused, home, layout, layouts, nextCommand, notify, openOverlay, props, readTextFile, run, settings, shared, theme, watchFolder, window as window$1, writeTextFile } from "herdr";
 import * as fs from "fs/promises";
 import { Scrollbar, h_flex, v_flex } from "gpui-base";
@@ -2313,6 +2313,11 @@ const SPEED_STYLES = [
 		id: "heartbeat",
 		name: "Heartbeat",
 		about: "A beat for every finished request of the last minute; a bigger one beats higher. It shows time instead of your speed's scale."
+	},
+	{
+		id: "snake",
+		name: "Snake",
+		about: "As long as your speed. A finished request is an apple, and you can watch it go down. Past the speed limit it turns into a dragon."
 	}
 ];
 function styleInfo(style) {
@@ -2358,7 +2363,8 @@ function requestSize(tokens, count) {
 const PASSING = /* @__PURE__ */ new Set([
 	"tide",
 	"stars",
-	"waves"
+	"waves",
+	"snake"
 ]);
 /**
 * How long an accent's first moment lasts, ms. Herdr glides from what was drawn
@@ -2509,7 +2515,7 @@ function dice(seed) {
 	};
 }
 /** A ring of levels that rolls to the left, `by` columns every `every` frames, seen `columns` wide. */
-function roll(ring, by, every, columns) {
+function roll$1(ring, by, every, columns) {
 	const line = text$1(ring, BLOCKS).repeat(Math.ceil(columns / ring.length) + 1);
 	const round = ring.length * every;
 	return Array.from({ length: round / gcd(round, by) }, (_, k) => {
@@ -2636,7 +2642,7 @@ const seaEnd = kept((columns, pace) => {
 });
 const LOW_SEA = ringOf(60, (a) => 2.4 + .6 * Math.sin(2 * a) + .4 * Math.sin(5 * a + 1.3));
 /** The low sea beyond the speed, that rolls to the right like the rest of it. */
-const lowSea = kept((columns) => roll(LOW_SEA, 1, 2, columns).toReversed());
+const lowSea = kept((columns) => roll$1(LOW_SEA, 1, 2, columns).toReversed());
 /** How many columns the big wave takes. */
 const CREST_COLUMNS = 17;
 /**
@@ -2672,9 +2678,9 @@ const CLOUD = [
 const CLOUDS = Array.from({ length: LAND }, (_, i) => CLOUD[i % 23] ?? 0);
 /** What the plane flies over, `columns` wide. */
 const landscape = kept((columns) => ({
-	near: roll(NEAR, 1, 1, columns),
-	far: roll(FAR, 1, 2, columns),
-	clouds: roll(CLOUDS, 1, 3, columns)
+	near: roll$1(NEAR, 1, 1, columns),
+	far: roll$1(FAR, 1, 2, columns),
+	clouds: roll$1(CLOUDS, 1, 3, columns)
 }));
 /** How each flame (and each bar) dances: its period in ms, and how high it gets, 0–1. The same ones each time. */
 const DANCE = (() => {
@@ -2915,7 +2921,7 @@ const starRows = kept((columns, pace) => {
 		}
 		return {
 			depth,
-			list: roll(cells, STAR_SPEED[pace][depth], 4, columns)
+			list: roll$1(cells, STAR_SPEED[pace][depth], 4, columns)
 		};
 	});
 });
@@ -8251,16 +8257,16 @@ function windowCorner(size, room, zoom, margins, spot) {
 	};
 }
 /** The least the panel is drawn at, however low Herdr's window is. */
-const LEAST = 160;
+const LEAST$1 = 160;
 /** Herdr cuts off a dialog, its frame included, at this much of the window's height. */
 const DIALOG_SHARE = .85;
 /** The tallest the panel can be between the margins above and below it, logical px. */
 function roomFor(windowHeight, zoom, margins) {
-	return Math.max(LEAST, Math.floor(windowHeight / zoom - margins.bottom - margins.top));
+	return Math.max(LEAST$1, Math.floor(windowHeight / zoom - margins.bottom - margins.top));
 }
 /** The tallest it can be in a dialog, inside a frame of `frame` on each side, logical px. */
 function dialogRoom(windowHeight, zoom, frame) {
-	return Math.max(LEAST, Math.floor(windowHeight * DIALOG_SHARE / zoom - 2 * frame));
+	return Math.max(LEAST$1, Math.floor(windowHeight * DIALOG_SHARE / zoom - 2 * frame));
 }
 
 // src/core/setup.ts
@@ -11167,7 +11173,127 @@ function renderDates(v, width, p, a) {
 	return v_flex().id("dates-body").gap(20).child(chart(v, width, p)).child(list(v, p, a));
 }
 
-// src/ui/scenes.ts
+// src/core/films.ts
+/** The snake's waves: how long one is, and how many poses it takes to move on by as much. */
+const SNAKE_WAVE = {
+	length: 64,
+	poses: 16
+};
+/** A piece of the snake as long as a wave, and 1 px more at both ends, so that no line shows between two. */
+const SNAKE = {
+	width: 66,
+	height: 36,
+	x: 1,
+	y: 0,
+	poses: SNAKE_WAVE.poses
+};
+/** The last of them, that ends at its head. */
+const NECK = {
+	...SNAKE,
+	x: 65
+};
+const FILMS = {
+	"snake-body": {
+		...SNAKE,
+		parts: {
+			skin: "tint",
+			marks: "own"
+		}
+	},
+	"snake-neck": {
+		...NECK,
+		parts: {
+			skin: "tint",
+			marks: "own"
+		}
+	},
+	"snake-head": {
+		width: 34,
+		height: 24,
+		x: 13,
+		y: 12,
+		poses: 5,
+		parts: {
+			skin: "tint",
+			face: "own"
+		}
+	},
+	"snake-lump": {
+		width: 32,
+		height: 20,
+		x: 16,
+		y: 10,
+		poses: 1,
+		parts: { skin: "tint" }
+	},
+	"snake-asleep": {
+		width: 58,
+		height: 36,
+		x: 0,
+		y: 0,
+		poses: 1,
+		parts: {
+			under: "own",
+			skin: "tint",
+			marks: "own"
+		}
+	},
+	"dragon-back": {
+		...SNAKE,
+		parts: { spikes: "tint" }
+	},
+	"dragon-neck": {
+		...NECK,
+		parts: { spikes: "tint" }
+	},
+	"dragon-horns": {
+		width: 16,
+		height: 10,
+		x: 9,
+		y: 14,
+		poses: 1,
+		parts: { horns: "tint" }
+	},
+	"dragon-wing": {
+		width: 30,
+		height: 30,
+		x: 21,
+		y: 20,
+		poses: 10,
+		parts: {
+			skin: "tint",
+			ribs: "own"
+		}
+	},
+	flame: {
+		width: 56,
+		height: 18,
+		x: 1,
+		y: 9,
+		poses: 12,
+		parts: { fire: "own" }
+	},
+	apple: {
+		width: 12,
+		height: 14,
+		x: 6,
+		y: 8,
+		poses: 1,
+		parts: { fruit: "own" }
+	},
+	zz: {
+		width: 14,
+		height: 14,
+		x: 1,
+		y: 12,
+		poses: 1,
+		parts: { letters: "tint" }
+	}
+};
+/** Where Herdr finds a film's file. */
+const filmFile = (name, part) => `${name}-${part}.svg`;
+
+// src/ui/scene-parts.ts
 /** White on the water, and on whatever else shines. */
 const SHINE = "#ffffffb0";
 /** A picture's color: the accent while all is well, amber near the speed limit, red past it. */
@@ -11204,7 +11330,7 @@ function band(s, picture) {
 * comes at the end of it: at low speeds that's still in sight while the edge is
 * already left of the picture, so `width` can be less than nothing.
 */
-function upTo(s, id, width, picture) {
+function upTo$1(s, id, width, picture) {
 	const { width: w, height: h, p } = s;
 	const out = 80 * (h / SIZE.band);
 	return follow(div$1().id(id).absolute().top(0).left(-out).w(Math.max(0, out + width)).h(h).overflow_hidden().child(div$1().absolute().top(0).left(out).w(w).h(h).children([...picture])), "width", p);
@@ -11241,6 +11367,200 @@ function blocks(list, ms, moves, color, top, g) {
 	const el = div$1().absolute().left(0).top(top).h(g.line).font_family(MONO).text_size(g.font).line_height(`${g.line}px`).text_color(color).whitespace_nowrap();
 	return moves ? el.frames(list, ms) : el.child(list[0] ?? "");
 }
+
+// src/ui/films.ts
+/** An empty box `width` px wide times each of `counts` in turn, at the look's pace; still, times the first one. */
+function push(look, beat, width, counts) {
+	const box = div$1().flex_none().h(1);
+	if (!look.moves || beat === void 0 || counts.length === 1) return box.w(width * (counts[0] ?? 0));
+	return box.font_family(MONO).text_size(width / .6).line_height("1px").whitespace_nowrap().frames(counts.map((n) => " ".repeat(n)), beat[look.pace]);
+}
+const upTo = (n) => Array.from({ length: n }, (_, i) => i);
+/** One of the drawings that art/ makes, playing. */
+function film(s, name, spec) {
+	const f = FILMS[name];
+	const z = s.height / SIZE.band;
+	const k = z * (spec.size ?? 1);
+	const [width, height] = [f.width * k, f.height * k];
+	const last = f.poses - 1;
+	const counts = (spec.order ?? upTo(f.poses)).map((pose) => last - pose);
+	const poses = (look) => h_flex().absolute().top(0).left(-last * width).w((last + f.poses) * width).h(height).child(push(look, spec.beat, width, counts)).child(div$1().relative().flex_none().w(width * f.poses).h(height).children(Object.entries(f.parts).map(([part, kind]) => {
+		const file = `mods/cockpit/looks/${filmFile(name, part)}`;
+		const color = kind === "tint" ? spec.tint?.(look.level, part) : void 0;
+		return (color === void 0 ? image(file) : svg(file).text_color(color)).absolute().top(0).left(0).size_full();
+	})));
+	return div$1().id(spec.id ?? name).absolute().left(spec.x * z - f.x * k).top(spec.y * z - f.y * k).w(width).h(height).overflow_hidden().children(spec.look === void 0 ? layers(s, "look", (look) => [poses(look)]) : [poses(spec.look)]);
+}
+/** Scenery that goes by to the left: `picture` is as wide as what's to be filled, and a period more. */
+function roll(s, { id, period, step, beat }, picture) {
+	const px = step * (s.height / SIZE.band);
+	const times = period / step;
+	return layers(s, id, (look) => [h_flex().absolute().top(0).left(-(times - 1) * px).w(s.width + 2 * times * px).h(s.height).child(push(look, beat, px, upTo(times).toReversed())).child(picture(look).flex_none())]);
+}
+
+// src/ui/looks/snake.ts
+const beat = [
+	80,
+	60,
+	45
+];
+const LONG = SNAKE_WAVE.length;
+/** Its middle, px from the top. */
+const MIDDLE = 21;
+/** From the middle of its head to its nose, and the least that is to be seen of it. */
+const NOSE = 11;
+const LEAST = 38;
+/** The poses of its head: it flicks its tongue now and then. */
+const TONGUE$1 = [
+	0,
+	0,
+	0,
+	0,
+	0,
+	0,
+	0,
+	0,
+	0,
+	0,
+	0,
+	0,
+	1,
+	2,
+	2,
+	1,
+	0,
+	1,
+	2,
+	1
+];
+const EATS = [3];
+/** An apple flies in, and then a lump goes all the way down. */
+const APPLE_MS = 320;
+const DOWN_MS = 1900;
+/** The dots ahead of it: this far apart. */
+const DOTS = 16;
+function snake(s) {
+	const { width: w, height: h, p, state } = s;
+	const z = h / SIZE.band;
+	const wide = w / z;
+	const awake = s.energy > 0;
+	const head = clamp(wide * s.fraction - NOSE, LEAST, wide - NOSE - 1);
+	const waves = Math.max(0, Math.ceil((Math.max(head, wide * reachOf(s)) - LONG) / LONG));
+	const back = Array.from({ length: waves }, (_, i) => -LONG * (i + 2));
+	const skin = (level) => tint(p, level);
+	const [dark, light] = [mix(p.crit, "#000000", .38), mix(p.crit, "#ffffff", .3)];
+	const whenDragon = (id, draw) => layers(s, id, (look) => look.level === "crit" ? draw(look) : []);
+	/** The far wing beats a little later. */
+	const wing = (look, id, x, late, near) => film(s, "dragon-wing", {
+		id,
+		look,
+		x,
+		y: 18,
+		beat,
+		order: Array.from({ length: 10 }, (_, i) => (i + 12 - late) % 10),
+		tint: () => near ? light : dark
+	});
+	const meal = (a) => [film(s, "snake-lump", {
+		id: `lump-${a.id}`,
+		x: a.first ? -10 : -head - 24,
+		y: MIDDLE,
+		size: .75 + .3 * a.size,
+		tint: skin
+	}).opacity(a.first ? 0 : 1).transition("opacity", {
+		delay: APPLE_MS,
+		duration: 80
+	}).transition("left", {
+		delay: APPLE_MS,
+		duration: DOWN_MS,
+		easing: "linear"
+	})];
+	const bite = (a) => [film(s, "snake-head", {
+		id: `bite-${a.id}`,
+		x: 0,
+		y: MIDDLE,
+		order: EATS,
+		tint: skin
+	}).opacity(a.first ? 1 : 0).transition("opacity", {
+		delay: 380,
+		duration: 60
+	}), film(s, "apple", {
+		id: `apple-${a.id}`,
+		x: a.first ? 74 : 10,
+		y: MIDDLE
+	}).opacity(a.first ? 1 : 0).transition("left", {
+		duration: APPLE_MS,
+		easing: "linear"
+	}).transition("opacity", {
+		delay: 300,
+		duration: 40
+	})];
+	let dots = PathBuilder.fill();
+	const r = 1.4 * z;
+	for (let x = DOTS / 2; x < wide + DOTS; x += DOTS) dots = dots.move_to(x * z - r, MIDDLE * z).arc_to(r, r, 0, true, true, x * z + r, MIDDLE * z).arc_to(r, r, 0, true, true, x * z - r, MIDDLE * z).close();
+	const ahead = div$1().absolute().top(0).left(14 * z).w(w).h(h).overflow_hidden().children(roll(s, {
+		id: "dots",
+		period: DOTS,
+		step: LONG / SNAKE_WAVE.poses,
+		beat
+	}, () => window.paint_path(dots.build(), alpha(p.foreground, "4d")).w(w + DOTS * z).h(h))).child(div$1().absolute().top(0).left(0).w(DOTS * z).h(h).child(fade(over(s.behind, p.hover), "ff", "00")));
+	const body = follow(div$1().id("snake").absolute().top(0).left(head * z).w(z).h(h).opacity(awake ? 1 : 0).when(p.glide > 0, (el) => el.transition("opacity", { duration: 400 })).child(ahead).children(whenDragon("far-wing", (look) => [wing(look, "far", -28, 2, false)])).children(back.map((x) => film(s, "snake-body", {
+		id: `body${x}`,
+		x,
+		y: 0,
+		beat,
+		tint: skin
+	}))).child(film(s, "snake-neck", {
+		x: 0,
+		y: 0,
+		beat,
+		tint: skin
+	})).children(whenDragon("spikes", (look) => [...back.map((x) => film(s, "dragon-back", {
+		id: `back${x}`,
+		look,
+		x,
+		y: 0,
+		beat,
+		tint: () => dark
+	})), film(s, "dragon-neck", {
+		look,
+		x: 0,
+		y: 0,
+		beat,
+		tint: () => dark
+	})])).children(state.accents.flatMap(meal)).children(whenDragon("dragon", (look) => [
+		wing(look, "near", -35, 0, true),
+		film(s, "flame", {
+			look,
+			x: 10,
+			y: 22,
+			beat
+		}),
+		film(s, "dragon-horns", {
+			look,
+			x: 0,
+			y: MIDDLE,
+			tint: () => light
+		})
+	])).child(film(s, "snake-head", {
+		x: 0,
+		y: MIDDLE,
+		beat,
+		order: TONGUE$1,
+		tint: skin
+	})).children(state.accents.flatMap(bite)), "left", p);
+	const asleep = div$1().id("snake-asleep").absolute().top(0).left(4 * z).w(w).h(h).opacity(awake ? 0 : 1).when(p.glide > 0, (el) => el.transition("opacity", { duration: 400 })).child(film(s, "snake-asleep", {
+		x: 0,
+		y: 0,
+		tint: () => p.accent
+	})).child(film(s, "zz", {
+		x: 54,
+		y: 17,
+		tint: () => p.muted
+	}));
+	return band(s, [asleep, body]);
+}
+
+// src/ui/scenes.ts
 /** How long the big wave takes from one end to the other. */
 const CREST_MS = 2e3;
 /** Two lines of water, white where it's high, and more water under them for when they're raised. */
@@ -11283,7 +11603,7 @@ function tide(s) {
 	return band(s, [
 		blocks(lowSea(columns), 66, front?.moves ?? false, alpha(p.accent, "33"), h - g.line, g),
 		...state.accents.map(big),
-		upTo(s, "tide-lit", crest * g.cell, [sea("tide-sea", (at) => seaFrames(columns, at))]),
+		upTo$1(s, "tide-lit", crest * g.cell, [sea("tide-sea", (at) => seaFrames(columns, at))]),
 		follow(div$1().id("tide-last").absolute().top(0).left(from * g.cell).w(long * g.cell).h(h).child(sea("tide-end", (at) => seaEnd(long, at))), "left", p)
 	]);
 }
@@ -11480,7 +11800,7 @@ function fire(s) {
 		0,
 		1,
 		2
-	].map((row) => follow(div$1().id(`fire-${row}`).absolute().left(0).top(h * rowSink(row, s.energy, pace)).w(w).h(h).child(upTo(s, "fire-lit", (end + (lastFlames(row, pace)[0]?.x ?? 0)) * z, burning(row, (at) => flames(row, reach, at)))).child(follow(div$1().id("fire-end").absolute().top(0).left((end - LAST.from) * z).w(LAST.width * z).h(h).children(burning(row, (at) => lastFlames(row, at), LAST.from)), "left", p)), "top", p));
+	].map((row) => follow(div$1().id(`fire-${row}`).absolute().left(0).top(h * rowSink(row, s.energy, pace)).w(w).h(h).child(upTo$1(s, "fire-lit", (end + (lastFlames(row, pace)[0]?.x ?? 0)) * z, burning(row, (at) => flames(row, reach, at)))).child(follow(div$1().id("fire-end").absolute().top(0).left((end - LAST.from) * z).w(LAST.width * z).h(h).children(burning(row, (at) => lastFlames(row, at), LAST.from)), "left", p)), "top", p));
 	return band(s, [
 		painted(burner(w, h, z), alpha(p.foreground, "22")),
 		...state.accents.flatMap((a) => Array.from({ length: sparksOf(a.size) }, (_, i) => spark(a, i))),
@@ -11516,7 +11836,7 @@ function equalizer(s) {
 	const last = under.at(-1);
 	return band(s, [
 		painted(rest.build(), alpha(p.foreground, "2e")),
-		upTo(s, "eq-lit", last === void 0 ? 0 : Math.ceil(last.x + last.width), layers(s, "eq-layer", lit)),
+		upTo$1(s, "eq-lit", last === void 0 ? 0 : Math.ceil(last.x + last.width), layers(s, "eq-layer", lit)),
 		div$1().id("eq-jump").absolute().left(0).top(rises ? .6 * (1 - hit.size) * h : h).size_full().transition("top", {
 			duration: rises ? 150 : 650,
 			easing: rises ? "ease-out" : "ease-in"
@@ -11642,7 +11962,7 @@ function waves(s) {
 	];
 	/** The sea with its middle at this height, which it glides to. */
 	const sea = (id, stand, picture) => follow(div$1().id(id).absolute().left(0).top(h * (1 - stand) - top).w(w).h(depth).children([...picture]), "top", p);
-	return band(s, [sea("waves-calm", .22, WAVE_LAYERS.map((i) => layer(i, "calm", moves, alpha(p.accent, calm[i])))), ...WAVE_LAYERS.flatMap((i) => [upTo(s, `waves-lit-${i}`, end.crest - 6 * i * z, [sea("waves-sea", seaStand(s.energy), [...state.accents.map((a) => swell(a, i)), ...layers(s, "waves-layer", (look) => [layer(i, look.pace, look.moves, colorOf(i, look.level))])])]), last(i)])]);
+	return band(s, [sea("waves-calm", .22, WAVE_LAYERS.map((i) => layer(i, "calm", moves, alpha(p.accent, calm[i])))), ...WAVE_LAYERS.flatMap((i) => [upTo$1(s, `waves-lit-${i}`, end.crest - 6 * i * z, [sea("waves-sea", seaStand(s.energy), [...state.accents.map((a) => swell(a, i)), ...layers(s, "waves-layer", (look) => [layer(i, look.pace, look.moves, colorOf(i, look.level))])])]), last(i)])]);
 }
 function heartbeat(s) {
 	const { width: w, height: h, p, state } = s;
@@ -11680,6 +12000,7 @@ function scene(style, s) {
 		case "stars": return stars(s);
 		case "waves": return waves(s);
 		case "heartbeat": return heartbeat(s);
+		case "snake": return snake(s);
 		default: return null;
 	}
 }

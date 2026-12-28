@@ -16,7 +16,8 @@ export type SpeedStyle =
   | "equalizer"
   | "stars"
   | "waves"
-  | "heartbeat";
+  | "heartbeat"
+  | "snake";
 
 export interface StyleInfo {
   id: SpeedStyle;
@@ -73,6 +74,12 @@ export const SPEED_STYLES: readonly StyleInfo[] = [
     name: "Heartbeat",
     about:
       "A beat for every finished request of the last minute; a bigger one beats higher. It shows time instead of your speed's scale.",
+  },
+  {
+    id: "snake",
+    name: "Snake",
+    about:
+      "As long as your speed. A finished request is an apple, and you can watch it go down. Past the speed limit it turns into a dragon.",
   },
 ];
 
@@ -165,7 +172,7 @@ export interface Accent {
 }
 
 /** Looks an accent travels through. In the others it's a kick, which needs a moment to get there. */
-const PASSING: ReadonlySet<SpeedStyle> = new Set<SpeedStyle>(["tide", "stars", "waves"]);
+const PASSING: ReadonlySet<SpeedStyle> = new Set<SpeedStyle>(["tide", "stars", "waves", "snake"]);
 
 /**
  * How long an accent's first moment lasts, ms. Herdr glides from what was drawn

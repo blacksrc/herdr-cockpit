@@ -58,8 +58,10 @@ jobs:
         env:
           LEFTHOOK: "0"
       - run: pnpm verify
-      - name: The committed bundle matches the source
-        run: git diff --exit-code -- mods/cockpit/main.js
+      - name: The committed bundle and drawings match the source
+        run: |
+          git add --intent-to-add mods/cockpit
+          git diff --exit-code -- mods/cockpit
       - name: The versions match the tag
         run: node scripts/check-versions.ts "$TAG"
       - name: Package mods/cockpit

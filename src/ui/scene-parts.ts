@@ -1,0 +1,216 @@
+// What the speed bar's looks share: their band, the part of it up to the speed,
+// layers that fade into each other, and pictures made of blocks.
+
+import { Background, div, PathBuilder, type Color, type NativeElement, type Path } from "gpui-kit";
+import type { Level } from "../core/model.ts";
+import { FADE_MS, type SceneLook, type SceneState } from "../core/scenes.ts";
+import { follow } from "./parts.ts";
+import { alpha, MONO, type Palette } from "./theme.ts";
+import { RADIUS, SIZE } from "./tokens.ts";
+
+export interface SceneSpec {
+  id: string;
+  width: number;
+  height: number;
+  /** How far along the scale the speed is, 0–1. */
+  fraction: number;
+  /** Where the speed limit is on it; null without one. */
+  limitFraction: number | null;
+  /** How hard the picture goes, 0–1.25. */
+  energy: number;
+  state: SceneState;
+  /** What's behind the picture: it rounds its corners. */
+  behind: Color;
+  p: Palette;
+}
+
+/** White on the water, and on whatever else shines. */
+export const SHINE: Color = "#ffffffb0";
+
+/** A picture's color: the accent while all is well, amber near the speed limit, red past it. */
+export function tint(p: Palette, level: Level): Color {
+  return level === "crit" ? p.crit : level === "warn" ? p.warn : p.accent;
+}
+
+/**
+ * The four corners outside a rounded box. Herdr clips to rectangles, so they're
+ * painted over what's in the box, in the color behind it.
+ */
+function corners(w: number, h: number, r: number): Path {
+  return PathBuilder.fill()
+    .move_to(0, 0)
+    .line_to(r, 0)
+    .arc_to(r, r, 0, false, false, 0, r)
+    .close()
+    .move_to(w, 0)
+    .line_to(w, r)
+    .arc_to(r, r, 0, false, false, w - r, 0)
+    .close()
+    .move_to(w, h)
+    .line_to(w - r, h)
+    .arc_to(r, r, 0, false, false, w, h - r)
+    .close()
+    .move_to(0, h)
+    .line_to(0, h - r)
+    .arc_to(r, r, 0, false, false, r, h)
+    .close()
+    .build();
+}
+
+/** A path that fills whatever box it's drawn in. */
+export function filled(): Path {
+  return PathBuilder.fill()
+    .move_to("0%", "0%")
+    .line_to("100%", "0%")
+    .line_to("100%", "100%")
+    .line_to("0%", "100%")
+    .close()
+    .build();
+}
+
+/** A shape as large as what it's in. */
+export function painted(path: Path, paint: Color | Background): NativeElement {
+  return window.paint_path(path, paint).absolute().top(0).left(0).size_full();
+}
+
+/** A box that gets from one strength of a color to another, from left to right. */
+export function fade(color: Color, from: string, to: string): NativeElement {
+  return painted(
+    filled(),
+    Background.linear_gradient(
+      90,
+      Background.stop(alpha(color, from), 0),
+      Background.stop(alpha(color, to), 1),
+    ),
+  );
+}
+
+/** What every picture has: its ground, and round corners. */
+export function band(s: SceneSpec, picture: readonly NativeElement[]): NativeElement {
+  const { width: w, height: h, p } = s;
+  const el = div()
+    // Another width is another picture: nothing glides along while the column is resized.
+    .id(`${s.id}-${w}`)
+    .relative()
+    .flex_none()
+    .w(w)
+    .h(h)
+    .rounded(RADIUS.md)
+    .overflow_hidden()
+    .bg(p.hover)
+    .children([...picture]);
+  // A color you can see through would leave a mark on the corners instead.
+  return s.behind.length > 7
+    ? el
+    : el.child(
+        window
+          .paint_path(corners(w, h, RADIUS.md), s.behind)
+          .absolute()
+          .top(0)
+          .left(0)
+          .w(w)
+          .h(h),
+      );
+}
+
+/**
+ * The first `width` px of the picture. Its edge glides along, with whatever
+ * comes at the end of it: at low speeds that's still in sight while the edge is
+ * already left of the picture, so `width` can be less than nothing.
+ */
+export function upTo(
+  s: SceneSpec,
+  id: string,
+  width: number,
+  picture: readonly NativeElement[],
+): NativeElement {
+  const { width: w, height: h, p } = s;
+  const out = 80 * (h / SIZE.band);
+  return follow(
+    div()
+      .id(id)
+      .absolute()
+      .top(0)
+      .left(-out)
+      .w(Math.max(0, out + width))
+      .h(h)
+      .overflow_hidden()
+      .child(
+        div()
+          .absolute()
+          .top(0)
+          .left(out)
+          .w(w)
+          .h(h)
+          .children([...picture]),
+      ),
+    "width",
+    p,
+  );
+}
+
+/** How far along the scale the picture has to be drawn: a glide back still shows what's beyond the speed. */
+export function reachOf(s: SceneSpec): number {
+  return Math.max(s.fraction, s.state.reach);
+}
+
+/**
+ * The two layers a change of pace or color fades between; with animations off
+ * it changes at once. An empty one costs nothing.
+ */
+export function layers(
+  s: SceneSpec,
+  id: string,
+  draw: (look: SceneLook) => readonly NativeElement[],
+): NativeElement[] {
+  return s.state.layers.map((look, i) => {
+    const el = div()
+      .id(`${id}-${i}`)
+      .absolute()
+      .top(0)
+      .left(0)
+      .size_full()
+      .opacity(s.state.front === i ? 1 : 0);
+    const layer =
+      s.p.glide > 0 ? el.transition("opacity", { duration: FADE_MS, easing: "linear" }) : el;
+    return look === null ? layer : layer.children([...draw(look)]);
+  });
+}
+
+/** The size of blocks two lines of which fill a picture. */
+export interface Grid {
+  font: number;
+  /** A block's width, and a line's height. */
+  cell: number;
+  line: number;
+  /** An eighth of a line: a block's smallest step. */
+  step: number;
+}
+
+export function gridOf(height: number): Grid {
+  const z = height / SIZE.band;
+  // Geist Mono's blocks are 0.6 em wide and 1.3 em high.
+  return { font: 14 * z, cell: 8.4 * z, line: 18.2 * z, step: 2.275 * z };
+}
+
+/** A line of blocks; `list` plays when it moves, and its first frame stands still otherwise. */
+export function blocks(
+  list: string[],
+  ms: number,
+  moves: boolean,
+  color: Color,
+  top: number,
+  g: Grid,
+): NativeElement {
+  const el = div()
+    .absolute()
+    .left(0)
+    .top(top)
+    .h(g.line)
+    .font_family(MONO)
+    .text_size(g.font)
+    .line_height(`${g.line}px`)
+    .text_color(color)
+    .whitespace_nowrap();
+  return moves ? el.frames(list, ms) : el.child(list[0] ?? "");
+}

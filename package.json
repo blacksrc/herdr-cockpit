@@ -7,7 +7,7 @@
   "author": "Siamak",
   "type": "module",
   "scripts": {
-    "build": "rolldown -c",
+    "build": "node art/build.ts && rolldown -c",
     "dev": "rolldown -c --watch",
     "typecheck": "tsc -p tsconfig.json && tsc -p test/tsconfig.json && tsc -p web/tsconfig.json",
     "lint": "oxlint --type-aware",

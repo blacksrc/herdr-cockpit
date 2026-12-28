@@ -111,6 +111,9 @@ item.
     - Waves: three soft layers of sea that sway, and rise with the speed; a swell;
     - Heartbeat: a line over the last minute with a beat for every finished request, higher
       for a bigger one, "60 s ago" to "now" under it instead of the scale, and no arrow;
+    - Snake: as long as the speed, and it crawls faster with it, over dots that go by; it
+      eats an apple that you can watch go down. Past the limit it's a dragon with wings,
+      spikes and fire; with nobody at work it sleeps, coiled up;
     - Bar: a plain 10px tape.
 
     The motion has three paces (it's faster from 40% and from 85% of the limit), and stops 8
@@ -422,7 +425,10 @@ item.
   height } })`; `mod.open` shows it as a dialog.
 - **Mod:** `mods/cockpit/main.js` is built from TypeScript in `src/`. One shared engine
   (`src/host/hub.ts`) reads the data; one copy at a time owns it, and the others redraw when
-  it publishes.
+  it publishes. The speed bar's figures are drawn by `art/`: each film of `src/core/films.ts`
+  becomes SVG files in `mods/cockpit/looks/`, its poses side by side. A text of spaces with
+  `.frames(…)` pushes them along behind a window one pose wide (`src/ui/films.ts`), so Herdr
+  plays them by itself, without a timer in the mod.
 - **Data:**
   - `bin/cockpit-tap` (POSIX sh) wraps Claude Code's `statusLine.command`. It saves
     `{v, at, terminal: $HC_TERMINAL_ID, data}` to `~/.cache/herdr-cockpit/claude/<session>.json`

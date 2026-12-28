@@ -46,8 +46,10 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
-      - name: The committed bundle matches the source
-        run: git diff --exit-code -- mods/cockpit/main.js
+      - name: The committed bundle and drawings match the source
+        run: |
+          git add --intent-to-add mods/cockpit
+          git diff --exit-code -- mods/cockpit
       - name: Shell scripts
         if: runner.os == 'Linux'
         run: shellcheck -s sh mods/cockpit/bin/cockpit-tap scripts/link.sh

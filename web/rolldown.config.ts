@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "rolldown";
 
@@ -12,6 +12,19 @@ function quote(path: string, where: RegExp): string[] {
   const found = where.exec(read(path));
   if (found === null) throw new Error(`${path} has no ${where}`);
   return found.slice(1).map((s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;"));
+}
+
+/** The drawings of the speed bar's looks, as they are in the mod, for `var(--look-…)`. */
+function looks(): string {
+  const folder = "../mods/cockpit/looks/";
+  const rules = readdirSync(at(folder)).map((file) => {
+    const drawing = read(folder + file)
+      .replaceAll("\n", "")
+      .replaceAll('"', "'")
+      .replace(/[%#<>]/g, (c) => encodeURIComponent(c));
+    return `--look-${file.slice(0, -4)}:url("data:image/svg+xml,${drawing}")`;
+  });
+  return `:root{${rules.join(";\n")}}\n`;
 }
 
 /** The page and the files it loads. What it says about installing is the README's. */
@@ -28,6 +41,7 @@ const page = (): Plugin => ({
       .replace("%COMMAND%", () => command)
       .replace("%VERSION%", () => version);
     this.emitFile({ type: "asset", fileName: "index.html", source: html });
+    this.emitFile({ type: "asset", fileName: "looks.css", source: looks() });
     for (const [name, from] of [
       ["page.css", "page.css"],
       ["icon.svg", "icon.svg"],

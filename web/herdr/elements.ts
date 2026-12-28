@@ -279,8 +279,17 @@ export const div = (): El => new El();
 export const h_flex = (): El =>
   styled({ display: "flex", "flex-direction": "row", "align-items": "center" });
 export const v_flex = (): El => styled({ display: "flex", "flex-direction": "column" });
-/** One of the mod's icons, by its path. */
-export const svg = (path: string): El => new El(path.slice(path.lastIndexOf("/") + 1, -4));
+const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1, -4);
+/** A drawing of the speed bar's looks: looks.css has them all, for when one is shown. */
+const drawing = (path: string): string =>
+  `var(--look-${nameOf(path)}) center / 100% 100% no-repeat`;
+/** A drawing in its own colors. */
+export const image = (path: string): El => styled({ background: drawing(path) });
+/** One of the mod's icons or drawings, in the text's color. */
+export const svg = (path: string): El =>
+  path.includes("/looks/")
+    ? styled({ "background-color": "currentColor", mask: drawing(path) })
+    : new El(nameOf(path));
 /** `window.paint_path()`. */
 export function paintPath(path: Path, paint: Background | Color): El {
   const el = new El();
