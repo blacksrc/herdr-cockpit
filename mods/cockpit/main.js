@@ -10876,7 +10876,7 @@ function barTop(mbps) {
 }
 function speedRow(id, arrow, label, mbps, top, width, color, p) {
 	const barW = Math.max(80, width - 24 - 76 - 88);
-	return h_flex().id(id).h(22).gap(SPACE.md).items_center().child(div$1().w(16).text_color(p.muted).child(arrow)).child(div$1().w(72).text_size(TEXT.meta).text_color(p.muted).child(label)).child(bar(`${id}-bar`, barW, BAR_H, mbps === null ? 0 : Math.min(1, mbps / top), color, p)).child(div$1().flex_1().min_w(0).font_family(MONO).text_size(TEXT.body).text_color(mbps === null ? p.dim : p.foreground).child(mbps === null ? "—" : formatMbps(mbps)));
+	return h_flex().id(id).h(22).gap(SPACE.md).items_center().child(div$1().w(16).text_size(TEXT.title).text_color(p.muted).child(arrow)).child(div$1().w(72).text_size(TEXT.meta).text_color(p.muted).child(label)).child(bar(`${id}-bar`, barW, BAR_H, mbps === null ? 0 : Math.min(1, mbps / top), color, p)).child(div$1().flex_1().min_w(0).font_family(MONO).text_size(TEXT.body).text_color(mbps === null ? p.dim : p.foreground).child(mbps === null ? "—" : formatMbps(mbps)));
 }
 function speedTest(info, width, p, a) {
 	const run = info.run;

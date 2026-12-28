@@ -162,7 +162,7 @@ function speedRow(
     .h(22)
     .gap(SPACE.md)
     .items_center()
-    .child(div().w(16).text_color(p.muted).child(arrow))
+    .child(div().w(16).text_size(TEXT.title).text_color(p.muted).child(arrow))
     .child(div().w(72).text_size(TEXT.meta).text_color(p.muted).child(label))
     .child(bar(`${id}-bar`, barW, BAR_H, mbps === null ? 0 : Math.min(1, mbps / top), color, p))
     .child(

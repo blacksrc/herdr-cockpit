@@ -468,6 +468,8 @@ by day and by agent) and Settings, which switches every item on or off.
 
 ## Watch out
 
+- Give every text a `text_size`, its own or from what's around it: without one Herdr draws it
+  at a size that doesn't follow its zoom (`pnpm web:check` finds them).
 - Change the person's layout in its file (`layouts/<name>.json`, with `writeTextFile`'s
   check): Herdr shows that at once and windows stay open. `layout.set` takes no more than 16
   levels, and Herdr's main layout has more once it's in a column with a bar under it.

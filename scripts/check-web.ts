@@ -1,7 +1,8 @@
 // Opens the built web demo (web/out) in Chrome and clicks through it: every
 // page of the panel, at the side and in a window, every group of settings,
 // every look of the speed bar and every theme. Fails on any error, on anything
-// asked of another site, and on a page that's wider than its window. `CHROME`
+// asked of another site, on a page that's wider than its window, and on a text
+// without a size: Herdr's own size for it doesn't follow its zoom. `CHROME`
 // names the browser, if it isn't one of the usual.
 // Run by CI, and before the demo goes online: `node scripts/check-web.ts`.
 import { spawn, spawnSync } from "node:child_process";
@@ -179,11 +180,19 @@ const titled = (title: string): string =>
 /** One panel is open, in its place. Cockpit opens the next one before it closes this one. */
 const alone = (): string =>
   `document.querySelectorAll("${SIDE}, ${WINDOW}").length === 1 && !!document.querySelector("${place}")`;
+/** The texts, in the panel and the status bar, that nothing around them gives a size. */
+const sizeless = (): string =>
+  `[...document.querySelectorAll("${place}, #strip")].flatMap((root) =>
+    [...root.querySelectorAll("*")]
+      .filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()))
+      .filter((e) => { while (e !== root && !e.style.fontSize) e = e.parentElement; return e === root; })
+      .map((e) => e.textContent))`;
 /** Clicks a part and waits until `then` is true, in the place the panel has by then. */
 async function click(id: string, then: () => string, to = place): Promise<void> {
   await ask(`${part(id)}.click()`);
   place = to;
   await until(`what a click on ${id} shows`, `${alone()} && ${then()}`);
+  for (const words of await askList(sizeless())) problems.add(`"${words}" has no text size`);
 }
 /** Goes through the menu, and returns its pages. */
 async function turnPages(): Promise<string[]> {
