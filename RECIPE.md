@@ -1,15 +1,11 @@
 # Cockpit
 
-An instrument strip at the right end of Herdr's status bar for Claude Code usage: a speed
-tape of tokens per minute with a red arrow at the speed limit, fuel gauges for the 5-hour and
-7-day limits, the focused agent's context, warning lights, and a dot on a date's day and
-the day before. Clicking it opens a panel in a column at the side, next to the terminals (or
-in a window over them, for who picks that), with a menu along its bottom edge: Claude
-(every instrument at full size, each agent's context and prompt cache), Network (a plain
-network tool: online or not and where it breaks, a speed test, a ping chart and the
-connection's details), Dates (days off, flag days and people's days from the calendars
-picked, and the person's own, four weeks ahead), CO₂ (an estimate of what the use puts out,
-by day and by agent) and Settings, which switches every item on or off.
+Claude Code usage in Herdr. In the status bar: a speed tape of tokens per minute with a red
+arrow at the speed limit, fuel gauges for the 5-hour and 7-day limits, the focused agent's
+context, and warning lights. A click opens the rest in a column next to the terminals:
+charts, every agent's context, prompt cache and share of the limit, a network page with a
+speed test, days off from the calendars you pick, a CO₂ estimate, and settings for every
+item.
 
 ![Cockpit](preview.png)
 
@@ -17,20 +13,22 @@ by day and by agent) and Settings, which switches every item on or off.
 
 1. Copy `mods/cockpit` to `~/.config/herdr-app/mods/cockpit` (rename it if the name is
    taken) and run `herdr-app check` on it.
-2. Tell the person: Cockpit runs `sh`, `tail`, `awk`, `wc`, `find`, `mkdir` and `hc`
-   (only when they pick a model or effort in its panel); reads
-   `~/.claude/projects/**/*.jsonl`, `~/.claude/settings.json` and Claude Code's list of
-   models in `~/.claude/cache/model-catalog`; edits `~/.claude/settings.json` only when
-   they connect it. Its Network page runs `ip`, `nmcli`, `iw`, `resolvectl` (Linux) or
-   `route`, `ifconfig`, `networksetup`, `ipconfig`, `scutil` (macOS), plus `ping`,
-   `getent`/`dscacheutil` and `curl`. It reaches the network only while the Network page
-   is open (Cloudflare's 1.1.1.1 every 30 s, a DNS lookup, pings to the router and
-   1.1.1.1 once a second), when they press Run test (speed.cloudflare.com, about 60 MB),
-   when they turn on the STATUS light (status.claude.com) or the NET light (1.1.1.1 once
-   a minute), and once a day to ask api.github.com for a newer release, which it then
-   installs over its own folder (Settings → General → Updates switches either off).
-   Dates are worked out on the computer; clicking one opens a web search for it in the
-   browser.
+2. Tell the person: Cockpit runs `sh`, `tail`, `awk`, `wc`, `find`, `mkdir` and `hc` (to
+   type `/model` or `/effort` into an agent when they pick one, and "continue" into one a
+   limit stopped, after a look at its screen: Settings → Warning lights → Resume at reset
+   switches that off); reads `~/.claude/projects/**/*.jsonl`, `~/.claude/settings.json`
+   and Claude Code's list of models in `~/.claude/cache/model-catalog`; edits
+   `~/.claude/settings.json` only when they connect it. Its Network page runs `ip`,
+   `nmcli`, `iw`, `resolvectl` (Linux) or `route`, `ifconfig`, `networksetup`, `ipconfig`,
+   `scutil` (macOS), plus `ping`, `getent`/`dscacheutil` and `curl`. It reaches the
+   network only while the Network page is open (Cloudflare's 1.1.1.1 every 30 s, and
+   cp.cloudflare.com when that fails, a DNS lookup, pings to the router and 1.1.1.1 once a
+   second), when they press Run test (speed.cloudflare.com, about 60 MB), when they turn
+   on the STATUS light (status.claude.com) or the NET light (1.1.1.1 once a minute), and
+   once a day to ask api.github.com for a newer release, which it then installs over its
+   own folder, with `curl`, `tar` and `herdr-app check` (Settings → General → Updates
+   switches either off). Dates are worked out on the computer; clicking one opens a web
+   search for it in the browser.
 3. Open it and put it in the layout: `herdr-app do mod.open '{"name":"cockpit"}'`
    (wait a second or two after copying), then `herdr-app do cockpit.setup`. That adds the
    strip to the status bar and the column at the side, open. On one of Herdr's own layouts
