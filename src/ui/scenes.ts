@@ -21,15 +21,22 @@ import {
   seaCrest,
   seaFrames,
   seaLift,
+  seaStand,
   sparksOf,
   STAR_MS,
   starRows,
+  SWELL,
+  swellAt,
+  waveAt,
+  waveSway,
   type Accent,
   type BlockFrames,
   type DancingBar,
+  type Pace,
   type SceneLook,
   type SceneState,
   type SpeedStyle,
+  type WaveLayer,
 } from "../core/scenes.ts";
 import { glide } from "./parts.ts";
 import { alpha, mix, MONO, over, type Palette } from "./theme.ts";
@@ -701,6 +708,117 @@ function stars(s: SceneSpec): NativeElement {
   );
 }
 
+// ---- Waves ------------------------------------------------------------------
+
+const WAVE_LAYERS = [0, 1, 2] as const;
+
+/** Shapes with many points, each made once. */
+const shapes = new Map<string, Path>();
+
+/** Water under a surface: `at(x)` px from the top at `x`, down to `depth`. */
+function waterShape(key: string, width: number, depth: number, at: (x: number) => number): Path {
+  let shape = shapes.get(key);
+  if (shape === undefined) {
+    let path = PathBuilder.fill().move_to(0, depth);
+    for (let x = 0; x < width + 4; x += 4) path = path.line_to(x, at(x));
+    shape = path
+      .line_to(width + 4, depth)
+      .close()
+      .build();
+    shapes.set(key, shape);
+  }
+  return shape;
+}
+
+function waves(s: SceneSpec): NativeElement {
+  const { width: w, height: h, p, state } = s;
+  const z = h / SIZE.band;
+  // Every layer is drawn around the sea's middle, `top` px down its own box.
+  const [top, depth] = [24 * z, 24 * z + h];
+  /** One layer: wider than the picture, so that it can sway. */
+  const layer = (i: WaveLayer, pace: Pace | "calm", moves: boolean, color: Color) => {
+    const { sway, period } = waveSway(i);
+    const width = w + 2 * sway * z;
+    const shape = waterShape(
+      `wave ${i} ${pace} ${w} ${h}`,
+      width,
+      depth,
+      (x) => top + z * waveAt(i, x / z, pace),
+    );
+    const el = window
+      .paint_path(shape, color)
+      .absolute()
+      .top(0)
+      .left(-sway * z)
+      .w(width + 4)
+      .h(depth);
+    // Every other layer starts at the other side.
+    const [from, to] = i % 2 === 0 ? [-2 * sway * z, 0] : [0, -2 * sway * z];
+    return moves ? el.loop("left", { from, to, period }) : el;
+  };
+  const swell = (a: Accent, i: WaveLayer, pace: Pace, color: Color) => {
+    const width = 2 * SWELL * z;
+    const size = Math.round(a.size * 10) / 10;
+    const shape = waterShape(
+      `swell ${i} ${pace} ${size} ${h}`,
+      width,
+      depth,
+      (x) => top + z * swellAt(i, x / z - SWELL, pace, size),
+    );
+    return window
+      .paint_path(shape, color)
+      .id(`swell-${a.id}-${i}`)
+      .absolute()
+      .top(0)
+      .left(a.first ? -width : w)
+      .w(width + 4)
+      .h(depth)
+      .transition("left", { duration: 2000, easing: "linear" });
+  };
+  const ground = over(s.behind, p.hover);
+  const moves = state.layers[state.front]?.moves ?? false;
+  const calm = ["1f", "24", "29"] as const;
+  /** The sea with its middle at this height, which it glides to. */
+  const sea = (id: string, stand: number, picture: readonly NativeElement[]) =>
+    glide(
+      div()
+        .id(id)
+        .absolute()
+        .left(0)
+        .top(h * (1 - stand) - top)
+        .w(w)
+        .h(depth)
+        .children([...picture]),
+      "top",
+      p,
+    );
+  return band(s, [
+    sea(
+      "waves-calm",
+      0.22,
+      WAVE_LAYERS.map((i) => layer(i, "calm", moves, alpha(p.accent, calm[i]))),
+    ),
+    upTo(s, "waves-lit", [
+      sea(
+        "waves-sea",
+        seaStand(s.energy),
+        layers(s, "waves-layer", (look) => {
+          // Solid colors, so that a swell and its layer are one.
+          const color = tint(p, look.level);
+          const back = mix(ground, color, 0.38);
+          const middle = mix(back, color, 0.62);
+          const colors = [back, middle, mix(color, "#ffffff", 0.12)] as const;
+          return WAVE_LAYERS.flatMap((i) =>
+            state.accents
+              .map((a) => swell(a, i, look.pace, colors[i]))
+              .concat(layer(i, look.pace, look.moves, colors[i])),
+          );
+        }),
+      ),
+    ]),
+  ]);
+}
+
 /** The moving look `style`; null for the plain bar. */
 export function scene(style: SpeedStyle, s: SceneSpec): NativeElement | null {
   switch (style) {
@@ -714,6 +832,8 @@ export function scene(style: SpeedStyle, s: SceneSpec): NativeElement | null {
       return equalizer(s);
     case "stars":
       return stars(s);
+    case "waves":
+      return waves(s);
     default:
       return null;
   }

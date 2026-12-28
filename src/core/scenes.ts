@@ -8,7 +8,7 @@ import { clamp } from "./format.ts";
 import type { Level } from "./model.ts";
 import { NEAR_LIMIT } from "./pace.ts";
 
-export type SpeedStyle = "bar" | "tide" | "flight" | "fire" | "equalizer" | "stars";
+export type SpeedStyle = "bar" | "tide" | "flight" | "fire" | "equalizer" | "stars" | "waves";
 
 export interface StyleInfo {
   id: SpeedStyle;
@@ -53,6 +53,12 @@ export const SPEED_STYLES: readonly StyleInfo[] = [
     name: "Stars",
     about:
       "You fly through space. The faster you go, the longer the stars stretch. A finished request sends a comet past.",
+  },
+  {
+    id: "waves",
+    name: "Waves",
+    about:
+      "A smooth, calm sea in soft layers that rises with your speed. A finished request sends a swell through.",
   },
 ];
 
@@ -145,7 +151,7 @@ export interface Accent {
 }
 
 /** Looks an accent travels through. In the others it's a kick, which needs a moment to get there. */
-const PASSING: ReadonlySet<SpeedStyle> = new Set<SpeedStyle>(["tide", "stars"]);
+const PASSING: ReadonlySet<SpeedStyle> = new Set<SpeedStyle>(["tide", "stars", "waves"]);
 
 /**
  * How long an accent's first moment lasts, ms. Herdr glides from what was drawn
@@ -595,3 +601,54 @@ export const starRows = kept((columns, pace): StarRow[] => {
     return { depth, list: roll(cells, STAR_SPEED[pace][depth], 4, columns) };
   });
 });
+
+// ---- Waves ------------------------------------------------------------------
+
+/** The layers from the back to the front: how far each is under the sea's middle, and its waves; px in a picture 36 px high. */
+const WAVES = [
+  { under: -4, height: 2.6, length: 130, sway: 46, period: 8400 },
+  { under: 1, height: 2.9, length: 104, sway: 52, period: 6600 },
+  { under: 6, height: 2.4, length: 82, sway: 40, period: 5200 },
+] as const;
+
+export type WaveLayer = 0 | 1 | 2;
+
+/** How far a layer sways to each side, in px of a picture 36 px high, and how long there and back takes. */
+export function waveSway(layer: WaveLayer): { sway: number; period: number } {
+  return WAVES[layer];
+}
+
+/** How much higher the waves get with the pace. */
+const WAVES_BY = [1.24, 1.74, 2.2] as const;
+
+/** How high the sea stands at an energy, parts of the picture's height. */
+export function seaStand(energy: number): number {
+  return 0.3 + 0.3 * Math.min(1, energy);
+}
+
+/**
+ * A layer's surface, px under the sea's middle, at `x` px of a picture 36 px
+ * high. `calm` waves are the low ones beyond the speed.
+ */
+export function waveAt(layer: WaveLayer, x: number, pace: Pace | "calm"): number {
+  const { under, height, length } = WAVES[layer];
+  const by = pace === "calm" ? 0.6 : WAVES_BY[pace];
+  const a = (TAU * x) / length;
+  return (
+    under * (pace === "calm" ? 0.6 : 1) + height * by * (Math.sin(a) + 0.35 * Math.sin(a / 0.43))
+  );
+}
+
+/** Half as wide as a swell is, in the same px. */
+export const SWELL = 80;
+
+/**
+ * The surface of the swell a finished request sends through, `x` px from its
+ * middle. Its sides go down under the layer's lowest trough, so no edge shows.
+ */
+export function swellAt(layer: WaveLayer, x: number, pace: Pace, size: number): number {
+  const { under, height } = WAVES[layer];
+  const foot = under + height * WAVES_BY[pace] * 1.35 + 1;
+  const top = under - 4 - 10 * size;
+  return foot + (top - foot) * Math.exp(-((x / 34) ** 2));
+}

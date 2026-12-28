@@ -20,15 +20,21 @@ import {
   seaCrest,
   seaFrames,
   seaLift,
+  seaStand,
   sparksOf,
   SPEED_STYLES,
   STAR_MS,
   starRows,
+  SWELL,
+  swellAt,
+  waveAt,
+  waveSway,
   styleInfo,
   type FinishedRequest,
   type Pace,
   type SpeedStyle,
   type StarRow,
+  type WaveLayer,
 } from "../src/core/scenes.ts";
 
 const T0 = 1_798_440_000_000;
@@ -50,6 +56,10 @@ const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
 /** The longest star of a row, in columns. */
 const longest = (row: StarRow) =>
   Math.max(...(row.list[0]?.split(" ") ?? []).map((star) => star.length));
+
+/** A layer's surface, every 2 px over some of its waves. */
+const surface = (layer: WaveLayer, pace: Pace | "calm") =>
+  Array.from({ length: 400 }, (_, i) => waveAt(layer, i * 2, pace));
 
 /** How many columns differ between two frames. */
 const change = (list: readonly string[], a: number, b: number) =>
@@ -388,6 +398,40 @@ describe("Stars", () => {
     for (const pace of [0, 1, 2] as const) {
       const frames = starRows(205, pace).reduce((sum, row) => sum + row.list.length, 0);
       expect(frames).toBeLessThan(2000);
+    }
+  });
+});
+
+describe("Waves", () => {
+  it("rises with the speed up to the limit, and stays in the picture", () => {
+    expect(seaStand(0)).toBeCloseTo(0.3);
+    expect(seaStand(0.5)).toBeCloseTo(0.45);
+    expect(seaStand(1.25)).toBe(seaStand(1));
+    // The sea's middle at most, and the highest wave over it.
+    expect(36 * (1 - seaStand(1)) + Math.min(...surface(0, 2))).toBeGreaterThan(0);
+  });
+
+  it("has higher waves at a faster pace, and calm ones beyond the speed", () => {
+    for (const layer of [0, 1, 2] as const) {
+      const heights = (["calm", 0, 1, 2] as const).map((pace) => {
+        const at = surface(layer, pace);
+        return Math.max(...at) - Math.min(...at);
+      });
+      expect(heights).toEqual(heights.toSorted((a, b) => a - b));
+      expect(new Set(heights).size).toBe(4);
+      expect(waveSway(layer).sway).toBeGreaterThan(0);
+    }
+  });
+
+  it("sends a swell through that's higher for a bigger request, with its sides under water", () => {
+    for (const layer of [0, 1, 2] as const) {
+      for (const pace of [0, 1, 2] as const) {
+        const trough = Math.max(...surface(layer, pace));
+        expect(swellAt(layer, -SWELL, pace, 1)).toBeGreaterThan(trough);
+        expect(swellAt(layer, SWELL, pace, 1)).toBeGreaterThan(trough);
+        expect(swellAt(layer, 0, pace, 1)).toBeLessThan(swellAt(layer, 0, pace, 0.3));
+      }
+      expect(swellAt(layer, 0, 0, 0.3)).toBeLessThan(Math.min(...surface(layer, 0)));
     }
   });
 });

@@ -2142,6 +2142,11 @@ const SPEED_STYLES = [
 		id: "stars",
 		name: "Stars",
 		about: "You fly through space. The faster you go, the longer the stars stretch. A finished request sends a comet past."
+	},
+	{
+		id: "waves",
+		name: "Waves",
+		about: "A smooth, calm sea in soft layers that rises with your speed. A finished request sends a swell through."
 	}
 ];
 function styleInfo(style) {
@@ -2184,7 +2189,11 @@ function requestSize(tokens, count) {
 	return clamp((Math.log10(Math.max(1, tokens)) - least) / (most - least), .25, 1);
 }
 /** Looks an accent travels through. In the others it's a kick, which needs a moment to get there. */
-const PASSING = /* @__PURE__ */ new Set(["tide", "stars"]);
+const PASSING = /* @__PURE__ */ new Set([
+	"tide",
+	"stars",
+	"waves"
+]);
 /**
 * How long an accent's first moment lasts, ms. Herdr glides from what was drawn
 * before: something that travels is drawn where it starts, and then goes; a
@@ -2669,6 +2678,63 @@ const starRows = kept((columns, pace) => {
 		};
 	});
 });
+/** The layers from the back to the front: how far each is under the sea's middle, and its waves; px in a picture 36 px high. */
+const WAVES = [
+	{
+		under: -4,
+		height: 2.6,
+		length: 130,
+		sway: 46,
+		period: 8400
+	},
+	{
+		under: 1,
+		height: 2.9,
+		length: 104,
+		sway: 52,
+		period: 6600
+	},
+	{
+		under: 6,
+		height: 2.4,
+		length: 82,
+		sway: 40,
+		period: 5200
+	}
+];
+/** How far a layer sways to each side, in px of a picture 36 px high, and how long there and back takes. */
+function waveSway(layer) {
+	return WAVES[layer];
+}
+/** How much higher the waves get with the pace. */
+const WAVES_BY = [
+	1.24,
+	1.74,
+	2.2
+];
+/** How high the sea stands at an energy, parts of the picture's height. */
+function seaStand(energy) {
+	return .3 + .3 * Math.min(1, energy);
+}
+/**
+* A layer's surface, px under the sea's middle, at `x` px of a picture 36 px
+* high. `calm` waves are the low ones beyond the speed.
+*/
+function waveAt(layer, x, pace) {
+	const { under, height, length } = WAVES[layer];
+	const by = pace === "calm" ? .6 : WAVES_BY[pace];
+	const a = TAU * x / length;
+	return under * (pace === "calm" ? .6 : 1) + height * by * (Math.sin(a) + .35 * Math.sin(a / .43));
+}
+/**
+* The surface of the swell a finished request sends through, `x` px from its
+* middle. Its sides go down under the layer's lowest trough, so no edge shows.
+*/
+function swellAt(layer, x, pace, size) {
+	const { under, height } = WAVES[layer];
+	const foot = under + height * WAVES_BY[pace] * 1.35 + 1;
+	return foot + (under - 4 - 10 * size - foot) * Math.exp(-((x / 34) ** 2));
+}
 
 // src/core/config.ts
 const SWITCH = { kind: "switch" };
@@ -10838,6 +10904,70 @@ function stars(s) {
 		return [fade(color, "00", "57"), div$1().absolute().right(0).top(0).w(2).h(h).bg(alpha(color, "e6"))];
 	})), ...state.accents.map(comet)], { under: [...layers(s, "sky", sky), veil] });
 }
+const WAVE_LAYERS = [
+	0,
+	1,
+	2
+];
+/** Shapes with many points, each made once. */
+const shapes = /* @__PURE__ */ new Map();
+/** Water under a surface: `at(x)` px from the top at `x`, down to `depth`. */
+function waterShape(key, width, depth, at) {
+	let shape = shapes.get(key);
+	if (shape === void 0) {
+		let path = PathBuilder.fill().move_to(0, depth);
+		for (let x = 0; x < width + 4; x += 4) path = path.line_to(x, at(x));
+		shape = path.line_to(width + 4, depth).close().build();
+		shapes.set(key, shape);
+	}
+	return shape;
+}
+function waves(s) {
+	const { width: w, height: h, p, state } = s;
+	const z = h / SIZE.band;
+	const [top, depth] = [24 * z, 24 * z + h];
+	/** One layer: wider than the picture, so that it can sway. */
+	const layer = (i, pace, moves, color) => {
+		const { sway, period } = waveSway(i);
+		const width = w + 2 * sway * z;
+		const shape = waterShape(`wave ${i} ${pace} ${w} ${h}`, width, depth, (x) => top + z * waveAt(i, x / z, pace));
+		const el = window.paint_path(shape, color).absolute().top(0).left(-sway * z).w(width + 4).h(depth);
+		const [from, to] = i % 2 === 0 ? [-2 * sway * z, 0] : [0, -2 * sway * z];
+		return moves ? el.loop("left", {
+			from,
+			to,
+			period
+		}) : el;
+	};
+	const swell = (a, i, pace, color) => {
+		const width = 2 * 80 * z;
+		const size = Math.round(a.size * 10) / 10;
+		const shape = waterShape(`swell ${i} ${pace} ${size} ${h}`, width, depth, (x) => top + z * swellAt(i, x / z - 80, pace, size));
+		return window.paint_path(shape, color).id(`swell-${a.id}-${i}`).absolute().top(0).left(a.first ? -width : w).w(width + 4).h(depth).transition("left", {
+			duration: 2e3,
+			easing: "linear"
+		});
+	};
+	const ground = over(s.behind, p.hover);
+	const moves = state.layers[state.front]?.moves ?? false;
+	const calm = [
+		"1f",
+		"24",
+		"29"
+	];
+	/** The sea with its middle at this height, which it glides to. */
+	const sea = (id, stand, picture) => glide$1(div$1().id(id).absolute().left(0).top(h * (1 - stand) - top).w(w).h(depth).children([...picture]), "top", p);
+	return band(s, [sea("waves-calm", .22, WAVE_LAYERS.map((i) => layer(i, "calm", moves, alpha(p.accent, calm[i])))), upTo(s, "waves-lit", [sea("waves-sea", seaStand(s.energy), layers(s, "waves-layer", (look) => {
+		const color = tint(p, look.level);
+		const back = mix(ground, color, .38);
+		const colors = [
+			back,
+			mix(back, color, .62),
+			mix(color, "#ffffff", .12)
+		];
+		return WAVE_LAYERS.flatMap((i) => state.accents.map((a) => swell(a, i, look.pace, colors[i])).concat(layer(i, look.pace, look.moves, colors[i])));
+	}))])]);
+}
 /** The moving look `style`; null for the plain bar. */
 function scene(style, s) {
 	switch (style) {
@@ -10846,6 +10976,7 @@ function scene(style, s) {
 		case "fire": return fire(s);
 		case "equalizer": return equalizer(s);
 		case "stars": return stars(s);
+		case "waves": return waves(s);
 		default: return null;
 	}
 }
