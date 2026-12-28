@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="810" height="57" viewBox="0 0 540 38">
+<defs><g id="p0"><path d="M-2.6-19C1.4-20.6 5.4-20.6 9-19.4 9.4-13 9-8 6.6-4.6L-1-4.6C-4-9-4.4-14-2.6-19Z" fill="#f9ba8e"/><path d="M-2.4-14.6C1-15.6 5-15.6 8.8-14.8M-2.6-10.4C1-11.4 5-11.4 8.4-10.6" fill="none" stroke="#c06a52" stroke-opacity="0.6" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9" cy="-28" r="1.6" fill="#ffe8aa"/><circle cx="9.5" cy="-27.9" r="0.8" fill="#181d24"/><path d="M17.4-26.6 11.6-26" fill="none" stroke="#6e2422" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/><path d="M16.6-26.5 16-24.7 15.2-26.3ZM14.2-26.2 13.6-24.4 12.8-26Z" fill="#ffffff"/></g></defs>
+<svg x="0" width="54" height="38" viewBox="-32 -35 54 38"><use href="#p0" transform="translate(0 0)"/></svg>
+<svg x="54" width="54" height="38" viewBox="-32 -35 54 38"><use href="#p0" transform="translate(0 -0.71) rotate(1.68)"/></svg>
+<svg x="108" width="54" height="38" viewBox="-32 -35 54 38"><use href="#p0" transform="translate(0 -1.14) rotate(2.72)"/></svg>
+<svg x="162" width="54" height="38" viewBox="-32 -35 54 38"><use href="#p0" transform="translate(0 -1.14) rotate(2.72)"/></svg>
+<svg x="216" width="54" height="38" viewBox="-32 -35 54 38"><use href="#p0" transform="translate(0 -0.71) rotate(1.68)"/></svg>
+<svg x="270" width="54" height="38" viewBox="-32 -35 54 38"><use href="#p0" transform="translate(0 0) rotate(0)"/></svg>
+<svg x="324" width="54" height="38" viewBox="-32 -35 54 38"><use href="#p0" transform="translate(0 -0.71) rotate(-1.68)"/></svg>
+<svg x="378" width="54" height="38" viewBox="-32 -35 54 38"><use href="#p0" transform="translate(0 -1.14) rotate(-2.72)"/></svg>
+<svg x="432" width="54" height="38" viewBox="-32 -35 54 38"><use href="#p0" transform="translate(0 -1.14) rotate(-2.72)"/></svg>
+<svg x="486" width="54" height="38" viewBox="-32 -35 54 38"><use href="#p0" transform="translate(0 -0.71) rotate(-1.68)"/></svg>
+</svg>

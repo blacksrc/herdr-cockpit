@@ -68,8 +68,10 @@ const upTo = (n: number): number[] => Array.from({ length: n }, (_, i) => i);
 export function film(s: SceneSpec, name: FilmName, spec: FilmSpec): NativeElement {
   const f: Film = FILMS[name];
   const z = s.height / SIZE.band;
-  const k = z * (spec.size ?? 1);
-  const [width, height] = [f.width * k, f.height * k];
+  // Whole px: with a part of one, the edge of the next pose would show.
+  const width = Math.round(f.width * z * (spec.size ?? 1));
+  const k = width / f.width;
+  const height = f.height * k;
   const last = f.poses - 1;
   const order = spec.order ?? upTo(f.poses);
   const sheet = (look: SceneLook) =>
@@ -124,12 +126,14 @@ export interface RollSpec {
   beat: Beat;
   /** How many of them it moves at a time, a whole part of the period; at 0 it stands still. */
   step: (look: SceneLook) => number;
+  /** Where it goes: to the left if it isn't said. */
+  to?: "left" | "right";
 }
 
-/** Scenery that goes by to the left: `picture` is as wide as what's to be filled, and a period more. */
+/** Scenery that goes by: `picture` is as wide as what's to be filled, and a period more. */
 export function roll(
   s: SceneSpec,
-  { id, period, beat, step }: RollSpec,
+  { id, period, beat, step, to = "left" }: RollSpec,
   picture: (look: SceneLook) => NativeElement,
 ): NativeElement[] {
   const z = s.height / SIZE.band;
@@ -137,6 +141,7 @@ export function roll(
     const by = step(look);
     if (by === 0) return [picture(look).absolute().top(0).left(0)];
     const times = period / by;
+    const counts = to === "left" ? upTo(times).toReversed() : upTo(times);
     return [
       h_flex()
         .absolute()
@@ -144,7 +149,7 @@ export function roll(
         .left(-(times - 1) * by * z)
         .w(s.width + 2 * period * z)
         .h(s.height)
-        .child(push(look, beat, by * z, upTo(times).toReversed()))
+        .child(push(look, beat, by * z, counts))
         .child(picture(look).flex_none()),
     ];
   });

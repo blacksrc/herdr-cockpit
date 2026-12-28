@@ -12,8 +12,10 @@ import {
   layer,
   layers,
   painted,
+  party,
   round,
   tint,
+  upTo,
   type SceneSpec,
 } from "../scene-parts.ts";
 import { alpha, isLight, mix } from "../theme.ts";
@@ -50,7 +52,7 @@ export function hamster(s: SceneSpec): NativeElement {
     return { x: POST + SPAN * (Math.floor(i / BULBS) + u), y: hang(u) };
   }).filter((b) => b.x < wide - 2);
   const far = isLight(p) ? "#000000" : "#ffffff";
-  const party = [p.accent, p.ok, mix("#a06be0", far, 0.25), p.warn, mix("#e8647f", far, 0.25)];
+  const colors = party(p);
 
   // What hangs there anyway: posts, the cable, and bulbs that are out.
   let posts = PathBuilder.stroke(1.4 * z);
@@ -73,7 +75,8 @@ export function hamster(s: SceneSpec): NativeElement {
   /** Lit up to the speed: the last ones only a little. */
   const lit = (x: number) => Math.min(1, Math.max(0, (wide * s.fraction - x + 13) / 26));
   const light = (look: SceneLook, i: number, x: number, y: number) => {
-    const color = look.level === "ok" ? (party[i % party.length] ?? p.accent) : tint(p, look.level);
+    const color =
+      look.level === "ok" ? (colors[i % colors.length] ?? p.accent) : tint(p, look.level);
     const flicker = look.level === "crit" ? WILD : STEADY;
     const el = film(s, "bulb", {
       id: `bulb${i}`,
@@ -89,7 +92,7 @@ export function hamster(s: SceneSpec): NativeElement {
   /** A flash that begins at the wheel: each bulb has its moment. */
   const flash = (a: Accent): NativeElement[] =>
     [{ x: HUB.x, y: HUB.y - GLASS }, ...bulbs].map(({ x, y }, i) => {
-      const color = mix(party[(i + 4) % party.length] ?? p.accent, far, 0.45);
+      const color = mix(colors[(i + 4) % colors.length] ?? p.accent, far, 0.45);
       return shine(
         a,
         `flash${i}`,
@@ -112,7 +115,13 @@ export function hamster(s: SceneSpec): NativeElement {
       .bg(alpha(p.foreground, "24")),
     painted(cable.build(), alpha(p.foreground, "66")),
     painted(glass.build(), alpha(p.foreground, "26")),
-    ...layers(s, "lights", (look) => bulbs.map((b, i) => light(look, i, b.x, b.y))),
+    // The box glides along with the speed: so they light up one after the other.
+    upTo(
+      s,
+      "lit",
+      (wide * s.fraction + 26) * z,
+      layers(s, "lights", (look) => bulbs.map((b, i) => light(look, i, b.x, b.y))),
+    ),
     ...s.state.accents.flatMap(flash),
     painted(sockets.build(), alpha(p.foreground, "8c")),
     layer(s, "asleep", !awake)

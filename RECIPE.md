@@ -121,6 +121,9 @@ item.
       snail, from 25% of the limit a turtle, from 55% a rabbit, from 85% a cheetah, and past
       it the snail on a rocket. One takes over from another in a puff of smoke, and it jumps
       over a stone. With nobody at work the snail is in its shell;
+    - City: houses at night whose lights are on up to the speed and blink a little, over a
+      street with cars that go faster with it; fireworks. Past the limit a monster stands at
+      the speed and breathes fire. With nobody at work a few windows are lit;
     - Bar: a plain 10px tape.
 
     The motion has three paces (it's faster from 40% and from 85% of the limit), and stops 8

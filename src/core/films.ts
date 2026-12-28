@@ -1,6 +1,8 @@
 // The pictures of the speed bar's looks that are drawn ahead: art/ draws them
 // and `pnpm build` writes them to mods/cockpit/looks/, src/ui/films.ts plays them.
 
+import { EVENINGS, HOUSES } from "./looks.ts";
+
 /** Poses side by side in one drawing. Lengths are px in a picture 36 px high. */
 export interface Film {
   /** One pose's size. */
@@ -66,7 +68,7 @@ export const FILMS = {
     poses: 10,
     parts: { skin: "tint", ribs: "own" },
   },
-  flame: { width: 56, height: 18, x: 1, y: 9, poses: 12, parts: { fire: "own" } },
+  flame: { width: 58, height: 18, x: 3, y: 9, poses: 12, parts: { fire: "own" } },
   apple: { width: 12, height: 14, x: 6, y: 8, poses: 1, parts: { fruit: "own" } },
   "hamster-runs": { ...WHEEL, poses: 8 },
   "hamster-rides": { ...WHEEL, poses: 20 },
@@ -107,6 +109,25 @@ export const FILMS = {
   dust: { width: 44, height: 16, x: 44, y: 14, poses: 4, parts: { dust: "tint" } },
   puff: { width: 60, height: 36, x: 30, y: 18, poses: 1, parts: { smoke: "tint" } },
   stone: { width: 12, height: 8, x: 6, y: 7, poses: 1, parts: { stone: "own" } },
+  // The lit windows of every house of the City look, each on some evenings.
+  windows: {
+    width: 29,
+    height: 24,
+    x: 0,
+    y: 0,
+    poses: HOUSES.length * EVENINGS,
+    parts: { light: "tint" },
+  },
+  moon: { width: 14, height: 14, x: 7, y: 7, poses: 1, parts: { moon: "tint" } },
+  burst: { width: 50, height: 40, x: 25, y: 20, poses: 1, parts: { sparks: "tint" } },
+  monster: {
+    width: 54,
+    height: 38,
+    x: 32,
+    y: 35,
+    poses: 10,
+    parts: { skin: "tint", face: "own" },
+  },
   zz: { width: 14, height: 14, x: 1, y: 12, poses: 1, parts: { letters: "tint" } },
 } as const satisfies Record<string, Film>;
 

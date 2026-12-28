@@ -5,7 +5,7 @@ import { Background, div, PathBuilder, type Color, type NativeElement, type Path
 import type { Level } from "../core/model.ts";
 import { FADE_MS, type SceneLook, type SceneState } from "../core/scenes.ts";
 import { follow } from "./parts.ts";
-import { alpha, MONO, over, type Palette } from "./theme.ts";
+import { alpha, isLight, mix, MONO, over, type Palette } from "./theme.ts";
 import { RADIUS, SIZE } from "./tokens.ts";
 
 export interface SceneSpec {
@@ -30,6 +30,12 @@ export const SHINE: Color = "#ffffffb0";
 /** A picture's color: the accent while all is well, amber near the speed limit, red past it. */
 export function tint(p: Palette, level: Level): Color {
   return level === "crit" ? p.crit : level === "warn" ? p.warn : p.accent;
+}
+
+/** Five colors for what's just pretty: lights and fireworks. */
+export function party(p: Palette): readonly Color[] {
+  const far = isLight(p) ? "#000000" : "#ffffff";
+  return [p.accent, p.ok, mix("#a06be0", far, 0.25), p.warn, mix("#e8647f", far, 0.25)];
 }
 
 /**

@@ -4,6 +4,7 @@
 // lists to play. src/ui/scenes.ts draws them.
 
 import type { CountMode } from "./config.ts";
+import { dice } from "./dice.ts";
 import { clamp } from "./format.ts";
 import type { Level } from "./model.ts";
 import { NEAR_LIMIT } from "./pace.ts";
@@ -19,7 +20,8 @@ export type SpeedStyle =
   | "heartbeat"
   | "snake"
   | "hamster"
-  | "race";
+  | "race"
+  | "city";
 
 export interface StyleInfo {
   id: SpeedStyle;
@@ -94,6 +96,12 @@ export const SPEED_STYLES: readonly StyleInfo[] = [
     name: "Race",
     about:
       "Snail, turtle, rabbit or cheetah: the faster you work, the faster the animal. It jumps for every finished request. Past the speed limit the snail is back, on a rocket.",
+  },
+  {
+    id: "city",
+    name: "City",
+    about:
+      "The lights go on up to your speed, and every finished request is a firework. Past the speed limit a monster walks through the streets.",
   },
 ];
 
@@ -201,14 +209,8 @@ export interface Accent {
   first: boolean;
 }
 
-/** Looks an accent travels through. In the others it's a kick, which needs a moment to get there. */
-const PASSING: ReadonlySet<SpeedStyle> = new Set<SpeedStyle>([
-  "tide",
-  "stars",
-  "waves",
-  "snake",
-  "hamster",
-]);
+/** Looks an accent gives a kick, which needs a moment to get to its strongest. In the others it travels. */
+const KICKED: ReadonlySet<SpeedStyle> = new Set<SpeedStyle>(["flight", "fire", "equalizer"]);
 
 /**
  * How long an accent's first moment lasts, ms. Herdr glides from what was drawn
@@ -216,7 +218,7 @@ const PASSING: ReadonlySet<SpeedStyle> = new Set<SpeedStyle>([
  * kick glides to its strongest, and then back.
  */
 export function holdMs(style: SpeedStyle): number {
-  return PASSING.has(style) ? 40 : 170;
+  return KICKED.has(style) ? 170 : 40;
 }
 
 /** A finished request of the last minute. */
@@ -389,15 +391,6 @@ export interface BlockFrames {
 const TAU = Math.PI * 2;
 
 const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
-
-/** Numbers from 0 to 1 that look random, the same ones each time. */
-function dice(seed: number): () => number {
-  let at = seed;
-  return () => {
-    at = (at * 16_807) % 2_147_483_647;
-    return at / 2_147_483_647;
-  };
-}
 
 /** A ring of levels that rolls to the left, `by` columns every `every` frames, seen `columns` wide. */
 function roll(ring: readonly number[], by: number, every: number, columns: number): string[] {

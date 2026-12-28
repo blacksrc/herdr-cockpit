@@ -2151,6 +2151,16 @@ function co2Model(h, agents, grid, now) {
 	};
 }
 
+// src/core/dice.ts
+/** Numbers from 0 to 1 that look random, the same ones each time. */
+function dice(seed) {
+	let at = seed;
+	return () => {
+		at = at * 16807 % 0x7fffffff;
+		return at / 0x7fffffff;
+	};
+}
+
 // src/core/pace.ts
 const FIVE_HOURS$1 = 18e3;
 const SEVEN_DAYS$1 = 604800;
@@ -2328,6 +2338,11 @@ const SPEED_STYLES = [
 		id: "race",
 		name: "Race",
 		about: "Snail, turtle, rabbit or cheetah: the faster you work, the faster the animal. It jumps for every finished request. Past the speed limit the snail is back, on a rocket."
+	},
+	{
+		id: "city",
+		name: "City",
+		about: "The lights go on up to your speed, and every finished request is a firework. Past the speed limit a monster walks through the streets."
 	}
 ];
 function styleInfo(style) {
@@ -2389,13 +2404,11 @@ function requestSize(tokens, count) {
 	const [least, most] = SIZES[count];
 	return clamp((Math.log10(Math.max(1, tokens)) - least) / (most - least), .25, 1);
 }
-/** Looks an accent travels through. In the others it's a kick, which needs a moment to get there. */
-const PASSING = /* @__PURE__ */ new Set([
-	"tide",
-	"stars",
-	"waves",
-	"snake",
-	"hamster"
+/** Looks an accent gives a kick, which needs a moment to get to its strongest. In the others it travels. */
+const KICKED = /* @__PURE__ */ new Set([
+	"flight",
+	"fire",
+	"equalizer"
 ]);
 /**
 * How long an accent's first moment lasts, ms. Herdr glides from what was drawn
@@ -2403,7 +2416,7 @@ const PASSING = /* @__PURE__ */ new Set([
 * kick glides to its strongest, and then back.
 */
 function holdMs(style) {
-	return PASSING.has(style) ? 40 : 170;
+	return KICKED.has(style) ? 170 : 40;
 }
 /** How long one layer takes to fade into the other. */
 const FADE_MS = 450;
@@ -2542,14 +2555,6 @@ const FOAM = `          ${BLOCKS.slice(2)}`;
 const text$1 = (levels, blocks) => levels.map((l) => blocks.charAt(l)).join("");
 const TAU$1 = Math.PI * 2;
 const gcd = (a, b) => b === 0 ? a : gcd(b, a % b);
-/** Numbers from 0 to 1 that look random, the same ones each time. */
-function dice(seed) {
-	let at = seed;
-	return () => {
-		at = at * 16807 % 0x7fffffff;
-		return at / 0x7fffffff;
-	};
-}
 /** A ring of levels that rolls to the left, `by` columns every `every` frames, seen `columns` wide. */
 function roll$1(ring, by, every, columns) {
 	const line = text$1(ring, BLOCKS).repeat(Math.ceil(columns / ring.length) + 1);
@@ -10885,7 +10890,7 @@ function dot(color, size = 8) {
 	return div$1().flex_none().size(size).rounded(size / 2).bg(color);
 }
 /** One step of the online check: ✓, ✗, or ? when it can't tell. */
-function step(label, ok, p, tip) {
+function step$1(label, ok, p, tip) {
 	const mark = ok === true ? "✓" : ok === false ? "✗" : "?";
 	const color = ok === true ? p.ok : ok === false ? p.crit : p.dim;
 	return h_flex().id(`net-step-${label}`).flex_none().gap(3).items_center().tooltip(tip).child(div$1().text_color(p.muted).child(label)).child(div$1().text_color(color).font_semibold().child(mark));
@@ -10895,10 +10900,10 @@ function status(info, p) {
 	const v = info.verdict;
 	const color = v.level === "idle" ? p.dim : levelColor(p, v.level);
 	const steps = c ? [
-		step("Link", c.link, p, "A network connection with a way to the internet."),
-		step("Router", c.routerOk, p, c.routerOk === true ? `Your router answered a ping in ${formatMs(c.routerMs ?? 0)}.` : "Your router didn't answer a ping. Many don't, so this alone isn't a problem."),
-		step("DNS", c.dns, p, c.dns === false ? "Names don't resolve." : "Names resolve to addresses."),
-		step("Internet", c.link ? c.internet : null, p, c.internet ? "Cloudflare (1.1.1.1) answered over HTTPS." : "Cloudflare (1.1.1.1) didn't answer.")
+		step$1("Link", c.link, p, "A network connection with a way to the internet."),
+		step$1("Router", c.routerOk, p, c.routerOk === true ? `Your router answered a ping in ${formatMs(c.routerMs ?? 0)}.` : "Your router didn't answer a ping. Many don't, so this alone isn't a problem."),
+		step$1("DNS", c.dns, p, c.dns === false ? "Names don't resolve." : "Names resolve to addresses."),
+		step$1("Internet", c.link ? c.internet : null, p, c.internet ? "Cloudflare (1.1.1.1) answered over HTTPS." : "Cloudflare (1.1.1.1) didn't answer.")
 	] : [];
 	return v_flex().id("net-status").gap(SPACE.sm).child(h_flex().gap(SPACE.md).items_center().tooltip(v.detail).child(dot(color)).child(div$1().text_size(TEXT.body).font_medium().text_color(p.foreground).child(v.text))).when(steps.length > 0, (el) => el.child(h_flex().pl(16).gap(SPACE.lg + 2).text_size(TEXT.meta).children(steps))).when(v.level === "crit" || v.level === "warn", (el) => el.child(div$1().pl(16).text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(v.detail)));
 }
@@ -11211,6 +11216,113 @@ function renderDates(v, width, p, a) {
 	return v_flex().id("dates-body").gap(20).child(chart(v, width, p)).child(list(v, p, a));
 }
 
+// src/core/looks.ts
+/** One street of houses, that comes again until the picture is full. */
+const HOUSES = [
+	{
+		width: 16,
+		height: 12,
+		roof: "flat"
+	},
+	{
+		width: 12,
+		height: 18,
+		roof: "mast"
+	},
+	{
+		width: 20,
+		height: 9,
+		roof: "tank"
+	},
+	{
+		width: 16,
+		height: 22,
+		roof: "mast"
+	},
+	{
+		width: 24,
+		height: 14,
+		roof: "flat"
+	},
+	{
+		width: 12,
+		height: 10,
+		roof: "tank"
+	},
+	{
+		width: 20,
+		height: 19,
+		roof: "flat"
+	},
+	{
+		width: 16,
+		height: 13,
+		roof: "mast"
+	},
+	{
+		width: 28,
+		height: 8,
+		roof: "tank"
+	},
+	{
+		width: 12,
+		height: 16,
+		roof: "flat"
+	},
+	{
+		width: 20,
+		height: 23,
+		roof: "mast"
+	},
+	{
+		width: 16,
+		height: 11,
+		roof: "tank"
+	}
+];
+/** A window's size, and how far it is from one to the next. */
+const PANE = {
+	width: 2,
+	height: 2.4,
+	apart: 4
+};
+/** Where a house's windows are, from its top left corner. */
+function panesOf({ width, height }) {
+	const panes = [];
+	for (let y = 0; y < height - PANE.apart; y += PANE.apart) for (let x = 0; x < width - PANE.apart; x += PANE.apart) panes.push({
+		x: x + 3,
+		y: y + 2.4
+	});
+	return panes;
+}
+/** Where the houses of a picture this wide stand; `kind` is their place in HOUSES. */
+function street(wide) {
+	const list = [];
+	for (let x = -5, i = 0; x < wide; i++) {
+		const kind = i % HOUSES.length;
+		list.push({
+			x,
+			kind
+		});
+		x += (HOUSES[kind]?.width ?? 0) + 1;
+	}
+	return list;
+}
+/** The firework for a finished request, over the lit houses: a bigger one has a rocket more. */
+function firework({ id, size }, lit) {
+	const chance = dice(id % 2147483e3 + 1);
+	chance();
+	const over = Math.max(70, lit) - 34;
+	const count = size > .7 ? 3 : 2;
+	const first = chance();
+	return Array.from({ length: count }, (_, i) => ({
+		x: 18 + over * ((first + i / count + .12 * chance()) % 1),
+		y: 9 + 4 * chance(),
+		at: 220 * i,
+		color: Math.floor(chance() * 5)
+	}));
+}
+
 // src/core/films.ts
 /** The snake's waves: how long one is, and how many poses it takes to move on by as much. */
 const SNAKE_WAVE = {
@@ -11316,9 +11428,9 @@ const FILMS = {
 		}
 	},
 	flame: {
-		width: 56,
+		width: 58,
 		height: 18,
-		x: 1,
+		x: 3,
 		y: 9,
 		poses: 12,
 		parts: { fire: "own" }
@@ -11448,6 +11560,41 @@ const FILMS = {
 		poses: 1,
 		parts: { stone: "own" }
 	},
+	windows: {
+		width: 29,
+		height: 24,
+		x: 0,
+		y: 0,
+		poses: HOUSES.length * 4,
+		parts: { light: "tint" }
+	},
+	moon: {
+		width: 14,
+		height: 14,
+		x: 7,
+		y: 7,
+		poses: 1,
+		parts: { moon: "tint" }
+	},
+	burst: {
+		width: 50,
+		height: 40,
+		x: 25,
+		y: 20,
+		poses: 1,
+		parts: { sparks: "tint" }
+	},
+	monster: {
+		width: 54,
+		height: 38,
+		x: 32,
+		y: 35,
+		poses: 10,
+		parts: {
+			skin: "tint",
+			face: "own"
+		}
+	},
 	zz: {
 		width: 14,
 		height: 14,
@@ -11466,6 +11613,17 @@ const SHINE = "#ffffffb0";
 /** A picture's color: the accent while all is well, amber near the speed limit, red past it. */
 function tint(p, level) {
 	return level === "crit" ? p.crit : level === "warn" ? p.warn : p.accent;
+}
+/** Five colors for what's just pretty: lights and fireworks. */
+function party(p) {
+	const far = isLight(p) ? "#000000" : "#ffffff";
+	return [
+		p.accent,
+		p.ok,
+		mix("#a06be0", far, .25),
+		p.warn,
+		mix("#e8647f", far, .25)
+	];
 }
 /**
 * The four corners outside a rounded box. Herdr clips to rectangles, so they're
@@ -11575,8 +11733,9 @@ const upTo = (n) => Array.from({ length: n }, (_, i) => i);
 function film(s, name, spec) {
 	const f = FILMS[name];
 	const z = s.height / SIZE.band;
-	const k = z * (spec.size ?? 1);
-	const [width, height] = [f.width * k, f.height * k];
+	const width = Math.round(f.width * z * (spec.size ?? 1));
+	const k = width / f.width;
+	const height = f.height * k;
 	const last = f.poses - 1;
 	const order = spec.order ?? upTo(f.poses);
 	const sheet = (look) => div$1().relative().flex_none().w(width * f.poses).h(height).children(Object.entries(f.parts).map(([part, kind]) => {
@@ -11587,14 +11746,15 @@ function film(s, name, spec) {
 	const poses = (look) => last === 0 ? sheet(look) : h_flex().absolute().top(0).left(-last * width).w((last + f.poses) * width).h(height).child(push(look, spec.beat, width, order.map((pose) => last - pose))).child(sheet(look));
 	return div$1().id(spec.id ?? name).absolute().left(spec.x * z - f.x * k).top(spec.y * z - f.y * k).w(width).h(height).overflow_hidden().children(spec.look === void 0 ? layers(s, "look", (look) => [poses(look)]) : [poses(spec.look)]);
 }
-/** Scenery that goes by to the left: `picture` is as wide as what's to be filled, and a period more. */
-function roll(s, { id, period, beat, step }, picture) {
+/** Scenery that goes by: `picture` is as wide as what's to be filled, and a period more. */
+function roll(s, { id, period, beat, step, to = "left" }, picture) {
 	const z = s.height / SIZE.band;
 	return layers(s, id, (look) => {
 		const by = step(look);
 		if (by === 0) return [picture(look).absolute().top(0).left(0)];
 		const times = period / by;
-		return [h_flex().absolute().top(0).left(-(times - 1) * by * z).w(s.width + 2 * period * z).h(s.height).child(push(look, beat, by * z, upTo(times).toReversed())).child(picture(look).flex_none())];
+		const counts = to === "left" ? upTo(times).toReversed() : upTo(times);
+		return [h_flex().absolute().top(0).left(-(times - 1) * by * z).w(s.width + 2 * period * z).h(s.height).child(push(look, beat, by * z, counts)).child(picture(look).flex_none())];
 	});
 }
 /**
@@ -11611,6 +11771,217 @@ function shine(a, id, { at, rise, stay = 0, fall }, el) {
 		delay: at,
 		duration: rise
 	}).child(el));
+}
+
+// src/ui/looks/city.ts
+const beat$3 = [
+	80,
+	60,
+	45
+];
+/** Now and then a light goes on or off: five times as slow. */
+const blinks = [
+	400,
+	300,
+	225
+];
+/** So many blinks an evening lasts. */
+const LASTS = 4;
+/** Where the street is, px from the top. */
+const STREET = 33;
+/** The cars on it: after how many px they come again, where they are, and how far they get each time. */
+const TRAFFIC = 108;
+const LANES = [{
+	to: "left",
+	y: 33.5,
+	cars: [
+		22,
+		70,
+		81
+	]
+}, {
+	to: "right",
+	y: 34.8,
+	cars: [
+		6,
+		17,
+		61
+	]
+}];
+const DRIVES = [
+	1,
+	2,
+	4
+];
+const STARS = [
+	[31, 5],
+	[58, 11],
+	[83, 3],
+	[112, 8],
+	[139, 4],
+	[166, 13],
+	[188, 2],
+	[214, 9],
+	[243, 5],
+	[268, 12],
+	[291, 3],
+	[322, 8],
+	[347, 4],
+	[369, 12],
+	[388, 3],
+	[431, 13],
+	[457, 5],
+	[480, 9]
+];
+/** How long a rocket goes up, and how long its stars are to be seen. */
+const RISE_MS = 300;
+const step = (look) => DRIVES[look.pace];
+function city(s) {
+	const { width: w, height: h, p, state } = s;
+	const z = h / SIZE.band;
+	const wide = w / z;
+	const awake = s.energy > 0;
+	const x = wide * s.fraction;
+	const day = isLight(p);
+	const level = state.layers[state.front]?.level ?? "ok";
+	const ground = over(s.behind, p.hover);
+	const wall = mix(ground, p.foreground, day ? .3 : .17);
+	const lamp = day ? "#fff0b8" : "#ffe8aa";
+	const glow = (look) => day ? mix(lamp, "#ffffff", .35) : mix(mix(lamp, tint(p, look.level), look.level === "ok" ? .2 : .55), "#ffffff", .3);
+	const houses = street(wide).flatMap(({ x: left, kind }) => {
+		const house = HOUSES[kind];
+		return house === void 0 ? [] : [{
+			left,
+			kind,
+			house,
+			top: STREET - house.height
+		}];
+	});
+	const low = houses.findLast(({ house, left }) => house.height === 8 && left < wide - 30);
+	const moon = low === void 0 ? wide - 12 : low.left + low.house.width / 2;
+	let walls = PathBuilder.fill();
+	let panes = PathBuilder.fill();
+	let late = PathBuilder.fill();
+	for (const [i, { left, house, top }] of houses.entries()) {
+		const middle = left + house.width / 2;
+		walls = block(walls, left * z, top * z, house.width * z, house.height * z);
+		if (house.roof === "mast") walls = block(walls, (middle - .5) * z, (top - 5) * z, z, 5 * z);
+		if (house.roof === "tank") walls = block(walls, (left + 3) * z, (top - 2.4) * z, (house.width - 6) * z, 2.6 * z);
+		const at = panesOf(house);
+		for (const { x: dx, y: dy } of at) panes = block(panes, (left + dx) * z, (top + dy) * z, PANE.width * z, PANE.height * z);
+		const up = i % 5 === 1 ? at[i * 3 % at.length] : void 0;
+		if (up !== void 0) late = block(late, (left + up.x) * z, (top + up.y) * z, PANE.width * z, PANE.height * z);
+	}
+	let stars = PathBuilder.fill();
+	for (const [i, [dx, dy]] of STARS.entries()) if (dx < wide) stars = round(stars, dx * z, dy * z, (.5 + .2 * (i % 3)) * z);
+	/** The houses with their lights on: one after the other, up to the speed. */
+	const lit = (look) => houses.map(({ left, kind, house, top }, i) => {
+		const on = clamp((x - left - house.width / 2 + 14) / 28, 0, 1);
+		const evenings = Array.from({ length: LASTS * 4 }, (_, j) => kind * 4 + Math.floor((j + i * 5) / LASTS) % 4);
+		const el = div$1().id(`house${i}`).absolute().left(left * z).top(top * z).w(house.width * z).h(house.height * z).bg(mix(wall, tint(p, look.level), day ? .5 : .32)).opacity(awake ? on : 0).child(film(s, "windows", {
+			id: `windows${i}`,
+			look,
+			x: 0,
+			y: 0,
+			beat: blinks,
+			order: evenings,
+			tint: () => glow(look)
+		}));
+		return p.glide > 0 ? el.transition("opacity", { duration: 260 + 80 * (i % 4) }) : el;
+	});
+	const traffic = LANES.flatMap(({ to, y, cars }) => {
+		let path = PathBuilder.fill();
+		for (let from = 0; from < wide + TRAFFIC; from += TRAFFIC) for (const car of cars) path = block(path, (from + car) * z, y * z, 3.4 * z, 1.1 * z);
+		const lane = path.build();
+		const lights = to === "right" ? day ? alpha(p.foreground, "a6") : "#fff3c4" : p.crit;
+		return roll(s, {
+			id: `lane-${to}`,
+			period: TRAFFIC,
+			beat: beat$3,
+			step,
+			to
+		}, () => window.paint_path(lane, lights).w(w + TRAFFIC * z).h(h));
+	});
+	const colors = level === "ok" ? party(p) : [tint(p, level), mix(p.warn, "#ffffff", .25)];
+	const fires = (a) => firework(a, x).flatMap((r, i) => {
+		const color = colors[r.color % colors.length] ?? p.accent;
+		const [k, cell] = [(.55 + .45 * a.size) * (a.first ? .15 : 1), FILMS.burst];
+		const grows = {
+			delay: r.at + RISE_MS,
+			duration: 900,
+			easing: "ease-out"
+		};
+		return [
+			shine(a, `rocket${i}`, {
+				at: r.at,
+				rise: 30,
+				stay: 210,
+				fall: 60
+			}, div$1().id(`rocket${i}-${a.id}`).absolute().left((r.x - .7) * z).top((a.first ? 30 : r.y) * z).w(1.4 * z).h(5 * z).bg(mix(color, day ? "#000000" : "#ffffff", .4)).transition("top", {
+				delay: r.at,
+				duration: RISE_MS,
+				easing: "ease-out"
+			})),
+			shine(a, `burst${i}`, {
+				at: r.at + RISE_MS,
+				rise: 40,
+				stay: 160,
+				fall: 1050
+			}, div$1().id(`burst${i}-${a.id}`).absolute().left((r.x - cell.width / 2 * k) * z).top((r.y - cell.height / 2 * k + (a.first ? 0 : 4)) * z).w(cell.width * k * z).h(cell.height * k * z).transition("left", grows).transition("top", grows).transition("width", grows).transition("height", grows).child(svg(fileOf("burst", "sparks")).text_color(color).size_full())),
+			shine(a, `flash${i}`, {
+				at: r.at + RISE_MS - 20,
+				rise: 40,
+				fall: 240
+			}, painted(round(PathBuilder.fill(), r.x * z, r.y * z, 5 * z).build(), day ? alpha(color, "cc") : "#ffffffe0"))
+		];
+	});
+	const comes = level === "crit";
+	const rises = div$1().id("monster-rises").absolute().left(0).top(comes ? 0 : h + z).size_full().children(state.layers.some((look) => look?.level === "crit") ? [film(s, "monster", {
+		x: 0,
+		y: 35,
+		beat: beat$3,
+		order: Array.from({ length: 30 }, (_, i) => Math.floor(i / 3)),
+		tint: () => p.crit
+	}), ...state.accents.map((a) => shine(a, "breath", {
+		at: 80,
+		rise: 120,
+		stay: 900,
+		fall: 300
+	}, film(s, "flame", {
+		id: `breath-${a.id}`,
+		x: 13,
+		y: 8.2,
+		size: .85,
+		beat: beat$3
+	})))] : []);
+	const monster = follow(div$1().id("monster").absolute().top(0).left(clamp(x - 24, 22, wide - 24) * z).w(z).h(h).child(p.glide > 0 ? rises.transition("top", {
+		duration: 420,
+		easing: comes ? "ease-out" : "ease-in"
+	}) : rises), "left", p);
+	const pavement = (el) => el.absolute().left(0).top(STREET * z).w(w).h(h - STREET * z);
+	return band(s, [
+		...layers(s, "sky", (look) => [softly(s, "sky-lit", x * z, tint(p, look.level), "1c")]),
+		pavement(div$1()).bg(alpha(p.foreground, "1c")),
+		...layers(s, "street", (look) => [pavement(div$1()).child(softly(s, "street-lit", x * z, tint(p, look.level), "4d"))]),
+		layer(s, "traffic", awake).children(traffic),
+		pavement(div$1()).overflow_hidden().child(veil(s, x * z, "e0")),
+		painted(stars.build(), alpha(p.foreground, day ? "33" : "66")),
+		film(s, "moon", {
+			x: moon,
+			y: 9,
+			tint: () => day ? mix(p.warn, "#ffffff", .4) : lamp
+		}),
+		...state.accents.flatMap(fires),
+		painted(walls.build(), wall),
+		painted(panes.build(), alpha(day ? "#ffffff" : p.foreground, day ? "59" : "1f")),
+		layer(s, "asleep", !awake).child(painted(late.build(), lamp)).child(film(s, "zz", {
+			x: 27,
+			y: 11,
+			tint: () => p.muted
+		})),
+		upTo$1(s, "lit", (x + 16) * z, layers(s, "lights", lit)),
+		monster
+	]);
 }
 
 // src/ui/looks/hamster.ts
@@ -11680,13 +12051,7 @@ function hamster(s) {
 		};
 	}).filter((b) => b.x < wide - 2);
 	const far = isLight(p) ? "#000000" : "#ffffff";
-	const party = [
-		p.accent,
-		p.ok,
-		mix("#a06be0", far, .25),
-		p.warn,
-		mix("#e8647f", far, .25)
-	];
+	const colors = party(p);
 	let posts = PathBuilder.stroke(1.4 * z);
 	let cable = PathBuilder.stroke(.9 * z).move_to(28 * z, 5 * z).line_to(POST * z, 3 * z);
 	for (let i = 0; i <= spans; i++) {
@@ -11703,7 +12068,7 @@ function hamster(s) {
 	/** Lit up to the speed: the last ones only a little. */
 	const lit = (x) => Math.min(1, Math.max(0, (wide * s.fraction - x + 13) / 26));
 	const light = (look, i, x, y) => {
-		const color = look.level === "ok" ? party[i % party.length] ?? p.accent : tint(p, look.level);
+		const color = look.level === "ok" ? colors[i % colors.length] ?? p.accent : tint(p, look.level);
 		const flicker = look.level === "crit" ? WILD : STEADY;
 		const el = film(s, "bulb", {
 			id: `bulb${i}`,
@@ -11721,7 +12086,7 @@ function hamster(s) {
 		x: HUB.x,
 		y: HUB.y - GLASS
 	}, ...bulbs].map(({ x, y }, i) => {
-		const color = mix(party[(i + 4) % party.length] ?? p.accent, far, .45);
+		const color = mix(colors[(i + 4) % colors.length] ?? p.accent, far, .45);
 		return shine(a, `flash${i}`, {
 			at: 1e3 * (x - HUB.x) / RUNS,
 			rise: 70,
@@ -11740,7 +12105,7 @@ function hamster(s) {
 		div$1().absolute().bottom(0).left(0).w(w).h(1.4 * z).bg(alpha(p.foreground, "24")),
 		painted(cable.build(), alpha(p.foreground, "66")),
 		painted(glass.build(), alpha(p.foreground, "26")),
-		...layers(s, "lights", (look) => bulbs.map((b, i) => light(look, i, b.x, b.y))),
+		upTo$1(s, "lit", (wide * s.fraction + 26) * z, layers(s, "lights", (look) => bulbs.map((b, i) => light(look, i, b.x, b.y)))),
 		...s.state.accents.flatMap(flash),
 		painted(sockets.build(), alpha(p.foreground, "8c")),
 		layer(s, "asleep", !awake).child(film(s, "hamster-asleep", {
@@ -12560,6 +12925,7 @@ function scene(style, s) {
 		case "snake": return snake(s);
 		case "hamster": return hamster(s);
 		case "race": return race(s);
+		case "city": return city(s);
 		default: return null;
 	}
 }
