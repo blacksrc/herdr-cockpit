@@ -271,6 +271,37 @@ export function hills(s: SceneSpec, base: number, size: number, late: number): P
     .build();
 }
 
+/** Where the stars are, and every third one is as large. */
+const STARS = [
+  [31, 5],
+  [58, 11],
+  [83, 3],
+  [112, 8],
+  [139, 4],
+  [166, 13],
+  [188, 2],
+  [214, 9],
+  [243, 5],
+  [268, 12],
+  [291, 3],
+  [322, 8],
+  [347, 4],
+  [369, 12],
+  [388, 3],
+  [431, 13],
+  [457, 5],
+  [480, 9],
+] as const;
+
+/** The sky at night, over what sleeps. */
+export function stars(s: SceneSpec): NativeElement {
+  const z = s.height / SIZE.band;
+  let path = PathBuilder.fill();
+  for (const [i, [x, y]] of STARS.entries())
+    if (x * z < s.width) path = round(path, x * z, y * z, (0.5 + 0.2 * (i % 3)) * z);
+  return painted(path.build(), alpha(s.p.foreground, isLight(s.p) ? "33" : "66"));
+}
+
 /** A layer that's there while `shows`; it fades in and out, with animations off at once. */
 export function layer(s: SceneSpec, id: string, shows: boolean): NativeElement {
   const el = div()

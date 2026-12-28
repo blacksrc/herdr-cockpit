@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FILMS } from "../src/core/films.ts";
 import {
+  BOLTS,
   COLUMN_HIGH,
   EVENINGS,
   feast,
@@ -9,6 +10,8 @@ import {
   heapAt,
   HOPS,
   HOUSES,
+  lightning,
+  NODS,
   PAN,
   PANE,
   panesOf,
@@ -18,6 +21,7 @@ import {
   SPINS,
   street,
   TAILS,
+  TUMBLES,
   wag,
 } from "../src/core/looks.ts";
 
@@ -150,5 +154,40 @@ describe("the popcorn", () => {
     for (const name of ["heap", "heap-caramel", "heap-chili"] as const)
       expect(FILMS[name].poses).toBe(2 * HOPS);
     expect(FILMS.corn.poses).toBe(3 * SPINS);
+  });
+});
+
+describe("the storm", () => {
+  it("has more lightning for a bigger request, one bolt after the other", () => {
+    expect(lightning({ id: 3, size: 0.1 }, 300)).toHaveLength(1);
+    expect(lightning({ id: 3, size: 1 }, 300)).toHaveLength(3);
+    for (let id = 1; id < 40; id++) {
+      const times = lightning({ id, size: 1 }, 300).map((b) => b.at);
+      expect(times[0]).toBe(0);
+      expect(Math.min(...times.slice(1).map((at, i) => at - (times[i] ?? 0)))).toBeGreaterThan(80);
+      // The last one has gone before the request is forgotten.
+      expect(Math.max(...times) + 600).toBeLessThan(2600);
+    }
+  });
+
+  it("strikes where it rains, each time somewhere else and with another bolt", () => {
+    for (let id = 1; id < 40; id++) {
+      const bolts = lightning({ id, size: 1 }, 300);
+      for (const { x, kind } of bolts) {
+        expect(x).toBeGreaterThanOrEqual(14);
+        expect(x).toBeLessThanOrEqual(280);
+        expect(kind).toBeGreaterThanOrEqual(0);
+        expect(kind).toBeLessThan(BOLTS);
+      }
+      expect(new Set(bolts.map((b) => b.kind)).size).toBe(bolts.length);
+      expect(lightning({ id, size: 1 }, 300)).toEqual(bolts);
+    }
+    for (const { x } of lightning({ id: 1, size: 1 }, 2)) expect(x).toBeLessThanOrEqual(34);
+  });
+
+  it("has a picture for every nod, turn and bolt", () => {
+    expect(FILMS.cow.poses).toBe(2 * NODS);
+    expect(FILMS["cow-flies"].poses).toBe(TUMBLES);
+    expect(FILMS.bolt.poses).toBe(BOLTS);
   });
 });

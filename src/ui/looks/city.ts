@@ -17,6 +17,7 @@ import {
   party,
   round,
   softly,
+  stars,
   tint,
   upTo,
   veil,
@@ -40,27 +41,6 @@ const LANES = [
   { to: "right", y: 34.8, cars: [6, 17, 61] },
 ] as const;
 const DRIVES: Readonly<Record<Pace, number>> = [1, 2, 4];
-
-const STARS = [
-  [31, 5],
-  [58, 11],
-  [83, 3],
-  [112, 8],
-  [139, 4],
-  [166, 13],
-  [188, 2],
-  [214, 9],
-  [243, 5],
-  [268, 12],
-  [291, 3],
-  [322, 8],
-  [347, 4],
-  [369, 12],
-  [388, 3],
-  [431, 13],
-  [457, 5],
-  [480, 9],
-] as const;
 
 /** How long a rocket goes up, and how long its stars are to be seen. */
 const RISE_MS = 300;
@@ -109,10 +89,6 @@ export function city(s: SceneSpec): NativeElement {
     if (up !== undefined)
       late = block(late, (left + up.x) * z, (top + up.y) * z, PANE.width * z, PANE.height * z);
   }
-  let stars = PathBuilder.fill();
-  for (const [i, [dx, dy]] of STARS.entries())
-    if (dx < wide) stars = round(stars, dx * z, dy * z, (0.5 + 0.2 * (i % 3)) * z);
-
   /** The houses with their lights on: one after the other, up to the speed. */
   const lit = (look: SceneLook) =>
     houses.map(({ left, kind, house, top }, i) => {
@@ -267,7 +243,7 @@ export function city(s: SceneSpec): NativeElement {
     pavement(div())
       .overflow_hidden()
       .child(veil(s, x * z, "e0")),
-    painted(stars.build(), alpha(p.foreground, day ? "33" : "66")),
+    stars(s),
     film(s, "moon", { x: moon, y: 9, tint: () => (day ? mix(p.warn, "#ffffff", 0.4) : lamp) }),
     ...state.accents.flatMap(fires),
     painted(walls.build(), wall),

@@ -50,6 +50,7 @@ import { hamster } from "./looks/hamster.ts";
 import { popcorn } from "./looks/popcorn.ts";
 import { race } from "./looks/race.ts";
 import { snake } from "./looks/snake.ts";
+import { storm } from "./looks/storm.ts";
 import { train } from "./looks/train.ts";
 import { follow } from "./parts.ts";
 import {
@@ -812,6 +813,8 @@ export function scene(style: SpeedStyle, s: SceneSpec): NativeElement | null {
       return aquarium(s);
     case "popcorn":
       return popcorn(s);
+    case "storm":
+      return storm(s);
     default:
       return null;
   }

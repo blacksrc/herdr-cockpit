@@ -24,7 +24,8 @@ export type SpeedStyle =
   | "city"
   | "train"
   | "aquarium"
-  | "popcorn";
+  | "popcorn"
+  | "storm";
 
 export interface StyleInfo {
   id: SpeedStyle;
@@ -123,6 +124,12 @@ export const SPEED_STYLES: readonly StyleInfo[] = [
     name: "Popcorn",
     about:
       "The heap grows with your speed, and every finished request is a big pop. Near the speed limit it is caramel. Past it hot chili, and it jumps out of the pan.",
+  },
+  {
+    id: "storm",
+    name: "Storm",
+    about:
+      "It rains up to your speed, and a finished request is a flash of lightning. Past the speed limit a tornado comes, and the cow flies.",
   },
 ];
 

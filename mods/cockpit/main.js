@@ -2358,6 +2358,11 @@ const SPEED_STYLES = [
 		id: "popcorn",
 		name: "Popcorn",
 		about: "The heap grows with your speed, and every finished request is a big pop. Near the speed limit it is caramel. Past it hot chili, and it jumps out of the pan."
+	},
+	{
+		id: "storm",
+		name: "Storm",
+		about: "It rains up to your speed, and a finished request is a flash of lightning. Past the speed limit a tornado comes, and the cow flies."
 	}
 ];
 function styleInfo(style) {
@@ -2599,7 +2604,7 @@ const LOW = `${BLOCKS}████████`;
 const HIGH = `        ${BLOCKS}`;
 const FOAM = `          ${BLOCKS.slice(2)}`;
 const text$1 = (levels, blocks) => levels.map((l) => blocks.charAt(l)).join("");
-const TAU$1 = Math.PI * 2;
+const TAU$2 = Math.PI * 2;
 const gcd = (a, b) => b === 0 ? a : gcd(b, a % b);
 /** A ring of levels that rolls to the left, `by` columns every `every` frames, seen `columns` wide. */
 function roll$1(ring, by, every, columns) {
@@ -2612,7 +2617,7 @@ function roll$1(ring, by, every, columns) {
 }
 /** A ring of levels, 0 to 8, by how far round it they are. */
 function ringOf(length, height) {
-	return Array.from({ length }, (_, i) => clamp(Math.round(height(TAU$1 * i / length)), 0, 8));
+	return Array.from({ length }, (_, i) => clamp(Math.round(height(TAU$2 * i / length)), 0, 8));
 }
 /** Makes a list of frames once for each width and pace, and keeps it. */
 function kept(make) {
@@ -2661,7 +2666,7 @@ function rollingSea(columns, round, middle, height) {
 		[]
 	];
 	for (let x = 0; x < columns; x++) {
-		const u = TAU$1 * x / 51;
+		const u = TAU$2 * x / 51;
 		const [long, short, back] = [
 			u * 1.4,
 			u * 3.2 + 1.3,
@@ -2678,7 +2683,7 @@ function rollingSea(columns, round, middle, height) {
 		foam: []
 	};
 	for (let k = 0; k < round; k++) {
-		const t = TAU$1 * k / round;
+		const t = TAU$2 * k / round;
 		const [c1, s1, c2, s2] = [
 			Math.cos(t),
 			Math.sin(t),
@@ -2720,7 +2725,7 @@ const seaEnd = kept((columns, pace) => {
 	const top = seaMiddle(SEA_ENERGY[pace]) + 1.6 * (1 + 2 * SEA_ENERGY[pace]);
 	const frames = [];
 	for (let k = 0; k < round; k++) {
-		const t = TAU$1 * k / round;
+		const t = TAU$2 * k / round;
 		const high = top * (1 + .05 * Math.cos(t));
 		const at = (x) => high * lastWaveAt((x + .5 - .5 * Math.sin(t)) / columns);
 		frames.push(Array.from({ length: columns }, (_, x) => clamp(Math.round(at(x)), 0, 16)));
@@ -3062,7 +3067,7 @@ function waveTop(layer, pace) {
 function waveAt(layer, x, pace) {
 	const { under, height, length } = WAVES[layer];
 	const by = pace === "calm" ? .6 : WAVES_BY[pace];
-	const a = TAU$1 * x / length;
+	const a = TAU$2 * x / length;
 	return under * (pace === "calm" ? .6 : 1) + height * by * (Math.sin(a) + .35 * Math.sin(a / .43));
 }
 /**
@@ -11420,6 +11425,21 @@ function pops({ id, size }, long) {
 		ms: Math.round(300 + 100 * chance())
 	}));
 }
+/** So many different bolts of lightning there are. */
+const BOLTS = 5;
+/** The lightning for a finished request, up to `end`: one bolt after the other, more for a bigger one. */
+function lightning({ id, size }, end) {
+	const chance = dice(id % 2147483e3 + 1);
+	chance();
+	const count = 1 + Math.round(2 * size);
+	const first = Math.floor(5 * chance());
+	const over = Math.max(20, end - 34);
+	return Array.from({ length: count }, (_, i) => ({
+		x: 14 + over * (((first + i) % count + chance()) / count),
+		kind: (first + i) % 5,
+		at: i === 0 ? 0 : Math.round(210 * i + 120 * chance())
+	}));
+}
 
 // src/core/films.ts
 /** The snake's waves: how long one is, and how many poses it takes to move on by as much. */
@@ -11868,6 +11888,81 @@ const FILMS = {
 		poses: 8,
 		parts: { fire: "tint" }
 	},
+	clouds: {
+		width: 160 + 2,
+		height: 24,
+		x: 1,
+		y: 2,
+		poses: 1,
+		parts: {
+			shade: "tint",
+			cloud: "tint",
+			light: "own"
+		}
+	},
+	rain: {
+		width: 108,
+		height: 30,
+		x: 0,
+		y: -5,
+		poses: 10,
+		parts: { drops: "tint" }
+	},
+	bolt: {
+		width: 44,
+		height: 36,
+		x: 22,
+		y: 0,
+		poses: 5,
+		parts: {
+			glow: "tint",
+			bolt: "tint"
+		}
+	},
+	tornado: {
+		width: 76,
+		height: 36,
+		x: 38,
+		y: 0,
+		poses: 14,
+		parts: {
+			dark: "tint",
+			light: "tint",
+			streaks: "own"
+		}
+	},
+	grass: {
+		width: 144,
+		height: 8,
+		x: 0,
+		y: -28,
+		poses: 7,
+		parts: { grass: "own" }
+	},
+	cow: {
+		width: 32,
+		height: 18,
+		x: 14,
+		y: 17,
+		poses: 5 * 2,
+		parts: { cow: "own" }
+	},
+	"cow-flies": {
+		width: 34,
+		height: 34,
+		x: 17,
+		y: 17,
+		poses: 20,
+		parts: { cow: "own" }
+	},
+	"cow-asleep": {
+		width: 32,
+		height: 16,
+		x: 14,
+		y: 15,
+		poses: 1,
+		parts: { cow: "own" }
+	},
 	zz: {
 		width: 14,
 		height: 14,
@@ -11931,7 +12026,7 @@ function band(s, picture) {
 * comes at the end of it: at low speeds that's still in sight while the edge is
 * already left of the picture, so `width` can be less than nothing.
 */
-function upTo$2(s, id, width, picture) {
+function upTo$3(s, id, width, picture) {
 	const { width: w, height: h, p } = s;
 	const out = 80 * (h / SIZE.band);
 	return follow(div$1().id(id).absolute().top(0).left(-out).w(Math.max(0, out + width)).h(h).overflow_hidden().child(div$1().absolute().top(0).left(out).w(w).h(h).children([...picture])), "width", p);
@@ -11992,6 +12087,34 @@ function hills(s, base, size, late) {
 	}
 	return path.line_to((end + 6) * z, s.height).close().build();
 }
+/** Where the stars are, and every third one is as large. */
+const STARS = [
+	[31, 5],
+	[58, 11],
+	[83, 3],
+	[112, 8],
+	[139, 4],
+	[166, 13],
+	[188, 2],
+	[214, 9],
+	[243, 5],
+	[268, 12],
+	[291, 3],
+	[322, 8],
+	[347, 4],
+	[369, 12],
+	[388, 3],
+	[431, 13],
+	[457, 5],
+	[480, 9]
+];
+/** The sky at night, over what sleeps. */
+function stars$1(s) {
+	const z = s.height / SIZE.band;
+	let path = PathBuilder.fill();
+	for (const [i, [x, y]] of STARS.entries()) if (x * z < s.width) path = round$1(path, x * z, y * z, (.5 + .2 * (i % 3)) * z);
+	return painted(path.build(), alpha(s.p.foreground, isLight(s.p) ? "33" : "66"));
+}
 /** A layer that's there while `shows`; it fades in and out, with animations off at once. */
 function layer(s, id, shows) {
 	const el = div$1().id(id).absolute().top(0).left(0).size_full().opacity(shows ? 1 : 0);
@@ -12031,7 +12154,7 @@ function push(look, beat, width, counts) {
 }
 /** A part of a film, as Herdr finds it. */
 const fileOf = (name, part) => `mods/cockpit/looks/${filmFile(name, part)}`;
-const upTo$1 = (n) => Array.from({ length: n }, (_, i) => i);
+const upTo$2 = (n) => Array.from({ length: n }, (_, i) => i);
 /** One of the drawings that art/ makes, playing. */
 function film(s, name, spec) {
 	const f = FILMS[name];
@@ -12040,7 +12163,7 @@ function film(s, name, spec) {
 	const k = width / f.width;
 	const height = f.height * k;
 	const last = f.poses - 1;
-	const order = spec.order ?? upTo$1(f.poses);
+	const order = spec.order ?? upTo$2(f.poses);
 	const sheet = (look) => div$1().relative().flex_none().w(width * f.poses).h(height).children(Object.entries(f.parts).map(([part, kind]) => {
 		const file = fileOf(name, part);
 		const color = kind === "tint" ? spec.tint?.(look.level, part) : void 0;
@@ -12057,7 +12180,7 @@ function roll(s, { id, period, beat, step, to = "left" }, picture) {
 		const by = step(look);
 		if (by === 0) return [picture(look).absolute().top(0).left(0)];
 		const times = period / by;
-		const counts = to === "left" ? upTo$1(times).toReversed() : upTo$1(times);
+		const counts = to === "left" ? upTo$2(times).toReversed() : upTo$2(times);
 		return [h_flex().absolute().top(0).left(-(times - 1) * by * z).w(s.width + 2 * period * z).h(s.height).child(push(look, beat, by * z, counts)).child(picture(look).flex_none())];
 	});
 }
@@ -12125,21 +12248,21 @@ function grow(s, a, spec, { at, ms, rise = 40, stay = 160 }) {
 }
 
 // src/ui/looks/aquarium.ts
-const beat$6 = [
+const beat$7 = [
 	80,
 	60,
 	45
 ];
 /** The plants sway, and what's further away goes by, some times as slowly: so all of it moves on the same ticks. */
-const slower = (times) => [
+const slower$1 = (times) => [
 	80 * times,
 	60 * times,
 	45 * times
 ];
 const [swaying, rocky, sunny] = [
-	slower(3),
-	slower(2),
-	slower(4)
+	slower$1(3),
+	slower$1(2),
+	slower$1(4)
 ];
 /** How many px a tick the bottom goes by. */
 const SWIMS = [
@@ -12149,8 +12272,8 @@ const SWIMS = [
 ];
 /** The rays of light come again after so many px. */
 const RAYS = 64;
-const TAU = Math.PI * 2;
-const round = (count, place) => Array.from({ length: count }, (_, i) => place(TAU * i / count));
+const TAU$1 = Math.PI * 2;
+const round = (count, place) => Array.from({ length: count }, (_, i) => place(TAU$1 * i / count));
 /** How a fish swims about where it is; each one starts somewhere else on it. */
 const DRIFT = round(48, (u) => [5 * Math.sin(u), 1.6 * Math.sin(2 * u + .6)]);
 const drift = (late) => [...DRIFT.slice(late), ...DRIFT.slice(0, late)];
@@ -12158,11 +12281,11 @@ const drift = (late) => [...DRIFT.slice(late), ...DRIFT.slice(0, late)];
 const BOBS = round(40, (u) => [0, 2 * Math.sin(u)]);
 const HUNTS = round(48, (u) => [6 * Math.sin(u), 2 * Math.sin(2 * u)]);
 /** Its mouth opens and closes, and its tail goes with it. */
-const BITES = Array.from({ length: 16 }, (_, i) => Math.round(3.5 * (1 - Math.cos(TAU * i / 16))));
+const BITES = Array.from({ length: 16 }, (_, i) => Math.round(3.5 * (1 - Math.cos(TAU$1 * i / 16))));
 /** The shadow goes to and fro; its film has it first to the right, and then to the left. */
 const PROWLS = round(160, (u) => [52 * Math.sin(u), 1.5 * Math.sin(3 * u)]);
 const PROWLING = PROWLS.map((_, i) => {
-	return (Math.cos(TAU * i / PROWLS.length) >= 0 ? 0 : 4) + Math.round(1.5 * (1 - Math.cos(TAU * i / 16)));
+	return (Math.cos(TAU$1 * i / PROWLS.length) >= 0 ? 0 : 4) + Math.round(1.5 * (1 - Math.cos(TAU$1 * i / 16)));
 });
 /** How far the shark's middle is behind the speed, px, and how deep all of them are. */
 const SHARK = 62;
@@ -12205,7 +12328,7 @@ function aquarium(s) {
 	const bottom = (id, picture) => roll(s, {
 		id,
 		period: 160,
-		beat: beat$6,
+		beat: beat$7,
 		step: (look) => SWIMS[look.pace]
 	}, (look) => div$1().relative().w(w + 160 * z).h(h).children(Array.from({ length: Math.ceil((wide + 160) / 160) }, (_, i) => picture(look, i))));
 	const fishes = school(wide);
@@ -12215,7 +12338,7 @@ function aquarium(s) {
 		const y = clamp(f.y + near * (f.y > DEEP ? 14 : -14), 5, 31);
 		const el = div$1().id(`fish-at${i}`).absolute().left(f.x * z).top(y * z).w(z).h(z).opacity(awake ? clamp((x - f.x - 14) / 20, 0, 1) : 0).children(f.x + 14 > end ? [] : layers(s, "swims", (look) => [wander(s, look, {
 			places: drift(f.late),
-			beat: beat$6,
+			beat: beat$7,
 			grain: .5
 		}, film(s, "fish", {
 			id: `fish${i}`,
@@ -12223,7 +12346,7 @@ function aquarium(s) {
 			x: 0,
 			y: 0,
 			size: f.size,
-			beat: beat$6,
+			beat: beat$7,
 			order: wag(f.late).map((way) => (f.kind + (look.level === "crit" ? 5 : 0)) * 5 + way)
 		}))]));
 		return p.glide > 0 ? el.transition("opacity", asItPasses(s, f.x + 14, f.x + 34)).transition("top", {
@@ -12255,13 +12378,13 @@ function aquarium(s) {
 	});
 	const comes = div$1().id("shark-comes").absolute().top(0).left(chased ? 0 : -(x + 40) * z).size_full().children(layers(s, "chase", (look) => look.level === "crit" ? [wander(s, look, {
 		places: HUNTS,
-		beat: beat$6,
+		beat: beat$7,
 		grain: .5
 	}, film(s, "shark", {
 		look,
 		x: -62,
 		y: DEEP,
-		beat: beat$6,
+		beat: beat$7,
 		order: BITES,
 		tint: () => p.crit
 	}))] : []));
@@ -12275,13 +12398,13 @@ function aquarium(s) {
 		const color = scared ? p.warn : tint(p, look.level);
 		return [wander(s, look, {
 			places: BOBS,
-			beat: beat$6,
+			beat: beat$7,
 			grain: .5
 		}, film(s, "leader", {
 			look,
 			x: -8,
 			y: DEEP,
-			beat: beat$6,
+			beat: beat$7,
 			order: wag(0).map((way) => way + (scared ? 5 : 0)),
 			tint: (_, part) => part === "fins" ? mix(color, "#181d24", .28) : color
 		}))];
@@ -12295,13 +12418,13 @@ function aquarium(s) {
 		...goesBy("rocks", hills(s, 36, 17, 2), (look) => alpha(tint(p, look.level), "2e"), {}),
 		...layers(s, "shadow", (look) => look.level === "warn" ? [follow(div$1().id("shadow-at").absolute().top(0).left(x * .5 * z).w(z).h(h).child(wander(s, look, {
 			places: PROWLS,
-			beat: beat$6
+			beat: beat$7
 		}, film(s, "shadow", {
 			look,
 			x: 0,
 			y: 16,
 			size: .86,
-			beat: beat$6,
+			beat: beat$7,
 			order: PROWLING,
 			tint: () => day ? "#181d2466" : "#0b0e1299"
 		}))), "left", p)] : []),
@@ -12329,7 +12452,7 @@ function aquarium(s) {
 			look,
 			x: 160 * i + 73,
 			y: 25,
-			beat: beat$6,
+			beat: beat$7,
 			tint: () => alpha(air, "b0")
 		}))).children([
 			0,
@@ -12340,7 +12463,7 @@ function aquarium(s) {
 }
 
 // src/ui/looks/city.ts
-const beat$5 = [
+const beat$6 = [
 	80,
 	60,
 	45
@@ -12378,26 +12501,6 @@ const DRIVES = [
 	1,
 	2,
 	4
-];
-const STARS = [
-	[31, 5],
-	[58, 11],
-	[83, 3],
-	[112, 8],
-	[139, 4],
-	[166, 13],
-	[188, 2],
-	[214, 9],
-	[243, 5],
-	[268, 12],
-	[291, 3],
-	[322, 8],
-	[347, 4],
-	[369, 12],
-	[388, 3],
-	[431, 13],
-	[457, 5],
-	[480, 9]
 ];
 /** How long a rocket goes up, and how long its stars are to be seen. */
 const RISE_MS = 300;
@@ -12439,8 +12542,6 @@ function city(s) {
 		const up = i % 5 === 1 ? at[i * 3 % at.length] : void 0;
 		if (up !== void 0) late = block(late, (left + up.x) * z, (top + up.y) * z, PANE.width * z, PANE.height * z);
 	}
-	let stars = PathBuilder.fill();
-	for (const [i, [dx, dy]] of STARS.entries()) if (dx < wide) stars = round$1(stars, dx * z, dy * z, (.5 + .2 * (i % 3)) * z);
 	/** The houses with their lights on: one after the other, up to the speed. */
 	const lit = (look) => houses.map(({ left, kind, house, top }, i) => {
 		const on = clamp((x - left - house.width / 2 + 14) / 28, 0, 1);
@@ -12464,7 +12565,7 @@ function city(s) {
 		return roll(s, {
 			id: `lane-${to}`,
 			period: TRAFFIC,
-			beat: beat$5,
+			beat: beat$6,
 			step,
 			to
 		}, () => window.paint_path(lane, lights).w(w + TRAFFIC * z).h(h));
@@ -12514,7 +12615,7 @@ function city(s) {
 	const rises = div$1().id("monster-rises").absolute().left(0).top(comes ? 0 : h + z).size_full().children(state.layers.some((look) => look?.level === "crit") ? [film(s, "monster", {
 		x: 0,
 		y: 35,
-		beat: beat$5,
+		beat: beat$6,
 		order: Array.from({ length: 30 }, (_, i) => Math.floor(i / 3)),
 		tint: () => p.crit
 	}), ...state.accents.map((a) => shine(a, "breath", {
@@ -12527,7 +12628,7 @@ function city(s) {
 		x: 13,
 		y: 8.2,
 		size: .85,
-		beat: beat$5
+		beat: beat$6
 	})))] : []);
 	const monster = follow(div$1().id("monster").absolute().top(0).left(clamp(x - 24, 22, wide - 24) * z).w(z).h(h).child(p.glide > 0 ? rises.transition("top", {
 		duration: 420,
@@ -12540,7 +12641,7 @@ function city(s) {
 		...layers(s, "street", (look) => [pavement(div$1()).child(softly(s, "street-lit", x * z, tint(p, look.level), "4d"))]),
 		layer(s, "traffic", awake).children(traffic),
 		pavement(div$1()).overflow_hidden().child(veil(s, x * z, "e0")),
-		painted(stars.build(), alpha(p.foreground, day ? "33" : "66")),
+		stars$1(s),
 		film(s, "moon", {
 			x: moon,
 			y: 9,
@@ -12554,13 +12655,13 @@ function city(s) {
 			y: 11,
 			tint: () => p.muted
 		})),
-		upTo$2(s, "lit", (x + 16) * z, layers(s, "lights", lit)),
+		upTo$3(s, "lit", (x + 16) * z, layers(s, "lights", lit)),
 		monster
 	]);
 }
 
 // src/ui/looks/hamster.ts
-const beat$4 = [
+const beat$5 = [
 	80,
 	60,
 	45
@@ -12650,7 +12751,7 @@ function hamster(s) {
 			look,
 			x,
 			y,
-			beat: beat$4,
+			beat: beat$5,
 			order: flicker.map((_, j) => flicker[(j + i * 5) % flicker.length] ?? 0),
 			tint: () => color
 		}).opacity(awake ? lit(x) : 0);
@@ -12680,7 +12781,7 @@ function hamster(s) {
 		div$1().absolute().bottom(0).left(0).w(w).h(1.4 * z).bg(alpha(p.foreground, "24")),
 		painted(cable.build(), alpha(p.foreground, "66")),
 		painted(glass.build(), alpha(p.foreground, "26")),
-		upTo$2(s, "lit", (wide * s.fraction + 26) * z, layers(s, "lights", (look) => bulbs.map((b, i) => light(look, i, b.x, b.y)))),
+		upTo$3(s, "lit", (wide * s.fraction + 26) * z, layers(s, "lights", (look) => bulbs.map((b, i) => light(look, i, b.x, b.y)))),
 		...s.state.accents.flatMap(flash),
 		painted(sockets.build(), alpha(p.foreground, "8c")),
 		layer(s, "asleep", !awake).child(film(s, "hamster-asleep", {
@@ -12695,14 +12796,14 @@ function hamster(s) {
 		layer(s, "awake", awake).children(layers(s, "wheel", (look) => [film(s, look.level === "crit" ? "hamster-rides" : "hamster-runs", {
 			look,
 			...HUB,
-			beat: beat$4,
+			beat: beat$5,
 			tint: wheel
 		})]))
 	]);
 }
 
 // src/ui/looks/popcorn.ts
-const beat$3 = [
+const beat$4 = [
 	80,
 	60,
 	45
@@ -12723,8 +12824,8 @@ const KERNELS = 42.5;
 const FLAMES = 48;
 /** Where a flying piece starts and ends: below the bottom of the pan, where nobody sees it. */
 const BELOW = PAN + 6;
-const upTo = (n) => Array.from({ length: n }, (_, i) => i);
-const spinning = (tone, late) => upTo(8).map((i) => tone * 8 + (i + late) % 8);
+const upTo$1 = (n) => Array.from({ length: n }, (_, i) => i);
+const spinning = (tone, late) => upTo$1(8).map((i) => tone * 8 + (i + late) % 8);
 /** So far apart are the places where something pops now and then, px, and after so many ticks it all comes again. */
 const POPPERS = {
 	apart: 37,
@@ -12738,7 +12839,7 @@ const POPS = [
 ];
 /** Where a piece is, tick after tick, when it makes these flights one after the other. */
 function flying(flights, late) {
-	const places = upTo(POPPERS.round).map(() => [0, 0]);
+	const places = upTo$1(POPPERS.round).map(() => [0, 0]);
 	for (const [n, { aside, high, ticks }] of flights.entries()) {
 		const start = late + Math.round(POPPERS.round * n / flights.length);
 		for (let i = 1; i < ticks; i++) {
@@ -12798,28 +12899,28 @@ function popcorn(s) {
 			look,
 			x: 0,
 			y: 0,
-			beat: beat$3,
-			order: upTo(10).map((n) => i % 2 * 10 + (n + 3 * i) % 10)
+			beat: beat$4,
+			order: upTo$1(10).map((n) => i % 2 * 10 + (n + 3 * i) % 10)
 		})])), "top", p);
 	};
 	const piece = (look, id, at, late, flights) => wander(s, look, {
 		places: flying(flights, late),
-		beat: beat$3,
+		beat: beat$4,
 		grain: .5
 	}, film(s, "corn", {
 		id,
 		look,
 		x: at,
 		y: BELOW,
-		beat: beat$3,
+		beat: beat$4,
 		order: spinning(heapOf(look.level).tone, late)
 	}));
 	const poppers = (look) => {
 		const hot = look.level === "crit";
-		return [...upTo(Math.max(0, Math.floor((long + 8) / POPPERS.apart))).map((k) => {
+		return [...upTo$1(Math.max(0, Math.floor((long + 8) / POPPERS.apart))).map((k) => {
 			const behind = 22 + POPPERS.apart * k;
 			const room = PAN - heapAt(behind, s.energy) - 11;
-			const flights = upTo(hot ? 4 : POPS[look.pace]).map((n) => ({
+			const flights = upTo$1(hot ? 4 : POPS[look.pace]).map((n) => ({
 				aside: [
 					11,
 					-8,
@@ -12830,7 +12931,7 @@ function popcorn(s) {
 				ticks: 12
 			}));
 			return piece(look, `popper${k}`, -behind, 17 * k, flights);
-		}), ...upTo(JUMPERS[look.level]).map((k) => piece(look, `jumper${k}`, -12, 7 + 21 * k, [...JUMPS[look.level] ?? []]))];
+		}), ...upTo$1(JUMPERS[look.level]).map((k) => piece(look, `jumper${k}`, -12, 7 + 21 * k, [...JUMPS[look.level] ?? []]))];
 	};
 	const burst = (look, a) => pops(a, wide * a.fraction).map((o, i) => div$1().id(`aside${i}-${a.id}`).absolute().top(BELOW * z).left((-o.behind + (a.first ? 0 : o.aside)) * z).w(z).h(z).transition("left", {
 		delay: o.at,
@@ -12846,7 +12947,7 @@ function popcorn(s) {
 		look,
 		x: 0,
 		y: 0,
-		beat: beat$3,
+		beat: beat$4,
 		order: spinning(heapOf(look.level).tone, i)
 	}))));
 	const heap = follow(div$1().id("heap").absolute().top(0).left(x * z).w(z).h(h).children(layers(s, "poppers", poppers)).children(layers(s, "pops", (look) => state.accents.flatMap((a) => burst(look, a)))).child(state.accents.reduce((inner, a) => leap(a, "heap", {
@@ -12854,15 +12955,15 @@ function popcorn(s) {
 		out: 110,
 		back: 170,
 		top: -2.5 * a.size * z
-	}, inner), div$1().absolute().top(0).left(0).size_full().children(upTo(Math.max(0, Math.ceil(long / 17) + 1)).map(column)))), "left", p);
-	const kernels = (look) => upTo(Math.ceil(wide / KERNELS)).map((i) => {
+	}, inner), div$1().absolute().top(0).left(0).size_full().children(upTo$1(Math.max(0, Math.ceil(long / 17) + 1)).map(column)))), "left", p);
+	const kernels = (look) => upTo$1(Math.ceil(wide / KERNELS)).map((i) => {
 		const hot = awake && Math.abs(KERNELS * (i + .5) - x) < 38;
 		return film(s, "kernels", {
 			id: `kernels${i}`,
 			look,
 			x: KERNELS * i,
 			y: PAN,
-			beat: beat$3,
+			beat: beat$4,
 			order: hot ? [
 				1,
 				2,
@@ -12876,12 +12977,12 @@ function popcorn(s) {
 	const line = (el, top, high) => el.absolute().left(0).top(top * z).w(w).h(high * z);
 	return band(s, [
 		...layers(s, "glow", (look) => [softly(s, "glow-lit", (x + 10) * z, tint(p, look.level), isLight(p) ? "1c" : "20")]),
-		layer(s, "fire", awake).children(layers(s, "burner", (look) => upTo(Math.ceil(wide / FLAMES)).map((i) => film(s, "burner", {
+		layer(s, "fire", awake).children(layers(s, "burner", (look) => upTo$1(Math.ceil(wide / FLAMES)).map((i) => film(s, "burner", {
 			id: `burner${i}`,
 			look,
 			x: FLAMES * i,
 			y: SIZE.band,
-			beat: beat$3,
+			beat: beat$4,
 			tint: (level) => tint(p, level)
 		})))),
 		line(div$1(), PAN + 1.8, SIZE.band - PAN - 1.8).overflow_hidden().child(veil(s, x * z, "ff")),
@@ -12901,7 +13002,7 @@ function popcorn(s) {
 }
 
 // src/ui/looks/race.ts
-const beat$2 = [
+const beat$3 = [
 	80,
 	60,
 	45
@@ -12992,7 +13093,7 @@ function race(s) {
 	const scenery = (id, path, strength, speed) => roll(s, {
 		id,
 		period: 240,
-		beat: beat$2,
+		beat: beat$3,
 		step: (look) => wayOf(look)[speed]
 	}, (look) => window.paint_path(path, alpha(tint(p, look.level), strength)).w(w + 240 * z).h(h));
 	const stone = (a) => shine(a, "stone", {
@@ -13038,7 +13139,7 @@ function race(s) {
 			look,
 			x: -tail,
 			y: GHILLS,
-			beat: beat$2,
+			beat: beat$3,
 			tint: () => cloud
 		});
 		return dust > 0 ? [el.opacity(dust)] : [];
@@ -13054,7 +13155,7 @@ function race(s) {
 		look,
 		x: 0,
 		y: GHILLS,
-		beat: beat$2,
+		beat: beat$3,
 		tint: (level) => tint(p, level)
 	})])))).children(p.glide > 0 ? smoke : []), "left", p);
 	const line = (id, el) => div$1().id(id).absolute().left(0).top(GHILLS * z).w(w).h(h - GHILLS * z).child(el);
@@ -13078,7 +13179,7 @@ function race(s) {
 }
 
 // src/ui/looks/snake.ts
-const beat$1 = [
+const beat$2 = [
 	80,
 	60,
 	45
@@ -13112,7 +13213,7 @@ const TONGUE$1 = [
 	2,
 	1
 ];
-const EATS = [3];
+const EATS$1 = [3];
 /** An apple flies in, and then a lump goes all the way down. */
 const APPLE_MS = 320;
 const DOWN_MS = 1900;
@@ -13135,7 +13236,7 @@ function snake(s) {
 		look,
 		x,
 		y: 18,
-		beat: beat$1,
+		beat: beat$2,
 		order: Array.from({ length: 10 }, (_, i) => (i + 12 - late) % 10),
 		tint: () => near ? light : dark
 	});
@@ -13157,7 +13258,7 @@ function snake(s) {
 		id: `bite-${a.id}`,
 		x: 0,
 		y: MIDDLE,
-		order: EATS,
+		order: EATS$1,
 		tint: skin
 	}).opacity(a.first ? 1 : 0).transition("opacity", {
 		delay: 380,
@@ -13178,32 +13279,32 @@ function snake(s) {
 	const ahead = div$1().absolute().top(0).left(14 * z).w(w).h(h).overflow_hidden().children(roll(s, {
 		id: "dots",
 		period: DOTS,
-		beat: beat$1,
+		beat: beat$2,
 		step: () => LONG / SNAKE_WAVE.poses
 	}, () => window.paint_path(dots.build(), alpha(p.foreground, "4d")).w(w + DOTS * z).h(h))).child(div$1().absolute().top(0).left(0).w(DOTS * z).h(h).child(fade(over(s.behind, p.hover), "ff", "00")));
 	const body = follow(div$1().id("snake").absolute().top(0).left(head * z).w(z).h(h).child(ahead).children(whenDragon("far-wing", (look) => [wing(look, "far", -28, 2, false)])).children(back.map((x) => film(s, "snake-body", {
 		id: `body${x}`,
 		x,
 		y: 0,
-		beat: beat$1,
+		beat: beat$2,
 		tint: skin
 	}))).child(film(s, "snake-neck", {
 		x: 0,
 		y: 0,
-		beat: beat$1,
+		beat: beat$2,
 		tint: skin
 	})).children(whenDragon("spikes", (look) => [...back.map((x) => film(s, "dragon-back", {
 		id: `back${x}`,
 		look,
 		x,
 		y: 0,
-		beat: beat$1,
+		beat: beat$2,
 		tint: () => dark
 	})), film(s, "dragon-neck", {
 		look,
 		x: 0,
 		y: 0,
-		beat: beat$1,
+		beat: beat$2,
 		tint: () => dark
 	})])).children(state.accents.flatMap(meal)).children(whenDragon("dragon", (look) => [
 		wing(look, "near", -35, 0, true),
@@ -13211,7 +13312,7 @@ function snake(s) {
 			look,
 			x: 10,
 			y: 22,
-			beat: beat$1
+			beat: beat$2
 		}),
 		film(s, "dragon-horns", {
 			look,
@@ -13222,7 +13323,7 @@ function snake(s) {
 	])).child(film(s, "snake-head", {
 		x: 0,
 		y: MIDDLE,
-		beat: beat$1,
+		beat: beat$2,
 		order: TONGUE$1,
 		tint: skin
 	})).children(state.accents.flatMap(bite)), "left", p);
@@ -13235,6 +13336,214 @@ function snake(s) {
 		y: 17,
 		tint: () => p.muted
 	})), layer(s, "awake", awake).child(body)]);
+}
+
+// src/ui/looks/storm.ts
+const beat$1 = [
+	80,
+	60,
+	45
+];
+const slower = (times) => [
+	80 * times,
+	60 * times,
+	45 * times
+];
+const [calm, windy] = [slower(2), slower(3)];
+/** How many times the rain falls at once: the more of it, the denser. */
+const RAINS = [
+	1,
+	2,
+	3
+];
+const TAU = Math.PI * 2;
+const upTo = (n) => Array.from({ length: n }, (_, i) => i);
+const times = (n, ...poses) => upTo(n).flatMap(() => poses);
+/** Where the cow stands: so far from the right end, px, and so far down. */
+const STANDS = 30;
+const GROUND = 34;
+/** It swings its tail twice now and then. */
+const EATS = [
+	...times(6, 4, 4, 4, 3),
+	2,
+	1,
+	...times(22, 0),
+	1,
+	2,
+	3,
+	...times(5, 4, 4, 3, 4)
+].map((nod, i) => nod * 2 + ([
+	0,
+	1,
+	4,
+	5
+].includes(i % 24) ? 1 : 0));
+/** How far the tornado is behind the speed, and how it sways. */
+const TORNADO = 40;
+const SWAYS = upTo(96).map((i) => [8 * Math.sin(TAU * i / 96), 0]);
+/** Once round it, in so many ticks; half of the way the cow is in front of it, and the other half behind. */
+const ROUND = 2 * 20;
+const FLIES = upTo(ROUND).map((i) => Math.floor(i / 2));
+/** Below the picture. */
+const HIDDEN = 44;
+const flight$1 = (front) => upTo(ROUND).map((i) => {
+	const a = TAU * i / ROUND;
+	const here = front ? i < 20 : i >= 20;
+	return [40 * Math.cos(a), here ? 6 * Math.sin(a) : HIDDEN];
+});
+const [IN_FRONT, BEHIND] = [flight$1(true), flight$1(false)];
+function storm(s) {
+	const { width: w, height: h, p, state } = s;
+	const z = h / SIZE.band;
+	const wide = w / z;
+	const awake = s.energy > 0;
+	const x = awake ? wide * s.fraction : 0;
+	const day = isLight(p);
+	const now = state.layers[state.front] ?? null;
+	const mood = now?.level ?? "ok";
+	const comes = mood === "crit";
+	/** The middle of the tornado. */
+	const eye = clamp(x - TORNADO, 26, wide - 26);
+	const cover = (one) => upTo(Math.ceil(wide / one) + 1);
+	const grey = (level) => mix("#9eacc0", tint(p, level), .3);
+	const clouds = (id, back) => roll(s, {
+		id,
+		period: 160,
+		beat: back ? calm : beat$1,
+		step: () => 1
+	}, (look) => div$1().relative().w(w + 160 * z).h(h).children(cover(160).map((i) => film(s, "clouds", {
+		id: `${id}${i}`,
+		look,
+		x: 160 * i,
+		y: back ? -3.4 : 0,
+		tint: (level, part) => {
+			const color = grey(level);
+			return mix(color, day && back ? "#ffffff" : "#181d24", (part === "shade" ? .34 : 0) + (back ? .22 : 0));
+		}
+	}))));
+	const rain = (look) => upTo(RAINS[look.pace]).flatMap((k) => cover(108).map((i) => film(s, "rain", {
+		id: `rain${k}-${i}`,
+		look,
+		x: 108 * i - 37 * k,
+		y: 0,
+		beat: beat$1,
+		order: upTo(10).map((n) => (n + 3 * k) % 10),
+		tint: (level) => mix(tint(p, level), "#ffffff", day ? 0 : .25)
+	})));
+	const pale = mood === "crit" ? "#ffd6cc" : mood === "warn" ? "#ffe8aa" : "#e9f0fa";
+	const bolts = (a) => lightning(a, wide * a.fraction).flatMap((b, i) => {
+		const bolt = (id) => film(s, "bolt", {
+			id: `bolt${i}-${id}-${a.id}`,
+			x: b.x,
+			y: 0,
+			order: [b.kind],
+			...now === null ? {} : { look: now },
+			tint: (level, part) => part === "glow" || day ? tint(p, level) : pale
+		});
+		return [shine(a, `bolt${i}`, {
+			at: b.at,
+			rise: 1,
+			stay: 90,
+			fall: 40
+		}, bolt("first")), shine(a, `again${i}`, {
+			at: b.at + 150,
+			rise: 20,
+			stay: 40,
+			fall: 260
+		}, bolt("again"))];
+	});
+	const flashes = (a) => {
+		const lit = () => div$1().absolute().top(0).left(0).w((wide * a.fraction + 40) * z).h(h).child(fade(day ? tint(p, mood) : "#ffffff", day ? "50" : a.size > .5 ? "66" : "48", "00", .4));
+		return [shine(a, "flash", {
+			at: 0,
+			rise: 1,
+			stay: 60,
+			fall: 70
+		}, lit()), shine(a, "flash-again", {
+			at: 150,
+			rise: 20,
+			stay: 20,
+			fall: 300
+		}, lit())];
+	};
+	const down = div$1().id("tornado-comes").absolute().left(0).top(comes ? 0 : -(h + z)).size_full().children(layers(s, "twister", (look) => look.level === "crit" ? [wander(s, look, {
+		places: SWAYS,
+		beat: beat$1,
+		grain: .5
+	}, film(s, "tornado", {
+		look,
+		x: 0,
+		y: 0,
+		beat: beat$1,
+		tint: (_, part) => part === "light" ? mix(p.crit, "#ffffff", .2) : mix(p.crit, "#181d24", .34)
+	}))] : []));
+	const tornado = follow(div$1().id("tornado").absolute().top(0).left(eye * z).w(z).h(h).child(p.glide > 0 ? down.transition("top", {
+		duration: 700,
+		easing: comes ? "ease-out" : "ease-in"
+	}) : down), "left", p);
+	const cow = (front) => {
+		const el = div$1().id(front ? "cow-front" : "cow-back").absolute().left((comes ? eye : wide - STANDS) * z).top((comes ? 26.5 : GROUND) * z).w(z).h(z).children(layers(s, "cow", (look) => look.level === "crit" ? [wander(s, look, {
+			places: front ? IN_FRONT : BEHIND,
+			beat: beat$1,
+			grain: .5
+		}, film(s, "cow-flies", {
+			look,
+			x: 0,
+			y: -7.5,
+			size: front ? 1 : .86,
+			beat: beat$1,
+			order: FLIES
+		}))] : front ? [film(s, "cow", {
+			look,
+			x: 0,
+			y: 0,
+			beat: calm,
+			order: EATS
+		})] : []));
+		return p.glide > 0 ? follow(el.transition("top", {
+			duration: 800,
+			easing: "ease-out"
+		}), "left", p) : el;
+	};
+	return band(s, [
+		layer(s, "raining", awake).children(clouds("clouds-back", true)).children(layers(s, "rain", rain)).children(state.accents.flatMap(bolts)).children(clouds("clouds", false)),
+		veil(s, (awake ? x + 16 : 0) * z, "ff"),
+		...layers(s, "sky", (look) => [softly(s, "storm-lit", (awake ? x + 20 : 0) * z, tint(p, look.level), day ? "1c" : "20")]),
+		...state.accents.flatMap(flashes),
+		layer(s, "asleep", !awake).child(stars$1(s)).child(film(s, "moon", {
+			x: 30,
+			y: 12,
+			tint: () => day ? mix(p.warn, "#ffffff", .4) : "#ffe8aa"
+		})).child(film(s, "cow-asleep", {
+			x: wide - STANDS,
+			y: GROUND
+		})).child(film(s, "zz", {
+			x: wide - 15,
+			y: 19,
+			tint: () => p.muted
+		})),
+		...layers(s, "meadow", (look) => cover(144).map((i) => film(s, "grass", {
+			id: `grass${i}`,
+			look,
+			x: 144 * i,
+			y: 0,
+			beat: windy,
+			order: look.moves ? [
+				1,
+				2,
+				3,
+				4,
+				5,
+				6
+			] : [0]
+		}))),
+		...layers(s, "wet", (look) => [div$1().absolute().left(0).top(33.8 * z).w(w).h(2.2 * z).child(softly(s, "wet-lit", (awake ? x + 6 : 0) * z, tint(p, look.level), "b0"))]),
+		layer(s, "awake", awake).children([
+			cow(false),
+			tornado,
+			cow(true)
+		])
+	]);
 }
 
 // src/ui/looks/train.ts
@@ -13460,7 +13769,7 @@ function tide(s) {
 	return band(s, [
 		blocks(lowSea(columns), 66, front?.moves ?? false, alpha(p.accent, "33"), h - g.line, g),
 		...state.accents.map(big),
-		upTo$2(s, "tide-lit", crest * g.cell, [sea("tide-sea", (at) => seaFrames(columns, at))]),
+		upTo$3(s, "tide-lit", crest * g.cell, [sea("tide-sea", (at) => seaFrames(columns, at))]),
 		follow(div$1().id("tide-last").absolute().top(0).left(from * g.cell).w(long * g.cell).h(h).child(sea("tide-end", (at) => seaEnd(long, at))), "left", p)
 	]);
 }
@@ -13657,7 +13966,7 @@ function fire(s) {
 		0,
 		1,
 		2
-	].map((row) => follow(div$1().id(`fire-${row}`).absolute().left(0).top(h * rowSink(row, s.energy, pace)).w(w).h(h).child(upTo$2(s, "fire-lit", (end + (lastFlames(row, pace)[0]?.x ?? 0)) * z, burning(row, (at) => flames(row, reach, at)))).child(follow(div$1().id("fire-end").absolute().top(0).left((end - LAST.from) * z).w(LAST.width * z).h(h).children(burning(row, (at) => lastFlames(row, at), LAST.from)), "left", p)), "top", p));
+	].map((row) => follow(div$1().id(`fire-${row}`).absolute().left(0).top(h * rowSink(row, s.energy, pace)).w(w).h(h).child(upTo$3(s, "fire-lit", (end + (lastFlames(row, pace)[0]?.x ?? 0)) * z, burning(row, (at) => flames(row, reach, at)))).child(follow(div$1().id("fire-end").absolute().top(0).left((end - LAST.from) * z).w(LAST.width * z).h(h).children(burning(row, (at) => lastFlames(row, at), LAST.from)), "left", p)), "top", p));
 	return band(s, [
 		painted(burner(w, h, z), alpha(p.foreground, "22")),
 		...state.accents.flatMap((a) => Array.from({ length: sparksOf(a.size) }, (_, i) => spark(a, i))),
@@ -13693,7 +14002,7 @@ function equalizer(s) {
 	const last = under.at(-1);
 	return band(s, [
 		painted(rest.build(), alpha(p.foreground, "2e")),
-		upTo$2(s, "eq-lit", last === void 0 ? 0 : Math.ceil(last.x + last.width), layers(s, "eq-layer", lit)),
+		upTo$3(s, "eq-lit", last === void 0 ? 0 : Math.ceil(last.x + last.width), layers(s, "eq-layer", lit)),
 		div$1().id("eq-jump").absolute().left(0).top(rises ? .6 * (1 - hit.size) * h : h).size_full().transition("top", {
 			duration: rises ? 150 : 650,
 			easing: rises ? "ease-out" : "ease-in"
@@ -13819,7 +14128,7 @@ function waves(s) {
 	];
 	/** The sea with its middle at this height, which it glides to. */
 	const sea = (id, stand, picture) => follow(div$1().id(id).absolute().left(0).top(h * (1 - stand) - top).w(w).h(depth).children([...picture]), "top", p);
-	return band(s, [sea("waves-calm", .22, WAVE_LAYERS.map((i) => layer(i, "calm", moves, alpha(p.accent, calm[i])))), ...WAVE_LAYERS.flatMap((i) => [upTo$2(s, `waves-lit-${i}`, end.crest - 6 * i * z, [sea("waves-sea", seaStand(s.energy), [...state.accents.map((a) => swell(a, i)), ...layers(s, "waves-layer", (look) => [layer(i, look.pace, look.moves, colorOf(i, look.level))])])]), last(i)])]);
+	return band(s, [sea("waves-calm", .22, WAVE_LAYERS.map((i) => layer(i, "calm", moves, alpha(p.accent, calm[i])))), ...WAVE_LAYERS.flatMap((i) => [upTo$3(s, `waves-lit-${i}`, end.crest - 6 * i * z, [sea("waves-sea", seaStand(s.energy), [...state.accents.map((a) => swell(a, i)), ...layers(s, "waves-layer", (look) => [layer(i, look.pace, look.moves, colorOf(i, look.level))])])]), last(i)])]);
 }
 function heartbeat(s) {
 	const { width: w, height: h, p, state } = s;
@@ -13864,6 +14173,7 @@ function scene(style, s) {
 		case "train": return train(s);
 		case "aquarium": return aquarium(s);
 		case "popcorn": return popcorn(s);
+		case "storm": return storm(s);
 		default: return null;
 	}
 }

@@ -2,15 +2,21 @@
 // and `pnpm build` writes them to mods/cockpit/looks/, src/ui/films.ts plays them.
 
 import {
+  BOLTS,
+  CLOUDS,
   COLUMN,
   COLUMN_HIGH,
   EVENINGS,
   FISH_KINDS,
   HOPS,
   HOUSES,
+  MEADOW,
+  NODS,
+  RAIN,
   REEF,
   SPINS,
   TAILS,
+  TUMBLES,
 } from "./looks.ts";
 
 /** Poses side by side in one drawing. Lengths are px in a picture 36 px high. */
@@ -209,6 +215,30 @@ export const FILMS = {
   "corn-asleep": { width: 18, height: 17, x: 9, y: 9, poses: 1, parts: { corn: "own" } },
   kernels: { width: 46, height: 11, x: 2, y: 10, poses: 7, parts: { corn: "own" } },
   burner: { width: 48, height: 6, x: 0, y: 6, poses: 8, parts: { fire: "tint" } },
+  // The Storm look's sky, a round of the clouds and of the rain, and what's on the ground.
+  clouds: {
+    width: CLOUDS + 2,
+    height: 24,
+    x: 1,
+    y: 2,
+    poses: 1,
+    parts: { shade: "tint", cloud: "tint", light: "own" },
+  },
+  rain: { width: RAIN, height: 30, x: 0, y: -5, poses: 10, parts: { drops: "tint" } },
+  bolt: { width: 44, height: 36, x: 22, y: 0, poses: BOLTS, parts: { glow: "tint", bolt: "tint" } },
+  tornado: {
+    width: 76,
+    height: 36,
+    x: 38,
+    y: 0,
+    poses: 14,
+    parts: { dark: "tint", light: "tint", streaks: "own" },
+  },
+  // A calm one, and then the wind goes through it.
+  grass: { width: MEADOW, height: 8, x: 0, y: -28, poses: 7, parts: { grass: "own" } },
+  cow: { width: 32, height: 18, x: 14, y: 17, poses: NODS * 2, parts: { cow: "own" } },
+  "cow-flies": { width: 34, height: 34, x: 17, y: 17, poses: TUMBLES, parts: { cow: "own" } },
+  "cow-asleep": { width: 32, height: 16, x: 14, y: 15, poses: 1, parts: { cow: "own" } },
   zz: { width: 14, height: 14, x: 1, y: 12, poses: 1, parts: { letters: "tint" } },
 } as const satisfies Record<string, Film>;
 

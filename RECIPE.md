@@ -138,6 +138,10 @@ item.
       heap of popcorn, higher at more speed, and now and then a piece pops out; for a request
       many do. Near the limit it's caramel, and past it hot chili, that jumps out ahead of the
       heap. With nobody at work the pan is cold, and a piece of popcorn sleeps in it;
+    - Storm: rain up to the speed, denser and denser, out of clouds that go by with the wind,
+      on a meadow with a cow that eats and looks up. A request is lightning, up to three bolts.
+      Past the limit a tornado comes down at the speed, and the cow flies round it. With nobody
+      at work it's a clear night, and the cow sleeps;
     - Bar: a plain 10px tape.
 
     The motion has three paces (it's faster from 40% and from 85% of the limit), and stops 8

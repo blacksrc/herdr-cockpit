@@ -160,13 +160,13 @@ describe("requestSize", () => {
 
 describe("passing", () => {
   const response = 2400;
+  /** How much of the way a spring has done after so long. */
+  const share = (ms: number): number => {
+    const a = (2 * Math.PI * ms) / response;
+    return 1 - (1 + a) * Math.exp(-a);
+  };
 
   it("tells when a glide is between two places, as its spring moves", () => {
-    /** How much of the way is done after so long. */
-    const share = (ms: number) => {
-      const a = (2 * Math.PI * ms) / response;
-      return 1 - (1 + a) * Math.exp(-a);
-    };
     for (const [from, to] of [
       [0, 400],
       [300, 80],

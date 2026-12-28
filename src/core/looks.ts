@@ -182,3 +182,37 @@ export function pops({ id, size }: Pick<Accent, "id" | "size">, long: number): P
     ms: Math.round(300 + 100 * chance()),
   }));
 }
+
+// ---- Storm ------------------------------------------------------------------
+
+/** After how many px the clouds come again, the rain, and the grass. */
+export const CLOUDS = 160;
+export const RAIN = 108;
+export const MEADOW = 144;
+/** So many different bolts of lightning there are. */
+export const BOLTS = 5;
+/** The cow's head goes down to the grass in so many steps, and its tail is in one of two places. */
+export const NODS = 5;
+/** So many pictures turn it once in the air. */
+export const TUMBLES = 20;
+
+/** A bolt of lightning: where it comes down, which one it is, and when, ms. */
+export interface Bolt {
+  x: number;
+  kind: number;
+  at: number;
+}
+
+/** The lightning for a finished request, up to `end`: one bolt after the other, more for a bigger one. */
+export function lightning({ id, size }: Pick<Accent, "id" | "size">, end: number): Bolt[] {
+  const chance = dice((id % 2_147_483_000) + 1);
+  chance();
+  const count = 1 + Math.round(2 * size);
+  const first = Math.floor(BOLTS * chance());
+  const over = Math.max(20, end - 34);
+  return Array.from({ length: count }, (_, i) => ({
+    x: 14 + over * ((((first + i) % count) + chance()) / count),
+    kind: (first + i) % BOLTS,
+    at: i === 0 ? 0 : Math.round(210 * i + 120 * chance()),
+  }));
+}

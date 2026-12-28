@@ -11,6 +11,7 @@ import { HAMSTER } from "./hamster.ts";
 import { POPCORN } from "./popcorn.ts";
 import { RACE } from "./race.ts";
 import { SNAKE } from "./snake.ts";
+import { STORM } from "./storm.ts";
 import { TRAIN } from "./train.ts";
 
 const DRAWINGS: Drawings = {
@@ -21,6 +22,7 @@ const DRAWINGS: Drawings = {
   ...TRAIN,
   ...AQUARIUM,
   ...POPCORN,
+  ...STORM,
 };
 
 const out = fileURLToPath(new URL("../mods/cockpit/looks/", import.meta.url));
