@@ -5,3 +5,5 @@ coverage/
 # Written by herdr-app when it loads or checks a mod folder
 mods/*/gpui-kit.d.ts
 mods/*/jsconfig.json
+# The web demo, built
+web/out/

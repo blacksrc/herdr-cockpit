@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Cockpit for Herdr: try it in your browser</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Try Cockpit in your browser: a speed tape, fuel gauges and warning lights for your Claude Code agents, in Herdr's status bar."
+    />
+    <link rel="canonical" href="https://blacksrc.github.io/herdr-cockpit/" />
+    <meta property="og:title" content="Cockpit for Herdr: try it in your browser" />
+    <meta
+      property="og:description"
+      content="A speed tape, fuel gauges and warning lights for your Claude Code agents, in Herdr's status bar."
+    />
+    <meta property="og:url" content="https://blacksrc.github.io/herdr-cockpit/" />
+    <meta property="og:image" content="https://blacksrc.github.io/herdr-cockpit/preview.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="icon.svg" />
+    <link rel="stylesheet" href="page.css" />
+  </head>
+  <body>
+    <header class="wide">
+      <h1>Cockpit for Herdr</h1>
+      <p>
+        How fast your Claude Code agents use up your limit, and when it runs dry. Click around: this
+        is the real thing, with made-up numbers.
+      </p>
+      <nav>
+        <a class="button" href="https://github.com/blacksrc/herdr-cockpit">GitHub</a
+        ><a class="button main" href="#install">Install</a>
+      </nav>
+    </header>
+
+    <main class="wide">
+      <div
+        id="stage"
+        role="group"
+        aria-label="A drawing of Herdr's window with Cockpit in it, to click around in"
+      >
+        <div id="screen">
+          <div id="side">
+            <div class="find">
+              <svg class="i" viewBox="0 0 16 16">
+                <circle cx="7" cy="7" r="4.2" />
+                <path d="m10.2 10.2 3 3" /></svg
+              >Search or run
+            </div>
+            <h2>Spaces</h2>
+            <ul>
+              <li class="on">
+                <i style="margin: 0; border-radius: 3px; background: var(--ansi6)"></i>shop-api
+              </li>
+              <li>
+                <i style="margin: 0; border-radius: 3px; background: var(--ansi3)"></i>website
+              </li>
+            </ul>
+            <div class="gap"></div>
+            <h2>Agents 5</h2>
+            <ul id="crew"></ul>
+          </div>
+          <div id="tabs">
+            <div class="on">api-refactor <i class="busy"></i></div>
+            <div>test-runner <i class="needs"></i></div>
+            <div>db-migrations</div>
+            <div class="right">
+              <svg class="i" viewBox="0 0 16 16"><path d="M4 2h5l3 3v9H4zM9 2v3h3" /></svg>Files
+            </div>
+            <div>
+              <svg class="i" viewBox="0 0 16 16">
+                <circle cx="4" cy="4" r="1.6" />
+                <circle cx="12" cy="12" r="1.6" />
+                <path d="M4 6v4a2 2 0 0 0 2 2h4" /></svg
+              >Changes
+            </div>
+          </div>
+          <div id="sheet">
+            <p>api-refactor <span>~/shop-api</span></p>
+            <div id="term"></div>
+          </div>
+          <div id="bar"><div id="strip"></div></div>
+          <div id="tip" hidden></div>
+        </div>
+      </div>
+
+      <div id="controls">
+        <div class="row grow">
+          <span class="what" id="pace-name">Your agents' speed</span>
+          <div class="chips"><button id="drift" aria-pressed="true">Up and down</button></div>
+          <input
+            id="pace"
+            type="range"
+            min="0"
+            max="22000"
+            step="100"
+            aria-labelledby="pace-name"
+          /><output id="pace-now" for="pace"></output>
+        </div>
+        <div class="row">
+          <span class="what">Herdr's theme</span>
+          <div class="chips" id="themes"></div>
+        </div>
+      </div>
+    </main>
+
+    <section id="install">
+      <div class="wide">
+        <h2>Install it</h2>
+        <p>%NEEDS%</p>
+        <div class="code">
+          <pre id="command">%COMMAND%</pre>
+          <button class="button" id="copy">Copy</button>
+        </div>
+      </div>
+    </section>
+    <footer class="wide">
+      Herdr's window around it is a drawing. Cockpit inside it runs from the same code as the mod
+      (version %VERSION%); agents and numbers are made up, and nothing leaves your browser.
+    </footer>
+    <noscript><p class="wide">The demo needs JavaScript.</p></noscript>
+    <script defer src="demo.js"></script>
+  </body>
+</html>

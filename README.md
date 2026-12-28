@@ -240,7 +240,8 @@ pnpm verify                       # lint, format, typecheck, test, build
 
 `herdr-app do cockpit.demo` switches to sample data (that's `preview.png`, `dates.png` and `co2.png`).
 `cockpit.claude`, `cockpit.network`, `cockpit.dates`, `cockpit.co2` and `cockpit.speedtest`
-open the panel on a page.
+open the panel on a page. The same code runs in a browser, with made-up numbers: see
+[web/README.md](web/README.md).
 [RECIPE.md](RECIPE.md) describes the whole thing for an agent to rebuild or install.
 
 ### Releases

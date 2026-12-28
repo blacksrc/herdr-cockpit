@@ -1,0 +1,18 @@
+{
+  // The web demo, with Cockpit's own src/ checked against the stand-ins for
+  // Herdr's modules: anything it starts to use that they lack is an error here.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "resolveJsonModule": true,
+    "paths": {
+      "gpui-kit": ["./herdr/kit.ts"],
+      "gpui-base": ["./herdr/base.ts"],
+      "gpui-shell": ["./herdr/view.ts"],
+      "herdr": ["./herdr/app.ts"],
+      "fs/promises": ["./herdr/files.ts"]
+    }
+  },
+  "include": ["./*.ts", "./herdr/*.ts", "../src/**/*.ts"],
+  "exclude": ["./*.config.ts"]
+}

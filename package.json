@@ -9,7 +9,7 @@
   "scripts": {
     "build": "rolldown -c",
     "dev": "rolldown -c --watch",
-    "typecheck": "tsc -p tsconfig.json && tsc -p test/tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p test/tsconfig.json && tsc -p web/tsconfig.json",
     "lint": "oxlint --type-aware",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
@@ -17,6 +17,8 @@
     "test:watch": "vitest",
     "shellcheck": "shellcheck -s sh mods/cockpit/bin/cockpit-tap",
     "check:mod": "herdr-app check mods/cockpit",
+    "web:build": "rolldown -c web/rolldown.config.ts",
+    "web:check": "node scripts/check-web.ts",
     "types:sync": "node scripts/sync-types.ts",
     "verify": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm build",
     "prepare": "lefthook install",

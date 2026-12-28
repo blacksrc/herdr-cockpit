@@ -10,7 +10,7 @@
     "builtin": true,
     "es2022": true
   },
-  "ignorePatterns": ["mods/cockpit/main.js", "types/herdr/**"],
+  "ignorePatterns": ["mods/cockpit/main.js", "types/herdr/**", "web/out/**"],
   "rules": {
     "eqeqeq": ["error", "smart"],
     "no-var": "error",
@@ -75,7 +75,7 @@
   },
   "overrides": [
     {
-      "files": ["test/**", "scripts/**", "*.config.ts"],
+      "files": ["test/**", "scripts/**", "web/**", "*.config.ts"],
       "rules": {
         "no-restricted-globals": "off"
       }

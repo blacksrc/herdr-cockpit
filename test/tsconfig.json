@@ -6,5 +6,11 @@
     "types": ["node"],
     "paths": {}
   },
-  "include": ["./**/*.ts", "../src/core/**/*.ts", "../*.config.ts", "../scripts/**/*.ts"]
+  "include": [
+    "./**/*.ts",
+    "../src/core/**/*.ts",
+    "../*.config.ts",
+    "../web/*.config.ts",
+    "../scripts/**/*.ts"
+  ]
 }
