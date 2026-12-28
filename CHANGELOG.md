@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.8.0](https://github.com/blacksrc/herdr-cockpit/compare/v0.7.0...v0.8.0) (2026-12-28)
+
+
+### Features
+
+* a speed bar that moves: Tide, a sea that rises and rolls faster with your speed ([5e687e2](https://github.com/blacksrc/herdr-cockpit/commit/5e687e23dd882c4e1fc11efb6195f2f91028bd07))
+* Equalizer for the speed bar, slim bars that dance in green, amber and red ([f5f453e](https://github.com/blacksrc/herdr-cockpit/commit/f5f453e2582473f1e6ae19293b533378b25d7a5e))
+* Fire for the speed bar, a gas flame that turns amber near your speed limit and red past it ([e106d41](https://github.com/blacksrc/herdr-cockpit/commit/e106d41283e8745f7a55eeca7f6dddcbf44f279c))
+* Flight for the speed bar, a small plane that flies to your speed over the hills ([0be7d24](https://github.com/blacksrc/herdr-cockpit/commit/0be7d245da849eadc9452e304cd33d31463f5738))
+* Heartbeat for the speed bar, a beat for every finished request of the last minute ([356d61d](https://github.com/blacksrc/herdr-cockpit/commit/356d61ddcdf7f9dab13827543c5ab8eb711e7fcd))
+* Stars for the speed bar, a flight through space where the stars stretch the faster you go ([751753f](https://github.com/blacksrc/herdr-cockpit/commit/751753ff9b62fc8a8d1b9d43ee6418ad35a50669))
+* Waves for the speed bar, a calm sea in soft layers that rises with your speed ([f4f42a5](https://github.com/blacksrc/herdr-cockpit/commit/f4f42a54747e1b3fec09519fbf5a678d3b369535))
+
 ## [0.7.0](https://github.com/blacksrc/herdr-cockpit/compare/v0.6.0...v0.7.0) (2026-12-27)
 
 
