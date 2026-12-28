@@ -1,0 +1,59 @@
+# The web demo: puts the page in web/ on GitHub Pages, at
+# https://blacksrc.github.io/herdr-cockpit/. The Release workflow calls this
+# after a successful release, with its tag, so the page shows what people
+# install. Started by hand, it takes what's on main.
+
+name: Web demo
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: The release's tag.
+        type: string
+        required: true
+  workflow_dispatch:
+
+permissions: {}
+
+# One after the other, and none stopped halfway.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      # Pinned to exact commits; the comments say which release each is.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: pnpm install --frozen-lockfile
+        env:
+          LEFTHOOK: "0"
+      - run: pnpm web:build
+      - run: pnpm web:check
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: web/out
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

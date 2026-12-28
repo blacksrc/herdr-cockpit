@@ -4,6 +4,7 @@
 # Merging it tags the release and publishes it; the second job then checks
 # the tagged code and attaches cockpit.tar.gz (the mods/cockpit folder) and
 # SHA256SUMS, which installed copies of Cockpit download to update themselves.
+# After that the web demo of the same version goes online (web.yml).
 
 name: Release
 
@@ -71,3 +72,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" cockpit.tar.gz SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"
+
+  web:
+    name: web demo
+    needs: [release-please, publish]
+    if: needs.release-please.outputs.created == 'true'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/web.yml
+    with:
+      ref: ${{ needs.release-please.outputs.tag }}

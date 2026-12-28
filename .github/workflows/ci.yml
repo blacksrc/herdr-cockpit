@@ -49,3 +49,6 @@ jobs:
         run: shellcheck -s sh mods/cockpit/bin/cockpit-tap scripts/link.sh
       - name: JSON files parse, and the versions agree
         run: node scripts/check-versions.ts
+      - name: The web demo works
+        if: runner.os == 'Linux'
+        run: pnpm web:build && pnpm web:check

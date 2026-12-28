@@ -413,7 +413,8 @@ by day and by agent) and Settings, which switches every item on or off.
   `release-please-config.json`) bumps `package.json` and `mods/cockpit/mod.json` in a release
   pull request; merged, a second job runs `pnpm verify`, checks the versions match the tag
   (`scripts/check-versions.ts`) and attaches `git archive --prefix=cockpit/
-  HEAD:mods/cockpit` as `cockpit.tar.gz`, with `SHA256SUMS`.
+  HEAD:mods/cockpit` as `cockpit.tar.gz`, with `SHA256SUMS`; then the web demo of the same
+  tag goes to GitHub Pages (`.github/workflows/web.yml`).
 - **Web demo:** `web/` runs `src/` unchanged in a browser, on stand-ins for Herdr's modules,
   with demo mode's numbers (`web/README.md`). `scripts/check-web.ts` clicks through it.
 - **Settings file:** `~/.config/herdr-app/data/cockpit/config.json`, every setting written out.
