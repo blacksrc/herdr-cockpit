@@ -2072,32 +2072,57 @@ var LimitHistory = class {
 	}
 };
 /**
-* Tokens per percentage point of the 5-hour window, from samples that moved
-* at least `minDeltaPct`. `tokensBetween` counts transcript tokens in
-* (from, to], in unix seconds.
+* How far the samples moved, when that's at least `minDeltaPct`, and what was
+* used meanwhile. `tokensBetween` counts transcript tokens in (from, to], in
+* unix seconds.
 */
-function calibrate(samples, tokensBetween, minDeltaPct) {
+function movedLately(samples, tokensBetween, minDeltaPct) {
 	const first = samples[0];
 	const last = samples[samples.length - 1];
 	if (!first || !last || last.t <= first.t) return null;
-	const delta = last.usedPct - first.usedPct;
-	if (delta < minDeltaPct) return null;
-	const tokens = tokensBetween(first.t, last.t);
-	return tokens > 0 ? tokens / delta : null;
+	const pct = last.usedPct - first.usedPct;
+	if (pct < minDeltaPct) return null;
+	return {
+		tokens: tokensBetween(first.t, last.t),
+		pct
+	};
 }
 /**
-* Tokens per percentage point over the whole current window: every token
-* since it opened over everything used. Ready as soon as the transcripts have
-* been read back to the window's start (`coveredFrom`, unix seconds), so the
-* speed limit shows right after Herdr starts. Other devices' usage only makes
-* it more cautious. Null below `minUsedPct`, where a point is too coarse.
+* The same over the whole current window: everything used, and every token
+* since it opened. Known as soon as the transcripts have been read back to the
+* window's start (`coveredFrom`, unix seconds), which is right after Herdr starts.
 */
-function windowCalibration(usedPct, resetsAt, windowSec, coveredFrom, tokensBetween, now, minUsedPct = 3) {
-	if (resetsAt === null || coveredFrom === null || usedPct < minUsedPct) return null;
+function movedInWindow(usedPct, resetsAt, windowSec, coveredFrom, tokensBetween, now) {
+	if (resetsAt === null || coveredFrom === null) return null;
 	const opened = resetsAt - windowSec;
 	if (coveredFrom > opened || opened >= now) return null;
-	const tokens = tokensBetween(opened, now);
-	return tokens > 0 ? tokens / usedPct : null;
+	return {
+		tokens: tokensBetween(opened, now),
+		pct: usedPct
+	};
+}
+/** From this many points on, what one costs stands on its own. */
+const SURE_PCT = 20;
+/** With nothing to lean on it takes this many: what the first few cost can be a hundred times off. */
+const ALONE_PCT = 5;
+/** Use elsewhere moves the limit too, without tokens here: so far from the usual cost at most. */
+const MAX_STRAY = 4;
+/** What a point costs by `m`, leaning on a `steady` cost for the points it's short of SURE_PCT. */
+function lean(m, steady) {
+	if (m === null || m.pct <= 0 || m.tokens <= 0) return steady;
+	if (steady === null) return m.pct >= ALONE_PCT ? m.tokens / m.pct : null;
+	const rest = Math.max(0, SURE_PCT - m.pct);
+	return (m.tokens + steady * rest) / (m.pct + rest);
+}
+/**
+* Tokens per percentage point of the 5-hour limit. The last hour (`lately`)
+* follows the work best, but it leans on the whole window as long as it has
+* few points to go by, and the window on what a point usually costs. Null
+* until enough is known.
+*/
+function pointCost(lately, window, usual) {
+	const near = (cost) => cost === null || usual === null ? cost : Math.min(usual * MAX_STRAY, Math.max(usual / MAX_STRAY, cost));
+	return near(lean(lately, near(lean(window, usual))));
 }
 /** From this part of the speed limit on, the speed shows amber. */
 const NEAR_LIMIT = .85;
@@ -2887,7 +2912,7 @@ const FIELDS = [
 	bool("panel.fuel", true, "Fuel gauges", "The 5-hour and 7-day limits side by side, with their reset times and run-dry estimates."),
 	bool("panel.saver", true, "Fuel saver", "When a limit is set to run dry before it resets (the PACE light), a line under the fuel gauges offers to step the agent using the most down one model (Opus to Sonnet, say) or one effort level. Nothing changes until you click; it types /model or /effort, as the header's menus do."),
 	bool("panel.glide", true, "Glide path chart", "A chart of the 5-hour window, or of the week (the switch beside its title): your real use against the straight line that would empty it exactly at the reset, with where this pace takes you. The week's line is drawn from what Cockpit sees, kept in weeks.json next to config.json (times and percentages only)."),
-	bool("panel.ghost", true, "Usual window", "A faint line on the glide path chart: how much of your 5-hour limit you usually use by each point of the window, the median of the last windows Cockpit saw (kept in windows.json next to config.json: times and percentages only). It shows once Cockpit has seen 3 windows.", "A faint line of your usual 5-hour window"),
+	bool("panel.ghost", true, "Usual window", "A faint line on the glide path chart: how much of your 5-hour limit you usually use by each point of the window, the median of the last windows Cockpit saw (kept in windows.json next to config.json: times, percentages and token counts only). It shows once Cockpit has seen 3 windows.", "A faint line of your usual 5-hour window"),
 	bool("panel.days", true, "Daily use", "A chart of the last 14 days, a bar a day, as the third choice beside the glide paths. The first time, Cockpit reads a month of transcripts in the background; then only what's new, every few minutes. It keeps totals per day in days.json next to config.json (dates and numbers only). Cost shows from the day Cockpit first saw a session: Claude Code's own estimate, from its status line.", "A bar a day for the last 14 days"),
 	bool("panel.agents", true, "Agents", "Every Claude Code agent in Herdr, one row each. Click a row to jump to its pane."),
 	bool("panel.lights", true, "Warning lights", "Every warning light at the bottom of the panel, lit or dark, so you can see what's being watched."),
@@ -3951,22 +3976,22 @@ function rangeSec(usedPct, tokensPerPct, perMin) {
 }
 /**
 * The window's use over time, from token counts added up at evenly spaced
-* moments (`cum`, the last one now). With the cost of a point known, it's
-* anchored at the current percentage and walked back token by token; without
-* it, it's the token curve scaled to end at the current percentage, which
-* needs the counts to reach back to the window's opening (`fromStart`).
+* moments (`cum`, the last one now). Counts that reach back to the window's
+* opening (`fromStart`) go from nothing used there to the current percentage.
+* Without them, it's walked back from the current percentage, token by token,
+* which needs the cost of a point.
 */
 function glideCurve(cum, usedPct, tokensPerPct, fromStart) {
 	const last = cum[cum.length - 1];
 	if (!last) return [];
-	if (tokensPerPct !== null && tokensPerPct > 0) return cum.map((c) => ({
-		t: c.t,
-		pct: clamp(usedPct - (last.tokens - c.tokens) / tokensPerPct, 0, 100)
-	}));
-	if (!fromStart || last.tokens <= 0) return [];
-	return cum.map((c) => ({
+	if (fromStart && last.tokens > 0) return cum.map((c) => ({
 		t: c.t,
 		pct: clamp(usedPct * c.tokens / last.tokens, 0, 100)
+	}));
+	if (tokensPerPct === null || tokensPerPct <= 0) return [];
+	return cum.map((c) => ({
+		t: c.t,
+		pct: clamp(usedPct - (last.tokens - c.tokens) / tokensPerPct, 0, 100)
 	}));
 }
 /**
@@ -4006,6 +4031,7 @@ const WEEK_SHAPE = {
 const SAME_RESET_SEC = 120;
 /** The usual line shows once this many windows were seen. */
 const MIN_WINDOWS = 3;
+const COST_MIN_PCT = 5;
 const STEP_MIN = 5;
 function isObj$5(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -4018,10 +4044,11 @@ function round1(n) {
 }
 /**
 * The windows with a reading of the limit added: `usedPct` at `now`, in the
-* window that resets at `resetsAt`. Null when nothing needs keeping (the limit
-* hasn't moved, and the last sample is recent).
+* window that resets at `resetsAt`, with the tokens used here since that
+* opened, if they're known. Null when nothing needs keeping (the limit hasn't
+* moved, and the last sample is recent).
 */
-function recordWindow(windows, resetsAt, now, usedPct, shape = FIVE_HOUR_SHAPE) {
+function recordWindow(windows, resetsAt, now, usedPct, shape = FIVE_HOUR_SHAPE, tokens = null) {
 	const w = findWindow(windows, resetsAt);
 	const key = w?.resetsAt ?? Math.round(resetsAt / 60) * 60;
 	const len = shape.lengthMin;
@@ -4032,8 +4059,13 @@ function recordWindow(windows, resetsAt, now, usedPct, shape = FIVE_HOUR_SHAPE) 
 	if (last && pct === last[1] && minutes - last[0] < shape.sampleMin) return null;
 	if (last && minutes <= last[0]) return null;
 	const next = {
+		...w,
 		resetsAt: key,
-		samples: [...w?.samples ?? [], [minutes, pct]]
+		samples: [...w?.samples ?? [], [minutes, pct]],
+		...tokens === null ? {} : { used: {
+			...tokens,
+			pct
+		} }
 	};
 	const out = windows.filter((x) => x.resetsAt !== key);
 	out.push(next);
@@ -4084,12 +4116,30 @@ function usualWindow(windows, now) {
 		count: seen.length
 	};
 }
+/**
+* Tokens a point of the 5-hour limit usually takes, counted this way: the
+* median of the last finished windows. Null before there's one to go by.
+*/
+function usualCost(windows, now, mode) {
+	const costs = windows.filter((w) => w.resetsAt <= now).flatMap(({ used }) => used && used.pct >= COST_MIN_PCT ? [countTokens(used, mode) / used.pct] : []).filter((cost) => cost > 0).slice(-5);
+	return costs.length === 0 ? null : median$1(costs);
+}
 /** windows.json's (or weeks.json's) text: the windows, compact. */
 function serializeWindows(windows) {
 	return `${JSON.stringify({
 		version: 1,
 		windows
 	})}\n`;
+}
+const USED_KEYS = [
+	"pct",
+	"input",
+	"cacheCreate",
+	"cacheRead",
+	"output"
+];
+function isUsed(v) {
+	return isObj$5(v) && USED_KEYS.every((k) => finite(v[k]) && v[k] >= 0);
 }
 /** The windows in windows.json (or weeks.json); anything unreadable is left out. */
 function parseWindows(text, shape = FIVE_HOUR_SHAPE) {
@@ -4107,7 +4157,8 @@ function parseWindows(text, shape = FIVE_HOUR_SHAPE) {
 		const samples = w.samples.filter((s) => Array.isArray(s) && s.length === 2 && finite(s[0]) && finite(s[1]));
 		out.push({
 			resetsAt: w.resetsAt,
-			samples
+			samples,
+			...isUsed(w.used) ? { used: w.used } : {}
 		});
 	}
 	return out.toSorted((a, b) => a.resetsAt - b.resetsAt).slice(-shape.keep);
@@ -4167,6 +4218,23 @@ var SpeedMeter = class {
 	sum(fromMs, toMs, mode) {
 		let total = 0;
 		for (const e of this.events) if (e.t > fromMs && e.t <= toMs) total += countTokens(e, mode);
+		return total;
+	}
+	/** The same by kind of token, for whichever way they're counted. */
+	counts(fromMs, toMs) {
+		const total = {
+			input: 0,
+			cacheCreate: 0,
+			cacheRead: 0,
+			output: 0
+		};
+		for (const e of this.events) {
+			if (e.t <= fromMs || e.t > toMs) continue;
+			total.input += e.input;
+			total.cacheCreate += e.cacheCreate;
+			total.cacheRead += e.cacheRead;
+			total.output += e.output;
+		}
 		return total;
 	}
 	/** The requests that finished within the last `spanMs`, oldest first; those that count for nothing left out. */
@@ -6709,11 +6777,12 @@ var WindowFile = class {
 		this.windows = parseWindows(text, this.shape);
 	}
 	/**
-	* Adds a reading of the limit. Null when there was nothing to keep; true
-	* when it started a window, so the one before is done.
+	* Adds a reading of the limit, with the tokens used here since its window
+	* opened, if they're known. Null when there was nothing to keep; true when
+	* it started a window, so the one before is done.
 	*/
-	record(resetsAt, now, usedPct) {
-		const next = recordWindow(this.windows, resetsAt, now, usedPct, this.shape);
+	record(resetsAt, now, usedPct, tokens = null) {
+		const next = recordWindow(this.windows, resetsAt, now, usedPct, this.shape, tokens);
 		if (!next) return null;
 		const newest = next[next.length - 1]?.resetsAt;
 		const started = !this.windows.some((w) => w.resetsAt === newest);
@@ -7155,12 +7224,14 @@ var Hub = class {
 		const { fiveHour: five, sevenDay: week } = limitsAt(next, nowSec);
 		let rolled = false;
 		if (five && five.window.resetsAt !== null) {
+			const { usedPct, resetsAt } = five.window;
 			this.history.add({
 				t: five.firstSeen,
-				usedPct: five.window.usedPct,
-				resetsAt: five.window.resetsAt
+				usedPct,
+				resetsAt
 			});
-			rolled = this.fives.record(five.window.resetsAt, nowSec, five.window.usedPct) === true;
+			const used = this.usedSince(resetsAt - FIVE_HOURS$1);
+			rolled = this.fives.record(resetsAt, nowSec, usedPct, used) === true;
 			if (rolled) this.usual = usualWindow(this.fives.windows, nowSec);
 		}
 		const weekRolled = week !== null && week.window.resetsAt !== null && this.weeks.record(week.window.resetsAt, nowSec, week.window.usedPct) === true;
@@ -7286,6 +7357,11 @@ var Hub = class {
 		}
 		return latest;
 	}
+	/** The tokens used here since `from` (unix seconds); null while the transcripts aren't read back to it. */
+	usedSince(from) {
+		const covered = this.coveredFrom();
+		return covered === null || covered > from ? null : this.meter.counts(from * 1e3, Date.now());
+	}
 	/** Reads a transcript's slice; counts each new message once. Returns the earliest message's time. */
 	async readSlice(file, offset, end) {
 		const r = await exec("sh", [
@@ -7394,7 +7470,7 @@ var Hub = class {
 		const from = this.coverageFrom ?? nowSec;
 		const samples = this.history.recent(nowSec, cfg.pace.windowMin * 60).filter((s) => s.t >= from);
 		const fiveNow = limitsAt(this.known, nowSec).fiveHour?.window;
-		const learned = calibrate(samples, tokensBetween, cfg.pace.minDeltaPct) ?? (fiveNow ? windowCalibration(fiveNow.usedPct, fiveNow.resetsAt, 18e3, this.coveredFrom(), tokensBetween, nowSec) : null);
+		const learned = pointCost(movedLately(samples, tokensBetween, cfg.pace.minDeltaPct), fiveNow ? movedInWindow(fiveNow.usedPct, fiveNow.resetsAt, FIVE_HOURS$1, this.coveredFrom(), tokensBetween, nowSec) : null, usualCost(this.fives.windows, nowSec, mode));
 		if (learned !== null) {
 			this.tokensPerPct = learned;
 			this.calibration = {
@@ -7810,6 +7886,7 @@ var Hub = class {
 			speedPerMin: this.speedPerMin,
 			recentPerMin: this.recentPerMin,
 			tokensPerPct: this.tokensPerPct,
+			usualTokensPerPct: usualCost(this.fives.windows, nowSec, cfg.speed.count),
 			scaleMax: this.scaleMax,
 			sessions: this.sessionMeters.size,
 			curvePoints: this.curve?.points.length ?? 0,

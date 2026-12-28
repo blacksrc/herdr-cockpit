@@ -123,9 +123,9 @@ by day and by agent) and Settings, which switches every item on or off.
     before the reset), with the times underneath; and faintly, your usual window, with
     "· faster than usual" (or "as usual", "slower than usual") after the title;
   - the usual window: Cockpit samples the 5-hour limit as it's reported (when it moves,
-    and every 5 minutes) into `data/cockpit/windows.json` (times and percentages only, the
-    last 30 windows), and draws the median of the finished windows it saw from near their
-    opening, once there are 3 (Settings → Limits → Usual window);
+    and every 5 minutes) into `data/cockpit/windows.json` (times, percentages and token
+    counts only, the last 30 windows), and draws the median of the finished windows it saw
+    from near their opening, once there are 3 (Settings → Limits → Usual window);
   - the weekly glide path: with both limits known, a "5-hour | Weekly" segmented control
     takes the place of "· 5-hour" after the title (the last one used is kept in
     `data/cockpit/ui.json`). Weekly is the same chart over the 7-day window: a faint
@@ -283,10 +283,16 @@ by day and by agent) and Settings, which switches every item on or off.
 - The speed is tokens per minute over the last 2 minutes across every Claude Code session,
   counted once per message. "New" tokens leave out cache reads; Settings can count all
   tokens or output only.
-- The speed limit is `(100 − used%) × tokens per point ÷ minutes to the reset`. Tokens per
-  point come from the last hour while Cockpit watches, or else from the whole window since it
-  opened (all transcript tokens since then ÷ used%), once the transcripts are read back to the
-  window's start. Over the limit the tape and readout turn red; within 15% of it, amber.
+- The speed limit is `(100 − used%) × tokens per point ÷ minutes to the reset`. Over it the
+  tape and readout turn red; within 15% of it, amber.
+- Tokens per point come from three places, each leaning on the next for what it's short of 20
+  points: the last hour while Cockpit watched (once that moved 2 points); the whole window
+  since it opened (all transcript tokens since then ÷ used%, once the transcripts are read
+  back to its start); and the usual cost, the median of the last 5 finished windows with at
+  least 5% used (their tokens go into `windows.json`), from which the result strays 4 times at
+  most, since use on another computer moves the limit without tokens here. So a new window's
+  first points, which can be off a hundredfold, don't throw it. Without earlier windows it
+  takes 5 points used; until then the speed shows in tokens.
 - Range is `(100 − used%) × tokens per point ÷ speed`. The glide path is the straight line
   from 0% at the window's opening to 100% at its reset; within 5 points counts as on it.
 - PACE lights when the average pace since a window opened (or the last 30 minutes, a

@@ -1,6 +1,7 @@
 // A limit's windows as Cockpit saw them, kept in a file in its data folder:
-// the 5-hour ones in windows.json (your usual window), the weekly ones in
-// weeks.json (the weekly chart's line). Times and percentages only.
+// the 5-hour ones in windows.json (your usual window, and what a point of the
+// limit usually costs), the weekly ones in weeks.json (the weekly chart's
+// line). Times, percentages and token counts only.
 
 import * as fs from "fs/promises";
 import { readTextFile, writeTextFile } from "herdr";
@@ -11,6 +12,7 @@ import {
   type WindowRecord,
   type WindowShape,
 } from "../core/ghost.ts";
+import type { TokenCounts } from "../core/transcript.ts";
 import { paths } from "./env.ts";
 
 /** Written at most this often while a window fills. */
@@ -39,11 +41,17 @@ export class WindowFile {
   }
 
   /**
-   * Adds a reading of the limit. Null when there was nothing to keep; true
-   * when it started a window, so the one before is done.
+   * Adds a reading of the limit, with the tokens used here since its window
+   * opened, if they're known. Null when there was nothing to keep; true when
+   * it started a window, so the one before is done.
    */
-  record(resetsAt: number, now: number, usedPct: number): boolean | null {
-    const next = recordWindow(this.windows, resetsAt, now, usedPct, this.shape);
+  record(
+    resetsAt: number,
+    now: number,
+    usedPct: number,
+    tokens: TokenCounts | null = null,
+  ): boolean | null {
+    const next = recordWindow(this.windows, resetsAt, now, usedPct, this.shape, tokens);
     if (!next) return null;
     const newest = next[next.length - 1]?.resetsAt;
     const started = !this.windows.some((w) => w.resetsAt === newest);

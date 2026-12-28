@@ -293,7 +293,7 @@ export const FIELDS: readonly Field[] = [
     "panel.ghost",
     true,
     "Usual window",
-    "A faint line on the glide path chart: how much of your 5-hour limit you usually use by each point of the window, the median of the last windows Cockpit saw (kept in windows.json next to config.json: times and percentages only). It shows once Cockpit has seen 3 windows.",
+    "A faint line on the glide path chart: how much of your 5-hour limit you usually use by each point of the window, the median of the last windows Cockpit saw (kept in windows.json next to config.json: times, percentages and token counts only). It shows once Cockpit has seen 3 windows.",
     "A faint line of your usual 5-hour window",
   ),
   bool(

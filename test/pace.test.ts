@@ -4,9 +4,10 @@ import {
   LimitHistory,
   SEVEN_DAYS,
   averagePace,
-  calibrate,
+  movedInWindow,
+  movedLately,
+  pointCost,
   speedLimit,
-  windowCalibration,
 } from "../src/core/pace.ts";
 
 const NOW = 1_795_800_000;
@@ -83,23 +84,24 @@ describe("LimitHistory", () => {
   });
 });
 
-describe("calibrate and speedLimit", () => {
+describe("movedLately and speedLimit", () => {
   const samples = [
     { t: NOW - 3600, usedPct: 20, resetsAt: NOW + 7200 },
     { t: NOW - 1800, usedPct: 22, resetsAt: NOW + 7200 },
     { t: NOW, usedPct: 25, resetsAt: NOW + 7200 },
   ];
 
-  it("learns tokens per percentage point", () => {
-    const perPct = calibrate(samples, (from, to) => (to - from) * 100, 2);
+  it("sees how far the limit moved, and the tokens used meanwhile", () => {
     // 3600 s × 100 tokens over 5 points.
-    expect(perPct).toBe(72_000);
+    expect(movedLately(samples, (from, to) => (to - from) * 100, 2)).toEqual({
+      tokens: 360_000,
+      pct: 5,
+    });
   });
 
   it("waits until the percentage has moved enough", () => {
-    expect(calibrate(samples.slice(0, 2), () => 1000, 3)).toBeNull();
-    expect(calibrate(samples, () => 0, 2)).toBeNull();
-    expect(calibrate([], () => 1, 1)).toBeNull();
+    expect(movedLately(samples.slice(0, 2), () => 1000, 3)).toBeNull();
+    expect(movedLately([], () => 1, 1)).toBeNull();
   });
 
   it("spreads what's left over the time until the reset", () => {
@@ -113,24 +115,68 @@ describe("calibrate and speedLimit", () => {
 
 const tokens = (from: number, to: number) => (to - from) * 50;
 
-describe("windowCalibration", () => {
+describe("movedInWindow", () => {
   // The window opened 2 hours ago and resets in 3.
   const resetsAt = NOW + 3 * 3600;
   const opened = NOW - 2 * 3600;
 
-  it("spreads every token since the window opened over what's used", () => {
-    // 7200 s × 50 tokens over 40 points.
-    expect(windowCalibration(40, resetsAt, FIVE_HOURS, opened - 60, tokens, NOW)).toBe(9000);
+  it("counts every token since the window opened", () => {
+    // 7200 s × 50 tokens.
+    expect(movedInWindow(40, resetsAt, FIVE_HOURS, opened - 60, tokens, NOW)).toEqual({
+      tokens: 360_000,
+      pct: 40,
+    });
   });
 
   it("waits until the transcripts reach back to the window's start", () => {
-    expect(windowCalibration(40, resetsAt, FIVE_HOURS, opened + 60, tokens, NOW)).toBeNull();
-    expect(windowCalibration(40, resetsAt, FIVE_HOURS, null, tokens, NOW)).toBeNull();
+    expect(movedInWindow(40, resetsAt, FIVE_HOURS, opened + 60, tokens, NOW)).toBeNull();
+    expect(movedInWindow(40, resetsAt, FIVE_HOURS, null, tokens, NOW)).toBeNull();
   });
 
-  it("needs a few points used and a known reset", () => {
-    expect(windowCalibration(2, resetsAt, FIVE_HOURS, opened, tokens, NOW)).toBeNull();
-    expect(windowCalibration(40, null, FIVE_HOURS, opened, tokens, NOW)).toBeNull();
-    expect(windowCalibration(40, resetsAt, FIVE_HOURS, opened, () => 0, NOW)).toBeNull();
+  it("needs a known reset", () => {
+    expect(movedInWindow(40, null, FIVE_HOURS, opened, tokens, NOW)).toBeNull();
+  });
+});
+
+describe("pointCost", () => {
+  const USUAL = 50_000;
+
+  it("isn't thrown by a new window's first points", () => {
+    // Two points in two minutes, most of it for tokens counted before the
+    // window opened: by themselves they'd make a point 60 times too cheap.
+    const first = { tokens: 1600, pct: 2 };
+    const cost = pointCost(first, first, USUAL);
+    expect(cost).toBeGreaterThan(USUAL * 0.75);
+    expect(cost).toBeLessThan(USUAL);
+  });
+
+  it("stands on its own from 20 points on", () => {
+    expect(pointCost(null, { tokens: 750_000, pct: 25 }, USUAL)).toBe(30_000);
+    expect(pointCost({ tokens: 800_000, pct: 20 }, { tokens: 2_000_000, pct: 80 }, USUAL)).toBe(
+      40_000,
+    );
+  });
+
+  it("leans on the whole window while the last hour has few points", () => {
+    // 5 of 20 points at 10k, and 15 at the window's 30k.
+    expect(pointCost({ tokens: 50_000, pct: 5 }, { tokens: 900_000, pct: 30 }, null)).toBe(25_000);
+  });
+
+  it("goes by what a point usually costs when the window says nothing yet", () => {
+    expect(pointCost(null, null, USUAL)).toBe(USUAL);
+    expect(pointCost(null, { tokens: 0, pct: 0 }, USUAL)).toBe(USUAL);
+    // The limit moved without tokens here: that was another computer.
+    expect(pointCost(null, { tokens: 0, pct: 12 }, USUAL)).toBe(USUAL);
+  });
+
+  it("waits for a few points when there's nothing to lean on", () => {
+    expect(pointCost(null, null, null)).toBeNull();
+    expect(pointCost({ tokens: 1600, pct: 2 }, { tokens: 1600, pct: 2 }, null)).toBeNull();
+    expect(pointCost(null, { tokens: 200_000, pct: 5 }, null)).toBe(40_000);
+  });
+
+  it("stays near the usual cost when most of the limit goes elsewhere", () => {
+    expect(pointCost(null, { tokens: 3000, pct: 60 }, USUAL)).toBe(USUAL / 4);
+    expect(pointCost(null, { tokens: 60_000_000, pct: 60 }, USUAL)).toBe(USUAL * 4);
   });
 });

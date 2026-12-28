@@ -84,46 +84,80 @@ export class LimitHistory {
   }
 }
 
-/**
- * Tokens per percentage point of the 5-hour window, from samples that moved
- * at least `minDeltaPct`. `tokensBetween` counts transcript tokens in
- * (from, to], in unix seconds.
- */
-export function calibrate(
-  samples: readonly LimitSample[],
-  tokensBetween: (fromSec: number, toSec: number) => number,
-  minDeltaPct: number,
-): number | null {
-  const first = samples[0];
-  const last = samples[samples.length - 1];
-  if (!first || !last || last.t <= first.t) return null;
-  const delta = last.usedPct - first.usedPct;
-  if (delta < minDeltaPct) return null;
-  const tokens = tokensBetween(first.t, last.t);
-  return tokens > 0 ? tokens / delta : null;
+/** Tokens used here while the 5-hour limit moved by `pct` points. */
+export interface Moved {
+  tokens: number;
+  pct: number;
 }
 
 /**
- * Tokens per percentage point over the whole current window: every token
- * since it opened over everything used. Ready as soon as the transcripts have
- * been read back to the window's start (`coveredFrom`, unix seconds), so the
- * speed limit shows right after Herdr starts. Other devices' usage only makes
- * it more cautious. Null below `minUsedPct`, where a point is too coarse.
+ * How far the samples moved, when that's at least `minDeltaPct`, and what was
+ * used meanwhile. `tokensBetween` counts transcript tokens in (from, to], in
+ * unix seconds.
  */
-export function windowCalibration(
+export function movedLately(
+  samples: readonly LimitSample[],
+  tokensBetween: (fromSec: number, toSec: number) => number,
+  minDeltaPct: number,
+): Moved | null {
+  const first = samples[0];
+  const last = samples[samples.length - 1];
+  if (!first || !last || last.t <= first.t) return null;
+  const pct = last.usedPct - first.usedPct;
+  if (pct < minDeltaPct) return null;
+  return { tokens: tokensBetween(first.t, last.t), pct };
+}
+
+/**
+ * The same over the whole current window: everything used, and every token
+ * since it opened. Known as soon as the transcripts have been read back to the
+ * window's start (`coveredFrom`, unix seconds), which is right after Herdr starts.
+ */
+export function movedInWindow(
   usedPct: number,
   resetsAt: number | null,
   windowSec: number,
   coveredFrom: number | null,
   tokensBetween: (fromSec: number, toSec: number) => number,
   now: number,
-  minUsedPct = 3,
-): number | null {
-  if (resetsAt === null || coveredFrom === null || usedPct < minUsedPct) return null;
+): Moved | null {
+  if (resetsAt === null || coveredFrom === null) return null;
   const opened = resetsAt - windowSec;
   if (coveredFrom > opened || opened >= now) return null;
-  const tokens = tokensBetween(opened, now);
-  return tokens > 0 ? tokens / usedPct : null;
+  return { tokens: tokensBetween(opened, now), pct: usedPct };
+}
+
+/** From this many points on, what one costs stands on its own. */
+const SURE_PCT = 20;
+/** With nothing to lean on it takes this many: what the first few cost can be a hundred times off. */
+const ALONE_PCT = 5;
+/** Use elsewhere moves the limit too, without tokens here: so far from the usual cost at most. */
+const MAX_STRAY = 4;
+
+/** What a point costs by `m`, leaning on a `steady` cost for the points it's short of SURE_PCT. */
+function lean(m: Moved | null, steady: number | null): number | null {
+  if (m === null || m.pct <= 0 || m.tokens <= 0) return steady;
+  if (steady === null) return m.pct >= ALONE_PCT ? m.tokens / m.pct : null;
+  const rest = Math.max(0, SURE_PCT - m.pct);
+  return (m.tokens + steady * rest) / (m.pct + rest);
+}
+
+/**
+ * Tokens per percentage point of the 5-hour limit. The last hour (`lately`)
+ * follows the work best, but it leans on the whole window as long as it has
+ * few points to go by, and the window on what a point usually costs. Null
+ * until enough is known.
+ */
+export function pointCost(
+  lately: Moved | null,
+  window: Moved | null,
+  usual: number | null,
+): number | null {
+  const near = (cost: number | null) =>
+    cost === null || usual === null
+      ? cost
+      : Math.min(usual * MAX_STRAY, Math.max(usual / MAX_STRAY, cost));
+  return near(lean(lately, near(lean(window, usual))));
 }
 
 /** From this part of the speed limit on, the speed shows amber. */

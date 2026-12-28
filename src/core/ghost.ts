@@ -4,6 +4,13 @@
 // last windows in data/cockpit/windows.json, and the glide chart draws their
 // median faintly: "faster than usual today". The weekly limit is recorded the
 // same way, less often, in weeks.json: the weekly chart's line of real use.
+//
+// With each 5-hour window go the tokens used here in it, which tells what a
+// point of the limit usually costs: at a window's start there's little else to
+// go by.
+
+import type { CountMode } from "./config.ts";
+import { countTokens, type TokenCounts } from "./transcript.ts";
 
 /** One window as Cockpit saw it. */
 export interface WindowRecord {
@@ -11,6 +18,8 @@ export interface WindowRecord {
   resetsAt: number;
   /** [minutes since it opened, percent used], oldest first. */
   samples: Array<[number, number]>;
+  /** The tokens used here from its opening until `pct` percent was used, when that's known. */
+  used?: TokenCounts & { pct: number };
 }
 
 /** The usual window: percent used by each point, the median of the windows seen. */
@@ -51,6 +60,9 @@ export const WEEK_SHAPE: WindowShape = {
 const SAME_RESET_SEC = 120;
 /** The usual line shows once this many windows were seen. */
 export const MIN_WINDOWS = 3;
+/** What a point usually costs is the median of this many windows, each with at least so much used. */
+const COST_WINDOWS = 5;
+const COST_MIN_PCT = 5;
 const STEP_MIN = 5;
 
 type Obj = Record<string, unknown>;
@@ -69,8 +81,9 @@ function round1(n: number): number {
 
 /**
  * The windows with a reading of the limit added: `usedPct` at `now`, in the
- * window that resets at `resetsAt`. Null when nothing needs keeping (the limit
- * hasn't moved, and the last sample is recent).
+ * window that resets at `resetsAt`, with the tokens used here since that
+ * opened, if they're known. Null when nothing needs keeping (the limit hasn't
+ * moved, and the last sample is recent).
  */
 export function recordWindow(
   windows: readonly WindowRecord[],
@@ -78,6 +91,7 @@ export function recordWindow(
   now: number,
   usedPct: number,
   shape: WindowShape = FIVE_HOUR_SHAPE,
+  tokens: TokenCounts | null = null,
 ): WindowRecord[] | null {
   const w = findWindow(windows, resetsAt);
   const key = w?.resetsAt ?? Math.round(resetsAt / 60) * 60;
@@ -88,7 +102,12 @@ export function recordWindow(
   const last = w?.samples[w.samples.length - 1];
   if (last && pct === last[1] && minutes - last[0] < shape.sampleMin) return null;
   if (last && minutes <= last[0]) return null;
-  const next: WindowRecord = { resetsAt: key, samples: [...(w?.samples ?? []), [minutes, pct]] };
+  const next: WindowRecord = {
+    ...w,
+    resetsAt: key,
+    samples: [...(w?.samples ?? []), [minutes, pct]],
+    ...(tokens === null ? {} : { used: { ...tokens, pct } }),
+  };
   const out = windows.filter((x) => x.resetsAt !== key);
   out.push(next);
   return prune(out, now, shape);
@@ -150,9 +169,34 @@ export function usualWindow(windows: readonly WindowRecord[], now: number): Usua
   return { points, count: seen.length };
 }
 
+/**
+ * Tokens a point of the 5-hour limit usually takes, counted this way: the
+ * median of the last finished windows. Null before there's one to go by.
+ */
+export function usualCost(
+  windows: readonly WindowRecord[],
+  now: number,
+  mode: CountMode,
+): number | null {
+  const costs = windows
+    .filter((w) => w.resetsAt <= now)
+    .flatMap(({ used }) =>
+      used && used.pct >= COST_MIN_PCT ? [countTokens(used, mode) / used.pct] : [],
+    )
+    .filter((cost) => cost > 0)
+    .slice(-COST_WINDOWS);
+  return costs.length === 0 ? null : median(costs);
+}
+
 /** windows.json's (or weeks.json's) text: the windows, compact. */
 export function serializeWindows(windows: readonly WindowRecord[]): string {
   return `${JSON.stringify({ version: 1, windows })}\n`;
+}
+
+const USED_KEYS = ["pct", "input", "cacheCreate", "cacheRead", "output"] as const;
+
+function isUsed(v: unknown): v is NonNullable<WindowRecord["used"]> {
+  return isObj(v) && USED_KEYS.every((k) => finite(v[k]) && v[k] >= 0);
 }
 
 /** The windows in windows.json (or weeks.json); anything unreadable is left out. */
@@ -175,7 +219,7 @@ export function parseWindows(
       (s): s is [number, number] =>
         Array.isArray(s) && s.length === 2 && finite(s[0]) && finite(s[1]),
     );
-    out.push({ resetsAt: w.resetsAt, samples });
+    out.push({ resetsAt: w.resetsAt, samples, ...(isUsed(w.used) ? { used: w.used } : {}) });
   }
   return out.toSorted((a, b) => a.resetsAt - b.resetsAt).slice(-shape.keep);
 }

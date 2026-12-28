@@ -50,6 +50,19 @@ describe("SpeedMeter", () => {
     expect(m.sum(T0 - 20_000, T0 - 7_000, "output")).toBe(2);
   });
 
+  it("adds up each kind of token between two moments", () => {
+    const m = new SpeedMeter(3_600_000);
+    m.add({ t: T0, input: 1, cacheCreate: 20, cacheRead: 300, output: 4000 });
+    m.add({ t: T0 - 5000, input: 1, cacheCreate: 20, cacheRead: 300, output: 4000 });
+    m.add({ t: T0 - 60_000, input: 9, cacheCreate: 9, cacheRead: 9, output: 9 });
+    expect(m.counts(T0 - 60_000, T0)).toEqual({
+      input: 2,
+      cacheCreate: 40,
+      cacheRead: 600,
+      output: 8000,
+    });
+  });
+
   it("lists the requests of the last minute, oldest first, without those that count for nothing", () => {
     const m = new SpeedMeter(3_600_000);
     m.add(ev(T0 - 5000, 200));

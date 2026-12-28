@@ -66,9 +66,10 @@ describe("glideCurve", () => {
     expect(glideCurve(cum, 10, 1000, false).map((p) => p.pct)).toEqual([0, 0, 10]);
   });
 
-  it("scales the token curve to the current level when a point's cost isn't known", () => {
+  it("starts from nothing at the opening when the counts reach back to it", () => {
     expect(glideCurve(cum, 60, null, true).map((p) => p.pct)).toEqual([0, 20, 60]);
-    // ...but only when the counts reach back to the window's opening.
+    expect(glideCurve(cum, 60, 1000, true).map((p) => p.pct)).toEqual([0, 20, 60]);
+    // Without them it takes the cost of a point.
     expect(glideCurve(cum, 60, null, false)).toEqual([]);
   });
 });

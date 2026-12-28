@@ -72,6 +72,19 @@ export class SpeedMeter {
     return total;
   }
 
+  /** The same by kind of token, for whichever way they're counted. */
+  counts(fromMs: number, toMs: number): TokenCounts {
+    const total: TokenCounts = { input: 0, cacheCreate: 0, cacheRead: 0, output: 0 };
+    for (const e of this.events) {
+      if (e.t <= fromMs || e.t > toMs) continue;
+      total.input += e.input;
+      total.cacheCreate += e.cacheCreate;
+      total.cacheRead += e.cacheRead;
+      total.output += e.output;
+    }
+    return total;
+  }
+
   /** The requests that finished within the last `spanMs`, oldest first; those that count for nothing left out. */
   recent(nowMs: number, spanMs: number, mode: CountMode): FinishedRequest[] {
     const out: FinishedRequest[] = [];

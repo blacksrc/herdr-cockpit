@@ -6,6 +6,7 @@ import {
   recordWindow,
   serializeWindows,
   usedAt,
+  usualCost,
   usualWindow,
   WEEK_SHAPE,
   type WindowRecord,
@@ -38,6 +39,17 @@ describe("recordWindow", () => {
       [11, 4],
     ]);
     expect(recordWindow(one, RESET, OPEN + 900, 3)?.[0]?.samples).toHaveLength(2);
+  });
+
+  it("notes the tokens used here by then, and keeps them while they aren't known", () => {
+    const used = { input: 10, cacheCreate: 2000, cacheRead: 90_000, output: 300 };
+    const one = recordWindow([], RESET, OPEN + 600, 3, undefined, used) ?? [];
+    expect(one[0]?.used).toEqual({ ...used, pct: 3 });
+    const two = recordWindow(one, RESET, OPEN + 900, 5) ?? [];
+    expect(two[0]?.samples).toHaveLength(2);
+    expect(two[0]?.used).toEqual({ ...used, pct: 3 });
+    const three = recordWindow(two, RESET, OPEN + 1200, 7, undefined, used) ?? [];
+    expect(three[0]?.used?.pct).toBe(7);
   });
 
   it("ignores a reading of a window that has reset", () => {
@@ -151,10 +163,45 @@ describe("usualWindow", () => {
   });
 });
 
+describe("usualCost", () => {
+  /** A window that used `perPct` new tokens for each of `pct` points. */
+  const spent = (i: number, perPct: number, pct = 40): WindowRecord => ({
+    ...finished(RESET + i * 5 * H, () => pct),
+    used: { pct, input: 0, cacheCreate: perPct * pct, cacheRead: perPct * pct * 9, output: 0 },
+  });
+  const later = RESET + 100 * 5 * H;
+
+  it("is the middle one of the last five windows, whichever way tokens are counted", () => {
+    const windows = [900, 900, 900, 10, 20, 30, 40, 500].map((k, i) => spent(i, k));
+    expect(usualCost(windows, later, "new")).toBe(30);
+    expect(usualCost(windows, later, "all")).toBe(300);
+    expect(usualCost(windows, later, "output")).toBeNull();
+  });
+
+  it("leaves out the window that's still open, and ones that say too little", () => {
+    const windows = [
+      spent(0, 50),
+      { ...spent(1, 70), used: undefined },
+      spent(2, 3, 2),
+      spent(3, 900),
+    ];
+    expect(usualCost(windows, RESET + 2.5 * 5 * H, "new")).toBe(50);
+    expect(usualCost([], later, "new")).toBeNull();
+  });
+});
+
 describe("windows.json", () => {
   it("reads back what it wrote", () => {
-    const windows = [steadyWindow()];
+    const used = { pct: 57, input: 1, cacheCreate: 2, cacheRead: 3, output: 4 };
+    const windows = [steadyWindow(), { ...steadyWindow(), resetsAt: RESET + 5 * H, used }];
     expect(parseWindows(serializeWindows(windows))).toEqual(windows);
+  });
+
+  it("does without token counts it can't read", () => {
+    const text = JSON.stringify({
+      windows: [{ resetsAt: RESET, samples: [], used: { pct: 5, input: "many" } }],
+    });
+    expect(parseWindows(text)).toEqual([{ resetsAt: RESET, samples: [] }]);
   });
 
   it("skips what it can't read", () => {

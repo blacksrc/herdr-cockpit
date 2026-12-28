@@ -54,7 +54,13 @@ import {
 import { demoConfig, demoInput, demoRequests } from "../core/demo.ts";
 import { OWN_DATES_EXAMPLE, parseOwnDates, type OwnDates } from "../core/dates.ts";
 import type { Action } from "../core/doing.ts";
-import { FIVE_HOUR_SHAPE, usualWindow, WEEK_SHAPE, type UsualWindow } from "../core/ghost.ts";
+import {
+  FIVE_HOUR_SHAPE,
+  usualCost,
+  usualWindow,
+  WEEK_SHAPE,
+  type UsualWindow,
+} from "../core/ghost.ts";
 import { emptyHistory } from "../core/history.ts";
 import {
   heldAt,
@@ -68,11 +74,12 @@ import {
 } from "../core/hold.ts";
 import { agentName } from "../core/names.ts";
 import {
-  calibrate,
   FIVE_HOURS,
   LimitHistory,
+  movedInWindow,
+  movedLately,
+  pointCost,
   speedLimit,
-  windowCalibration,
 } from "../core/pace.ts";
 import { RECENT_MS, type FinishedRequest } from "../core/scenes.ts";
 import { BoundedSet, SpeedMeter, tapeScale } from "../core/speed.ts";
@@ -88,6 +95,7 @@ import {
   sessionOfTranscript,
   TAIL_SCRIPT,
   type TailChunk,
+  type TokenCounts,
 } from "../core/transcript.ts";
 import { DailyUse } from "./daily.ts";
 import { paths } from "./env.ts";
@@ -600,13 +608,11 @@ class Hub {
     const { fiveHour: five, sevenDay: week } = limitsAt(next, nowSec);
     let rolled = false;
     if (five && five.window.resetsAt !== null) {
-      this.history.add({
-        t: five.firstSeen,
-        usedPct: five.window.usedPct,
-        resetsAt: five.window.resetsAt,
-      });
+      const { usedPct, resetsAt } = five.window;
+      this.history.add({ t: five.firstSeen, usedPct, resetsAt });
       // A new window: the last one is done, so the usual one may change.
-      rolled = this.fives.record(five.window.resetsAt, nowSec, five.window.usedPct) === true;
+      const used = this.usedSince(resetsAt - FIVE_HOURS);
+      rolled = this.fives.record(resetsAt, nowSec, usedPct, used) === true;
       if (rolled) this.usual = usualWindow(this.fives.windows, nowSec);
     }
     const weekRolled =
@@ -764,6 +770,12 @@ class Hub {
     return latest;
   }
 
+  /** The tokens used here since `from` (unix seconds); null while the transcripts aren't read back to it. */
+  private usedSince(from: number): TokenCounts | null {
+    const covered = this.coveredFrom();
+    return covered === null || covered > from ? null : this.meter.counts(from * 1000, Date.now());
+  }
+
   /** Reads a transcript's slice; counts each new message once. Returns the earliest message's time. */
   private async readSlice(
     file: string,
@@ -872,18 +884,18 @@ class Hub {
     const nowSec = now / 1000;
     this.speedPerMin = this.sawTranscripts ? this.meter.perMinute(now, windowMs, mode) : null;
 
-    // Tokens per point of the 5-hour window: from the last hour while Cockpit
-    // watched when it can, else over the whole window once the transcripts
-    // reach back to its start (which is right after Herdr starts).
+    // Tokens per point of the 5-hour limit: from the last hour while Cockpit
+    // watched, from the whole window once the transcripts reach back to its
+    // start (which is right after Herdr starts), and from the windows before.
     const tokensBetween = (a: number, b: number) => this.meter.sum(a * 1000, b * 1000, mode);
     const from = this.coverageFrom ?? nowSec;
     const samples = this.history.recent(nowSec, cfg.pace.windowMin * 60).filter((s) => s.t >= from);
     const limits = limitsAt(this.known, nowSec);
     const fiveNow = limits.fiveHour?.window;
-    const learned =
-      calibrate(samples, tokensBetween, cfg.pace.minDeltaPct) ??
-      (fiveNow
-        ? windowCalibration(
+    const learned = pointCost(
+      movedLately(samples, tokensBetween, cfg.pace.minDeltaPct),
+      fiveNow
+        ? movedInWindow(
             fiveNow.usedPct,
             fiveNow.resetsAt,
             FIVE_HOURS,
@@ -891,7 +903,9 @@ class Hub {
             tokensBetween,
             nowSec,
           )
-        : null);
+        : null,
+      usualCost(this.fives.windows, nowSec, mode),
+    );
     if (learned !== null) {
       this.tokensPerPct = learned;
       this.calibration = { at: now, mode };
@@ -1337,6 +1351,7 @@ class Hub {
       speedPerMin: this.speedPerMin,
       recentPerMin: this.recentPerMin,
       tokensPerPct: this.tokensPerPct,
+      usualTokensPerPct: usualCost(this.fives.windows, nowSec, cfg.speed.count),
       scaleMax: this.scaleMax,
       sessions: this.sessionMeters.size,
       curvePoints: this.curve?.points.length ?? 0,

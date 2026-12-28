@@ -63,10 +63,10 @@ export interface CurvePoint {
 
 /**
  * The window's use over time, from token counts added up at evenly spaced
- * moments (`cum`, the last one now). With the cost of a point known, it's
- * anchored at the current percentage and walked back token by token; without
- * it, it's the token curve scaled to end at the current percentage, which
- * needs the counts to reach back to the window's opening (`fromStart`).
+ * moments (`cum`, the last one now). Counts that reach back to the window's
+ * opening (`fromStart`) go from nothing used there to the current percentage.
+ * Without them, it's walked back from the current percentage, token by token,
+ * which needs the cost of a point.
  */
 export function glideCurve(
   cum: ReadonlyArray<{ t: number; tokens: number }>,
@@ -76,14 +76,14 @@ export function glideCurve(
 ): CurvePoint[] {
   const last = cum[cum.length - 1];
   if (!last) return [];
-  if (tokensPerPct !== null && tokensPerPct > 0) {
-    return cum.map((c) => ({
-      t: c.t,
-      pct: clamp(usedPct - (last.tokens - c.tokens) / tokensPerPct, 0, 100),
-    }));
+  if (fromStart && last.tokens > 0) {
+    return cum.map((c) => ({ t: c.t, pct: clamp((usedPct * c.tokens) / last.tokens, 0, 100) }));
   }
-  if (!fromStart || last.tokens <= 0) return [];
-  return cum.map((c) => ({ t: c.t, pct: clamp((usedPct * c.tokens) / last.tokens, 0, 100) }));
+  if (tokensPerPct === null || tokensPerPct <= 0) return [];
+  return cum.map((c) => ({
+    t: c.t,
+    pct: clamp(usedPct - (last.tokens - c.tokens) / tokensPerPct, 0, 100),
+  }));
 }
 
 /**
