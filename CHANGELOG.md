@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/blacksrc/herdr-cockpit/compare/v0.10.0...v0.11.0) (2026-12-29)
+
+
+### Features
+
+* Surprise me, another look for the speed bar every day ([5e51d14](https://github.com/blacksrc/herdr-cockpit/commit/5e51d147dd2313f02967b144623f386c69d4c898))
+
 ## [0.10.0](https://github.com/blacksrc/herdr-cockpit/compare/v0.9.0...v0.10.0) (2026-12-29)
 
 
