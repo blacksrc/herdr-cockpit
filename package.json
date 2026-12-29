@@ -1,6 +1,6 @@
 {
   "name": "herdr-cockpit",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "private": true,
   "description": "Your Claude Code usage in Herdr: speed, 5-hour and 7-day limits, context and warning lights in the status bar, and a side panel with your agents, network, dates and a CO₂ estimate.",
   "license": "MIT",
