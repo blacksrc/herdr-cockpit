@@ -41,6 +41,7 @@ import {
   waveSway,
   waveTop,
   styleInfo,
+  surpriseOf,
   type FinishedRequest,
   type Pace,
   type Runner,
@@ -106,6 +107,23 @@ describe("the looks", () => {
     const seen: SpeedStyle[] = ["bar"];
     while (seen.length <= SPEED_STYLES.length) seen.push(nextStyle(seen.at(-1) ?? "bar"));
     expect(seen).toEqual([...SPEED_STYLES.map((s) => s.id), "bar"]);
+  });
+});
+
+describe("Surprise me", () => {
+  const moving: SpeedStyle[] = SPEED_STYLES.map((s) => s.id).filter((id) => id !== "bar");
+  /** The looks of so many days in a row, by their place in Settings. */
+  const places = (from: number) => moving.map((_, i) => moving.indexOf(surpriseOf(from + i)));
+
+  it("shows every look that moves before one comes again, whatever day it starts", () => {
+    for (const day of [0, 20_816, 20_817, 20_825])
+      expect(places(day).toSorted((a, b) => a - b)).toEqual(moving.map((_, i) => i));
+  });
+
+  it("doesn't go through them in the order Settings has", () => {
+    const list = places(20_816);
+    const steps = list.slice(1).map((at, i) => Math.abs(at - (list[i] ?? at)));
+    expect(Math.min(...steps)).toBeGreaterThan(1);
   });
 });
 

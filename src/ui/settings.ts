@@ -16,7 +16,14 @@ import {
 } from "../core/config.ts";
 import { stackChoices } from "../core/fit.ts";
 import { PAGE_NAMES, type Page } from "../core/pages.ts";
-import { sampleState, SPEED_STYLES, type StyleInfo } from "../core/scenes.ts";
+import {
+  sampleState,
+  SPEED_STYLES,
+  styleInfo,
+  SURPRISE,
+  type SpeedStyle,
+  type StyleInfo,
+} from "../core/scenes.ts";
 import type { ConnectState } from "../host/hub.ts";
 import type { UpdateInfo } from "../host/update.ts";
 import { formatMoment } from "../core/format.ts";
@@ -94,6 +101,8 @@ export interface SettingsInfo {
   update: UpdateInfo;
   /** A Cockpit update waits for a click, or failed: a dot on Settings in the menu, and on General. */
   updateWaiting: boolean;
+  /** What "Surprise me" shows today. */
+  surprise: SpeedStyle;
   ownDates: OwnDatesInfo;
 }
 
@@ -134,16 +143,25 @@ const SAMPLE = { fraction: 0.62, limitFraction: 0.82, energy: 0.62 } as const;
 const TILES_A_ROW = 4;
 const TILE_HEIGHT = 32;
 
+/** The line around something to pick: stronger around the picked one. */
+function ring(picked: boolean, p: Palette): NativeElement {
+  return div()
+    .absolute()
+    .inset_0()
+    .rounded(RADIUS.md)
+    .when(picked, (el) => el.border_2().border_color(p.accent))
+    .when(!picked, (el) => el.border_1().border_color(p.border));
+}
+
 /** A look of the speed bar: a small picture of it, its name under it, and a ring around the picked one. */
 function styleTile(
   look: StyleInfo,
   picked: boolean,
   moves: boolean,
-  inner: number,
+  width: number,
   p: Palette,
   onPick: (cx: Context) => void,
 ): NativeElement {
-  const width = Math.floor((inner - SPACE.md * (TILES_A_ROW - 1)) / TILES_A_ROW);
   const id = `style-${look.id}`;
   const picture =
     scene(look.id, {
@@ -182,33 +200,61 @@ function styleTile(
       .text_color(picked ? p.foreground : p.muted)
       .when(picked, (el) => el.font_medium())
       .hover((s) => s.text_color(p.foreground))
+      .child(div().relative().w(width).h(TILE_HEIGHT).child(picture).child(ring(picked, p)))
+      .child(look.name),
+    onPick,
+  );
+}
+
+/** Another look every day: a row under the looks, as wide as one of theirs. */
+function surpriseRow(
+  today: SpeedStyle,
+  picked: boolean,
+  width: number,
+  p: Palette,
+  onPick: (cx: Context) => void,
+): NativeElement {
+  const { id, name, about } = SURPRISE;
+  const note = picked ? `today it's ${styleInfo(today).name}` : "another look every day";
+  return control(
+    h_flex()
+      .id(`style-${id}`)
+      .relative()
+      .w(width)
+      .h(TILE_HEIGHT)
+      .gap(SPACE.md)
+      .items_center()
+      .justify_center()
+      .rounded(RADIUS.md)
+      .bg(p.hover)
+      .tooltip(about)
+      .text_size(TEXT.meta)
+      .text_color(picked ? p.foreground : p.muted)
+      .hover((s) => s.text_color(p.foreground))
+      .child(icon("question", SIZE.icon, picked ? p.accent : p.muted))
       .child(
-        div()
-          .relative()
-          .w(width)
-          .h(TILE_HEIGHT)
-          .child(picture)
+        h_flex()
+          .gap(SPACE.xs)
           .child(
             div()
-              .absolute()
-              .inset_0()
-              .rounded(RADIUS.md)
-              .when(picked, (el) => el.border_2().border_color(p.accent))
-              .when(!picked, (el) => el.border_1().border_color(p.border)),
-          ),
+              .when(picked, (el) => el.font_medium())
+              .child(name),
+          )
+          .child(div().text_color(p.dim).child(`· ${note}`)),
       )
-      .child(look.name),
+      .child(ring(picked, p)),
     onPick,
   );
 }
 
 function fieldRow(
   f: Field,
-  cfg: CockpitConfig,
+  info: SettingsInfo,
   inner: number,
   p: Palette,
   a: SettingsActions,
 ): NativeElement | null {
+  const cfg = info.config;
   const value = getAt(cfg, f.path);
   const row = h_flex()
     .id(`row-${f.path}`)
@@ -247,6 +293,9 @@ function fieldRow(
   }
   if (f.control.kind === "styles") {
     const moves = cfg.animation !== "off";
+    const between = SPACE.md * (TILES_A_ROW - 1);
+    const width = Math.floor((inner - between) / TILES_A_ROW);
+    const whole = TILES_A_ROW * width + between;
     // No tooltip on the whole of it: each look has its own.
     return v_flex()
       .id(`row-${f.path}`)
@@ -259,11 +308,16 @@ function fieldRow(
           .gap(SPACE.md)
           .children(
             SPEED_STYLES.map((look) =>
-              styleTile(look, look.id === value, moves, inner, p, (cx) =>
+              styleTile(look, look.id === value, moves, width, p, (cx) =>
                 a.set(cx, f.path, look.id),
               ),
             ),
           ),
+      )
+      .child(
+        surpriseRow(info.surprise, value === SURPRISE.id, whole, p, (cx) =>
+          a.set(cx, f.path, SURPRISE.id),
+        ),
       );
   }
   return null;
@@ -716,7 +770,7 @@ function groupPage(
           .children(
             part.settings.flatMap((path) => {
               const field = fieldFor(path);
-              const row = field ? fieldRow(field, info.config, inner, p, a) : null;
+              const row = field ? fieldRow(field, info, inner, p, a) : null;
               return row ? [row] : [];
             }),
           ),

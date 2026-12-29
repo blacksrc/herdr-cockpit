@@ -144,6 +144,10 @@ item.
       at work it's a clear night, and the cow sleeps;
     - Bar: a plain 10px tape.
 
+    Or Surprise me: another of the moving ones every day, picked by the day's number so that
+    all come before one comes again. A click goes to the next surprise, and the days after go
+    on from there;
+
     The motion has three paces (it's faster from 40% and from 85% of the limit), and stops 8
     seconds after the last agent did and the speed fell to nothing, or with Settings →
     General → Bar animation off;
@@ -303,7 +307,8 @@ item.
   there's room for scrolls, with a bar that stays visible. New kinds of thing get a group of
   their own:
   - Speed: the tape in either place, the speed bar's look (a small picture of each, four a
-    row, of which only the picked one moves), each agent's speed, the unit, what counts, the
+    row, of which only the picked one moves, and under them a row with a question icon,
+    "Surprise me · another look every day"), each agent's speed, the unit, what counts, the
     average, the tape's scale and the speed limit;
   - Limits: the 5-hour and 7-day gauges, glide-slope mark, range, resets, fuel saver, the
     charts, the 5-hour share, what's left or used, the run-dry estimate, amber and red, spare
@@ -439,9 +444,10 @@ item.
   full. Grams are kWh times the power grid's (341 US, 210 EU, 458 world, or `co2.grid`),
   water 4.9 litres per kWh, a phone charge 0.019 kWh, an hour of streaming 0.077 kWh and a
   petrol car 162 g a kilometre. Nothing goes online for it.
-- The panel remembers its page and its glide chart's limit in `data/cockpit/ui.json`
-  (Herdr's localStorage keeps one store per set of props, and the panel's props change with
-  its height). Each save reads the file first and changes only its own field.
+- The panel remembers its page, its glide chart's limit and how many days the surprises are
+  ahead in `data/cockpit/ui.json` (Herdr's localStorage keeps one store per set of props, and
+  the panel's props change with its height). Each save reads the file first and changes only
+  its own field.
 
 ## Built from
 

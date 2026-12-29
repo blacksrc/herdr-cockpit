@@ -6,7 +6,7 @@
 import { CALENDARS } from "./calendars/index.ts";
 import { GRIDS } from "./co2.ts";
 import type { DateKind } from "./dates.ts";
-import { SPEED_STYLES, type SpeedStyle } from "./scenes.ts";
+import { SPEED_STYLES, SURPRISE, type SpeedChoice } from "./scenes.ts";
 
 export type CountMode = "new" | "all" | "output";
 export type SpeedUnit = "tokens" | "pctPerHour";
@@ -76,7 +76,7 @@ export interface CockpitConfig {
   resume: { auto: boolean };
   status: { watch: StatusWatch };
   speed: {
-    style: SpeedStyle;
+    style: SpeedChoice;
     unit: SpeedUnit;
     count: CountMode;
     windowSec: number;
@@ -116,7 +116,7 @@ export interface Choice {
 export type Control =
   | { kind: "switch" }
   | { kind: "choice"; choices: readonly Choice[] }
-  /** The speed bar's looks, a small picture each. */
+  /** The speed bar's looks, a small picture each, and another one every day. */
   | { kind: "styles"; choices: readonly Choice[] }
   | { kind: "file" };
 
@@ -503,13 +503,13 @@ export const FIELDS: readonly Field[] = [
     path: "speed.style",
     type: "enum",
     def: "tide",
-    values: SPEED_STYLES.map((s) => s.id),
+    values: [...SPEED_STYLES, SURPRISE].map((s) => s.id),
     label: "Speed bar",
     hint: "What your speed looks like on Claude's page. A click on it there goes to the next one.",
-    help: "Every look shows your speed on the same scale, with a red arrow at the speed limit; only Heartbeat shows the last minute instead. The moving ones stand still when no agent works, or with Bar animation (General) off.",
+    help: "Every look shows your speed on the same scale, with a red arrow at the speed limit; only Heartbeat shows the last minute instead. The moving ones stand still when no agent works, or with Bar animation (General) off. Surprise me shows another of those every day.",
     control: {
       kind: "styles",
-      choices: SPEED_STYLES.map((s) => ({ value: s.id, label: s.name })),
+      choices: [...SPEED_STYLES, SURPRISE].map((s) => ({ value: s.id, label: s.name })),
     },
   },
   choice(

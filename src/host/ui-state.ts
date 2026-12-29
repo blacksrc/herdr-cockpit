@@ -1,8 +1,9 @@
 // What the panel remembers between runs, in data/cockpit/ui.json: the page it
-// showed last (Claude, Network or Dates) and what its chart showed (a limit's
-// glide path, or daily use). Herdr's localStorage keeps one store per set of a
-// copy's props, and the panel's props change with its height, so it left a
-// file per height and read back a different one after a restart.
+// showed last (Claude, Network, Dates or CO₂), what its chart showed (a limit's
+// glide path, or daily use) and the surprises clicked away. Herdr's localStorage
+// keeps one store per set of a copy's props, and the panel's props change with
+// its height, so it left a file per height and read back a different one after
+// a restart.
 
 import * as fs from "fs/promises";
 import type { AsyncContext } from "gpui-kit";
@@ -18,6 +19,8 @@ export interface UiState {
   /** Named for the tabs the pages once were. */
   panelTab: HomePage;
   glideSpan: RememberedSpan;
+  /** How many days "Surprise me" is ahead: one more for every click that asked for the next one. */
+  surprises: number;
 }
 
 const file = () => `${paths().configDir}/ui.json`;
@@ -26,7 +29,11 @@ function spanOf(v: unknown): RememberedSpan {
   return v === "sevenDay" || v === "days" ? v : "fiveHour";
 }
 
-/** ui.json's fields that make sense; Claude's page and the 5-hour chart otherwise. */
+function countOf(v: unknown): number {
+  return typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : 0;
+}
+
+/** ui.json's fields that make sense; Claude's page, the 5-hour chart and today's surprise otherwise. */
 export function parseUi(text: string | null): UiState {
   let v: unknown = null;
   try {
@@ -39,6 +46,7 @@ export function parseUi(text: string | null): UiState {
   return {
     panelTab: homePage(field("panelTab")),
     glideSpan: spanOf(field("glideSpan")),
+    surprises: countOf(field("surprises")),
   };
 }
 

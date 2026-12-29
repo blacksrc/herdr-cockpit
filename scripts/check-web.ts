@@ -236,16 +236,34 @@ async function check(): Promise<string> {
 
   await click("group-speed", () => titled("Speed"));
   // A look's tile says its name under its picture, which can have letters of its own.
-  const looks = await Promise.all((await all("style-", "[data-tip]")).map(text));
-  const bar = `document.querySelector('${place} [data-tip$="Click for the next look."]')`;
+  const surprise = "style-surprise";
+  const tiles = (await all("style-", "[data-tip]")).filter((id) => id !== surprise);
+  const looks = await Promise.all(tiles.map(text));
+  const bar = `document.querySelector('${place} [data-tip*=". Click for the next "]')`;
+  /** Clicks on the speed bar until a look comes again, and counts them. */
+  const turnLooks = async (): Promise<number> => {
+    const seen = new Set<string>();
+    for (;;) {
+      const tip = await askText(`${bar}.dataset.tip`);
+      const name = tip.slice(0, tip.indexOf(". Click")).replace("Today's surprise: ", "");
+      if (seen.has(name)) return seen.size;
+      seen.add(name);
+      if (!looks.some((tile) => tile.endsWith(name)))
+        problems.add(`Settings doesn't have the look "${name}"`);
+      await ask(`${bar}.click()`);
+      await until(`the look after ${name}`, `${bar}.dataset.tip !== ${JSON.stringify(tip)}`);
+    }
+  };
   await click("menu-claude", () => `!!${bar}`);
-  for (const _ of looks) {
-    const look = await askText(`${bar}.dataset.tip`);
-    if (!looks.some((tile) => tile.endsWith(look.split(".")[0] ?? "")))
-      problems.add(`Settings doesn't have the look "${look}"`);
-    await ask(`${bar}.click()`);
-    await until(`the look after ${look}`, `${bar}.dataset.tip !== ${JSON.stringify(look)}`);
-  }
+  const clicked = await turnLooks();
+  if (clicked !== looks.length) problems.add(`clicks show ${clicked} of ${looks.length} looks`);
+  // With "Surprise me" they go through those that move: all but the plain bar.
+  await click("menu-settings", () => titled("Settings"));
+  await click("group-speed", () => titled("Speed"));
+  await click(surprise, () => `${part(surprise)}.textContent.includes("today it's")`);
+  await click("menu-claude", () => `${bar}?.dataset.tip.startsWith("Today's surprise")`);
+  const surprises = await turnLooks();
+  if (surprises !== looks.length - 1) problems.add(`"Surprise me" has ${surprises} looks`);
 
   await ask(`${part("close-panel")}.click()`);
   await until("the column's end", `!document.querySelector("${place}")`);

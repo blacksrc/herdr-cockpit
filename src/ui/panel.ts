@@ -23,7 +23,15 @@ import type {
   SaverModel,
 } from "../core/model.ts";
 import { PAGE_NAMES, type HomePage, type Page } from "../core/pages.ts";
-import { energyOf, HEART_EDGE, HEART_TICKS, styleInfo, type SceneState } from "../core/scenes.ts";
+import {
+  energyOf,
+  HEART_EDGE,
+  HEART_TICKS,
+  styleInfo,
+  SURPRISE,
+  type SceneState,
+  type SpeedStyle,
+} from "../core/scenes.ts";
 import {
   aside,
   bar,
@@ -123,7 +131,9 @@ export interface PanelState {
   /** The setup card, while there's something left to set up; null hides it. */
   setup: SetupState | null;
   page: HomePage;
-  /** What the speed bar's moving look is in the middle of. */
+  /** The speed bar's look now: the picked one, or today's surprise. */
+  look: SpeedStyle;
+  /** What it's in the middle of, if it's a moving one. */
   scene: SceneState;
   /** What the chart shows, when there's more than one to pick from. */
   glideSpan: GlideSpan;
@@ -536,11 +546,12 @@ function speedBar(
   cfg: CockpitConfig,
   p: Palette,
   width: number,
-  state: SceneState,
+  state: PanelState,
   a: PanelActions,
 ): NativeElement {
   const t = m.tape;
-  const { style } = cfg.speed;
+  const style = state.look;
+  const { name } = styleInfo(style);
   const { fraction, limitFraction, level } = t;
   const look =
     scene(style, {
@@ -550,7 +561,7 @@ function speedBar(
       fraction,
       limitFraction,
       energy: energyOf(t),
-      state,
+      state: state.scene,
       behind: p.popover,
       p,
     }) ?? tape({ id: "panel-tape", width, height: SIZE.tape, fraction, level, p });
@@ -561,8 +572,13 @@ function speedBar(
   return v_flex()
     .gap(SPACE.xs)
     .child(
-      control(look.tooltip(`${styleInfo(style).name}. Click for the next look.`), (cx) =>
-        a.nextStyle(cx),
+      control(
+        look.tooltip(
+          cfg.speed.style === SURPRISE.id
+            ? `Today's surprise: ${name}. Click for the next one.`
+            : `${name}. Click for the next look.`,
+        ),
+        (cx) => a.nextStyle(cx),
       ),
     )
     .child(
@@ -580,7 +596,7 @@ function speed(
   cfg: CockpitConfig,
   p: Palette,
   width: number,
-  state: SceneState,
+  state: PanelState,
   a: PanelActions,
 ): NativeElement {
   const t = m.tape;
@@ -1440,7 +1456,7 @@ export function renderPanel(
             ),
           ),
         )
-        .when(claude && cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner, state.scene, a)))
+        .when(claude && cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner, state, a)))
         .when(claude && rangeAlone !== null, (el) => el.child(rangeAlone ?? div()))
         .when(claude && cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a)))
         .when(claude && saver !== null, (el) => el.child(saver ? saverRow(saver, p, a) : div()))

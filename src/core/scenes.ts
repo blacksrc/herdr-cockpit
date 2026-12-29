@@ -133,6 +133,17 @@ export const SPEED_STYLES: readonly StyleInfo[] = [
   },
 ];
 
+/** Not a look of its own: with it picked, the speed bar has another one every day. */
+export const SURPRISE = {
+  id: "surprise",
+  name: "Surprise me",
+  about:
+    "Another moving look every day, and they all get a turn before one comes again. Can't wait? A click on the bar goes to the next one.",
+} as const;
+
+/** What can be picked: one look, or another one every day. */
+export type SpeedChoice = SpeedStyle | typeof SURPRISE.id;
+
 export function styleInfo(style: SpeedStyle): StyleInfo {
   return SPEED_STYLES.find((s) => s.id === style) ?? BAR;
 }
@@ -141,6 +152,20 @@ export function styleInfo(style: SpeedStyle): StyleInfo {
 export function nextStyle(style: SpeedStyle): SpeedStyle {
   const at = SPEED_STYLES.findIndex((s) => s.id === style);
   return (SPEED_STYLES[(at + 1) % SPEED_STYLES.length] ?? BAR).id;
+}
+
+/** What a surprise can be: every look that moves. */
+const MOVING = SPEED_STYLES.filter((s) => s !== BAR);
+
+/**
+ * How far on in the list the next surprise is. It has no divisor in common with
+ * how many there are, so all of them come before one comes again.
+ */
+const STRIDE = 7;
+
+/** The surprise of a day, by its number (see `localDay` in dates.ts). */
+export function surpriseOf(day: number): SpeedStyle {
+  return (MOVING[(day * STRIDE) % MOVING.length] ?? BAR).id;
 }
 
 // ---- how hard a picture goes ------------------------------------------------

@@ -75,7 +75,8 @@ General → Cockpit opens.
 </p>
 
 The speed bar on Claude's page moves with your speed, in one of sixteen looks. A click on it
-in Cockpit shows the next one; Settings → Speed shows them all.
+in Cockpit shows the next one. Settings → Speed shows them all, and **Surprise me** there
+gives you another one every day.
 
 ![The speed bar's sixteen looks, moving: Tide, Flight, Fire, Equalizer, Stars, Waves, Heartbeat, Snake, Hamster, Race, City, Train, Aquarium, Popcorn, Storm and Bar go from calm to fast, turn amber near the speed limit's red arrow and red past it, and calm down again (sample data)](looks.gif)
 

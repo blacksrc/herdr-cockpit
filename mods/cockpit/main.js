@@ -2365,6 +2365,12 @@ const SPEED_STYLES = [
 		about: "It rains up to your speed, and a finished request is a flash of lightning. Past the speed limit a tornado comes, and the cow flies."
 	}
 ];
+/** Not a look of its own: with it picked, the speed bar has another one every day. */
+const SURPRISE = {
+	id: "surprise",
+	name: "Surprise me",
+	about: "Another moving look every day, and they all get a turn before one comes again. Can't wait? A click on the bar goes to the next one."
+};
 function styleInfo(style) {
 	return SPEED_STYLES.find((s) => s.id === style) ?? BAR;
 }
@@ -2372,6 +2378,17 @@ function styleInfo(style) {
 function nextStyle(style) {
 	const at = SPEED_STYLES.findIndex((s) => s.id === style);
 	return (SPEED_STYLES[(at + 1) % SPEED_STYLES.length] ?? BAR).id;
+}
+/** What a surprise can be: every look that moves. */
+const MOVING = SPEED_STYLES.filter((s) => s !== BAR);
+/**
+* How far on in the list the next surprise is. It has no divisor in common with
+* how many there are, so all of them come before one comes again.
+*/
+const STRIDE = 7;
+/** The surprise of a day, by its number (see `localDay` in dates.ts). */
+function surpriseOf(day) {
+	return (MOVING[day * STRIDE % MOVING.length] ?? BAR).id;
 }
 /** At the speed limit a picture is at 1; past it, it goes a little further. */
 const MOST = 1.25;
@@ -3261,13 +3278,13 @@ const FIELDS = [
 		path: "speed.style",
 		type: "enum",
 		def: "tide",
-		values: SPEED_STYLES.map((s) => s.id),
+		values: [...SPEED_STYLES, SURPRISE].map((s) => s.id),
 		label: "Speed bar",
 		hint: "What your speed looks like on Claude's page. A click on it there goes to the next one.",
-		help: "Every look shows your speed on the same scale, with a red arrow at the speed limit; only Heartbeat shows the last minute instead. The moving ones stand still when no agent works, or with Bar animation (General) off.",
+		help: "Every look shows your speed on the same scale, with a red arrow at the speed limit; only Heartbeat shows the last minute instead. The moving ones stand still when no agent works, or with Bar animation (General) off. Surprise me shows another of those every day.",
 		control: {
 			kind: "styles",
-			choices: SPEED_STYLES.map((s) => ({
+			choices: [...SPEED_STYLES, SURPRISE].map((s) => ({
 				value: s.id,
 				label: s.name
 			}))
@@ -10387,7 +10404,10 @@ const file = () => `${paths().configDir}/ui.json`;
 function spanOf(v) {
 	return v === "sevenDay" || v === "days" ? v : "fiveHour";
 }
-/** ui.json's fields that make sense; Claude's page and the 5-hour chart otherwise. */
+function countOf(v) {
+	return typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : 0;
+}
+/** ui.json's fields that make sense; Claude's page, the 5-hour chart and today's surprise otherwise. */
 function parseUi(text) {
 	let v = null;
 	try {
@@ -10396,7 +10416,8 @@ function parseUi(text) {
 	const field = (key) => typeof v === "object" && v !== null ? Object.getOwnPropertyDescriptor(v, key)?.value : null;
 	return {
 		panelTab: homePage(field("panelTab")),
-		glideSpan: spanOf(field("glideSpan"))
+		glideSpan: spanOf(field("glideSpan")),
+		surprises: countOf(field("surprises"))
 	};
 }
 /** What the panel showed last. */
@@ -14253,7 +14274,8 @@ function rangeRow(m, p) {
 /** The speed on its scale: the plain bar, or a moving look. A click goes to the next one. */
 function speedBar(m, cfg, p, width, state, a) {
 	const t = m.tape;
-	const { style } = cfg.speed;
+	const style = state.look;
+	const { name } = styleInfo(style);
 	const { fraction, limitFraction, level } = t;
 	const look = scene(style, {
 		id: "panel-scene",
@@ -14262,7 +14284,7 @@ function speedBar(m, cfg, p, width, state, a) {
 		fraction,
 		limitFraction,
 		energy: energyOf(t),
-		state,
+		state: state.scene,
 		behind: p.popover,
 		p
 	}) ?? tape({
@@ -14274,7 +14296,7 @@ function speedBar(m, cfg, p, width, state, a) {
 		p
 	});
 	const scale = style === "heartbeat" ? tapeTicks("panel-ticks", width - 8, HEART_TICKS, p) : tapeTicks("panel-ticks", width, t.ticks, p);
-	return v_flex().gap(SPACE.xs).child(control(look.tooltip(`${styleInfo(style).name}. Click for the next look.`), (cx) => a.nextStyle(cx))).child(limitFraction === null || style === "heartbeat" ? scale : scale.child(limitArrow("panel-limit", width, limitFraction, SIZE.limitArrow, 1 - SPACE.xs, p)));
+	return v_flex().gap(SPACE.xs).child(control(look.tooltip(cfg.speed.style === SURPRISE.id ? `Today's surprise: ${name}. Click for the next one.` : `${name}. Click for the next look.`), (cx) => a.nextStyle(cx))).child(limitFraction === null || style === "heartbeat" ? scale : scale.child(limitArrow("panel-limit", width, limitFraction, SIZE.limitArrow, 1 - SPACE.xs, p)));
 }
 function speed(m, cfg, p, width, state, a) {
 	const t = m.tape;
@@ -14510,7 +14532,7 @@ function renderPanel(m, cfg, warnings, p, state, a) {
 		side: false,
 		note: null,
 		busy: false
-	}, p, a))).when(claude && cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner, state.scene, a))).when(claude && rangeAlone !== null, (el) => el.child(rangeAlone ?? div$1())).when(claude && cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a))).when(claude && saver !== null, (el) => el.child(saver ? saverRow(saver, p, a) : div$1())).when(claude && glideSection !== null, (el) => el.child(glideSection ?? div$1())).when(claude && cfg.panel.agents, (el) => el.child(agents(m, cfg, p, most, a))).when(claude && warnings.length > 0, (el) => el.child(control(div$1().id("panel-warnings").self_start().text_size(TEXT.meta).text_color(p.warn).hover((s) => s.opacity(.8)).child(`config.json has ${warnings.length === 1 ? "a problem" : `${warnings.length} problems`}: see Settings`), (cx) => a.go("settings", cx))))).when(lights.length > 0, (el) => el.child(lightsFooter(lights, p, a))).child(pageMenu(state.page, state.updateWaiting, p, (page, cx) => a.go(page, cx))).when(state.note !== null, (el) => el.child(noteToast(state.note ?? {
+	}, p, a))).when(claude && cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner, state, a))).when(claude && rangeAlone !== null, (el) => el.child(rangeAlone ?? div$1())).when(claude && cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a))).when(claude && saver !== null, (el) => el.child(saver ? saverRow(saver, p, a) : div$1())).when(claude && glideSection !== null, (el) => el.child(glideSection ?? div$1())).when(claude && cfg.panel.agents, (el) => el.child(agents(m, cfg, p, most, a))).when(claude && warnings.length > 0, (el) => el.child(control(div$1().id("panel-warnings").self_start().text_size(TEXT.meta).text_color(p.warn).hover((s) => s.opacity(.8)).child(`config.json has ${warnings.length === 1 ? "a problem" : `${warnings.length} problems`}: see Settings`), (cx) => a.go("settings", cx))))).when(lights.length > 0, (el) => el.child(lightsFooter(lights, p, a))).child(pageMenu(state.page, state.updateWaiting, p, (page, cx) => a.go(page, cx))).when(state.note !== null, (el) => el.child(noteToast(state.note ?? {
 		text: "",
 		error: false
 	}, p))).when(claude && state.dropdown !== null && target !== null, (el) => el.child(control(div$1().id("dropdown-backdrop").absolute().top(0).left(0).size_full(), (cx) => a.toggleDropdown(null, cx))).child(headerDropdown(state.dropdown ?? "model", target ?? NO_TARGET, m.header.models, top.spots, width, p, a)));
@@ -14534,9 +14556,12 @@ const SAMPLE = {
 };
 const TILES_A_ROW = 4;
 const TILE_HEIGHT = 32;
+/** The line around something to pick: stronger around the picked one. */
+function ring(picked, p) {
+	return div$1().absolute().inset_0().rounded(RADIUS.md).when(picked, (el) => el.border_2().border_color(p.accent)).when(!picked, (el) => el.border_1().border_color(p.border));
+}
 /** A look of the speed bar: a small picture of it, its name under it, and a ring around the picked one. */
-function styleTile(look, picked, moves, inner, p, onPick) {
-	const width = Math.floor((inner - SPACE.md * 3) / TILES_A_ROW);
+function styleTile(look, picked, moves, width, p, onPick) {
 	const id = `style-${look.id}`;
 	const picture = scene(look.id, {
 		...SAMPLE,
@@ -14554,9 +14579,16 @@ function styleTile(look, picked, moves, inner, p, onPick) {
 		level: "ok",
 		p
 	}));
-	return control(v_flex().id(id).w(width).gap(SPACE.xs).items_center().tooltip(look.about).text_size(TEXT.meta).text_color(picked ? p.foreground : p.muted).when(picked, (el) => el.font_medium()).hover((s) => s.text_color(p.foreground)).child(div$1().relative().w(width).h(TILE_HEIGHT).child(picture).child(div$1().absolute().inset_0().rounded(RADIUS.md).when(picked, (el) => el.border_2().border_color(p.accent)).when(!picked, (el) => el.border_1().border_color(p.border)))).child(look.name), onPick);
+	return control(v_flex().id(id).w(width).gap(SPACE.xs).items_center().tooltip(look.about).text_size(TEXT.meta).text_color(picked ? p.foreground : p.muted).when(picked, (el) => el.font_medium()).hover((s) => s.text_color(p.foreground)).child(div$1().relative().w(width).h(TILE_HEIGHT).child(picture).child(ring(picked, p))).child(look.name), onPick);
 }
-function fieldRow(f, cfg, inner, p, a) {
+/** Another look every day: a row under the looks, as wide as one of theirs. */
+function surpriseRow(today, picked, width, p, onPick) {
+	const { id, name, about } = SURPRISE;
+	const note = picked ? `today it's ${styleInfo(today).name}` : "another look every day";
+	return control(h_flex().id(`style-${id}`).relative().w(width).h(TILE_HEIGHT).gap(SPACE.md).items_center().justify_center().rounded(RADIUS.md).bg(p.hover).tooltip(about).text_size(TEXT.meta).text_color(picked ? p.foreground : p.muted).hover((s) => s.text_color(p.foreground)).child(icon("question", SIZE.icon, picked ? p.accent : p.muted)).child(h_flex().gap(SPACE.xs).child(div$1().when(picked, (el) => el.font_medium()).child(name)).child(div$1().text_color(p.dim).child(`· ${note}`))).child(ring(picked, p)), onPick);
+}
+function fieldRow(f, info, inner, p, a) {
+	const cfg = info.config;
 	const value = getAt(cfg, f.path);
 	const row = h_flex().id(`row-${f.path}`).min_h(36).py(SPACE.sm).gap(SPACE.lg).items_center().tooltip(f.help).child(label(f, p));
 	if (f.control.kind === "switch") return row.child(toggle(`set-${f.path}`, value === true, p, (cx) => a.set(cx, f.path, value !== true)));
@@ -14568,7 +14600,10 @@ function fieldRow(f, cfg, inner, p, a) {
 	}
 	if (f.control.kind === "styles") {
 		const moves = cfg.animation !== "off";
-		return v_flex().id(`row-${f.path}`).py(SPACE.sm).gap(SPACE.md).child(h_flex().id(`about-${f.path}`).tooltip(f.help).child(label(f, p))).child(h_flex().flex_wrap().gap(SPACE.md).children(SPEED_STYLES.map((look) => styleTile(look, look.id === value, moves, inner, p, (cx) => a.set(cx, f.path, look.id)))));
+		const between = SPACE.md * 3;
+		const width = Math.floor((inner - between) / TILES_A_ROW);
+		const whole = TILES_A_ROW * width + between;
+		return v_flex().id(`row-${f.path}`).py(SPACE.sm).gap(SPACE.md).child(h_flex().id(`about-${f.path}`).tooltip(f.help).child(label(f, p))).child(h_flex().flex_wrap().gap(SPACE.md).children(SPEED_STYLES.map((look) => styleTile(look, look.id === value, moves, width, p, (cx) => a.set(cx, f.path, look.id))))).child(surpriseRow(info.surprise, value === SURPRISE.id, whole, p, (cx) => a.set(cx, f.path, SURPRISE.id)));
 	}
 	return null;
 }
@@ -14678,7 +14713,7 @@ function groupPage(group, info, inner, p, a) {
 	const general = group.id === "general";
 	return v_flex().p(SIZE.pad).gap(20).when(general, (el) => el.child(claudeCard(info, p, a)).child(statusBarCard(info.placement, p, a))).children(group.parts.map((part) => v_flex().id(`part-${part.title}`).child(sectionTitle(part.title, p)).when(part.title === "Updates", (el) => el.child(div$1().pt(SPACE.xs).pb(SPACE.sm).child(updateCard(info.update, info.config, p, a)))).children(part.settings.flatMap((path) => {
 		const field = fieldFor(path);
-		const row = field ? fieldRow(field, info.config, inner, p, a) : null;
+		const row = field ? fieldRow(field, info, inner, p, a) : null;
 		return row ? [row] : [];
 	})))).when(group.id === "dates", (el) => el.child(ownDatesCard(info.ownDates, p, a))).when(general && info.warnings.length > 0, (el) => el.child(problems(info.warnings, p))).when(general, (el) => el.child(fileNote(info, p, a)));
 }
@@ -14902,11 +14937,13 @@ const SETUP_NOTE_MS = 6e4;
 /** How long "Copied …" shows. */
 const FLASH_MS = 2500;
 /**
-* The page the panel showed last and the limit its glide chart shows, shared
-* by every copy and kept across restarts (ui.json).
+* The page the panel showed last, the limit its glide chart shows, and how many
+* days "Surprise me" is ahead, shared by every copy and kept across restarts
+* (ui.json).
 */
 let lastPage = "claude";
 let glideSpan = "fiveHour";
+let surprises = 0;
 /** The fuel saver hidden with its ×: the limit and reset it was for. */
 let hiddenSaver = null;
 let uiRead = false;
@@ -14936,7 +14973,7 @@ function readUi(cx) {
 	if (uiRead) return;
 	uiRead = true;
 	cx.spawn(async (cx) => {
-		({panelTab: lastPage, glideSpan} = await loadUi());
+		({panelTab: lastPage, glideSpan, surprises} = await loadUi());
 		cx.notify();
 		await removeOldTabStores();
 	});
@@ -14967,6 +15004,15 @@ function dotFor(cfg) {
 		dot: datesDot(calendars, kinds, today)
 	};
 	return dotMemo.dot;
+}
+/** Today's surprise, or a later one that a click asked for. */
+function surpriseNow() {
+	return surpriseOf(localDay(Date.now() / 1e3) + surprises);
+}
+/** The speed bar's look now: the one picked in Settings, or a surprise. */
+function lookNow(cfg) {
+	const { style } = cfg.speed;
+	return style === SURPRISE.id ? surpriseNow() : style;
 }
 /** Opens the panel on `page` next time too; Settings isn't one it opens on by itself. */
 function remember(page) {
@@ -15433,14 +15479,15 @@ var Cockpit = class extends View {
 	lookForRequests(cx) {
 		const cfg = hub.shownConfig();
 		if (!this.showsScene(cfg)) return;
+		const look = lookNow(cfg);
 		const requests = hub.requests();
 		const fresh = this.scene.see(requests, cfg.speed.count, Date.now());
-		const passes = cfg.speed.style === "heartbeat" && requests.length > 0;
+		const passes = look === "heartbeat" && requests.length > 0;
 		if (cfg.animation === "off" || !(fresh || passes)) return;
 		cx.notify();
 		if (!fresh) return;
 		cx.spawn(async (cx) => {
-			await cx.sleep(holdMs(cfg.speed.style));
+			await cx.sleep(holdMs(look));
 			this.scene.start();
 			cx.notify();
 		});
@@ -15455,7 +15502,12 @@ var Cockpit = class extends View {
 		return {
 			go: (page, cx) => this.go(page, cx),
 			nextStyle: (cx) => {
-				hub.job(this, cx, () => hub.setConfig("speed.style", nextStyle(hub.config.speed.style)));
+				const { style } = hub.config.speed;
+				if (style === SURPRISE.id) {
+					surprises += 1;
+					saveUi({ surprises });
+					cx.notify();
+				} else hub.job(this, cx, () => hub.setConfig("speed.style", nextStyle(style)));
 			},
 			hideSaver: (key, cx) => {
 				hiddenSaver = key;
@@ -15780,6 +15832,7 @@ var Cockpit = class extends View {
 			group: groupOf(page),
 			update: updater.state,
 			updateWaiting: updater.waiting,
+			surprise: surpriseNow(),
 			ownDates: {
 				file: paths().datesFile,
 				exists: hub.ownDates.exists,
@@ -15807,6 +15860,7 @@ var Cockpit = class extends View {
 		if (page === "co2") hub.watchingUse();
 		const m = hub.model();
 		const moves = m.tape.moves && this.showsScene(cfg) && cfg.animation !== "off";
+		const look = lookNow(cfg);
 		return renderPanel(m, cfg, hub.warnings, p, {
 			width: this.width,
 			maxHeight: this.room(),
@@ -15816,10 +15870,11 @@ var Cockpit = class extends View {
 			note: this.note(),
 			setup: this.setupState(),
 			page,
+			look,
 			scene: this.scene.show({
 				...m.tape,
 				energy: energyOf(m.tape)
-			}, moves, Date.now(), cfg.speed.style),
+			}, moves, Date.now(), look),
 			glideSpan,
 			hiddenSaver,
 			network: page === "network" ? this.network(cfg) : null,

@@ -253,6 +253,12 @@ describe("the speed bar's look", () => {
     expect(withValue(DEFAULT_CONFIG, "speed.style", "bar").speed.style).toBe("bar");
   });
 
+  it("can be another one every day", () => {
+    const { config, warnings } = resolveConfig({ speed: { style: "surprise" } });
+    expect(config.speed.style).toBe("surprise");
+    expect(warnings).toEqual([]);
+  });
+
   it("falls back to Tide for one it doesn't know", () => {
     const { config, warnings } = resolveConfig({ speed: { style: "disco" } });
     expect(config.speed.style).toBe("tide");

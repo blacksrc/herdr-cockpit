@@ -43,7 +43,7 @@ export function follow<E extends NativeElement>(
   return p.glide > 0 ? el.spring(property, { response: responseOf(p), damping: 1 }) : el;
 }
 
-export type IconName = "gauge" | "back" | "forward" | "plug" | "close" | "refresh";
+export type IconName = "gauge" | "back" | "forward" | "plug" | "close" | "refresh" | "question";
 
 export function icon(name: IconName, size: number, color: Color): NativeElement {
   return svg(`mods/cockpit/icons/${name}.svg`).size(size).flex_none().text_color(color);

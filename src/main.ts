@@ -39,7 +39,15 @@ import { detachUi, loadUi, removeOldTabStores, saveUi, tickUi } from "./host/ui-
 import { demoNetwork, demoOwnDates } from "./core/demo.ts";
 import { verdict } from "./core/net.ts";
 import { PingSeries } from "./core/ping.ts";
-import { energyOf, holdMs, nextStyle, SceneMemory } from "./core/scenes.ts";
+import {
+  energyOf,
+  holdMs,
+  nextStyle,
+  SceneMemory,
+  SURPRISE,
+  surpriseOf,
+  type SpeedStyle,
+} from "./core/scenes.ts";
 import { checkedWords, type NetworkActions, type NetworkInfo } from "./ui/network.ts";
 import { CALENDARS } from "./core/calendars/index.ts";
 import {
@@ -110,11 +118,13 @@ const SETUP_NOTE_MS = 60_000;
 /** How long "Copied …" shows. */
 const FLASH_MS = 2500;
 /**
- * The page the panel showed last and the limit its glide chart shows, shared
- * by every copy and kept across restarts (ui.json).
+ * The page the panel showed last, the limit its glide chart shows, and how many
+ * days "Surprise me" is ahead, shared by every copy and kept across restarts
+ * (ui.json).
  */
 let lastPage: HomePage = "claude";
 let glideSpan: GlideSpan = "fiveHour";
+let surprises = 0;
 /** The fuel saver hidden with its ×: the limit and reset it was for. */
 let hiddenSaver: string | null = null;
 let uiRead = false;
@@ -159,7 +169,7 @@ function readUi(cx: AsyncContext): void {
   if (uiRead) return;
   uiRead = true;
   cx.spawn(async (cx) => {
-    ({ panelTab: lastPage, glideSpan } = await loadUi());
+    ({ panelTab: lastPage, glideSpan, surprises } = await loadUi());
     cx.notify();
     await removeOldTabStores();
   });
@@ -197,6 +207,17 @@ function dotFor(cfg: CockpitConfig): DatesDot | null {
   const { today, calendars, kinds, key } = datePicks(cfg);
   if (dotMemo?.key !== key) dotMemo = { key, dot: datesDot(calendars, kinds, today) };
   return dotMemo.dot;
+}
+
+/** Today's surprise, or a later one that a click asked for. */
+function surpriseNow(): SpeedStyle {
+  return surpriseOf(localDay(Date.now() / 1000) + surprises);
+}
+
+/** The speed bar's look now: the one picked in Settings, or a surprise. */
+function lookNow(cfg: CockpitConfig): SpeedStyle {
+  const { style } = cfg.speed;
+  return style === SURPRISE.id ? surpriseNow() : style;
 }
 
 /** Opens the panel on `page` next time too; Settings isn't one it opens on by itself. */
@@ -709,15 +730,16 @@ export default class Cockpit extends View implements HubView {
   private lookForRequests(cx: AsyncContext): void {
     const cfg = hub.shownConfig();
     if (!this.showsScene(cfg)) return;
+    const look = lookNow(cfg);
     const requests = hub.requests();
     const fresh = this.scene.see(requests, cfg.speed.count, Date.now());
     // The heartbeat's line moves on by itself while there's a beat on it.
-    const passes = cfg.speed.style === "heartbeat" && requests.length > 0;
+    const passes = look === "heartbeat" && requests.length > 0;
     if (cfg.animation === "off" || !(fresh || passes)) return;
     cx.notify();
     if (!fresh) return;
     cx.spawn(async (cx) => {
-      await cx.sleep(holdMs(cfg.speed.style));
+      await cx.sleep(holdMs(look));
       this.scene.start();
       cx.notify();
     });
@@ -734,7 +756,12 @@ export default class Cockpit extends View implements HubView {
     return {
       go: (page, cx) => this.go(page, cx),
       nextStyle: (cx) => {
-        hub.job(this, cx, () => hub.setConfig("speed.style", nextStyle(hub.config.speed.style)));
+        const { style } = hub.config.speed;
+        if (style === SURPRISE.id) {
+          surprises += 1;
+          saveUi({ surprises });
+          cx.notify();
+        } else hub.job(this, cx, () => hub.setConfig("speed.style", nextStyle(style)));
       },
       hideSaver: (key, cx) => {
         hiddenSaver = key;
@@ -1110,6 +1137,7 @@ export default class Cockpit extends View implements HubView {
         group: groupOf(page),
         update: updater.state,
         updateWaiting: updater.waiting,
+        surprise: surpriseNow(),
         ownDates: {
           file: paths().datesFile,
           exists: hub.ownDates.exists,
@@ -1142,6 +1170,7 @@ export default class Cockpit extends View implements HubView {
     if (page === "co2") hub.watchingUse();
     const m = hub.model();
     const moves = m.tape.moves && this.showsScene(cfg) && cfg.animation !== "off";
+    const look = lookNow(cfg);
     return renderPanel(
       m,
       cfg,
@@ -1156,12 +1185,8 @@ export default class Cockpit extends View implements HubView {
         note: this.note(),
         setup: this.setupState(),
         page,
-        scene: this.scene.show(
-          { ...m.tape, energy: energyOf(m.tape) },
-          moves,
-          Date.now(),
-          cfg.speed.style,
-        ),
+        look,
+        scene: this.scene.show({ ...m.tape, energy: energyOf(m.tape) }, moves, Date.now(), look),
         glideSpan,
         hiddenSaver,
         network: page === "network" ? this.network(cfg) : null,
