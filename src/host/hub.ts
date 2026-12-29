@@ -1455,12 +1455,13 @@ class Hub {
     this.publish();
   }
 
-  /** The settings the views follow: the sample's while it shows, but with your own look of the speed bar, and whether it moves. */
+  /** The settings the views follow: the sample's while it shows, but it looks and moves as you like it. */
   shownConfig(): CockpitConfig {
     if (!this.demo) return this.config;
     const c = demoConfig();
     c.speed.style = this.config.speed.style;
     c.animation = this.config.animation;
+    c.display.colorBlind = this.config.display.colorBlind;
     return c;
   }
 
