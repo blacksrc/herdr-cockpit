@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.10.0](https://github.com/blacksrc/herdr-cockpit/compare/v0.9.0...v0.10.0) (2026-12-29)
+
+
+### Features
+
+* Aquarium, a look for the speed bar with a fish more for every bit of speed, and a shark past the limit ([2127ac1](https://github.com/blacksrc/herdr-cockpit/commit/2127ac1cd24f2dc329df1597685cbf65b14825ae))
+* City, a look for the speed bar with lights up to your speed, fireworks and a monster ([2fe41fa](https://github.com/blacksrc/herdr-cockpit/commit/2fe41fa3be40ac99af39003acb85ae6080beb3d0))
+* Hamster, a look for the speed bar where a hamster's wheel powers a string of lights ([981b50e](https://github.com/blacksrc/herdr-cockpit/commit/981b50e3b93442c1adb0722b7bbf44824e0c50cd))
+* Popcorn, a heap in a hot pan that pops for every finished request ([7ba8de0](https://github.com/blacksrc/herdr-cockpit/commit/7ba8de0d92f1088128af1aee045db7123825434c))
+* Race, a look for the speed bar with a snail, a turtle, a rabbit, a cheetah and a rocket ([7e038dd](https://github.com/blacksrc/herdr-cockpit/commit/7e038dd43da8fb48210b2bf721ad2c923c26052f))
+* Snake, a new look for the speed bar: as long as your speed, it eats apples and turns into a dragon past the limit ([89e434d](https://github.com/blacksrc/herdr-cockpit/commit/89e434d421688cf7311a0f963d25f532a29631db))
+* Storm, rain up to your speed, lightning, and a tornado that takes the cow along ([7ea1bb5](https://github.com/blacksrc/herdr-cockpit/commit/7ea1bb5e990f6d88264e95f386bebbd7f64a9e75))
+* Train, a look for the speed bar with a wagon more for every bit of speed, and a wheelie past the limit ([ddc7e5d](https://github.com/blacksrc/herdr-cockpit/commit/ddc7e5db229511c8c8a27fe8b2fa69620213148b))
+
+
+### Bug Fixes
+
+* the sample shows your color-blind palette too ([36327fa](https://github.com/blacksrc/herdr-cockpit/commit/36327fac9e520f166c3d4d91aadc0f092e44a44c))
+
 ## [0.9.0](https://github.com/blacksrc/herdr-cockpit/compare/v0.8.0...v0.9.0) (2026-12-28)
 
 
