@@ -74,10 +74,10 @@ General → Cockpit opens.
   <img src="co2.png" width="32%" align="top" alt="Cockpit's CO₂ page: about 251 g today, a bar for each of the last 14 days, the month so far, today's electricity and water, and each agent's part of it (sample data)">
 </p>
 
-The speed bar on Claude's page moves with your speed. It has eight looks: in Cockpit, a click
-on it shows the next.
+The speed bar on Claude's page moves with your speed, in one of sixteen looks. A click on it
+in Cockpit shows the next one; Settings → Speed shows them all.
 
-![The speed bar's eight looks, moving: Tide, Flight, Fire, Equalizer, Stars, Waves, Heartbeat and Bar go from calm to fast, turn amber near the speed limit's red arrow and red past it, and calm down again (sample data)](looks.gif)
+![The speed bar's sixteen looks, moving: Tide, Flight, Fire, Equalizer, Stars, Waves, Heartbeat, Snake, Hamster, Race, City, Train, Aquarium, Popcorn, Storm and Bar go from calm to fast, turn amber near the speed limit's red arrow and red past it, and calm down again (sample data)](looks.gif)
 
 ## When a limit runs low
 
