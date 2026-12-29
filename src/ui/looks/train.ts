@@ -5,7 +5,7 @@
 import { Background, div, PathBuilder, type NativeElement, type Path } from "gpui-kit";
 import { clamp } from "../../core/format.ts";
 import type { SceneLook } from "../../core/scenes.ts";
-import { film, grow, leap, roll, wander, type Beat, type Place } from "../films.ts";
+import { BEAT, film, grow, leap, type Place, roll, wander } from "../films.ts";
 import { follow } from "../parts.ts";
 import {
   band,
@@ -24,7 +24,6 @@ import {
 import { alpha, isLight, mix, over } from "../theme.ts";
 import { SIZE } from "../tokens.ts";
 
-const beat: Beat = [80, 60, 45];
 /** Where the rail is, px from the top. */
 const RAIL = 33;
 /** The way beside it comes round again after so many px, and goes by as fast as the wheels turn: px a tick. */
@@ -77,7 +76,7 @@ export function train(s: SceneSpec): NativeElement {
   const light = day ? p.warn : "#ffe8aa";
 
   const scenery = (id: string, path: Path, strength: string, period: number, by: number) =>
-    roll(s, { id, period, beat, step: () => by }, (look) =>
+    roll(s, { id, period, beat: BEAT, step: () => by }, (look) =>
       window
         .paint_path(path, alpha(tint(p, look.level), strength))
         .w(w + period * z)
@@ -98,7 +97,7 @@ export function train(s: SceneSpec): NativeElement {
     const at = { look, x: 0, y: RAIL };
     const parts = div().children([
       film(s, "wagon", { ...at, order: [kind], tint: colors(look, kind === 2 ? 0.25 : 0) }),
-      film(s, "wheels", { ...at, beat }),
+      film(s, "wheels", { ...at, beat: BEAT }),
     ]);
     const hops = state.accents.reduce(
       (inner, a) =>
@@ -113,7 +112,7 @@ export function train(s: SceneSpec): NativeElement {
           },
           inner,
         ),
-      up(look) ? wander(s, look, { places: rattle(k), beat, grain: 0.5 }, parts) : parts,
+      up(look) ? wander(s, look, { places: rattle(k), beat: BEAT, grain: 0.5 }, parts) : parts,
     );
     return div()
       .absolute()
@@ -130,7 +129,7 @@ export function train(s: SceneSpec): NativeElement {
         look,
         x: 0,
         y: RAIL,
-        beat,
+        beat: BEAT,
         tint: colors(look),
       }),
     );
@@ -180,7 +179,7 @@ export function train(s: SceneSpec): NativeElement {
                 look,
                 x: up(look) ? -18.5 : -14,
                 y: up(look) ? 4.6 : 7.6,
-                beat,
+                beat: BEAT,
                 tint: () => cloud,
               }),
             ]),
@@ -207,7 +206,7 @@ export function train(s: SceneSpec): NativeElement {
         layers(s, "wagons", (look) => [
           ...Array.from({ length: Math.max(0, count) }, (_, k) => wagon(look, k)),
           engine(look),
-          ...(up(look) ? [film(s, "sparks", { look, x: -40, y: RAIL, beat })] : []),
+          ...(up(look) ? [film(s, "sparks", { look, x: -40, y: RAIL, beat: BEAT })] : []),
         ]),
       ),
     "left",

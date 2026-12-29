@@ -6,7 +6,7 @@ import { div, PathBuilder, type Color, type NativeElement } from "gpui-kit";
 import { clamp } from "../../core/format.ts";
 import { EVENINGS, firework, HOUSES, PANE, panesOf, street } from "../../core/looks.ts";
 import type { Accent, Pace, SceneLook } from "../../core/scenes.ts";
-import { film, grow, roll, shine, type Beat } from "../films.ts";
+import { BEAT, film, grow, roll, shine, slower } from "../films.ts";
 import { follow } from "../parts.ts";
 import {
   band,
@@ -26,9 +26,8 @@ import {
 import { alpha, isLight, mix, over } from "../theme.ts";
 import { SIZE } from "../tokens.ts";
 
-const beat: Beat = [80, 60, 45];
 /** Now and then a light goes on or off: five times as slow. */
-const blinks: Beat = [400, 300, 225];
+const blinks = slower(5);
 /** So many blinks an evening lasts. */
 const LASTS = 4;
 
@@ -126,7 +125,7 @@ export function city(s: SceneSpec): NativeElement {
       for (const car of cars) path = block(path, (from + car) * z, y * z, 3.4 * z, 1.1 * z);
     const lane = path.build();
     const lights = to === "right" ? (day ? alpha(p.foreground, "a6") : "#fff3c4") : p.crit;
-    return roll(s, { id: `lane-${to}`, period: TRAFFIC, beat, step, to }, () =>
+    return roll(s, { id: `lane-${to}`, period: TRAFFIC, beat: BEAT, step, to }, () =>
       window
         .paint_path(lane, lights)
         .w(w + TRAFFIC * z)
@@ -193,7 +192,7 @@ export function city(s: SceneSpec): NativeElement {
             film(s, "monster", {
               x: 0,
               y: 35,
-              beat,
+              beat: BEAT,
               order: Array.from({ length: 30 }, (_, i) => Math.floor(i / 3)),
               tint: () => p.crit,
             }),
@@ -203,7 +202,7 @@ export function city(s: SceneSpec): NativeElement {
                 a,
                 "breath",
                 { at: 80, rise: 120, stay: 900, fall: 300 },
-                film(s, "flame", { id: `breath-${a.id}`, x: 13, y: 8.2, size: 0.85, beat }),
+                film(s, "flame", { id: `breath-${a.id}`, x: 13, y: 8.2, size: 0.85, beat: BEAT }),
               ),
             ),
           ]

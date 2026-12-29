@@ -6,13 +6,12 @@ import { clamp } from "../../core/format.ts";
 import { SNAKE_WAVE } from "../../core/films.ts";
 import type { Level } from "../../core/model.ts";
 import type { Accent, SceneLook } from "../../core/scenes.ts";
-import { film, roll, type Beat } from "../films.ts";
+import { BEAT, film, roll } from "../films.ts";
 import { follow } from "../parts.ts";
 import { band, fade, layer, layers, reachOf, round, tint, type SceneSpec } from "../scene-parts.ts";
 import { alpha, mix, over } from "../theme.ts";
 import { SIZE } from "../tokens.ts";
 
-const beat: Beat = [80, 60, 45];
 const LONG = SNAKE_WAVE.length;
 /** Its middle, px from the top. */
 const MIDDLE = 21;
@@ -52,7 +51,7 @@ export function snake(s: SceneSpec): NativeElement {
       look,
       x,
       y: MIDDLE - 3,
-      beat,
+      beat: BEAT,
       order: Array.from({ length: 10 }, (_, i) => (i + 12 - late) % 10),
       tint: () => (near ? light : dark),
     });
@@ -95,7 +94,7 @@ export function snake(s: SceneSpec): NativeElement {
     .h(h)
     .overflow_hidden()
     .children(
-      roll(s, { id: "dots", period: DOTS, beat, step: () => LONG / SNAKE_WAVE.poses }, () =>
+      roll(s, { id: "dots", period: DOTS, beat: BEAT, step: () => LONG / SNAKE_WAVE.poses }, () =>
         window
           .paint_path(dots.build(), alpha(p.foreground, "4d"))
           .w(w + DOTS * z)
@@ -123,22 +122,22 @@ export function snake(s: SceneSpec): NativeElement {
       .child(ahead)
       .children(whenDragon("far-wing", (look) => [wing(look, "far", -28, 2, false)]))
       .children(
-        back.map((x) => film(s, "snake-body", { id: `body${x}`, x, y: 0, beat, tint: skin })),
+        back.map((x) => film(s, "snake-body", { id: `body${x}`, x, y: 0, beat: BEAT, tint: skin })),
       )
-      .child(film(s, "snake-neck", { x: 0, y: 0, beat, tint: skin }))
+      .child(film(s, "snake-neck", { x: 0, y: 0, beat: BEAT, tint: skin }))
       .children(
         whenDragon("spikes", (look) => [
           ...back.map((x) =>
-            film(s, "dragon-back", { id: `back${x}`, look, x, y: 0, beat, tint: () => dark }),
+            film(s, "dragon-back", { id: `back${x}`, look, x, y: 0, beat: BEAT, tint: () => dark }),
           ),
-          film(s, "dragon-neck", { look, x: 0, y: 0, beat, tint: () => dark }),
+          film(s, "dragon-neck", { look, x: 0, y: 0, beat: BEAT, tint: () => dark }),
         ]),
       )
       .children(state.accents.flatMap(meal))
       .children(
         whenDragon("dragon", (look) => [
           wing(look, "near", -35, 0, true),
-          film(s, "flame", { look, x: NOSE - 1, y: MIDDLE + 1, beat }),
+          film(s, "flame", { look, x: NOSE - 1, y: MIDDLE + 1, beat: BEAT }),
           film(s, "dragon-horns", { look, x: 0, y: MIDDLE, tint: () => light }),
         ]),
       )
@@ -146,7 +145,7 @@ export function snake(s: SceneSpec): NativeElement {
         film(s, "snake-head", {
           x: 0,
           y: MIDDLE,
-          beat,
+          beat: BEAT,
           order: TONGUE,
           tint: skin,
         }),

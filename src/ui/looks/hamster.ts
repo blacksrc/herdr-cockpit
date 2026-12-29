@@ -5,7 +5,7 @@
 import { div, PathBuilder, type Color, type NativeElement } from "gpui-kit";
 import type { Level } from "../../core/model.ts";
 import type { Accent, SceneLook } from "../../core/scenes.ts";
-import { film, shine, type Beat } from "../films.ts";
+import { BEAT, film, shine } from "../films.ts";
 import {
   band,
   block,
@@ -21,7 +21,6 @@ import {
 import { alpha, isLight, mix } from "../theme.ts";
 import { SIZE } from "../tokens.ts";
 
-const beat: Beat = [80, 60, 45];
 const HUB = { x: 19, y: 18 } as const;
 
 /** The string hangs between posts, the first one next to the wheel, with this many bulbs from one to the next. */
@@ -83,7 +82,7 @@ export function hamster(s: SceneSpec): NativeElement {
       look,
       x,
       y,
-      beat,
+      beat: BEAT,
       order: flicker.map((_, j) => flicker[(j + i * 5) % flicker.length] ?? 0),
       tint: () => color,
     }).opacity(awake ? lit(x) : 0);
@@ -132,7 +131,7 @@ export function hamster(s: SceneSpec): NativeElement {
         film(s, look.level === "crit" ? "hamster-rides" : "hamster-runs", {
           look,
           ...HUB,
-          beat,
+          beat: BEAT,
           tint: wheel,
         }),
       ]),

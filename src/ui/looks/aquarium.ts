@@ -6,7 +6,7 @@ import { div, PathBuilder, svg, type Color, type NativeElement, type Path } from
 import { clamp } from "../../core/format.ts";
 import { FISH_KINDS, feast, REEF, school, TAILS, wag, type Fish } from "../../core/looks.ts";
 import type { Accent, Pace, SceneLook } from "../../core/scenes.ts";
-import { fileOf, film, leap, roll, shine, wander, type Beat, type Place } from "../films.ts";
+import { BEAT, fileOf, film, leap, type Place, roll, shine, slower, wander } from "../films.ts";
 import { follow } from "../parts.ts";
 import {
   asItPasses,
@@ -24,9 +24,7 @@ import {
 import { alpha, isLight, mix } from "../theme.ts";
 import { SIZE } from "../tokens.ts";
 
-const beat: Beat = [80, 60, 45];
 /** The plants sway, and what's further away goes by, some times as slowly: so all of it moves on the same ticks. */
-const slower = (times: number): Beat => [80 * times, 60 * times, 45 * times];
 const [swaying, rocky, sunny] = [slower(3), slower(2), slower(4)];
 /** How many px a tick the bottom goes by. */
 const SWIMS: Readonly<Record<Pace, number>> = [1, 2, 4];
@@ -98,7 +96,7 @@ export function aquarium(s: SceneSpec): NativeElement {
     );
   /** What's on the bottom, one round after the other. */
   const bottom = (id: string, picture: (look: SceneLook, i: number) => NativeElement) =>
-    roll(s, { id, period: REEF, beat, step: (look) => SWIMS[look.pace] }, (look) =>
+    roll(s, { id, period: REEF, beat: BEAT, step: (look) => SWIMS[look.pace] }, (look) =>
       div()
         .relative()
         .w(w + REEF * z)
@@ -128,14 +126,14 @@ export function aquarium(s: SceneSpec): NativeElement {
               wander(
                 s,
                 look,
-                { places: drift(f.late), beat, grain: 0.5 },
+                { places: drift(f.late), beat: BEAT, grain: 0.5 },
                 film(s, "fish", {
                   id: `fish${i}`,
                   look,
                   x: 0,
                   y: 0,
                   size: f.size,
-                  beat,
+                  beat: BEAT,
                   order: wag(f.late).map(
                     (way) => (f.kind + (look.level === "crit" ? FISH_KINDS : 0)) * TAILS + way,
                   ),
@@ -207,12 +205,12 @@ export function aquarium(s: SceneSpec): NativeElement {
               wander(
                 s,
                 look,
-                { places: HUNTS, beat, grain: 0.5 },
+                { places: HUNTS, beat: BEAT, grain: 0.5 },
                 film(s, "shark", {
                   look,
                   x: -SHARK,
                   y: DEEP,
-                  beat,
+                  beat: BEAT,
                   order: BITES,
                   tint: () => p.crit,
                 }),
@@ -246,12 +244,12 @@ export function aquarium(s: SceneSpec): NativeElement {
                   wander(
                     s,
                     look,
-                    { places: BOBS, beat, grain: 0.5 },
+                    { places: BOBS, beat: BEAT, grain: 0.5 },
                     film(s, "leader", {
                       look,
                       x: -8,
                       y: DEEP,
-                      beat,
+                      beat: BEAT,
                       order: wag(0).map((way) => way + (scared ? TAILS : 0)),
                       tint: (_, part) => (part === "fins" ? mix(color, "#181d24", 0.28) : color),
                     }),
@@ -289,13 +287,13 @@ export function aquarium(s: SceneSpec): NativeElement {
                   wander(
                     s,
                     look,
-                    { places: PROWLS, beat },
+                    { places: PROWLS, beat: BEAT },
                     film(s, "shadow", {
                       look,
                       x: 0,
                       y: DEEP - 1,
                       size: 0.86,
-                      beat,
+                      beat: BEAT,
                       order: PROWLING,
                       tint: () => (day ? "#181d2466" : "#0b0e1299"),
                     }),
@@ -330,7 +328,7 @@ export function aquarium(s: SceneSpec): NativeElement {
             look,
             x: REEF * i + 73,
             y: 25,
-            beat,
+            beat: BEAT,
             tint: () => alpha(air, "b0"),
           }),
         ),

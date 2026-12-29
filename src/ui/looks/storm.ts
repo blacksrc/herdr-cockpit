@@ -7,7 +7,7 @@ import { clamp } from "../../core/format.ts";
 import { CLOUDS, lightning, MEADOW, RAIN, TUMBLES } from "../../core/looks.ts";
 import type { Level } from "../../core/model.ts";
 import type { Accent, Pace, SceneLook } from "../../core/scenes.ts";
-import { film, roll, shine, wander, type Beat, type Place } from "../films.ts";
+import { BEAT, film, numbers, type Place, roll, shine, slower, wander } from "../films.ts";
 import { follow } from "../parts.ts";
 import {
   band,
@@ -23,15 +23,12 @@ import {
 import { isLight, mix } from "../theme.ts";
 import { SIZE } from "../tokens.ts";
 
-const beat: Beat = [80, 60, 45];
-const slower = (times: number): Beat => [80 * times, 60 * times, 45 * times];
 const [calm, windy] = [slower(2), slower(3)];
 /** How many times the rain falls at once: the more of it, the denser. */
 const RAINS: Readonly<Record<Pace, number>> = [1, 2, 3];
 
 const TAU = Math.PI * 2;
-const upTo = (n: number): number[] => Array.from({ length: n }, (_, i) => i);
-const times = (n: number, ...poses: number[]): number[] => upTo(n).flatMap(() => poses);
+const times = (n: number, ...poses: number[]): number[] => numbers(n).flatMap(() => poses);
 
 /** Where the cow stands: so far from the right end, px, and so far down. */
 const STANDS = 30;
@@ -43,15 +40,15 @@ const EATS = NODDING.map((nod, i) => nod * 2 + ([0, 1, 4, 5].includes(i % 24) ? 
 
 /** How far the tornado is behind the speed, and how it sways. */
 const TORNADO = 40;
-const SWAYS: Place[] = upTo(96).map((i) => [8 * Math.sin((TAU * i) / 96), 0]);
+const SWAYS: Place[] = numbers(96).map((i) => [8 * Math.sin((TAU * i) / 96), 0]);
 /** Once round it, in so many ticks; half of the way the cow is in front of it, and the other half behind. */
 const ROUND = 2 * TUMBLES;
-const FLIES = upTo(ROUND).map((i) => Math.floor(i / 2));
+const FLIES = numbers(ROUND).map((i) => Math.floor(i / 2));
 const LIFT = 7.5;
 /** Below the picture. */
 const HIDDEN = 44;
 const flight = (front: boolean): Place[] =>
-  upTo(ROUND).map((i) => {
+  numbers(ROUND).map((i) => {
     const a = (TAU * i) / ROUND;
     const here = front ? i < TUMBLES : i >= TUMBLES;
     return [40 * Math.cos(a), here ? 6 * Math.sin(a) : HIDDEN];
@@ -71,10 +68,10 @@ export function storm(s: SceneSpec): NativeElement {
   /** The middle of the tornado. */
   const eye = clamp(x - TORNADO, 26, wide - 26);
 
-  const cover = (one: number) => upTo(Math.ceil(wide / one) + 1);
+  const cover = (one: number) => numbers(Math.ceil(wide / one) + 1);
   const grey = (level: Level): Color => mix("#9eacc0", tint(p, level), 0.3);
   const clouds = (id: string, back: boolean) =>
-    roll(s, { id, period: CLOUDS, beat: back ? calm : beat, step: () => 1 }, (look) =>
+    roll(s, { id, period: CLOUDS, beat: back ? calm : BEAT, step: () => 1 }, (look) =>
       div()
         .relative()
         .w(w + CLOUDS * z)
@@ -96,15 +93,15 @@ export function storm(s: SceneSpec): NativeElement {
         ),
     );
   const rain = (look: SceneLook) =>
-    upTo(RAINS[look.pace]).flatMap((k) =>
+    numbers(RAINS[look.pace]).flatMap((k) =>
       cover(RAIN).map((i) =>
         film(s, "rain", {
           id: `rain${k}-${i}`,
           look,
           x: RAIN * i - 37 * k,
           y: 0,
-          beat,
-          order: upTo(10).map((n) => (n + 3 * k) % 10),
+          beat: BEAT,
+          order: numbers(10).map((n) => (n + 3 * k) % 10),
           tint: (level) => mix(tint(p, level), "#ffffff", day ? 0 : 0.25),
         }),
       ),
@@ -159,12 +156,12 @@ export function storm(s: SceneSpec): NativeElement {
               wander(
                 s,
                 look,
-                { places: SWAYS, beat, grain: 0.5 },
+                { places: SWAYS, beat: BEAT, grain: 0.5 },
                 film(s, "tornado", {
                   look,
                   x: 0,
                   y: 0,
-                  beat,
+                  beat: BEAT,
                   tint: (_, part) =>
                     part === "light" ? mix(p.crit, "#ffffff", 0.2) : mix(p.crit, "#181d24", 0.34),
                 }),
@@ -205,14 +202,14 @@ export function storm(s: SceneSpec): NativeElement {
                 wander(
                   s,
                   look,
-                  { places: front ? IN_FRONT : BEHIND, beat, grain: 0.5 },
+                  { places: front ? IN_FRONT : BEHIND, beat: BEAT, grain: 0.5 },
                   film(s, "cow-flies", {
                     look,
                     x: 0,
                     // It turns around its middle.
                     y: -7.5,
                     size: front ? 1 : 0.86,
-                    beat,
+                    beat: BEAT,
                     order: FLIES,
                   }),
                 ),

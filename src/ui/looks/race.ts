@@ -6,7 +6,7 @@ import { div, PathBuilder, svg, type NativeElement, type Path } from "gpui-kit";
 import { clamp } from "../../core/format.ts";
 import { FILMS } from "../../core/films.ts";
 import type { Accent, Runner, SceneLook } from "../../core/scenes.ts";
-import { fileOf, film, leap, roll, shine, type Beat } from "../films.ts";
+import { BEAT, fileOf, film, leap, roll, shine } from "../films.ts";
 import { follow } from "../parts.ts";
 import {
   band,
@@ -22,9 +22,8 @@ import {
 import { alpha, isLight, mix, over } from "../theme.ts";
 import { SIZE } from "../tokens.ts";
 
-const beat: Beat = [80, 60, 45];
 /** Where the ground is, px from the top. */
-const GHILLS = 33;
+const GROUND = 33;
 
 interface Way {
   /** How many px a tick the ground, the hills and the ones far away go by. */
@@ -69,7 +68,7 @@ function grass(s: SceneSpec): Path {
   for (let from = 0; from < s.width / z + HILLS; from += HILLS)
     for (const [x, size] of TUFTS) {
       const at = (dx: number, dy: number) =>
-        [(from + x + dx * size) * z, (GHILLS + 1 + dy * size) * z] as const;
+        [(from + x + dx * size) * z, (GROUND + 1 + dy * size) * z] as const;
       path = path
         .move_to(...at(-3.4, 0))
         .line_to(...at(-4.6, -4))
@@ -97,7 +96,7 @@ export function race(s: SceneSpec): NativeElement {
   const cloud = mix(ground, p.foreground, isLight(p) ? 0.35 : 0.85);
 
   const scenery = (id: string, path: Path, strength: string, speed: "ground" | "near" | "far") =>
-    roll(s, { id, period: HILLS, beat, step: (look) => wayOf(look)[speed] }, (look) =>
+    roll(s, { id, period: HILLS, beat: BEAT, step: (look) => wayOf(look)[speed] }, (look) =>
       window
         .paint_path(path, alpha(tint(p, look.level), strength))
         .w(w + HILLS * z)
@@ -115,7 +114,7 @@ export function race(s: SceneSpec): NativeElement {
         .left((a.first ? STONE.from : STONE.to) * z)
         .size_full()
         .transition("left", { duration: STONE.ms, easing: "linear" })
-        .child(film(s, "stone", { x: 0, y: GHILLS, size: 0.85 + 0.3 * a.size })),
+        .child(film(s, "stone", { x: 0, y: GROUND, size: 0.85 + 0.3 * a.size })),
     );
   /** A cloud of smoke when another one takes over: it comes with the one that leaves, and grows. */
   const smoke = ([0, 1] as const).map((i) => {
@@ -157,7 +156,7 @@ export function race(s: SceneSpec): NativeElement {
       .children(
         layers(s, "dust", (look) => {
           const { dust, tail } = wayOf(look);
-          const el = film(s, "dust", { look, x: -tail, y: GHILLS, beat, tint: () => cloud });
+          const el = film(s, "dust", { look, x: -tail, y: GROUND, beat: BEAT, tint: () => cloud });
           return dust > 0 ? [el.opacity(dust)] : [];
         }),
       )
@@ -175,8 +174,8 @@ export function race(s: SceneSpec): NativeElement {
                 film(s, look.runner ?? "snail", {
                   look,
                   x: 0,
-                  y: GHILLS,
-                  beat,
+                  y: GROUND,
+                  beat: BEAT,
                   tint: (level) => tint(p, level),
                 }),
               ]),
@@ -193,9 +192,9 @@ export function race(s: SceneSpec): NativeElement {
       .id(id)
       .absolute()
       .left(0)
-      .top(GHILLS * z)
+      .top(GROUND * z)
       .w(w)
-      .h(h - GHILLS * z)
+      .h(h - GROUND * z)
       .child(el);
   return band(s, [
     ...scenery("far", hills(s, 34, 22, 0), "4d", "far"),
@@ -204,7 +203,7 @@ export function race(s: SceneSpec): NativeElement {
     veil(s, awake ? x * z : 0),
     line("ground", div().size_full().bg(alpha(p.foreground, "24"))),
     layer(s, "asleep", !awake)
-      .child(film(s, "shell", { x: 22, y: GHILLS, tint: () => p.accent }))
+      .child(film(s, "shell", { x: 22, y: GROUND, tint: () => p.accent }))
       .child(film(s, "zz", { x: 34, y: 18, tint: () => p.muted })),
     layer(s, "awake", awake)
       .children(

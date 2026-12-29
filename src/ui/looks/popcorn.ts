@@ -8,7 +8,7 @@ import type { FilmName } from "../../core/films.ts";
 import { COLUMN, heapAt, HOPS, PAN, pops, SPINS } from "../../core/looks.ts";
 import type { Level } from "../../core/model.ts";
 import type { Accent, Pace, SceneLook } from "../../core/scenes.ts";
-import { film, leap, wander, type Beat, type Place } from "../films.ts";
+import { BEAT, film, leap, numbers, type Place, wander } from "../films.ts";
 import { follow } from "../parts.ts";
 import {
   band,
@@ -23,7 +23,6 @@ import {
 import { alpha, isLight } from "../theme.ts";
 import { SIZE } from "../tokens.ts";
 
-const beat: Beat = [80, 60, 45];
 /** The heap at each level, and which color of the flying pieces that is. */
 const heapOf = (level: Level): { name: FilmName; tone: number } =>
   level === "crit"
@@ -37,9 +36,8 @@ const FLAMES = 48;
 /** Where a flying piece starts and ends: below the bottom of the pan, where nobody sees it. */
 const BELOW = PAN + 6;
 
-const upTo = (n: number): number[] => Array.from({ length: n }, (_, i) => i);
 const spinning = (tone: number, late: number): number[] =>
-  upTo(SPINS).map((i) => tone * SPINS + ((i + late) % SPINS));
+  numbers(SPINS).map((i) => tone * SPINS + ((i + late) % SPINS));
 
 /** So far apart are the places where something pops now and then, px, and after so many ticks it all comes again. */
 const POPPERS = { apart: 37, round: 48 } as const;
@@ -55,7 +53,7 @@ interface Flight {
 
 /** Where a piece is, tick after tick, when it makes these flights one after the other. */
 function flying(flights: readonly Flight[], late: number): Place[] {
-  const places: Place[] = upTo(POPPERS.round).map(() => [0, 0]);
+  const places: Place[] = numbers(POPPERS.round).map(() => [0, 0]);
   for (const [n, { aside, high, ticks }] of flights.entries()) {
     const start = late + Math.round((POPPERS.round * n) / flights.length);
     for (let i = 1; i < ticks; i++) {
@@ -108,9 +106,9 @@ export function popcorn(s: SceneSpec): NativeElement {
               look,
               x: 0,
               y: 0,
-              beat,
+              beat: BEAT,
               // Neighbors lie in another way, and hop at another time.
-              order: upTo(HOPS).map((n) => (i % 2) * HOPS + ((n + 3 * i) % HOPS)),
+              order: numbers(HOPS).map((n) => (i % 2) * HOPS + ((n + 3 * i) % HOPS)),
             }),
           ]),
         ),
@@ -118,36 +116,42 @@ export function popcorn(s: SceneSpec): NativeElement {
       p,
     );
   };
-  const piece = (look: SceneLook, id: string, at: number, late: number, flights: Flight[]) =>
+  const piece = (
+    look: SceneLook,
+    id: string,
+    at: number,
+    late: number,
+    flights: readonly Flight[],
+  ) =>
     wander(
       s,
       look,
-      { places: flying(flights, late), beat, grain: 0.5 },
+      { places: flying(flights, late), beat: BEAT, grain: 0.5 },
       film(s, "corn", {
         id,
         look,
         x: at,
         y: BELOW,
-        beat,
+        beat: BEAT,
         order: spinning(heapOf(look.level).tone, late),
       }),
     );
   const poppers = (look: SceneLook) => {
     const hot = look.level === "crit";
     return [
-      ...upTo(Math.max(0, Math.floor((long + 8) / POPPERS.apart))).map((k) => {
+      ...numbers(Math.max(0, Math.floor((long + 8) / POPPERS.apart))).map((k) => {
         const behind = 22 + POPPERS.apart * k;
         const room = PAN - heapAt(behind, s.energy) - 11;
-        const flights = upTo(hot ? 4 : POPS[look.pace]).map((n) => ({
+        const flights = numbers(hot ? 4 : POPS[look.pace]).map((n) => ({
           aside: [11, -8, 15, -12][(k + 2 * n) % 4] ?? 0,
           high: BELOW - 5 - room * (hot ? 0.15 : 0.3) * ((3 * k + 5 * n) % 4),
           ticks: 12,
         }));
         return piece(look, `popper${k}`, -behind, 17 * k, flights);
       }),
-      ...upTo(JUMPERS[look.level]).map((k) =>
+      ...numbers(JUMPERS[look.level]).map((k) =>
         // Each at its own time.
-        piece(look, `jumper${k}`, -12, 7 + 21 * k, [...(JUMPS[look.level] ?? [])]),
+        piece(look, `jumper${k}`, -12, 7 + 21 * k, JUMPS[look.level] ?? []),
       ),
     ];
   };
@@ -171,7 +175,7 @@ export function popcorn(s: SceneSpec): NativeElement {
               look,
               x: 0,
               y: 0,
-              beat,
+              beat: BEAT,
               order: spinning(heapOf(look.level).tone, i),
             }),
           ),
@@ -196,7 +200,7 @@ export function popcorn(s: SceneSpec): NativeElement {
             .top(0)
             .left(0)
             .size_full()
-            .children(upTo(Math.max(0, Math.ceil(long / COLUMN) + 1)).map(column)),
+            .children(numbers(Math.max(0, Math.ceil(long / COLUMN) + 1)).map(column)),
         ),
       ),
     "left",
@@ -204,14 +208,14 @@ export function popcorn(s: SceneSpec): NativeElement {
   );
 
   const kernels = (look: SceneLook) =>
-    upTo(Math.ceil(wide / KERNELS)).map((i) => {
+    numbers(Math.ceil(wide / KERNELS)).map((i) => {
       const hot = awake && Math.abs(KERNELS * (i + 0.5) - x) < 38;
       return film(s, "kernels", {
         id: `kernels${i}`,
         look,
         x: KERNELS * i,
         y: PAN,
-        beat,
+        beat: BEAT,
         order: hot ? [1, 2, 3, 4, 5, 6] : [0],
       });
     });
@@ -228,13 +232,13 @@ export function popcorn(s: SceneSpec): NativeElement {
     ]),
     layer(s, "fire", awake).children(
       layers(s, "burner", (look) =>
-        upTo(Math.ceil(wide / FLAMES)).map((i) =>
+        numbers(Math.ceil(wide / FLAMES)).map((i) =>
           film(s, "burner", {
             id: `burner${i}`,
             look,
             x: FLAMES * i,
             y: SIZE.band,
-            beat,
+            beat: BEAT,
             tint: (level) => tint(p, level),
           }),
         ),

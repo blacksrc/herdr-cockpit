@@ -16,6 +16,13 @@ import { SIZE } from "./tokens.ts";
 /** How long a pose shows, ms, at each pace. */
 export type Beat = Readonly<Record<Pace, number>>;
 
+/** The beat all looks play to, some of it several times as slowly: so everything is drawn at the same moments. */
+export const BEAT: Beat = [80, 60, 45];
+export const slower = (times: number): Beat => [BEAT[0] * times, BEAT[1] * times, BEAT[2] * times];
+
+/** The numbers from 0 on, so many of them. */
+export const numbers = (n: number): number[] => Array.from({ length: n }, (_, i) => i);
+
 /** An empty box `width` px wide times each of `counts` in turn, at the look's pace; still, times the first one. */
 function push(
   look: SceneLook,
@@ -62,8 +69,6 @@ export interface FilmSpec {
   look?: SceneLook;
 }
 
-const upTo = (n: number): number[] => Array.from({ length: n }, (_, i) => i);
-
 /** One of the drawings that art/ makes, playing. */
 export function film(s: SceneSpec, name: FilmName, spec: FilmSpec): NativeElement {
   const f: Film = FILMS[name];
@@ -73,7 +78,7 @@ export function film(s: SceneSpec, name: FilmName, spec: FilmSpec): NativeElemen
   const k = width / f.width;
   const height = f.height * k;
   const last = f.poses - 1;
-  const order = spec.order ?? upTo(f.poses);
+  const order = spec.order ?? numbers(f.poses);
   const sheet = (look: SceneLook) =>
     div()
       .relative()
@@ -149,7 +154,7 @@ export function roll(
     const by = step(look);
     if (by === 0) return [picture(look).absolute().top(0).left(0)];
     const times = period / by;
-    const counts = to === "left" ? upTo(times).toReversed() : upTo(times);
+    const counts = to === "left" ? numbers(times).toReversed() : numbers(times);
     return [
       h_flex()
         .absolute()
