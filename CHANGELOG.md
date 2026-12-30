@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.13.0](https://github.com/blacksrc/herdr-cockpit/compare/v0.12.1...v0.13.0) (2026-12-30)
+
+
+### Features
+
+* Settings is a gear in the panel's menu ([dc4d47f](https://github.com/blacksrc/herdr-cockpit/commit/dc4d47fb9787a2d1bd8e34d6b47cd75d37b270a2))
+* the tabs are in a meaningful order, what's about Claude first ([adb8d8e](https://github.com/blacksrc/herdr-cockpit/commit/adb8d8e0a2b8e31928a5ebb1e2ed6e7d88fb7138))
+
+
+### Bug Fixes
+
+* a network that blocks 1.1.1.1 no longer counts as no internet ([6efd152](https://github.com/blacksrc/herdr-cockpit/commit/6efd1527268518acac7167b1fabf4389a2ec56a2))
+* a projects folder that's a link is read too ([a20b6dc](https://github.com/blacksrc/herdr-cockpit/commit/a20b6dc915af2742c0bcf85f1e2a13c458eff639))
+* a typo in config.json, or Reset, no longer loses your settings ([f6b59b5](https://github.com/blacksrc/herdr-cockpit/commit/f6b59b587cce1ba35121d0d17d1ae87139081491))
+* an open dropdown closes when its agent goes away ([b09460e](https://github.com/blacksrc/herdr-cockpit/commit/b09460e159fdc0e2429b154cd808c788900ee8b5))
+* an update that waits for a click is still offered after a restart ([873790d](https://github.com/blacksrc/herdr-cockpit/commit/873790dc3308a160e3515f72400f209819f719ee))
+* Cockpit looks in the right Claude Code folder from the start ([bf10ecc](https://github.com/blacksrc/herdr-cockpit/commit/bf10eccef10cf4aba5b1c7b786dd9e347c63a65a))
+* Cockpit no longer reads everything again and again when it can't save its counts ([03cd195](https://github.com/blacksrc/herdr-cockpit/commit/03cd195f424b8a52855ffe24abe74bf5d25a4e2c))
+* half-written readings are cleaned up after a week too ([67934a3](https://github.com/blacksrc/herdr-cockpit/commit/67934a307fe5dd563e84c45ebe0f63425029310e))
+* no real speed test while Cockpit shows sample data ([f071bea](https://github.com/blacksrc/herdr-cockpit/commit/f071bea91a8ffe32894eb780496a47624ccaa759))
+* the gauges follow a limit that goes down before its reset ([a6cc1e1](https://github.com/blacksrc/herdr-cockpit/commit/a6cc1e1f607173d906ea20574bcdcd03972f14c0))
+* the Network page notices at once that the network changed ([0b0626b](https://github.com/blacksrc/herdr-cockpit/commit/0b0626bdf3e38fed1b849a65f5387810a08e5122))
+* the ping chart comes back after the network was away ([4f4ff29](https://github.com/blacksrc/herdr-cockpit/commit/4f4ff29f058127a36c5a072fc9c6dba4a3f1b862))
+* the ping chart works on a system in another language ([141d654](https://github.com/blacksrc/herdr-cockpit/commit/141d654070f4c5ddcc7e3b8540aecde60479af21))
+* the web demo shows hover texts in lines, and knows only its own themes ([ed3f972](https://github.com/blacksrc/herdr-cockpit/commit/ed3f972126e5cdae7063238264e6cbf6f38023b7))
+* what an agent does keeps its capitals, and whole emoji ([70bfd9e](https://github.com/blacksrc/herdr-cockpit/commit/70bfd9ef9f3d404ced8cee48885a62a174d526b1))
+* What's new shows the notes of the update that waits ([6827dbf](https://github.com/blacksrc/herdr-cockpit/commit/6827dbf71c480515771f59fa5baea97f7d67704a))
+
 ## [0.12.1](https://github.com/blacksrc/herdr-cockpit/compare/v0.12.0...v0.12.1) (2026-12-30)
 
 
