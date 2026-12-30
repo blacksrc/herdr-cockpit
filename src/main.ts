@@ -486,7 +486,7 @@ export default class Cockpit extends View implements HubView {
     }
     // With a strip showing, it answers; without one, the panel does.
     if (this.role === "panel" && hub.strips.size > 0) return;
-    if (c === "speedtest") net.startTest();
+    if (c === "speedtest" && !hub.demo) net.startTest();
     const page = c === "speedtest" ? "network" : c;
     if (isPage(page)) {
       if (this.role === "panel") this.go(page, cx);
