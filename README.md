@@ -71,7 +71,7 @@ General → Cockpit opens.
   whose change would save you the most. Click a day to see only that one, a project for its
   days and conversations, and a conversation to go to it, or to copy the command that opens
   it again.
-- **Settings:** every item on or off. Hover over one for what it does.
+- **Settings** (the gear): every item on or off. Hover over one for what it does.
 
 <p>
   <img src="network.png" width="24%" align="top" alt="Cockpit's Network page: online with 18 ms to the internet, a speed test, a ping chart of the router and the internet, and the connection's details (sample data)">
@@ -219,13 +219,13 @@ command, which keeps printing what it did.
 
 It goes online only for these:
 
-| For          | It asks                                                                                                                                        | When                                             |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| Updates      | api.github.com, and github.com for a new version                                                                                               | Once a day; Settings → General switches it off   |
-| Network page | Cloudflare's 1.1.1.1 (its answer has your external IP), cp.cloudflare.com if that fails, your DNS server, and pings to 1.1.1.1 and your router | While it's open: every 30 s, and a ping a second |
-| Speed test   | speed.cloudflare.com, about 60 MB                                                                                                              | When you click Run test                          |
-| NET light    | 1.1.1.1, and the rest of the Network page's checks if that fails                                                                               | Once a minute, if you turn it on                 |
-| STATUS light | status.claude.com                                                                                                                              | Every 5 minutes, if you turn it on               |
+| For          | It asks                                                                                                                                        | When                                                                        |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Updates      | api.github.com, and github.com for a new version                                                                                               | Once a day; Settings → General switches it off                              |
+| Network page | Cloudflare's 1.1.1.1 (its answer has your external IP), cp.cloudflare.com if that fails, your DNS server, and pings to 1.1.1.1 and your router | While it's open: every 30 s, when your network changes, and a ping a second |
+| Speed test   | speed.cloudflare.com, about 60 MB                                                                                                              | When you click Run test                                                     |
+| NET light    | 1.1.1.1, and the rest of the Network page's checks if that fails                                                                               | Once a minute, if you turn it on                                            |
+| STATUS light | status.claude.com                                                                                                                              | Every 5 minutes, if you turn it on                                          |
 
 Clicking a date opens a Google search for it in your browser.
 

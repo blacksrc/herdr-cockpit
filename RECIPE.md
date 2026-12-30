@@ -17,19 +17,19 @@ your use went, and settings for every item.
    type `/model` or `/effort` into an agent when they pick one, and "continue" into one a
    limit stopped, after a look at its screen: Settings → Warning lights → Resume at reset
    switches that off; Soft landing beside it, off at first, asks agents to finish before a
-   limit); reads `~/.claude/projects/**/*.jsonl`, `~/.claude/settings.json`
-   and Claude Code's list of models in `~/.claude/cache/model-catalog`; edits
-   `~/.claude/settings.json` only when they connect it. Its Network page runs `ip`,
-   `nmcli`, `iw`, `resolvectl` (Linux) or `route`, `ifconfig`, `networksetup`, `ipconfig`,
-   `scutil` (macOS), plus `ping`, `getent`/`dscacheutil` and `curl`. It reaches the
-   network only while the Network page is open (Cloudflare's 1.1.1.1 every 30 s, and
+   limit); reads `~/.claude/projects/**/*.jsonl`, `~/.claude/settings.json` and Claude
+   Code's list of models in `~/.claude/cache/model-catalog`; edits `~/.claude/settings.json`
+   only when they connect it. Its Network page runs `ip`, `nmcli`, `iw`, `resolvectl`
+   (Linux) or `route`, `ifconfig`, `networksetup`, `ipconfig`, `scutil` (macOS), plus
+   `ping`, `getent`/`dscacheutil` and `curl`. It reaches the network only while the Network
+   page is open (Cloudflare's 1.1.1.1 every 30 s and when the connection changes, and
    cp.cloudflare.com when that fails, a DNS lookup, pings to the router and 1.1.1.1 once a
-   second), when they press Run test (speed.cloudflare.com, about 60 MB), when they turn
-   on the STATUS light (status.claude.com) or the NET light (1.1.1.1 once a minute), and
-   once a day to ask api.github.com for a newer release, which it then installs over its
-   own folder, with `curl`, `tar` and `herdr-app check` (Settings → General → Updates
-   switches either off). Dates are worked out on the computer; clicking one opens a web
-   search for it in the browser.
+   second), when they press Run test (speed.cloudflare.com, about 60 MB), when they turn on
+   the STATUS light (status.claude.com) or the NET light (1.1.1.1 once a minute), and once a
+   day to ask api.github.com for a newer release, which it then installs over its own
+   folder, with `curl`, `tar` and `herdr-app check` (Settings → General → Updates switches
+   either off). Dates are worked out on the computer; clicking one opens a web search for it
+   in the browser.
 3. Open it and put it in the layout: `herdr-app do mod.open '{"name":"cockpit"}'`
    (wait a second or two after copying), then `herdr-app do cockpit.setup`. That adds the
    strip to the status bar and the column at the side, open. On one of Herdr's own layouts
@@ -231,10 +231,11 @@ your use went, and settings for every item.
     first. Privacy mode leaves out names ("editing a file"). Off: 28px one-line rows;
   - a footer with a divider above: every enabled light as a pill, lit ones tinted;
   - the menu, on every page and always in the same place: "Claude | Network | Dates | CO₂ |
-    Logbook | Settings", six equal cells 40px high along the bottom edge on the window's
-    chrome color (the column's own at the side). The open page's is in the accent with a 2px
-    line on its top edge; Settings stands behind a divider, with an amber dot while an update
-    waits. The page used last (never Settings) is kept in `data/cockpit/ui.json`.
+    Logbook", five equal cells, then Settings behind a divider: a gear in a cell of 52px,
+    with its name in a tooltip and an amber dot at its corner while an update waits. All are
+    40px high along the bottom edge, on the window's chrome color (the column's own at the
+    side). The open page's is in the accent with a 2px line on its top edge. The page used
+    last (never Settings) is kept in `data/cockpit/ui.json`.
 - **Network page** (nothing in it is about Claude), top to bottom:
   - the verdict with a colored dot: "Online · 18 ms to the internet", "No internet",
     "Offline · no network", "A sign-in page is in the way", "Online, but DNS isn't
@@ -249,8 +250,9 @@ your use went, and settings for every item.
     6 s or more ends that direction (a slow line). The owner copy runs it, so closing the
     panel needn't stop it; the ping chart pauses meanwhile;
   - Ping (Settings → Network → Ping chart): one ping a second to the router and to
-    1.1.1.1, the last 3 minutes, newest on the right; a gap and a red tick for a lost one;
-    averages and losses above it;
+    1.1.1.1, the last 3 minutes, newest on the right; a gap and a red tick for a lost one,
+    also while there's no network at all; averages and losses above it. Only a system that
+    has no `ping`, or doesn't allow it, gets a note instead (tried again every 30 s);
   - Connection: Wi-Fi (name, signal, band, rate) or Ethernet (device, speed), Internal
     (IPv4, and v6 when global), External (Cloudflare's trace: address and country, dots
     with "show" until clicked when Hide external IP is on), Router (with its ping), DNS,
@@ -304,11 +306,12 @@ your use went, and settings for every item.
   - "The last 4 months" and a button "Whole year" (then "The last 12 months" and "4 months";
     the one used last is kept). Under it a small calendar for each month, four in a row: its
     name, then weeks from Monday, a square for each day up to today, 8 to 16 px as the width
-    allows, 2 px apart. (A window under 780 px has no room for the whole year, nor the button.) One color, the theme's accent, in four steps by the square root of
-    the day's use against the biggest day of the twelve months; gray without use, and fainter
-    before the logbook began. Today has a thin ring. Its tooltip: "Mon 2 Nov: 1.2M new
-    tokens. shop-api 60%, website 30%, infra 8% and 1 more." A click on a day with use rings
-    it brightly, and the rest of the page shows that day alone;
+    allows, 2 px apart. (A window under 780 px has no room for the whole year, nor the
+    button.) One color, the theme's accent, in four steps by the square root of the day's
+    use against the biggest day of the twelve months; gray without use, and fainter before
+    the logbook began. Today has a thin ring. Its tooltip: "Mon 2 Nov: 1.2M new tokens.
+    shop-api 60%, website 30%, infra 8% and 1 more." A click on a day with use rings it
+    brightly, and the rest of the page shows that day alone;
   - "Where it went" and "Today | 7 days | 30 days" (the one used last is kept), or with a day
     picked "Tue 22 Dec ×" in their place, whose click goes back to them;
   - "Projects | Conversations", then a line each, the most first, with a bar against the
@@ -367,7 +370,8 @@ your use went, and settings for every item.
     the status bar placement with Add or Remove, Cockpit opens (At the side, the default, or
     In a window), Setup card, Updates, Look (clock, reset times, color-blind palette, bar
     animation), Smart strip, Quiet while idle, Refresh every, and the config file's path with
-    "Reset to defaults".
+    "Reset to defaults". Reset keeps the old file as `config.old.json`, and so does the first
+    click in Settings when config.json has a mistake in it, since it writes the file anew.
 
 ## How it behaves
 
@@ -461,6 +465,10 @@ your use went, and settings for every item.
 - When the 5-hour window resets, Claude Code drops it from idle sessions' status lines;
   Cockpit keeps the last window it saw (in `data/cockpit/limits.json`) and shows it full,
   "new window", until a session reports the next one.
+- Usage can also fall before its reset (a bigger plan, a raised spend limit, a reset by
+  Anthropic). The gauges follow it down with the first reply that says so: one asked for
+  after the higher number was seen, at least 5 points lower. What idle sessions go on
+  saying from before is remembered in `limits.json` and left out.
 - **Updates** (Settings → General → Updates: "Check for updates" and "Install updates by
   themselves", both on by default). A minute after Herdr starts, then once a day (an hour
   after GitHub couldn't be reached), and only while Herdr's window shows, it asks
@@ -481,8 +489,9 @@ your use went, and settings for every item.
 - Settings' card says "Cockpit 0.2.0" and "Up to date · checked 14:02", "0.3.0 is out: …",
   "Installing 0.3.0…", "Updated from 0.1.0", "Couldn't update to 0.3.0: …" (red, Try
   again), "No releases yet" or "Couldn't reach GitHub"; Check now, Update now and What's new
-  buttons. While an update waits for a click or failed, an amber dot on Settings in the
-  panel's menu and on General in its list leads there.
+  buttons. While an update waits for a click or failed, an amber dot on Settings' gear in
+  the panel's menu and on General in its list leads there, after a restart too
+  (`update.json` keeps the version found).
 - **Dates** come from rules (`when`, listed in `src/core/dates.ts`), worked out on the
   computer: a fixed date, days from Easter Sunday, a date in the Persian calendar (its new
   year worked out by Cockpit), the first such weekday on or after a date, the Nth or last
@@ -540,9 +549,10 @@ your use went, and settings for every item.
   - `bin/cockpit-tap` (POSIX sh) wraps Claude Code's `statusLine.command`. It saves
     `{v, at, terminal: $HC_TERMINAL_ID, data}` to `~/.cache/herdr-cockpit/claude/<session>.json`
     (mode 600, atomic rename), then `exec`s the original command with the same stdin.
-  - Cockpit watches that folder with `watchFolder`, and finds transcripts with
-    `find ~/.claude/projects -name '*.jsonl' -mmin -305` (subagents' included, each counted
-    toward its session). It reads new bytes with `tail -c +offset | awk`, keeping whole lines.
+  - Cockpit watches that folder with `watchFolder`, and finds transcripts with `find -H
+    ~/.claude/projects -name '*.jsonl' -mmin -305` (subagents' included, each counted toward
+    its session; `-H`, since that folder may be a link). It reads new bytes with `tail -c
+    +offset | awk`, keeping whole lines.
   - The models to pick from: `catalog.config.models` in the last fetched
     `<claude>/cache/model-catalog/<account>-<hash>-cc.json` (Claude Code renews it about
     hourly), without those marked `disabled`; `provider_alias_targets` says which version an
@@ -610,9 +620,16 @@ your use went, and settings for every item.
   (`exec`) keeps running through a reload and a layout switch.
 - A mod's `readTextFile` and `fs` read under the home folder and write under
   `~/.config/herdr-app`; elsewhere a read comes back empty. Right after a reload a read can
-  come back empty too: the updater and the dates.json reader re-read before they trust
-  one, and the updater changes `update.json` by reading it, editing and writing it back
-  with `writeTextFile`'s check, never from memory.
+  come back empty too: `readSure` (`src/host/read.ts`) reads a file that's there again
+  before it counts as gone, the updater re-reads too, and it changes `update.json` by
+  reading it, editing and writing it back with `writeTextFile`'s check, never from memory.
+- config.json says where Claude Code keeps its files: read it before the first look for
+  transcripts, or what was used while Herdr was closed is looked for in the wrong place.
+- `ping` may speak the person's language ("Zeit=", "temps="), so run it as
+  `env LC_ALL=C ping`. Offline it doesn't time out, it fails at once: exit 2 on Linux
+  (1 with busybox), "Network is unreachable".
+- 1.1.1.1 is blocked in some networks: the internet is only gone when
+  `http://cp.cloudflare.com/` doesn't answer with 204 either.
 - A popup opened from a key or the palette lands at the pointer, which may be outside
   the window: the panel is a `window` overlay with an explicit `at` instead.
 - A window or dialog with no `height` is as tall as its content and follows it, but a
@@ -639,9 +656,10 @@ your use went, and settings for every item.
 - Claude Code repeats a message's usage on 2–4 transcript lines: count by message id.
 - Rate limits reach the status line only after a session's first reply, and an idle session
   keeps rewriting old numbers: take the highest usage within a window, and a later reset
-  over an earlier one. Once a window resets, every idle session leaves it out: remember the
-  last window seen (saved in `data/cockpit/limits.json`) and show it full ("new window")
-  rather than letting the gauge vanish.
+  over an earlier one, unless a new reply says it fell (`afterReply`). Once a window resets,
+  every idle session leaves it out: remember the last window seen (saved in
+  `data/cockpit/limits.json`) and show it full ("new window") rather than letting the gauge
+  vanish.
 - Herdr clips an element's children to a rectangle, not its rounded corners: give each fill
   at least its bar's height in width, and paint a picture's corners over it in the color
   behind it.
