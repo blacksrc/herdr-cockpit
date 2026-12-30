@@ -11,6 +11,7 @@ import {
   type DatesRow,
   type DatesView,
 } from "../core/dates.ts";
+import { hoverText } from "../core/format.ts";
 import { button, control, listOf, sectionTitle } from "./parts.ts";
 import { alpha, type Palette } from "./theme.ts";
 import { SPACE, TEXT } from "./tokens.ts";
@@ -73,7 +74,7 @@ function mark(m: DatesMark, id: string, across: number, p: Palette): NativeEleme
     .items_center()
     .justify_center()
     .gap(1)
-    .tooltip(m.tip)
+    .tooltip(hoverText(m.tip))
     .children(
       Array.from({ length: Math.min(3, m.count) }, () =>
         div()
@@ -172,7 +173,7 @@ function row(r: DatesRow, i: number, p: Palette, a: DatesActions): NativeElement
     .gap(SPACE.md)
     .items_center()
     .text_size(TEXT.body)
-    .tooltip(r.tip)
+    .tooltip(hoverText(r.tip))
     .child(
       div()
         .flex_none()

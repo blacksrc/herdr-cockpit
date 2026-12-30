@@ -79,6 +79,25 @@ export function pad2(n: number): string {
   return n < 10 ? `0${n}` : String(n);
 }
 
+/** The most letters on a line of a hover text: about 400 px. */
+const HOVER_LINE = 72;
+
+/** A hover text in lines: Herdr shows it as it comes, and a long one would run off the screen. */
+export function hoverText(text: string): string {
+  const lines: string[] = [];
+  let rest = text;
+  while (rest.length > HOVER_LINE) {
+    let end = rest.lastIndexOf(" ", HOVER_LINE);
+    // A word longer than a line, such as a path, stays whole.
+    if (end <= 0) end = rest.indexOf(" ", HOVER_LINE);
+    if (end < 0) break;
+    lines.push(rest.slice(0, end));
+    rest = rest.slice(end + 1);
+  }
+  lines.push(rest);
+  return lines.join("\n");
+}
+
 export type Clock = "24h" | "12h";
 
 /** 16:40, or 4:40 PM on a 12-hour clock, in local time. */

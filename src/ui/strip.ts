@@ -8,7 +8,7 @@ import { div, type Color, type Context, type NativeElement } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import type { CockpitConfig } from "../core/config.ts";
 import { fitWithRepeats, overflow } from "../core/fit.ts";
-import { formatPercent } from "../core/format.ts";
+import { formatPercent, hoverText } from "../core/format.ts";
 import type { FuelModel, Level, LightAction, Model } from "../core/model.ts";
 import type { Page } from "../core/pages.ts";
 import type { NetLight } from "../host/net.ts";
@@ -76,7 +76,7 @@ function dotItem(dot: DatesDot, full: boolean, p: Palette, a: StripActions): Ite
       .gap(5)
       .items_center()
       .text_color(color)
-      .tooltip(dot.tip)
+      .tooltip(hoverText(dot.tip))
       .hover((st) => st.opacity(0.8))
       .child(div().flex_none().size(6).rounded(3).bg(color))
       .child(text);
@@ -144,7 +144,7 @@ function fuelItem(f: FuelModel, p: Palette, cfg: CockpitConfig, withReset: boole
       .flex_none()
       .gap(INNER)
       .items_center()
-      .tooltip(tip)
+      .tooltip(hoverText(tip))
       .child(div().child(f.short))
       .child(bar(`strip-${f.id}-bar`, 34, 4, f.fraction, color, p))
       .child(
@@ -215,7 +215,7 @@ function items(
         .flex_none()
         .gap(INNER)
         .items_center()
-        .tooltip(tip)
+        .tooltip(hoverText(tip))
         .child(icon("gauge", 13, p.muted))
         .child(
           t.limitFraction === null
@@ -294,7 +294,7 @@ function items(
           .flex_none()
           .gap(5)
           .items_center()
-          .tooltip(`An estimate: ${co2.todayTip} Click for the CO₂ page.`)
+          .tooltip(hoverText(`An estimate: ${co2.todayTip} Click for the CO₂ page.`))
           .hover((st) => st.opacity(0.8))
           .child(div().child("CO₂"))
           .child(
@@ -321,7 +321,7 @@ function items(
         .flex_none()
         .gap(5)
         .items_center()
-        .tooltip(m.spare.detail)
+        .tooltip(hoverText(m.spare.detail))
         .child(div().size(6).rounded(3).bg(p.ok))
         .child(div().text_color(p.ok).child(word)),
     });
@@ -341,7 +341,7 @@ function items(
           .flex_none()
           .gap(5)
           .items_center()
-          .tooltip(`${net.detail} Click for the Network page.`)
+          .tooltip(hoverText(`${net.detail} Click for the Network page.`))
           .hover((st) => st.opacity(0.8))
           .child(div().size(6).rounded(3).bg(color))
           .child(div().text_color(color).child(word)),
@@ -364,9 +364,11 @@ function items(
         .gap(5)
         .items_center()
         .tooltip(
-          l.action
-            ? `${l.detail} Click to ${l.action.kind === "open" ? "open the page" : "go there"}.`
-            : l.detail,
+          hoverText(
+            l.action
+              ? `${l.detail} Click to ${l.action.kind === "open" ? "open the page" : "go there"}.`
+              : l.detail,
+          ),
         )
         .child(div().size(6).rounded(3).bg(color))
         .child(div().text_color(color).child(word));

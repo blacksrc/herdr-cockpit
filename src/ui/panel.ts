@@ -8,7 +8,7 @@ import { h_flex, v_flex } from "gpui-base";
 import type { Choice, CockpitConfig } from "../core/config.ts";
 import type { ModelFamily } from "../core/catalog.ts";
 import { choicesWidth, noteFits } from "../core/fit.ts";
-import { formatDuration, formatTokens } from "../core/format.ts";
+import { formatDuration, formatTokens, hoverText } from "../core/format.ts";
 import { MAX_ROWS } from "../core/place.ts";
 import type {
   AgentRow,
@@ -186,7 +186,7 @@ function chip(
       .text_color(open ? p.foreground : p.muted)
       .when(open, (el) => el.bg(p.selected))
       .hover((s) => s.bg(p.hover).text_color(p.foreground))
-      .tooltip(tip)
+      .tooltip(hoverText(tip))
       .child(text)
       .child(
         div()
@@ -229,7 +229,9 @@ function claudeBar(
     .truncate()
     .text_size(TEXT.title)
     .font_semibold()
-    .when(t !== null, (el) => el.tooltip(`${name}: the agent you're in, or the last to report`))
+    .when(t !== null, (el) =>
+      el.tooltip(hoverText(`${name}: the agent you're in, or the last to report`)),
+    )
     .on_size_change((size, cx) => a.nameWidth(size.width, cx))
     .child(name);
 
@@ -322,7 +324,7 @@ function familyRow(
       .px(SPACE.sm)
       .items_center()
       .rounded(RADIUS.sm)
-      .tooltip(`${tip}: /model ${value}`);
+      .tooltip(hoverText(`${tip}: /model ${value}`));
     return onPick === null
       ? at
       : control(
@@ -370,7 +372,7 @@ function familyRow(
           .pr(SPACE.sm)
           .text_size(TEXT.micro)
           .text_color(p.dim)
-          .tooltip(`${f.label} runs on usage credits, billed separately from your plan`)
+          .tooltip(hoverText(`${f.label} runs on usage credits, billed separately from your plan`))
           .child("usage credits"),
       ),
     );
@@ -539,7 +541,9 @@ function rangeRow(m: Model, p: Palette): NativeElement | null {
     .text_size(TEXT.meta)
     .text_color(levelText(p, m.range.level))
     .tooltip(
-      "Range: how long what's left of the 5-hour limit lasts at your current speed. Amber when that's before the reset, red under 30 minutes.",
+      hoverText(
+        "Range: how long what's left of the 5-hour limit lasts at your current speed. Amber when that's before the reset, red under 30 minutes.",
+      ),
     )
     .child(m.range.text);
 }
@@ -612,14 +616,18 @@ function speed(
         ? div()
             .text_color(p.crit)
             .tooltip(
-              "The speed that would use exactly what's left of the 5-hour limit by its reset.",
+              hoverText(
+                "The speed that would use exactly what's left of the 5-hour limit by its reset.",
+              ),
             )
             .child(`speed limit ≈ ${t.limitLabel}`)
         : t.learning
           ? div()
               .text_color(p.dim)
               .tooltip(
-                "It shows once the transcripts are read back to the start of the 5-hour window.",
+                hoverText(
+                  "It shows once the transcripts are read back to the start of the 5-hour window.",
+                ),
               )
               .child("learning the speed limit")
           : null;
@@ -639,7 +647,9 @@ function speed(
             .text_color(p.muted)
             .when(t.unitPending, (el) =>
               el.tooltip(
-                "The speed shows as a share of the 5-hour limit once the speed limit is learned.",
+                hoverText(
+                  "The speed shows as a share of the 5-hour limit once the speed limit is learned.",
+                ),
               ),
             )
             .child(t.unit),
@@ -776,7 +786,7 @@ function saverRow(s: SaverModel, p: Palette, a: PanelActions): NativeElement {
         .min_w(0)
         .gap(SPACE.sm)
         .text_size(TEXT.meta)
-        .tooltip(s.why)
+        .tooltip(hoverText(s.why))
         .child(div().flex_none().text_color(p.warn).child("Make it last:"))
         .child(div().min_w(0).truncate().text_color(p.foreground).child(target.name)),
     )
@@ -785,7 +795,9 @@ function saverRow(s: SaverModel, p: Palette, a: PanelActions): NativeElement {
         button("saver-model", model?.label ?? "", "quiet", p, (cx) =>
           a.pick("model", model?.value ?? "", target, cx),
         ).tooltip(
-          `Types /model ${model?.value ?? ""} into ${target.name}. ${model?.label ?? ""} costs less per token than ${model?.from ?? ""}, so your limit lasts longer. A new model starts its own prompt cache, so its next reply re-reads the whole context once.`,
+          hoverText(
+            `Types /model ${model?.value ?? ""} into ${target.name}. ${model?.label ?? ""} costs less per token than ${model?.from ?? ""}, so your limit lasts longer. A new model starts its own prompt cache, so its next reply re-reads the whole context once.`,
+          ),
         ),
       ),
     )
@@ -794,7 +806,9 @@ function saverRow(s: SaverModel, p: Palette, a: PanelActions): NativeElement {
         button("saver-effort", `Effort ${effort?.value ?? ""}`, "quiet", p, (cx) =>
           a.pick("effort", effort?.value ?? "", target, cx),
         ).tooltip(
-          `Types /effort ${effort?.value ?? ""} into ${target.name} (now ${effort?.from ?? ""}): less thinking in each reply, so fewer tokens. Its next reply may re-read the whole context once.`,
+          hoverText(
+            `Types /effort ${effort?.value ?? ""} into ${target.name} (now ${effort?.from ?? ""}): less thinking in each reply, so fewer tokens. Its next reply may re-read the whole context once.`,
+          ),
         ),
       ),
     )
@@ -876,7 +890,7 @@ function daily(
           .flex_none()
           .text_size(TEXT.meta)
           .text_color(p.muted)
-          .tooltip(d.detail)
+          .tooltip(hoverText(d.detail))
           .child(d.label),
       ),
     )
@@ -954,14 +968,14 @@ function glide(
               .truncate()
               .text_size(TEXT.meta)
               .text_color(p.muted)
-              .tooltip(g.usual.detail)
+              .tooltip(hoverText(g.usual.detail))
               .child(usual),
         div()
           .id("glide-mark")
           .flex_none()
           .text_size(TEXT.meta)
           .text_color(gl.level === "idle" ? p.muted : color)
-          .tooltip(explain)
+          .tooltip(hoverText(explain))
           .child(gl.label),
       ),
     )
@@ -1105,7 +1119,7 @@ function columns(cfg: CockpitConfig, p: Palette): Column[] {
           .id(`agent-${r.address}-share`)
           .font_family(MONO)
           .text_color(r.shareTop ? p.foreground : r.share === null ? p.dim : p.muted)
-          .when(r.shareDetail !== null, (el) => el.tooltip(r.shareDetail ?? ""))
+          .when(r.shareDetail !== null, (el) => el.tooltip(hoverText(r.shareDetail ?? "")))
           .child(r.shareLabel),
     });
   }
@@ -1234,7 +1248,7 @@ function agentRow(
       .rounded(RADIUS.lg)
       .when(r.focused, (el) => el.bg(p.selected))
       .hover((s) => s.bg(p.hover))
-      .tooltip(connected || r.reporting ? tip : `${tip} · not reporting yet`)
+      .tooltip(hoverText(connected || r.reporting ? tip : `${tip} · not reporting yet`))
       .child(statusDot(r.status, p))
       .child(
         doing
@@ -1284,7 +1298,7 @@ function agents(
       .text_right()
       .text_size(TEXT.meta)
       .text_color(p.dim)
-      .tooltip(c.tip)
+      .tooltip(hoverText(c.tip))
       .child(c.head);
   // The section reaches 8px into the panel's padding on both sides, so a row's
   // highlight has room around its text while the text lines up with the
@@ -1366,7 +1380,7 @@ function noteToast(note: { text: string; error: boolean }, p: Palette): NativeEl
         .border_1()
         .border_color(note.error ? alpha(p.crit, "99") : p.border)
         .shadow_lg()
-        .tooltip(note.text)
+        .tooltip(hoverText(note.text))
         .child(
           div()
             .min_w(0)

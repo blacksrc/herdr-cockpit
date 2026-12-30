@@ -5,6 +5,7 @@
 import { div, type NativeElement } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import type { Co2Agent, Co2Model, Co2View, Figure } from "../core/co2.ts";
+import { hoverText } from "../core/format.ts";
 import { bar, control, dayBars, listOf, sectionTitle } from "./parts.ts";
 import type { Palette } from "./theme.ts";
 import { HERO_LIFT, RADIUS, SPACE, TEXT } from "./tokens.ts";
@@ -21,7 +22,7 @@ function hero(v: Co2View, p: Palette): NativeElement {
     .flex_none()
     .items_end()
     .gap(SPACE.sm)
-    .tooltip(v.todayTip)
+    .tooltip(hoverText(v.todayTip))
     .child(div().text_size(TEXT.hero).font_semibold().child(`≈ ${v.today}`))
     .child(div().pb(HERO_LIFT).text_size(TEXT.meta).text_color(p.muted).child("today"));
 }
@@ -43,7 +44,7 @@ function days(v: Co2View, width: number, p: Palette): NativeElement {
               .id("co2-average")
               .text_size(TEXT.meta)
               .text_color(p.muted)
-              .tooltip(average?.tip ?? "")
+              .tooltip(hoverText(average?.tip ?? ""))
               .child(average?.text ?? ""),
           ),
         ),
@@ -83,7 +84,7 @@ function figures(
           .id(`${id}-${i}`)
           .flex_none()
           .gap(1)
-          .tooltip(f.tip)
+          .tooltip(hoverText(f.tip))
           .children(wordsFirst ? [words, value] : [value, words]);
       }),
     );
@@ -101,7 +102,7 @@ function agentLine(a: Co2Agent, p: Palette, focus: (pane: string) => void): Nati
     .gap(SPACE.lg)
     .items_center()
     .rounded(RADIUS.lg)
-    .tooltip(a.tip)
+    .tooltip(hoverText(a.tip))
     .child(div().flex_1().min_w(0).truncate().text_size(TEXT.body).text_color(color).child(a.name))
     .child(
       bar(

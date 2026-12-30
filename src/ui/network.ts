@@ -5,7 +5,7 @@
 import { div, type Color, type Context, type NativeElement } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import type { ClockStyle } from "../core/config.ts";
-import { formatClock } from "../core/format.ts";
+import { formatClock, hoverText } from "../core/format.ts";
 import {
   formatMbps,
   formatMs,
@@ -76,7 +76,7 @@ function step(label: string, ok: boolean | null, p: Palette, tip: string): Nativ
     .flex_none()
     .gap(3)
     .items_center()
-    .tooltip(tip)
+    .tooltip(hoverText(tip))
     .child(div().text_color(p.muted).child(label))
     .child(div().text_color(color).font_semibold().child(mark));
 }
@@ -119,7 +119,7 @@ function status(info: NetworkInfo, p: Palette): NativeElement {
       h_flex()
         .gap(SPACE.md)
         .items_center()
-        .tooltip(v.detail)
+        .tooltip(hoverText(v.detail))
         .child(dot(color))
         .child(div().text_size(TEXT.body).font_medium().text_color(p.foreground).child(v.text)),
     )

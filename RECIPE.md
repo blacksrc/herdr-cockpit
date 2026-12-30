@@ -579,6 +579,9 @@ your use went, and settings for every item.
 
 - Give every text a `text_size`, its own or from what's around it: without one Herdr draws it
   at a size that doesn't follow its zoom (`pnpm web:check` finds them).
+- Herdr shows a tooltip on one line, however long it is, and cuts it off at the window's edge.
+  It does keep line breaks: `hoverText` (`src/core/format.ts`) puts one in lines of 72
+  letters at most (`pnpm web:check` finds what's longer).
 - Change the person's layout in its file (`layouts/<name>.json`, with `writeTextFile`'s
   check): Herdr shows that at once and windows stay open. `layout.set` takes no more than 16
   levels, and Herdr's main layout has more once it's in a column with a bar under it.

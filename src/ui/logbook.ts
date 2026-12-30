@@ -4,6 +4,7 @@
 
 import { div, type Context, type NativeElement } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
+import { hoverText } from "../core/format.ts";
 import {
   BY_CHOICES,
   HOW_WEIGHED,
@@ -65,7 +66,11 @@ function spans(v: LogbookView, ask: Ask, p: Palette, a: LogbookActions): NativeE
 function head(v: LogbookView, ask: Ask, p: Palette, a: LogbookActions): NativeElement {
   const title =
     v.project === null
-      ? sectionTitle("Where it went", p).id("log-title").flex_1().min_w(0).tooltip(HOW_WEIGHED)
+      ? sectionTitle("Where it went", p)
+          .id("log-title")
+          .flex_1()
+          .min_w(0)
+          .tooltip(hoverText(HOW_WEIGHED))
       : h_flex()
           .flex_1()
           .min_w(0)
@@ -101,7 +106,7 @@ function line(r: LogbookRow, width: number, p: Palette, a: LogbookActions): Nati
     .gap(SPACE.lg)
     .items_center()
     .rounded(RADIUS.lg)
-    .tooltip(r.tip)
+    .tooltip(hoverText(r.tip))
     .child(
       v_flex()
         .flex_1()

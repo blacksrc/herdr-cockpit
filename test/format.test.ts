@@ -11,6 +11,7 @@ import {
   formatTokens,
   formatUntil,
   formatWeekday,
+  hoverText,
   niceCeil,
 } from "../src/core/format.ts";
 
@@ -168,5 +169,33 @@ describe("clock and reset styles", () => {
     expect(formatReset(at(14, 12), at(12, 0), { clock: "12h", resets: "clock" }).short).toBe(
       "2:12 PM",
     );
+  });
+});
+
+describe("hoverText", () => {
+  it("leaves a short one as it is", () => {
+    expect(hoverText("")).toBe("");
+    expect(hoverText("Click to copy")).toBe("Click to copy");
+    const line = "x".repeat(35) + " " + "y".repeat(36);
+    expect(hoverText(line)).toBe(line);
+  });
+
+  it("puts a long one in lines that aren't too long, and loses nothing", () => {
+    const help =
+      "Shortly before a limit runs dry, Cockpit types a message into each agent at work: finish the step you're on, leave the files working, and stop with a note on what comes next.";
+    const lines = hoverText(help).split("\n");
+    expect(lines).toEqual([
+      "Shortly before a limit runs dry, Cockpit types a message into each agent",
+      "at work: finish the step you're on, leave the files working, and stop",
+      "with a note on what comes next.",
+    ]);
+    expect(lines.join(" ")).toBe(help);
+  });
+
+  it("keeps a path whole, however long", () => {
+    const path = `/home/alex/${"projects/".repeat(9)}dates.json`;
+    expect(hoverText(path)).toBe(path);
+    expect(hoverText(`${path} has a date it can't read`)).toBe(`${path}\nhas a date it can't read`);
+    expect(hoverText(`Look in ${path}`)).toBe(`Look in\n${path}`);
   });
 });

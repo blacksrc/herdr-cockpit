@@ -26,7 +26,7 @@ import {
 } from "../core/scenes.ts";
 import type { ConnectState } from "../host/hub.ts";
 import type { UpdateInfo } from "../host/update.ts";
-import { formatMoment } from "../core/format.ts";
+import { formatMoment, hoverText } from "../core/format.ts";
 import {
   button,
   control,
@@ -195,7 +195,7 @@ function styleTile(
       .w(width)
       .gap(SPACE.xs)
       .items_center()
-      .tooltip(look.about)
+      .tooltip(hoverText(look.about))
       .text_size(TEXT.meta)
       .text_color(picked ? p.foreground : p.muted)
       .when(picked, (el) => el.font_medium())
@@ -227,7 +227,7 @@ function surpriseRow(
       .justify_center()
       .rounded(RADIUS.md)
       .bg(p.hover)
-      .tooltip(about)
+      .tooltip(hoverText(about))
       .text_size(TEXT.meta)
       .text_color(picked ? p.foreground : p.muted)
       .hover((s) => s.text_color(p.foreground))
@@ -300,7 +300,7 @@ function calendarButton(
       .text_size(TEXT.meta + 0.5)
       .text_color(on ? p.foreground : p.muted)
       .whitespace_nowrap()
-      .tooltip(f.help)
+      .tooltip(hoverText(f.help))
       .hover((s) => s.text_color(p.foreground))
       .child(f.label),
     onPick,
@@ -322,7 +322,7 @@ function fieldRow(
     .py(SPACE.sm)
     .gap(SPACE.lg)
     .items_center()
-    .tooltip(f.help)
+    .tooltip(hoverText(f.help))
     .child(label(f, p));
   if (f.control.kind === "switch") {
     return row.child(
@@ -345,7 +345,7 @@ function fieldRow(
         .id(`row-${f.path}`)
         .py(SPACE.sm)
         .gap(SPACE.md)
-        .tooltip(f.help)
+        .tooltip(hoverText(f.help))
         .child(label(f, p))
         .child(h_flex().child(choices));
     }
@@ -361,7 +361,7 @@ function fieldRow(
       .id(`row-${f.path}`)
       .py(SPACE.sm)
       .gap(SPACE.md)
-      .child(h_flex().id(`about-${f.path}`).tooltip(f.help).child(label(f, p)))
+      .child(h_flex().id(`about-${f.path}`).tooltip(hoverText(f.help)).child(label(f, p)))
       .child(
         h_flex()
           .flex_wrap()
@@ -406,7 +406,7 @@ function claudeCard(info: SettingsInfo, p: Palette, a: SettingsActions): NativeE
           .flex_1()
           .min_w(0)
           .truncate()
-          .tooltip(text ?? none),
+          .tooltip(hoverText(text ?? none)),
       );
 
   return v_flex()
@@ -772,7 +772,7 @@ function groupList(info: SettingsInfo, p: Palette, a: SettingsActions): NativeEl
             .items_center()
             .when(i > 0, (el) => el.border_t(1).border_color(p.border))
             .hover((s) => s.bg(p.hover))
-            .when(dot, (el) => el.tooltip(UPDATE_WAITS))
+            .when(dot, (el) => el.tooltip(hoverText(UPDATE_WAITS)))
             .child(
               v_flex()
                 .flex_1()

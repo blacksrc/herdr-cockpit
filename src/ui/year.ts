@@ -4,6 +4,7 @@
 
 import { div, type Color, type Context, type NativeElement } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
+import { hoverText } from "../core/format.ts";
 import type { YearAsk, YearDay, YearMonth, YearView } from "../core/logbook-year.ts";
 import { button, controlAt, sectionTitle } from "./parts.ts";
 import { mix, type Palette } from "./theme.ts";
@@ -50,7 +51,7 @@ function day(d: YearDay, { size, steps, unknown, p }: Look): NativeElement {
     .size(size)
     .rounded(3)
     .bg((d.known ? steps[d.level] : null) ?? unknown)
-    .tooltip(d.tip);
+    .tooltip(hoverText(d.tip));
   const ringed =
     d.today || d.picked
       ? square.border_1().border_color(d.picked ? p.foreground : p.muted)

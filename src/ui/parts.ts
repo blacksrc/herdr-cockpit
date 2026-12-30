@@ -14,6 +14,7 @@ import {
 import { h_flex, v_flex } from "gpui-base";
 import { fillWidth, markLeft } from "../core/bars.ts";
 import type { Choice } from "../core/config.ts";
+import { hoverText } from "../core/format.ts";
 import type { Level, Light } from "../core/model.ts";
 import { MENU, PAGE_NAMES, type MenuPage } from "../core/pages.ts";
 import { alpha, levelColor, MONO, type Palette } from "./theme.ts";
@@ -123,7 +124,7 @@ export function iconButton(
       .rounded(RADIUS.md)
       .text_color(p.muted)
       .hover((s) => s.bg(p.hover).text_color(p.foreground))
-      .tooltip(tip)
+      .tooltip(hoverText(tip))
       .child(svg(`mods/cockpit/icons/${name}.svg`).size(SIZE.icon).flex_none()),
     onClick,
   );
@@ -329,7 +330,7 @@ export function dayBars(
               .w(barW)
               .h(height)
               .justify_end()
-              .tooltip(d.tip)
+              .tooltip(hoverText(d.tip))
               .child(
                 div()
                   .w(barW)
@@ -373,7 +374,7 @@ export function lightPill(l: Light, p: Palette, act?: (cx: Context) => void): Na
     .text_size(TEXT.micro)
     .font_semibold()
     .text_color(l.on ? color : p.dim)
-    .tooltip(l.detail)
+    .tooltip(hoverText(l.detail))
     .child(l.label);
   return act && l.on
     ? control(
@@ -599,7 +600,7 @@ export function pageMenu(
       .when(!on, (it) =>
         it.text_color(p.muted).hover((s) => s.bg(p.hover).text_color(p.foreground)),
       )
-      .when(dot, (it) => it.tooltip(UPDATE_WAITS))
+      .when(dot, (it) => it.tooltip(hoverText(UPDATE_WAITS)))
       .child(PAGE_NAMES[page])
       .when(dot, (it) => it.child(updateDot(p)))
       .when(on, (it) =>

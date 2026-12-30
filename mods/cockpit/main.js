@@ -11008,6 +11008,22 @@ function formatDuration(sec, spaced = false) {
 function pad2(n) {
 	return n < 10 ? `0${n}` : String(n);
 }
+/** The most letters on a line of a hover text: about 400 px. */
+const HOVER_LINE = 72;
+/** A hover text in lines: Herdr shows it as it comes, and a long one would run off the screen. */
+function hoverText(text) {
+	const lines = [];
+	let rest = text;
+	while (rest.length > HOVER_LINE) {
+		let end = rest.lastIndexOf(" ", HOVER_LINE);
+		if (end <= 0) end = rest.indexOf(" ", HOVER_LINE);
+		if (end < 0) break;
+		lines.push(rest.slice(0, end));
+		rest = rest.slice(end + 1);
+	}
+	lines.push(rest);
+	return lines.join("\n");
+}
 /** 16:40, or 4:40 PM on a 12-hour clock, in local time. */
 function formatClock(epochSec, clock = "24h") {
 	const d = /* @__PURE__ */ new Date(epochSec * 1e3);
@@ -22229,7 +22245,7 @@ function controlAt(id, el, onClick) {
 }
 /** A square icon button, dim until hovered, as in Herdr's own lists. */
 function iconButton(id, name, tip, p, onClick) {
-	return control(h_flex().id(id).flex_none().size(SIZE.iconButton).items_center().justify_center().rounded(RADIUS.md).text_color(p.muted).hover((s) => s.bg(p.hover).text_color(p.foreground)).tooltip(tip).child(svg(`mods/cockpit/icons/${name}.svg`).size(SIZE.icon).flex_none()), onClick);
+	return control(h_flex().id(id).flex_none().size(SIZE.iconButton).items_center().justify_center().rounded(RADIUS.md).text_color(p.muted).hover((s) => s.bg(p.hover).text_color(p.foreground)).tooltip(hoverText(tip)).child(svg(`mods/cockpit/icons/${name}.svg`).size(SIZE.icon).flex_none()), onClick);
 }
 function sectionTitle(text, p) {
 	return div$1().text_size(TEXT.section).font_medium().text_color(p.dim).child(text);
@@ -22279,12 +22295,12 @@ function dayBars(id, days, width, height, p) {
 	const barW = Math.max(2, Math.floor((width - DAY_GAP$1 * (n - 1)) / n));
 	const pad = Math.max(0, Math.floor((width - n * barW - (n - 1) * DAY_GAP$1) / 2));
 	const row = (h) => h_flex().w(width).h(h).pl(pad).gap(DAY_GAP$1);
-	return v_flex().gap(SPACE.sm).child(row(height).id(`${id}-chart`).items_end().children(days.map((d, i) => v_flex().id(`${id}-bar-${i}`).flex_none().w(barW).h(height).justify_end().tooltip(d.tip).child(div$1().w(barW).h(d.fraction > 0 ? Math.max(2, Math.round(d.fraction * height)) : 1).rounded_t(2).bg(d.today ? p.accent : d.fraction > 0 ? alpha(p.accent, "73") : p.border))))).child(row(14).text_size(TEXT.micro).text_color(p.dim).children(days.map((d) => div$1().flex_none().w(barW).text_center().when(d.today, (el) => el.text_color(p.foreground).font_medium()).child(d.label))));
+	return v_flex().gap(SPACE.sm).child(row(height).id(`${id}-chart`).items_end().children(days.map((d, i) => v_flex().id(`${id}-bar-${i}`).flex_none().w(barW).h(height).justify_end().tooltip(hoverText(d.tip)).child(div$1().w(barW).h(d.fraction > 0 ? Math.max(2, Math.round(d.fraction * height)) : 1).rounded_t(2).bg(d.today ? p.accent : d.fraction > 0 ? alpha(p.accent, "73") : p.border))))).child(row(14).text_size(TEXT.micro).text_color(p.dim).children(days.map((d) => div$1().flex_none().w(barW).text_center().when(d.today, (el) => el.text_color(p.foreground).font_medium()).child(d.label))));
 }
 /** A warning light, lit or dark; a lit one with something to do is a button. */
 function lightPill(l, p, act) {
 	const color = levelColor(p, l.level);
-	const box = h_flex().id(`light-${l.id}`).flex_none().h(20).px(SPACE.xs + 1).items_center().rounded(RADIUS.sm + 1).border_1().border_color(l.on ? alpha(color, "99") : p.border).when(l.on, (el) => el.bg(alpha(color, "22"))).text_size(TEXT.micro).font_semibold().text_color(l.on ? color : p.dim).tooltip(l.detail).child(l.label);
+	const box = h_flex().id(`light-${l.id}`).flex_none().h(20).px(SPACE.xs + 1).items_center().rounded(RADIUS.sm + 1).border_1().border_color(l.on ? alpha(color, "99") : p.border).when(l.on, (el) => el.bg(alpha(color, "22"))).text_size(TEXT.micro).font_semibold().text_color(l.on ? color : p.dim).tooltip(hoverText(l.detail)).child(l.label);
 	return act && l.on ? control(box.hover((st) => st.opacity(.8)), act) : box;
 }
 /** Solid for the one thing to do, quiet (outlined) for the rest, danger for undoing. */
@@ -22353,7 +22369,7 @@ function pageMenu(shown, updateWaiting, p, onPick) {
 		const on = page === shown;
 		const settings = page === "settings";
 		const dot = settings && updateWaiting;
-		return control(h_flex().id(`menu-${page}`).relative().flex_1().h_full().gap(SPACE.sm).items_center().justify_center().text_size(TEXT.body).when(settings, (it) => it.border_l(1).border_color(p.border).rounded_br(RADIUS.window)).when(page === MENU[0], (it) => it.rounded_bl(RADIUS.window)).when(on, (it) => it.text_color(p.accent).font_medium()).when(!on, (it) => it.text_color(p.muted).hover((s) => s.bg(p.hover).text_color(p.foreground))).when(dot, (it) => it.tooltip(UPDATE_WAITS)).child(PAGE_NAMES[page]).when(dot, (it) => it.child(updateDot(p))).when(on, (it) => it.child(div$1().absolute().top(-1).left(0).w_full().h(2).bg(p.accent))), (cx) => onPick(page, cx));
+		return control(h_flex().id(`menu-${page}`).relative().flex_1().h_full().gap(SPACE.sm).items_center().justify_center().text_size(TEXT.body).when(settings, (it) => it.border_l(1).border_color(p.border).rounded_br(RADIUS.window)).when(page === MENU[0], (it) => it.rounded_bl(RADIUS.window)).when(on, (it) => it.text_color(p.accent).font_medium()).when(!on, (it) => it.text_color(p.muted).hover((s) => s.bg(p.hover).text_color(p.foreground))).when(dot, (it) => it.tooltip(hoverText(UPDATE_WAITS))).child(PAGE_NAMES[page]).when(dot, (it) => it.child(updateDot(p))).when(on, (it) => it.child(div$1().absolute().top(-1).left(0).w_full().h(2).bg(p.accent))), (cx) => onPick(page, cx));
 	};
 	return h_flex().id("panel-menu").flex_none().w_full().h(SIZE.menu).bg(p.chrome).rounded_b(RADIUS.window).border_t(1).border_color(p.border).children(MENU.map(item));
 }
@@ -22460,7 +22476,7 @@ function dot(color, size = 8) {
 function step$1(label, ok, p, tip) {
 	const mark = ok === true ? "✓" : ok === false ? "✗" : "?";
 	const color = ok === true ? p.ok : ok === false ? p.crit : p.dim;
-	return h_flex().id(`net-step-${label}`).flex_none().gap(3).items_center().tooltip(tip).child(div$1().text_color(p.muted).child(label)).child(div$1().text_color(color).font_semibold().child(mark));
+	return h_flex().id(`net-step-${label}`).flex_none().gap(3).items_center().tooltip(hoverText(tip)).child(div$1().text_color(p.muted).child(label)).child(div$1().text_color(color).font_semibold().child(mark));
 }
 function status(info, p) {
 	const c = info.check;
@@ -22472,7 +22488,7 @@ function status(info, p) {
 		step$1("DNS", c.dns, p, c.dns === false ? "Names don't resolve." : "Names resolve to addresses."),
 		step$1("Internet", c.link ? c.internet : null, p, c.internet ? "Cloudflare (1.1.1.1) answered over HTTPS." : "Cloudflare (1.1.1.1) didn't answer.")
 	] : [];
-	return v_flex().id("net-status").gap(SPACE.sm).child(h_flex().gap(SPACE.md).items_center().tooltip(v.detail).child(dot(color)).child(div$1().text_size(TEXT.body).font_medium().text_color(p.foreground).child(v.text))).when(steps.length > 0, (el) => el.child(h_flex().pl(16).gap(SPACE.lg + 2).text_size(TEXT.meta).children(steps))).when(v.level === "crit" || v.level === "warn", (el) => el.child(div$1().pl(16).text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(v.detail)));
+	return v_flex().id("net-status").gap(SPACE.sm).child(h_flex().gap(SPACE.md).items_center().tooltip(hoverText(v.detail)).child(dot(color)).child(div$1().text_size(TEXT.body).font_medium().text_color(p.foreground).child(v.text))).when(steps.length > 0, (el) => el.child(h_flex().pl(16).gap(SPACE.lg + 2).text_size(TEXT.meta).children(steps))).when(v.level === "crit" || v.level === "warn", (el) => el.child(div$1().pl(16).text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(v.detail)));
 }
 /** The scale's end for the speed bars: a round number above the faster of the two. */
 function barTop(mbps) {
@@ -22693,11 +22709,11 @@ const ROW_H = 26;
 const BAR_W = 150;
 const GRAMS_W = 44;
 function hero(v, p) {
-	return h_flex().id("co2-today").flex_none().items_end().gap(SPACE.sm).tooltip(v.todayTip).child(div$1().text_size(TEXT.hero).font_semibold().child(`≈ ${v.today}`)).child(div$1().pb(HERO_LIFT).text_size(TEXT.meta).text_color(p.muted).child("today"));
+	return h_flex().id("co2-today").flex_none().items_end().gap(SPACE.sm).tooltip(hoverText(v.todayTip)).child(div$1().text_size(TEXT.hero).font_semibold().child(`≈ ${v.today}`)).child(div$1().pb(HERO_LIFT).text_size(TEXT.meta).text_color(p.muted).child("today"));
 }
 function days(v, width, p) {
 	const { average } = v;
-	return v_flex().id("co2-days").flex_none().gap(SPACE.sm).child(h_flex().items_end().justify_between().child(sectionTitle("Last 14 days", p)).when(average !== null, (el) => el.child(div$1().id("co2-average").text_size(TEXT.meta).text_color(p.muted).tooltip(average?.tip ?? "").child(average?.text ?? "")))).child(dayBars("co2", v.bars.map((b) => ({
+	return v_flex().id("co2-days").flex_none().gap(SPACE.sm).child(h_flex().items_end().justify_between().child(sectionTitle("Last 14 days", p)).when(average !== null, (el) => el.child(div$1().id("co2-average").text_size(TEXT.meta).text_color(p.muted).tooltip(hoverText(average?.tip ?? "")).child(average?.text ?? "")))).child(dayBars("co2", v.bars.map((b) => ({
 		...b,
 		fraction: b.grams / v.max
 	})), width, CHART_H, p));
@@ -22707,14 +22723,14 @@ function figures(id, list, wordsFirst, p) {
 	return h_flex().id(id).flex_none().justify_between().gap(SPACE.md).children(list.map((f, i) => {
 		const words = div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_nowrap().child(f.label);
 		const value = div$1().text_size(TEXT.body).font_medium().whitespace_nowrap().child(f.value);
-		return v_flex().id(`${id}-${i}`).flex_none().gap(1).tooltip(f.tip).children(wordsFirst ? [words, value] : [value, words]);
+		return v_flex().id(`${id}-${i}`).flex_none().gap(1).tooltip(hoverText(f.tip)).children(wordsFirst ? [words, value] : [value, words]);
 	}));
 }
 /** A line of the list; clicking an agent's jumps to it, as on Claude's page. */
 function agentLine(a, p, focus) {
 	const { pane } = a;
 	const color = pane === null ? p.muted : p.foreground;
-	const line = h_flex().id(`co2-agent-${a.address ?? "rest"}`).flex_none().h(ROW_H).px(SPACE.md).gap(SPACE.lg).items_center().rounded(RADIUS.lg).tooltip(a.tip).child(div$1().flex_1().min_w(0).truncate().text_size(TEXT.body).text_color(color).child(a.name)).child(bar(`co2-bar-${a.address ?? "rest"}`, BAR_W, 5, a.fraction, pane === null ? p.dim : p.accent, p)).child(div$1().flex_none().w(GRAMS_W).text_right().whitespace_nowrap().text_size(TEXT.body).text_color(color).child(a.value));
+	const line = h_flex().id(`co2-agent-${a.address ?? "rest"}`).flex_none().h(ROW_H).px(SPACE.md).gap(SPACE.lg).items_center().rounded(RADIUS.lg).tooltip(hoverText(a.tip)).child(div$1().flex_1().min_w(0).truncate().text_size(TEXT.body).text_color(color).child(a.name)).child(bar(`co2-bar-${a.address ?? "rest"}`, BAR_W, 5, a.fraction, pane === null ? p.dim : p.accent, p)).child(div$1().flex_none().w(GRAMS_W).text_right().whitespace_nowrap().text_size(TEXT.body).text_color(color).child(a.value));
 	return pane === null ? line : control(line.hover((s) => s.bg(p.hover)), () => focus(pane));
 }
 /** Today's agents, up to `most` in sight, with the ones that are closed under them. */
@@ -22756,7 +22772,7 @@ function backdrop(weekends, left, across, p) {
 /** A day with dates: a dot each, and what they are on hover. */
 function mark(m, id, across, p) {
 	const color = m.dayOff ? p.accent : alpha(p.foreground, "b3");
-	return v_flex().id(`dates-${id}-${m.index}`).absolute().top(0).left(dayLeft(m.index, across)).w(dayLeft(m.index + 1, across) - dayLeft(m.index, across)).h(LANE_H).items_center().justify_center().gap(1).tooltip(m.tip).children(Array.from({ length: Math.min(3, m.count) }, () => div$1().size(DOT).rounded(DOT / 2).bg(color)));
+	return v_flex().id(`dates-${id}-${m.index}`).absolute().top(0).left(dayLeft(m.index, across)).w(dayLeft(m.index + 1, across) - dayLeft(m.index, across)).h(LANE_H).items_center().justify_center().gap(1).tooltip(hoverText(m.tip)).children(Array.from({ length: Math.min(3, m.count) }, () => div$1().size(DOT).rounded(DOT / 2).bg(color)));
 }
 function lane(l, labelled, across, p) {
 	return h_flex().id(`dates-lane-${l.id}`).flex_none().h(LANE_H).items_center().gap(SPACE.md).child(div$1().id(`dates-label-${l.id}`).flex_none().w(labelled).truncate().text_size(TEXT.meta).text_color(p.muted).tooltip(l.tip).child(l.label)).child(div$1().relative().flex_none().w(across).h(LANE_H).child(div$1().absolute().left(0).top(LANE_H / 2).w(across).h(1).bg(p.border)).children(l.marks.map((m) => mark(m, l.id, across, p))));
@@ -22770,7 +22786,7 @@ function chart(v, width, most, p) {
 }
 /** A date in the list; clicking one looks it up, unless it's one of your own that names no search. */
 function row(r, i, p, a) {
-	const line = h_flex().id(`dates-row-${i}`).h(22).gap(SPACE.md).items_center().text_size(TEXT.body).tooltip(r.tip).child(div$1().flex_none().w(DATE_W).text_size(TEXT.meta).text_color(r.today ? p.accent : p.muted).when(r.today, (el) => el.font_medium()).child(r.date)).child(h_flex().flex_1().min_w(0).gap(SPACE.xs).items_center().child(div$1().min_w(0).truncate().text_color(p.foreground).when(r.dayOff, (el) => el.font_medium()).child(r.name)).when(r.about !== null, (el) => el.child(div$1().flex_1().min_w(0).truncate().text_color(p.muted).child(`· ${r.about ?? ""}`)))).child(div$1().flex_none().text_size(TEXT.meta).text_color(p.dim).child(r.aside));
+	const line = h_flex().id(`dates-row-${i}`).h(22).gap(SPACE.md).items_center().text_size(TEXT.body).tooltip(hoverText(r.tip)).child(div$1().flex_none().w(DATE_W).text_size(TEXT.meta).text_color(r.today ? p.accent : p.muted).when(r.today, (el) => el.font_medium()).child(r.date)).child(h_flex().flex_1().min_w(0).gap(SPACE.xs).items_center().child(div$1().min_w(0).truncate().text_color(p.foreground).when(r.dayOff, (el) => el.font_medium()).child(r.name)).when(r.about !== null, (el) => el.child(div$1().flex_1().min_w(0).truncate().text_color(p.muted).child(`· ${r.about ?? ""}`)))).child(div$1().flex_none().text_size(TEXT.meta).text_color(p.dim).child(r.aside));
 	const url = r.url;
 	return url === null ? line : control(line.hover((st) => st.opacity(.8)), () => a.open(url));
 }
@@ -22812,7 +22828,7 @@ function lookOf(width, p, onAsk) {
 	};
 }
 function day(d, { size, steps, unknown, p }) {
-	const square = div$1().id(`log-day-${d.key}`).size(size).rounded(3).bg((d.known ? steps[d.level] : null) ?? unknown).tooltip(d.tip);
+	const square = div$1().id(`log-day-${d.key}`).size(size).rounded(3).bg((d.known ? steps[d.level] : null) ?? unknown).tooltip(hoverText(d.tip));
 	const ringed = d.today || d.picked ? square.border_1().border_color(d.picked ? p.foreground : p.muted) : square;
 	return opens(d) ? ringed.cursor_pointer() : ringed;
 }
@@ -22862,7 +22878,7 @@ function spans(v, ask, p, a) {
 }
 /** "Where it went", or the way back from one project; and when it looks at. */
 function head(v, ask, p, a) {
-	const title = v.project === null ? sectionTitle("Where it went", p).id("log-title").flex_1().min_w(0).tooltip(HOW_WEIGHED) : h_flex().flex_1().min_w(0).gap(SPACE.xs).child(control(sectionTitle("All projects", p).id("log-back").flex_none().text_color(p.accent).hover((s) => s.opacity(.8)), (cx) => a.ask({
+	const title = v.project === null ? sectionTitle("Where it went", p).id("log-title").flex_1().min_w(0).tooltip(hoverText(HOW_WEIGHED)) : h_flex().flex_1().min_w(0).gap(SPACE.xs).child(control(sectionTitle("All projects", p).id("log-back").flex_none().text_color(p.accent).hover((s) => s.opacity(.8)), (cx) => a.ask({
 		project: null,
 		all: false
 	}, cx))).child(sectionTitle(`› ${v.project}`, p).min_w(0).truncate());
@@ -22872,7 +22888,7 @@ function head(v, ask, p, a) {
 function line(r, width, p, a) {
 	const { go } = r;
 	const rest = go?.kind === "all";
-	const el = h_flex().id(`log-row-${r.id}`).flex_none().h(r.note === null ? SIZE.row : SIZE.row2).px(SPACE.md).gap(SPACE.lg).items_center().rounded(RADIUS.lg).tooltip(r.tip).child(v_flex().flex_1().min_w(0).child(div$1().truncate().text_size(TEXT.body).text_color(rest ? p.muted : p.foreground).child(r.name)).when(r.note !== null, (it) => it.child(h_flex().gap(SPACE.xs).min_w(0).text_size(TEXT.meta).text_color(p.dim).when(r.note !== "", (note) => note.child(div$1().min_w(0).truncate().child(r.warn === null ? r.note ?? "" : `${r.note ?? ""} ·`))).when(r.warn !== null, (note) => note.child(div$1().flex_none().whitespace_nowrap().text_color(p.warn).child(r.warn ?? "")))))).when(!rest, (it) => it.child(bar(`log-bar-${r.id}`, Math.round(width * BAR_SHARE), 5, r.fraction, p.accent, p))).child(div$1().flex_none().w(LABEL_W).text_right().whitespace_nowrap().text_size(TEXT.body).text_color(rest ? p.muted : p.foreground).child(r.label));
+	const el = h_flex().id(`log-row-${r.id}`).flex_none().h(r.note === null ? SIZE.row : SIZE.row2).px(SPACE.md).gap(SPACE.lg).items_center().rounded(RADIUS.lg).tooltip(hoverText(r.tip)).child(v_flex().flex_1().min_w(0).child(div$1().truncate().text_size(TEXT.body).text_color(rest ? p.muted : p.foreground).child(r.name)).when(r.note !== null, (it) => it.child(h_flex().gap(SPACE.xs).min_w(0).text_size(TEXT.meta).text_color(p.dim).when(r.note !== "", (note) => note.child(div$1().min_w(0).truncate().child(r.warn === null ? r.note ?? "" : `${r.note ?? ""} ·`))).when(r.warn !== null, (note) => note.child(div$1().flex_none().whitespace_nowrap().text_color(p.warn).child(r.warn ?? "")))))).when(!rest, (it) => it.child(bar(`log-bar-${r.id}`, Math.round(width * BAR_SHARE), 5, r.fraction, p.accent, p))).child(div$1().flex_none().w(LABEL_W).text_right().whitespace_nowrap().text_size(TEXT.body).text_color(rest ? p.muted : p.foreground).child(r.label));
 	return go === null ? el : control(el.hover((s) => s.bg(p.hover)), (cx) => a.go(go, cx));
 }
 function rows(v, width, p, most, a) {
@@ -25799,7 +25815,7 @@ function levelText(p, level) {
 }
 /** A word in the top bar that opens a dropdown. */
 function chip(id, text, open, tip, p, onClick) {
-	return control(h_flex().id(id).flex_none().px(5).py(2).gap(3).items_center().rounded(RADIUS.sm).text_size(TEXT.meta).text_color(open ? p.foreground : p.muted).when(open, (el) => el.bg(p.selected)).hover((s) => s.bg(p.hover).text_color(p.foreground)).tooltip(tip).child(text).child(div$1().text_size(TEXT.micro - 2).text_color(p.dim).child("▼")), onClick);
+	return control(h_flex().id(id).flex_none().px(5).py(2).gap(3).items_center().rounded(RADIUS.sm).text_size(TEXT.meta).text_color(open ? p.foreground : p.muted).when(open, (el) => el.bg(p.selected)).hover((s) => s.bg(p.hover).text_color(p.foreground)).tooltip(hoverText(tip)).child(text).child(div$1().text_size(TEXT.micro - 2).text_color(p.dim).child("▼")), onClick);
 }
 /**
 * Claude's top bar: whose model and effort these are, then both as dropdowns.
@@ -25813,7 +25829,7 @@ function claudeBar(m, p, state, a) {
 	const nameWidth = state.nameWidth ?? textWidth$1(name, TEXT.title);
 	const model = SIZE.pad + nameWidth + SPACE.md;
 	const effort = model + (modelText ? textWidth$1(modelText, TEXT.meta) + 10 + 3 + 6 + SPACE.xs : 0);
-	const title = div$1().id("header-agent").flex_initial().min_w(0).truncate().text_size(TEXT.title).font_semibold().when(t !== null, (el) => el.tooltip(`${name}: the agent you're in, or the last to report`)).on_size_change((size, cx) => a.nameWidth(size.width, cx)).child(name);
+	const title = div$1().id("header-agent").flex_initial().min_w(0).truncate().text_size(TEXT.title).font_semibold().when(t !== null, (el) => el.tooltip(hoverText(`${name}: the agent you're in, or the last to report`))).on_size_change((size, cx) => a.nameWidth(size.width, cx)).child(name);
 	const rest = [];
 	if (t !== null && (modelText !== null || effortText !== null)) rest.push(h_flex().flex_none().items_center().gap(SPACE.xs).when(modelText !== null, (el) => el.child(chip("header-model", modelText ?? "", state.dropdown === "model", `${name}'s model: click to change it`, p, (cx) => a.toggleDropdown(state.dropdown === "model" ? null : "model", cx)))).when(effortText !== null, (el) => el.child(chip("header-effort", effortText ?? "", state.dropdown === "effort", `${name}'s effort: click to change it`, p, (cx) => a.toggleDropdown(state.dropdown === "effort" ? null : "effort", cx)))), div$1().flex_1());
 	else {
@@ -25849,11 +25865,11 @@ function plainBar(page, p, a) {
 /** A family of models: its name, for the newest there is, and each of its versions. */
 function familyRow(f, p, onPick) {
 	const word = (el, value, tip) => {
-		const at = el.id(`model-${f.key}-${value}`).flex_none().h(SIZE.row - 6).px(SPACE.sm).items_center().rounded(RADIUS.sm).tooltip(`${tip}: /model ${value}`);
+		const at = el.id(`model-${f.key}-${value}`).flex_none().h(SIZE.row - 6).px(SPACE.sm).items_center().rounded(RADIUS.sm).tooltip(hoverText(`${tip}: /model ${value}`));
 		return onPick === null ? at : control(at.hover((s) => s.bg(p.hover).text_color(p.foreground)), (cx) => onPick(value, cx));
 	};
 	const name = h_flex().w(56).text_size(TEXT.body).text_color(onPick === null ? p.dim : p.foreground).child(f.label);
-	return h_flex().id(`model-${f.key}`).min_h(SIZE.row - 2).px(2).items_center().child(word(name, f.key, `The newest ${f.label}, now and later`)).child(h_flex().id("versions").flex_1().min_w(0).flex_wrap().gap(2).children(f.versions.map((v) => word(h_flex().text_size(TEXT.section).text_color(onPick === null ? p.dim : v.current ? p.accent : p.muted).when(v.current, (el) => el.bg(p.selected).font_medium()).child(v.label), v.value, `${f.label} ${v.label}`)))).when(f.credits, (el) => el.child(div$1().id("credits").flex_none().pr(SPACE.sm).text_size(TEXT.micro).text_color(p.dim).tooltip(`${f.label} runs on usage credits, billed separately from your plan`).child("usage credits")));
+	return h_flex().id(`model-${f.key}`).min_h(SIZE.row - 2).px(2).items_center().child(word(name, f.key, `The newest ${f.label}, now and later`)).child(h_flex().id("versions").flex_1().min_w(0).flex_wrap().gap(2).children(f.versions.map((v) => word(h_flex().text_size(TEXT.section).text_color(onPick === null ? p.dim : v.current ? p.accent : p.muted).when(v.current, (el) => el.bg(p.selected).font_medium()).child(v.label), v.value, `${f.label} ${v.label}`)))).when(f.credits, (el) => el.child(div$1().id("credits").flex_none().pr(SPACE.sm).text_size(TEXT.micro).text_color(p.dim).tooltip(hoverText(`${f.label} runs on usage credits, billed separately from your plan`)).child("usage credits")));
 }
 /** The open dropdown, under its word in the top bar. */
 function headerDropdown(kind, t, models, spots, width, p, a) {
@@ -25885,7 +25901,7 @@ function setupCard(m, s, p, a) {
 }
 function rangeRow(m, p) {
 	if (!m.range) return null;
-	return div$1().id("panel-range").text_size(TEXT.meta).text_color(levelText(p, m.range.level)).tooltip("Range: how long what's left of the 5-hour limit lasts at your current speed. Amber when that's before the reset, red under 30 minutes.").child(m.range.text);
+	return div$1().id("panel-range").text_size(TEXT.meta).text_color(levelText(p, m.range.level)).tooltip(hoverText("Range: how long what's left of the 5-hour limit lasts at your current speed. Amber when that's before the reset, red under 30 minutes.")).child(m.range.text);
 }
 /** The speed on its scale: the plain bar, or a moving look. A click goes to the next one. */
 function speedBar(m, cfg, p, width, state, a) {
@@ -25917,9 +25933,9 @@ function speedBar(m, cfg, p, width, state, a) {
 function speed(m, cfg, p, width, state, a) {
 	const t = m.tape;
 	const color = t.level === "crit" ? p.crit : t.level === "warn" ? p.warn : p.foreground;
-	const note = t.perMin === null ? div$1().text_color(p.dim).child("waiting for transcripts") : t.limitLabel ? div$1().text_color(p.crit).tooltip("The speed that would use exactly what's left of the 5-hour limit by its reset.").child(`speed limit ≈ ${t.limitLabel}`) : t.learning ? div$1().text_color(p.dim).tooltip("It shows once the transcripts are read back to the start of the 5-hour window.").child("learning the speed limit") : null;
+	const note = t.perMin === null ? div$1().text_color(p.dim).child("waiting for transcripts") : t.limitLabel ? div$1().text_color(p.crit).tooltip(hoverText("The speed that would use exactly what's left of the 5-hour limit by its reset.")).child(`speed limit ≈ ${t.limitLabel}`) : t.learning ? div$1().text_color(p.dim).tooltip(hoverText("It shows once the transcripts are read back to the start of the 5-hour window.")).child("learning the speed limit") : null;
 	const range = cfg.panel.range ? rangeRow(m, p) : null;
-	return v_flex().id("panel-speed").gap(SPACE.md).child(h_flex().items_end().gap(SPACE.sm).child(div$1().text_size(TEXT.hero).font_semibold().text_color(color).child(t.label)).child(div$1().pb(HERO_LIFT).text_size(TEXT.meta).text_color(p.muted).when(t.unitPending, (el) => el.tooltip("The speed shows as a share of the 5-hour limit once the speed limit is learned.")).child(t.unit)).child(div$1().flex_1()).when(note !== null, (el) => el.child((note ?? div$1()).flex_none().pb(HERO_LIFT).text_size(TEXT.meta)))).child(speedBar(m, cfg, p, width, state, a)).when(range !== null, (el) => el.child(range ?? div$1()));
+	return v_flex().id("panel-speed").gap(SPACE.md).child(h_flex().items_end().gap(SPACE.sm).child(div$1().text_size(TEXT.hero).font_semibold().text_color(color).child(t.label)).child(div$1().pb(HERO_LIFT).text_size(TEXT.meta).text_color(p.muted).when(t.unitPending, (el) => el.tooltip(hoverText("The speed shows as a share of the 5-hour limit once the speed limit is learned."))).child(t.unit)).child(div$1().flex_1()).when(note !== null, (el) => el.child((note ?? div$1()).flex_none().pb(HERO_LIFT).text_size(TEXT.meta)))).child(speedBar(m, cfg, p, width, state, a)).when(range !== null, (el) => el.child(range ?? div$1()));
 }
 function fuelColumn(f, p, width) {
 	const color = levelColor(p, f.level);
@@ -25966,7 +25982,7 @@ const DAY_LABEL_MIN = 26;
 */
 function saverRow(s, p, a) {
 	const { model, effort, target } = s;
-	return h_flex().id("panel-saver").items_center().gap(SPACE.md).pl(SPACE.lg).pr(SPACE.sm).py(SPACE.sm).rounded(RADIUS.lg).bg(alpha(p.warn, "14")).border_1().border_color(alpha(p.warn, "40")).child(h_flex().id("saver-why").flex_1().min_w(0).gap(SPACE.sm).text_size(TEXT.meta).tooltip(s.why).child(div$1().flex_none().text_color(p.warn).child("Make it last:")).child(div$1().min_w(0).truncate().text_color(p.foreground).child(target.name))).when(model !== null, (el) => el.child(button("saver-model", model?.label ?? "", "quiet", p, (cx) => a.pick("model", model?.value ?? "", target, cx)).tooltip(`Types /model ${model?.value ?? ""} into ${target.name}. ${model?.label ?? ""} costs less per token than ${model?.from ?? ""}, so your limit lasts longer. A new model starts its own prompt cache, so its next reply re-reads the whole context once.`))).when(effort !== null, (el) => el.child(button("saver-effort", `Effort ${effort?.value ?? ""}`, "quiet", p, (cx) => a.pick("effort", effort?.value ?? "", target, cx)).tooltip(`Types /effort ${effort?.value ?? ""} into ${target.name} (now ${effort?.from ?? ""}): less thinking in each reply, so fewer tokens. Its next reply may re-read the whole context once.`))).child(iconButton("saver-hide", "close", `Hide until the ${s.limit} limit resets`, p, (cx) => a.hideSaver(s.key, cx)));
+	return h_flex().id("panel-saver").items_center().gap(SPACE.md).pl(SPACE.lg).pr(SPACE.sm).py(SPACE.sm).rounded(RADIUS.lg).bg(alpha(p.warn, "14")).border_1().border_color(alpha(p.warn, "40")).child(h_flex().id("saver-why").flex_1().min_w(0).gap(SPACE.sm).text_size(TEXT.meta).tooltip(hoverText(s.why)).child(div$1().flex_none().text_color(p.warn).child("Make it last:")).child(div$1().min_w(0).truncate().text_color(p.foreground).child(target.name))).when(model !== null, (el) => el.child(button("saver-model", model?.label ?? "", "quiet", p, (cx) => a.pick("model", model?.value ?? "", target, cx)).tooltip(hoverText(`Types /model ${model?.value ?? ""} into ${target.name}. ${model?.label ?? ""} costs less per token than ${model?.from ?? ""}, so your limit lasts longer. A new model starts its own prompt cache, so its next reply re-reads the whole context once.`)))).when(effort !== null, (el) => el.child(button("saver-effort", `Effort ${effort?.value ?? ""}`, "quiet", p, (cx) => a.pick("effort", effort?.value ?? "", target, cx)).tooltip(hoverText(`Types /effort ${effort?.value ?? ""} into ${target.name} (now ${effort?.from ?? ""}): less thinking in each reply, so fewer tokens. Its next reply may re-read the whole context once.`)))).child(iconButton("saver-hide", "close", `Hide until the ${s.limit} limit resets`, p, (cx) => a.hideSaver(s.key, cx)));
 }
 /** The chart's title row: the title, the switch (or the lone choice's name), and its mark on the right. */
 function spanHead(title, spans, span, p, a, after, mark) {
@@ -25975,7 +25991,7 @@ function spanHead(title, spans, span, p, a, after, mark) {
 }
 /** Daily use: a bar a day for the last two weeks, today's brightest, each day's numbers on hover. */
 function daily(d, p, width, spans, a) {
-	return v_flex().id("panel-glide").gap(SPACE.sm).child(spanHead("Daily use", spans, "days", p, a, null, div$1().id("daily-mark").flex_none().text_size(TEXT.meta).text_color(p.muted).tooltip(d.detail).child(d.label))).child(dayBars("daily", d.bars.map((b) => ({
+	return v_flex().id("panel-glide").gap(SPACE.sm).child(spanHead("Daily use", spans, "days", p, a, null, div$1().id("daily-mark").flex_none().text_size(TEXT.meta).text_color(p.muted).tooltip(hoverText(d.detail)).child(d.label))).child(dayBars("daily", d.bars.map((b) => ({
 		...b,
 		fraction: b.tokens / d.max
 	})), width, CHART_HEIGHT, p));
@@ -26000,7 +26016,7 @@ function glide(m, p, width, pick, a, cfg) {
 	const usual = g.usual === null ? "" : `· ${g.usual.text}`;
 	const names = spans.length > 1 ? choicesWidth(spans.map((s) => s.label)) : 40;
 	const room = width - TITLE_W - names - gl.label.length * 6 - SPACE.sm * 3;
-	return v_flex().id("panel-glide").gap(SPACE.sm).child(spanHead("Glide path", spans, g.span, p, a, g.usual === null || !noteFits(usual, room) ? null : div$1().id("glide-usual").min_w(0).truncate().text_size(TEXT.meta).text_color(p.muted).tooltip(g.usual.detail).child(usual), div$1().id("glide-mark").flex_none().text_size(TEXT.meta).text_color(gl.level === "idle" ? p.muted : color).tooltip(explain).child(gl.label))).child(glideChart({
+	return v_flex().id("panel-glide").gap(SPACE.sm).child(spanHead("Glide path", spans, g.span, p, a, g.usual === null || !noteFits(usual, room) ? null : div$1().id("glide-usual").min_w(0).truncate().text_size(TEXT.meta).text_color(p.muted).tooltip(hoverText(g.usual.detail)).child(usual), div$1().id("glide-mark").flex_none().text_size(TEXT.meta).text_color(gl.level === "idle" ? p.muted : color).tooltip(hoverText(explain)).child(gl.label))).child(glideChart({
 		id: weekly ? "glide-chart-week" : "glide-chart",
 		width,
 		height: CHART_HEIGHT,
@@ -26052,7 +26068,7 @@ function columns(cfg, p) {
 		head: "5h share",
 		tip: "Each agent's share of the tokens used in this 5-hour window so far. Closed sessions and Claude Code outside Herdr count in the total but have no row.",
 		width: SHARE_W,
-		cell: (r) => right(SHARE_W).id(`agent-${r.address}-share`).font_family(MONO).text_color(r.shareTop ? p.foreground : r.share === null ? p.dim : p.muted).when(r.shareDetail !== null, (el) => el.tooltip(r.shareDetail ?? "")).child(r.shareLabel)
+		cell: (r) => right(SHARE_W).id(`agent-${r.address}-share`).font_family(MONO).text_color(r.shareTop ? p.foreground : r.share === null ? p.dim : p.muted).when(r.shareDetail !== null, (el) => el.tooltip(hoverText(r.shareDetail ?? ""))).child(r.shareLabel)
 	});
 	if (c.cost) out.push({
 		key: "cost",
@@ -26107,12 +26123,12 @@ function agentRow(r, cols, connected, p, a) {
 		r.model,
 		r.hold ? `${r.hold.landed ? "landed before" : "stopped at"} the ${r.hold.limit} limit: ${r.hold.label.replace("landed, ", "")}` : r.landing ? "asked to finish its step before the limit" : null
 	].filter(Boolean).join(" · ");
-	return control(h_flex().id(`agent-${r.address}`).flex_none().h(doing ? SIZE.row2 : SIZE.row).px(SPACE.md).gap(SPACE.md).items_center().rounded(RADIUS.lg).when(r.focused, (el) => el.bg(p.selected)).hover((s) => s.bg(p.hover)).tooltip(connected || r.reporting ? tip : `${tip} · not reporting yet`).child(statusDot(r.status, p)).child(doing ? v_flex().flex_1().min_w(0).child(name).child(div$1().min_w(0).truncate().text_size(TEXT.meta).text_color(doing.level === "idle" ? p.muted : levelColor(p, doing.level)).child(doing.text)) : name.flex_1()).when(!doing && (r.hold !== null || r.landing), (el) => el.child(div$1().flex_none().text_size(TEXT.meta).text_color(p.warn).child(r.hold?.label ?? "landing"))).children(cols.map((c) => c.cell(r))), () => a.focusAgent(r.pane));
+	return control(h_flex().id(`agent-${r.address}`).flex_none().h(doing ? SIZE.row2 : SIZE.row).px(SPACE.md).gap(SPACE.md).items_center().rounded(RADIUS.lg).when(r.focused, (el) => el.bg(p.selected)).hover((s) => s.bg(p.hover)).tooltip(hoverText(connected || r.reporting ? tip : `${tip} · not reporting yet`)).child(statusDot(r.status, p)).child(doing ? v_flex().flex_1().min_w(0).child(name).child(div$1().min_w(0).truncate().text_size(TEXT.meta).text_color(doing.level === "idle" ? p.muted : levelColor(p, doing.level)).child(doing.text)) : name.flex_1()).when(!doing && (r.hold !== null || r.landing), (el) => el.child(div$1().flex_none().text_size(TEXT.meta).text_color(p.warn).child(r.hold?.label ?? "landing"))).children(cols.map((c) => c.cell(r))), () => a.focusAgent(r.pane));
 }
 function agents(m, cfg, p, most, a) {
 	const rows = m.agents;
 	const cols = columns(cfg, p);
-	const head = (c) => div$1().w(c.width).flex_none().text_right().text_size(TEXT.meta).text_color(p.dim).tooltip(c.tip).child(c.head);
+	const head = (c) => div$1().w(c.width).flex_none().text_right().text_size(TEXT.meta).text_color(p.dim).tooltip(hoverText(c.tip)).child(c.head);
 	return v_flex().id("panel-agents").when(most === null, (el) => el.flex_none()).when(most !== null, (el) => el.flex_initial().min_h(0)).mx(-SPACE.md).gap(SPACE.xs).child(h_flex().px(SPACE.md).gap(SPACE.md).items_end().child(h_flex().flex_1().min_w(0).items_end().gap(SPACE.sm).child(sectionTitle("Agents", p)).when(rows.length > 0, (el) => el.child(div$1().text_size(TEXT.meta).text_color(p.dim).child(String(rows.length))))).when(rows.length > 0, (el) => el.children(cols.map(head)))).when(rows.length === 0, (el) => el.child(h_flex().flex_none().h(SIZE.row).px(SPACE.md).items_center().text_size(TEXT.body).text_color(p.dim).child("No Claude Code agent is running in Herdr."))).when(rows.length > 0, (el) => el.child(listOf("agents-rows", rows.map((r) => agentRow(r, cols, m.connected === true, p, a)), cfg.agents.doing ? SIZE.row2 : SIZE.row, most)));
 }
 /**
@@ -26121,7 +26137,7 @@ function agents(m, cfg, p, most, a) {
 * height; only the toast itself takes clicks.
 */
 function noteToast(note, p) {
-	return h_flex().absolute().left(0).bottom(SIZE.menu + SPACE.md).w_full().px(SIZE.pad).justify_center().child(h_flex().id("agent-note").min_w(0).min_h(NOTE_HEIGHT).max_h(NOTE_MAX).overflow_hidden().px(SPACE.lg).py(SPACE.sm).items_center().rounded(RADIUS.lg).bg(p.popover).border_1().border_color(note.error ? alpha(p.crit, "99") : p.border).shadow_lg().tooltip(note.text).child(div$1().min_w(0).whitespace_normal().text_size(TEXT.meta).text_color(note.error ? p.crit : p.foreground).child(note.text)));
+	return h_flex().absolute().left(0).bottom(SIZE.menu + SPACE.md).w_full().px(SIZE.pad).justify_center().child(h_flex().id("agent-note").min_w(0).min_h(NOTE_HEIGHT).max_h(NOTE_MAX).overflow_hidden().px(SPACE.lg).py(SPACE.sm).items_center().rounded(RADIUS.lg).bg(p.popover).border_1().border_color(note.error ? alpha(p.crit, "99") : p.border).shadow_lg().tooltip(hoverText(note.text)).child(div$1().min_w(0).whitespace_normal().text_size(TEXT.meta).text_color(note.error ? p.crit : p.foreground).child(note.text)));
 }
 function lightsFooter(lights, p, a) {
 	return h_flex().id("panel-lights").flex_none().flex_wrap().gap(SPACE.xs).px(SIZE.pad).py(SPACE.md + 2).border_t(1).border_color(p.border).children(lights.map((l) => {
@@ -26196,13 +26212,13 @@ function styleTile(look, picked, moves, width, p, onPick) {
 		level: "ok",
 		p
 	}));
-	return control(v_flex().id(id).w(width).gap(SPACE.xs).items_center().tooltip(look.about).text_size(TEXT.meta).text_color(picked ? p.foreground : p.muted).when(picked, (el) => el.font_medium()).hover((s) => s.text_color(p.foreground)).child(div$1().relative().w(width).h(TILE_HEIGHT).child(picture).child(ring(picked, p))).child(look.name), onPick);
+	return control(v_flex().id(id).w(width).gap(SPACE.xs).items_center().tooltip(hoverText(look.about)).text_size(TEXT.meta).text_color(picked ? p.foreground : p.muted).when(picked, (el) => el.font_medium()).hover((s) => s.text_color(p.foreground)).child(div$1().relative().w(width).h(TILE_HEIGHT).child(picture).child(ring(picked, p))).child(look.name), onPick);
 }
 /** Another look every day: a row under the looks, as wide as one of theirs. */
 function surpriseRow(today, picked, width, p, onPick) {
 	const { id, name, about } = SURPRISE;
 	const note = picked ? `today it's ${styleInfo(today).name}` : "another look every day";
-	return control(h_flex().id(`style-${id}`).relative().w(width).h(TILE_HEIGHT).gap(SPACE.md).items_center().justify_center().rounded(RADIUS.md).bg(p.hover).tooltip(about).text_size(TEXT.meta).text_color(picked ? p.foreground : p.muted).hover((s) => s.text_color(p.foreground)).child(icon("question", SIZE.icon, picked ? p.accent : p.muted)).child(h_flex().gap(SPACE.xs).child(div$1().when(picked, (el) => el.font_medium()).child(name)).child(div$1().text_color(p.dim).child(`· ${note}`))).child(ring(picked, p)), onPick);
+	return control(h_flex().id(`style-${id}`).relative().w(width).h(TILE_HEIGHT).gap(SPACE.md).items_center().justify_center().rounded(RADIUS.md).bg(p.hover).tooltip(hoverText(about)).text_size(TEXT.meta).text_color(picked ? p.foreground : p.muted).hover((s) => s.text_color(p.foreground)).child(icon("question", SIZE.icon, picked ? p.accent : p.muted)).child(h_flex().gap(SPACE.xs).child(div$1().when(picked, (el) => el.font_medium()).child(name)).child(div$1().text_color(p.dim).child(`· ${note}`))).child(ring(picked, p)), onPick);
 }
 /** The calendars: a small button each, since a row for each would be a very long page. */
 function calendarButtons(paths, cfg, p, a) {
@@ -26215,17 +26231,17 @@ function calendarButtons(paths, cfg, p, a) {
 }
 /** One of them: tinted, with a line in the accent around it, while its calendar shows. */
 function calendarButton(f, on, p, onPick) {
-	return control(div$1().id(`set-${f.path}`).flex_none().px(SPACE.md + 2).py(SPACE.xs - 1).rounded(RADIUS.md).border_1().border_color(on ? p.accent : p.border).bg(on ? alpha(p.accent, "26") : p.raised).text_size(TEXT.meta + .5).text_color(on ? p.foreground : p.muted).whitespace_nowrap().tooltip(f.help).hover((s) => s.text_color(p.foreground)).child(f.label), onPick);
+	return control(div$1().id(`set-${f.path}`).flex_none().px(SPACE.md + 2).py(SPACE.xs - 1).rounded(RADIUS.md).border_1().border_color(on ? p.accent : p.border).bg(on ? alpha(p.accent, "26") : p.raised).text_size(TEXT.meta + .5).text_color(on ? p.foreground : p.muted).whitespace_nowrap().tooltip(hoverText(f.help)).hover((s) => s.text_color(p.foreground)).child(f.label), onPick);
 }
 function fieldRow(f, info, inner, p, a) {
 	const cfg = info.config;
 	const value = getAt(cfg, f.path);
-	const row = h_flex().id(`row-${f.path}`).min_h(36).py(SPACE.sm).gap(SPACE.lg).items_center().tooltip(f.help).child(label(f, p));
+	const row = h_flex().id(`row-${f.path}`).min_h(36).py(SPACE.sm).gap(SPACE.lg).items_center().tooltip(hoverText(f.help)).child(label(f, p));
 	if (f.control.kind === "switch") return row.child(toggle(`set-${f.path}`, value === true, p, (cx) => a.set(cx, f.path, value !== true)));
 	if (f.control.kind === "choice") {
 		const choices = segmented(`set-${f.path}`, f.control.choices, value, p, (v, cx) => a.set(cx, f.path, v));
 		const labels = f.control.choices.map((c) => c.label);
-		if (stackChoices(f.label, f.hint, labels, inner)) return v_flex().id(`row-${f.path}`).py(SPACE.sm).gap(SPACE.md).tooltip(f.help).child(label(f, p)).child(h_flex().child(choices));
+		if (stackChoices(f.label, f.hint, labels, inner)) return v_flex().id(`row-${f.path}`).py(SPACE.sm).gap(SPACE.md).tooltip(hoverText(f.help)).child(label(f, p)).child(h_flex().child(choices));
 		return row.child(choices);
 	}
 	if (f.control.kind === "styles") {
@@ -26233,7 +26249,7 @@ function fieldRow(f, info, inner, p, a) {
 		const between = SPACE.md * 3;
 		const width = Math.floor((inner - between) / TILES_A_ROW);
 		const whole = TILES_A_ROW * width + between;
-		return v_flex().id(`row-${f.path}`).py(SPACE.sm).gap(SPACE.md).child(h_flex().id(`about-${f.path}`).tooltip(f.help).child(label(f, p))).child(h_flex().flex_wrap().gap(SPACE.md).children(SPEED_STYLES.map((look) => styleTile(look, look.id === value, moves, width, p, (cx) => a.set(cx, f.path, look.id))))).child(surpriseRow(info.surprise, value === SURPRISE.id, whole, p, (cx) => a.set(cx, f.path, SURPRISE.id)));
+		return v_flex().id(`row-${f.path}`).py(SPACE.sm).gap(SPACE.md).child(h_flex().id(`about-${f.path}`).tooltip(hoverText(f.help)).child(label(f, p))).child(h_flex().flex_wrap().gap(SPACE.md).children(SPEED_STYLES.map((look) => styleTile(look, look.id === value, moves, width, p, (cx) => a.set(cx, f.path, look.id))))).child(surpriseRow(info.surprise, value === SURPRISE.id, whole, p, (cx) => a.set(cx, f.path, SURPRISE.id)));
 	}
 	return null;
 }
@@ -26242,7 +26258,7 @@ function claudeCard(info, p, a) {
 	const status = connected === true ? "Claude Code is connected" : connected === false ? "Claude Code isn't connected" : "Looking for Claude Code…";
 	const explain = connected === true ? "Each session's status line passes through cockpit-tap, which saves its usage numbers for Cockpit and prints exactly what your own status line prints." : "Cockpit reads your 5-hour and 7-day limits from Claude Code's status line. Connecting puts a small pass-through in front of yours in settings.json; it looks the same, and a backup is kept.";
 	const pending = c.pending;
-	const line = (tag, text, none) => h_flex().gap(SPACE.md).items_end().child(div$1().w(36).flex_none().text_size(TEXT.meta).text_color(p.dim).child(tag)).child(mono(text ?? none, TEXT.meta, text ? p.foreground : p.dim).flex_1().min_w(0).truncate().tooltip(text ?? none));
+	const line = (tag, text, none) => h_flex().gap(SPACE.md).items_end().child(div$1().w(36).flex_none().text_size(TEXT.meta).text_color(p.dim).child(tag)).child(mono(text ?? none, TEXT.meta, text ? p.foreground : p.dim).flex_1().min_w(0).truncate().tooltip(hoverText(text ?? none)));
 	return v_flex().id("claude-card").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().min_h(SIZE.button).gap(SPACE.md).items_center().child(div$1().size(8).flex_none().rounded(4).bg(connected === true ? p.ok : p.dim)).child(div$1().flex_1().min_w(0).text_size(TEXT.body).font_medium().child(status)).when(!pending && !c.busy && connected !== null, (el) => el.child(connected ? button("disconnect", "Disconnect…", "quiet", p, (cx) => a.prepare(cx, "disconnect")) : button("connect", "Connect…", "solid", p, (cx) => a.prepare(cx, "connect"))))).child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(explain)).when(pending !== null, (el) => el.child(v_flex().id("connect-preview").gap(SPACE.sm).p(SPACE.md + 2).rounded(RADIUS.md).bg(p.popover).child(div$1().text_size(TEXT.meta).text_color(p.muted).truncate().tooltip(pending?.path ?? "").child(`statusLine in ${pending?.path ?? ""}`)).child(line("now", pending?.before ?? null, "no status line")).child(line("after", pending?.after ?? null, "no status line")).child(h_flex().gap(SPACE.md).justify_end().pt(SPACE.xs).child(button("cancel", "Cancel", "quiet", p, (cx) => a.cancel(cx))).child(button("apply", pending?.action === "disconnect" ? "Disconnect" : "Connect", pending?.action === "disconnect" ? "danger" : "solid", p, (cx) => a.apply(cx)))))).when(c.message !== null, (el) => el.child(div$1().text_size(TEXT.meta).text_color(c.error ? p.crit : p.ok).whitespace_normal().child(c.message ?? "")));
 }
 function statusBarCard(s, p, a) {
@@ -26335,7 +26351,7 @@ function fileNote(info, p, a) {
 function groupList(info, p, a) {
 	return v_flex().children(SETTINGS_GROUPS.map((g, i) => {
 		const dot = g.id === "general" && info.updateWaiting;
-		return control(h_flex().id(`group-${g.id}`).px(SIZE.pad).py(SPACE.md).gap(SPACE.md).items_center().when(i > 0, (el) => el.border_t(1).border_color(p.border)).hover((s) => s.bg(p.hover)).when(dot, (el) => el.tooltip(UPDATE_WAITS)).child(v_flex().flex_1().min_w(0).gap(2).child(div$1().text_size(TEXT.body).font_medium().child(g.label)).child(div$1().text_size(TEXT.meta).text_color(p.muted).child(g.about))).when(dot, (el) => el.child(updateDot(p))).child(icon("forward", SIZE.icon, p.dim)), (cx) => a.go(`settings/${g.id}`, cx));
+		return control(h_flex().id(`group-${g.id}`).px(SIZE.pad).py(SPACE.md).gap(SPACE.md).items_center().when(i > 0, (el) => el.border_t(1).border_color(p.border)).hover((s) => s.bg(p.hover)).when(dot, (el) => el.tooltip(hoverText(UPDATE_WAITS))).child(v_flex().flex_1().min_w(0).gap(2).child(div$1().text_size(TEXT.body).font_medium().child(g.label)).child(div$1().text_size(TEXT.meta).text_color(p.muted).child(g.about))).when(dot, (el) => el.child(updateDot(p))).child(icon("forward", SIZE.icon, p.dim)), (cx) => a.go(`settings/${g.id}`, cx));
 	})).when(info.warnings.length > 0, (el) => el.child(div$1().px(SIZE.pad).py(SIZE.pad).border_t(1).border_color(p.border).child(problems(info.warnings, p))));
 }
 /** One group: its settings by where they show, with the cards that belong there. */
@@ -26384,7 +26400,7 @@ function textWidth(text, isMono = false) {
 function dotItem(dot, full, p, a) {
 	const color = dot.today ? p.accent : p.dim;
 	const draw = (text, width) => {
-		let el = h_flex().id("strip-dates").flex_none().gap(5).items_center().text_color(color).tooltip(dot.tip).hover((st) => st.opacity(.8)).child(div$1().flex_none().size(6).rounded(3).bg(color)).child(text);
+		let el = h_flex().id("strip-dates").flex_none().gap(5).items_center().text_color(color).tooltip(hoverText(dot.tip)).hover((st) => st.opacity(.8)).child(div$1().flex_none().size(6).rounded(3).bg(color)).child(text);
 		if (width !== null) el = el.w(width);
 		return control(el, (cx) => a.open("dates", cx));
 	};
@@ -26428,7 +26444,7 @@ function fuelItem(f, p, cfg, withReset) {
 		key: f.id,
 		priority: f.id === "fiveHour" ? PRIORITY.fiveHour : PRIORITY.sevenDay,
 		width: textWidth(f.short) + INNER + 34 + INNER + textWidth(pct, true) + (glide ? 4 + textWidth("▲") : 0) + (range ? INNER + textWidth(range.label, true) : 0) + (reset ? INNER + textWidth(reset) : 0),
-		el: h_flex().id(`strip-${f.id}`).flex_none().gap(INNER).items_center().tooltip(tip).child(div$1().child(f.short)).child(bar(`strip-${f.id}-bar`, 34, 4, f.fraction, color, p)).child(h_flex().gap(4).items_center().child(mono(pct, TEXT.strip, f.level === "ok" ? p.foreground : color)).when(glide !== null, (el) => el.child(div$1().text_size(TEXT.strip - 2).text_color(glide?.mark === "on" ? p.ok : quietColor(p, glide?.level ?? "idle")).child(glide?.symbol ?? "")))).when(range !== null, (el) => el.child(mono(range?.label ?? "", TEXT.strip, quietColor(p, range?.level ?? "ok")))).when(reset !== null, (el) => el.child(div$1().text_color(p.dim).child(reset ?? "")))
+		el: h_flex().id(`strip-${f.id}`).flex_none().gap(INNER).items_center().tooltip(hoverText(tip)).child(div$1().child(f.short)).child(bar(`strip-${f.id}-bar`, 34, 4, f.fraction, color, p)).child(h_flex().gap(4).items_center().child(mono(pct, TEXT.strip, f.level === "ok" ? p.foreground : color)).when(glide !== null, (el) => el.child(div$1().text_size(TEXT.strip - 2).text_color(glide?.mark === "on" ? p.ok : quietColor(p, glide?.level ?? "idle")).child(glide?.symbol ?? "")))).when(range !== null, (el) => el.child(mono(range?.label ?? "", TEXT.strip, quietColor(p, range?.level ?? "ok")))).when(reset !== null, (el) => el.child(div$1().text_color(p.dim).child(reset ?? "")))
 	};
 }
 function items(m, cfg, p, withResets, a, net, dot) {
@@ -26451,7 +26467,7 @@ function items(m, cfg, p, withResets, a, net, dot) {
 			key: "speed",
 			priority: PRIORITY.speed,
 			width: 71 + textWidth(t.label, true) + textWidth(t.shortUnit),
-			el: h_flex().id("strip-speed").flex_none().gap(INNER).items_center().tooltip(tip).child(icon("gauge", 13, p.muted)).child(t.limitFraction === null ? gauge : gauge.child(limitArrow("strip-limit", 46, t.limitFraction, SIZE.limitArrowSmall, 6, p))).child(h_flex().items_center().child(mono(t.label, TEXT.strip, color)).child(div$1().child(t.shortUnit)))
+			el: h_flex().id("strip-speed").flex_none().gap(INNER).items_center().tooltip(hoverText(tip)).child(icon("gauge", 13, p.muted)).child(t.limitFraction === null ? gauge : gauge.child(limitArrow("strip-limit", 46, t.limitFraction, SIZE.limitArrowSmall, 6, p))).child(h_flex().items_center().child(mono(t.label, TEXT.strip, color)).child(div$1().child(t.shortUnit)))
 		});
 	}
 	if (s.fiveHour && m.fiveHour) out.push(fuelItem(m.fiveHour, p, cfg, withResets && s.resetTimes));
@@ -26478,7 +26494,7 @@ function items(m, cfg, p, withResets, a, net, dot) {
 		priority: PRIORITY.co2,
 		extra: true,
 		width: textWidth("CO₂") + 5 + textWidth(co2.today, true),
-		el: control(h_flex().id("strip-co2").flex_none().gap(5).items_center().tooltip(`An estimate: ${co2.todayTip} Click for the CO₂ page.`).hover((st) => st.opacity(.8)).child(div$1().child("CO₂")).child(h_flex().gap(3).children(co2.today.split(" ").map((t) => mono(t, TEXT.strip, p.foreground)))), (cx) => a.open("co2", cx))
+		el: control(h_flex().id("strip-co2").flex_none().gap(5).items_center().tooltip(hoverText(`An estimate: ${co2.todayTip} Click for the CO₂ page.`)).hover((st) => st.opacity(.8)).child(div$1().child("CO₂")).child(h_flex().gap(3).children(co2.today.split(" ").map((t) => mono(t, TEXT.strip, p.foreground)))), (cx) => a.open("co2", cx))
 	});
 	if (m.spare) {
 		const word = m.spare.label;
@@ -26486,7 +26502,7 @@ function items(m, cfg, p, withResets, a, net, dot) {
 			key: "light-spare",
 			priority: PRIORITY.light,
 			width: 11 + textWidth(word),
-			el: h_flex().id("strip-spare").flex_none().gap(5).items_center().tooltip(m.spare.detail).child(div$1().size(6).rounded(3).bg(p.ok)).child(div$1().text_color(p.ok).child(word))
+			el: h_flex().id("strip-spare").flex_none().gap(5).items_center().tooltip(hoverText(m.spare.detail)).child(div$1().size(6).rounded(3).bg(p.ok)).child(div$1().text_color(p.ok).child(word))
 		});
 	}
 	if (net) {
@@ -26496,14 +26512,14 @@ function items(m, cfg, p, withResets, a, net, dot) {
 			key: "light-net",
 			priority: PRIORITY.light,
 			width: 11 + textWidth(word),
-			el: control(h_flex().id("strip-light-net").flex_none().gap(5).items_center().tooltip(`${net.detail} Click for the Network page.`).hover((st) => st.opacity(.8)).child(div$1().size(6).rounded(3).bg(color)).child(div$1().text_color(color).child(word)), (cx) => a.open("network", cx))
+			el: control(h_flex().id("strip-light-net").flex_none().gap(5).items_center().tooltip(hoverText(`${net.detail} Click for the Network page.`)).hover((st) => st.opacity(.8)).child(div$1().size(6).rounded(3).bg(color)).child(div$1().text_color(color).child(word)), (cx) => a.open("network", cx))
 		});
 	}
 	if (dot) out.push(dotItem(dot, withResets, p, a));
 	if (s.lights) for (const l of m.lights.filter((x) => x.on)) {
 		const color = levelColor(p, l.level);
 		const word = l.value ? `${l.label.toLowerCase()} ${l.value}` : l.label.toLowerCase();
-		const pill = h_flex().id(`strip-light-${l.id}`).flex_none().gap(5).items_center().tooltip(l.action ? `${l.detail} Click to ${l.action.kind === "open" ? "open the page" : "go there"}.` : l.detail).child(div$1().size(6).rounded(3).bg(color)).child(div$1().text_color(color).child(word));
+		const pill = h_flex().id(`strip-light-${l.id}`).flex_none().gap(5).items_center().tooltip(hoverText(l.action ? `${l.detail} Click to ${l.action.kind === "open" ? "open the page" : "go there"}.` : l.detail)).child(div$1().size(6).rounded(3).bg(color)).child(div$1().text_color(color).child(word));
 		const action = l.action;
 		out.push({
 			key: `light-${l.id}`,
