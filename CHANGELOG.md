@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.1](https://github.com/blacksrc/herdr-cockpit/compare/v0.12.0...v0.12.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* the Logbook reads the past month also when Claude Code's folder is set later ([954e72f](https://github.com/blacksrc/herdr-cockpit/commit/954e72f1112b16c360c61a1157117654989dbb0f))
+
 ## [0.12.0](https://github.com/blacksrc/herdr-cockpit/compare/v0.11.0...v0.12.0) (2026-12-30)
 
 
