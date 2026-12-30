@@ -37,12 +37,15 @@ export function demoOwnDates(today: number): Calendar {
   ]);
 }
 
-/** The settings the sample shows: the defaults, with reset times and today's CO₂ in the status bar. */
+/** The calendars the sample has picked: with days off, birthdays and culture days. */
+const PICKED = ["french", "japanese", "persian", "swedish", "uk", "world"];
+
+/** The settings the sample shows: the defaults, with calendars, reset times and today's CO₂ in the status bar. */
 export function demoConfig(): CockpitConfig {
   const c = cloneConfig(DEFAULT_CONFIG);
   c.strip.resetTimes = true;
   c.co2.strip = true;
-  for (const id of Object.keys(c.calendars)) c.calendars[id] = true;
+  for (const id of PICKED) c.calendars[id] = true;
   return c;
 }
 

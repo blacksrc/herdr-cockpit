@@ -1452,7 +1452,7 @@ export function renderPanel(
           el.child(net ? renderNetwork(net.info, inner, p, net.actions) : div()),
         )
         .when(dates !== null, (el) =>
-          el.child(dates ? renderDates(dates.view, inner, p, dates.actions) : div()),
+          el.child(dates ? renderDates(dates.view, inner, state.fills, p, dates.actions) : div()),
         )
         .when(co2, (el) => el.child(renderCo2(m.co2, inner, p, most, (pane) => a.focusAgent(pane))))
         .when(log !== null, (el) =>

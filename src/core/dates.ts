@@ -1,7 +1,8 @@
-// Dates: public holidays, flag and national days, traditions and people's days,
-// from the calendars in ./calendars and the user's own dates.json. Each date has
-// a rule, worked out on this computer, so nothing goes online until a date is
-// clicked (a web search for it).
+// Dates: the birthdays of writers, artists and thinkers, culture days, public
+// holidays, flag and national days and traditions, from the calendars in
+// ./calendars and the user's own dates.json. Each date has a rule, worked out on
+// this computer, so nothing goes online until a date is clicked (a web search
+// for it).
 //
 // A rule (`when`) is one of:
 //   12-25              a fixed date, MM-DD
@@ -16,16 +17,17 @@
 
 import { MONTHS, WEEKDAYS } from "./format.ts";
 
-export type DateKind = "dayOff" | "flag" | "tradition" | "people";
+export type DateKind = "dayOff" | "flag" | "tradition" | "people" | "culture";
 
 /** In the order Settings lists them. */
-export const DATE_KINDS: readonly DateKind[] = ["dayOff", "flag", "tradition", "people"];
+export const DATE_KINDS: readonly DateKind[] = ["dayOff", "flag", "tradition", "people", "culture"];
 
 export const KIND_LABELS: Readonly<Record<DateKind, string>> = {
   dayOff: "Days off",
   flag: "Flag and national days",
   tradition: "Traditions and food days",
   people: "People's days",
+  culture: "Culture days",
 };
 
 /** One of a kind, in a sentence: "Swedish · day off". */
@@ -34,13 +36,16 @@ const KIND_WORDS: Readonly<Record<DateKind, string>> = {
   flag: "flag or national day",
   tradition: "tradition",
   people: "people's day",
+  culture: "culture day",
 };
 
 export interface DateEntry {
-  /** Its name, as its calendar's own language says it: "Midsommarafton". */
+  /** Its name, as its calendar's own language says it: "Midsommarafton". For a birthday, whose it is. */
   name: string;
   /** A few words in English: "Midsummer Eve", "poet". */
   about?: string;
+  /** For a birthday: the year `name` was born. */
+  born?: number;
   /** When it falls: see the rules above. */
   when: string;
   /** What sort of day it is. Shipped calendars always say; your own dates may not. */
@@ -179,6 +184,10 @@ export interface When {
 const RULE_WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 const MONTH_DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+function leap(year: number): boolean {
+  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+}
+
 function gregorian(month: number, day: number): boolean {
   return month >= 1 && month <= 12 && day >= 1 && day <= (MONTH_DAYS[month - 1] ?? 0);
 }
@@ -252,10 +261,8 @@ export function dayFor(when: When, year: number): number | null {
   if (when.every && mod(year - when.every.from, when.every.step) !== 0) return null;
   const r = when.rule;
   switch (r.type) {
-    case "date": {
-      const d = dayOf(year, r.month, r.day);
-      return civil(d)[1] === r.month ? d : null;
-    }
+    case "date":
+      return r.day === 29 && r.month === 2 && !leap(year) ? null : dayOf(year, r.month, r.day);
     case "easter":
       return easter(year) + r.offset;
     case "persian": {
@@ -286,17 +293,20 @@ export function dayFor(when: When, year: number): number | null {
 /** Every date of these calendars from day `from` to day `to`, both included: soonest first, then in calendar order. */
 export function datesBetween(calendars: readonly Calendar[], from: number, to: number): DateHit[] {
   const lo = from - 7; // a weekend day off just before `from` can give a weekday off after it
-  const firstYear = civil(lo)[0] - 1;
-  const lastYear = civil(to)[0] + 1;
+  const hi = to + 7;
+  const [firstYear] = civil(lo);
+  const [lastYear] = civil(hi);
   const out: { hit: DateHit; order: number }[] = [];
   calendars.forEach((calendar, c) => {
     const own: { hit: DateHit; order: number }[] = [];
     calendar.dates.forEach((entry, e) => {
       const when = whenOf(entry.when);
       if (!when) return;
-      for (let y = firstYear; y <= lastYear; y++) {
+      // Days after Easter, a Persian date or a weekday after one can be in the year beside its own.
+      const beside = when.rule.type === "date" ? 0 : 1;
+      for (let y = firstYear - beside; y <= lastYear + beside; y++) {
         const day = dayFor(when, y);
-        if (day !== null && day >= lo && day <= to + 7) {
+        if (day !== null && day >= lo && day <= hi) {
           own.push({ hit: { day, calendar, entry, substitute: false }, order: c * 10_000 + e });
         }
       }
@@ -318,11 +328,14 @@ export function datesBetween(calendars: readonly Calendar[], from: number, to: n
   return out.toSorted((a, b) => a.hit.day - b.hit.day || a.order - b.order).map((x) => x.hit);
 }
 
-/** A web search for a date: its own search words, or its name and its calendar's search word. */
-export function searchUrl(hit: DateHit): string | null {
-  if (hit.calendar.own === true && hit.entry.search === undefined) return null;
-  const words =
-    hit.entry.search ?? [hit.entry.name, hit.calendar.searchWord].filter(Boolean).join(" ");
+/**
+ * A web search for a date: its own search words, or its name with its
+ * calendar's search word, a birthday's with what the person did.
+ */
+export function searchUrl({ calendar, entry }: DateHit): string | null {
+  if (calendar.own === true && entry.search === undefined) return null;
+  const more = entry.born === undefined ? calendar.searchWord : entry.about;
+  const words = entry.search ?? [entry.name, more].filter(Boolean).join(" ");
   return `https://www.google.com/search?q=${encodeURIComponent(words).replace(/%20/g, "+")}`;
 }
 
@@ -340,6 +353,11 @@ export function checkCalendar(calendar: Calendar): string[] {
     }
     if (e.substitute && e.kind !== "dayOff") {
       out.push(`${calendar.label}: ${name}: only a day off can move to a weekday`);
+    }
+    if (e.born !== undefined && !(isYear(e.born) && e.about)) {
+      out.push(
+        `${calendar.label}: ${name}: a birthday needs its year, and a few words on who it is`,
+      );
     }
   }
   return out;
@@ -424,9 +442,18 @@ function shows(hit: DateHit, wanted: ReadonlySet<DateKind>): boolean {
   return hit.calendar.own === true || (hit.entry.kind !== undefined && wanted.has(hit.entry.kind));
 }
 
-/** What a date says about itself: a weekday off says what it stands in for. */
-function aboutOf(hit: DateHit): string | null {
-  return hit.substitute ? "substitute day" : (hit.entry.about ?? null);
+/** What a date says about itself: a weekday off what it stands in for, a birthday the year too. */
+function aboutOf({ entry, substitute }: DateHit): string | null {
+  const { about, born } = entry;
+  if (substitute) return "substitute day";
+  if (born === undefined) return about ?? null;
+  return about === undefined ? `born ${born}` : `${about}, born ${born}`;
+}
+
+/** What sort of day it is, in a sentence; null for one of your own that doesn't say. */
+function kindOf({ entry }: DateHit): string | null {
+  if (entry.born !== undefined) return "birthday";
+  return entry.kind === undefined ? null : KIND_WORDS[entry.kind];
 }
 
 /** "Juldagen (Christmas Day)". */
@@ -451,11 +478,11 @@ export function datesView(
 ): DatesView {
   const wanted = new Set(kinds);
   const own = calendars.some((c) => c.own === true);
-  const soon =
-    calendars.length > 0 && (wanted.size > 0 || own)
-      ? datesBetween(calendars, today, today + LIST_DAYS).filter((h) => shows(h, wanted))
-      : [];
-  const chart = soon.filter((h) => h.day < today + CHART_DAYS);
+  const within = (days: number) =>
+    datesBetween(calendars, today, today + days).filter((h) => shows(h, wanted));
+  const chart = within(CHART_DAYS - 1);
+  // A few calendars fill the list with the next four weeks: only one or two need the year for it.
+  const soon = chart.length < LIST_ROWS ? within(LIST_DAYS) : chart;
 
   const lanes = calendars.map((calendar): DatesLane => {
     const byDay = new Map<number, DateHit[]>();
@@ -479,9 +506,10 @@ export function datesView(
   const list = soon.slice(0, LIST_ROWS).map((h): DatesRow => {
     const n = h.day - today;
     const when = whenOn(h.day, today);
-    const kind = h.entry.kind === undefined ? null : KIND_WORDS[h.entry.kind];
+    const kind = kindOf(h);
     const url = searchUrl(h);
     const where = kind === null ? h.calendar.label : `${h.calendar.label} · ${kind}`;
+    const look = url === null ? "" : " Click to look it up on the web.";
     return {
       date: n === 0 ? "Today" : n === 1 ? "Tomorrow" : dateLabel(h.day),
       name: h.entry.name,
@@ -490,7 +518,7 @@ export function datesView(
       today: n === 0,
       dayOff: h.entry.kind === "dayOff",
       url,
-      tip: `${dateLabel(h.day)}, ${when} · ${where}.${url === null ? "" : " Click to look it up on the web."}`,
+      tip: `${titleOf(h)}: ${dateLabel(h.day)}, ${when} · ${where}.${look}`,
     };
   });
 
@@ -533,10 +561,15 @@ export interface DatesDot {
 /** How many names the dot shows before a count. */
 const DOT_NAMES = 2;
 
-/** Days off first, then the rest, each in calendar order. */
-function dayOffFirst(hits: readonly DateHit[]): DateHit[] {
-  const rank = (h: DateHit) => (h.entry.kind === "dayOff" ? 0 : 1);
-  return hits.toSorted((a, b) => rank(a) - rank(b));
+/** Days off come first, birthdays last. */
+function rank({ entry }: DateHit): number {
+  if (entry.kind === "dayOff") return 0;
+  return entry.born === undefined ? 1 : 2;
+}
+
+/** The dates of a day, what matters most first, and otherwise in calendar order. */
+function ranked(hits: readonly DateHit[], day: number): DateHit[] {
+  return hits.filter((h) => h.day === day).toSorted((a, b) => rank(a) - rank(b));
 }
 
 /** "Juldagen (Christmas Day, Swedish), Rudaki Day (poet, Persian)". */
@@ -551,7 +584,8 @@ function hitList(hits: readonly DateHit[]): string {
 
 /**
  * The status bar's dot: the dates of the kinds picked today or, when today
- * has none, tomorrow, days off first. Null when neither day has one.
+ * has none, tomorrow, days off first and birthdays last. Null when neither day
+ * has one.
  */
 export function datesDot(
   calendars: readonly Calendar[],
@@ -562,13 +596,19 @@ export function datesDot(
   const own = calendars.some((c) => c.own === true);
   if (calendars.length === 0 || (wanted.size === 0 && !own)) return null;
   const hits = datesBetween(calendars, today, today + 1).filter((h) => shows(h, wanted));
-  const now = dayOffFirst(hits.filter((h) => h.day === today));
-  const next = dayOffFirst(hits.filter((h) => h.day === today + 1));
+  const now = ranked(hits, today);
+  const next = ranked(hits, today + 1);
   const shown = now.length > 0 ? now : next;
   if (shown.length === 0) return null;
   // One name per day, though two calendars may both have it.
   const names = [...new Set(shown.map((h) => h.entry.name))];
   const more = (named: number) => (names.length > named ? ` +${names.length - named}` : "");
+  // A birthday or two say so. More of them, or one beside another sort of day, are names only.
+  const [first = ""] = names;
+  const born = names.length <= DOT_NAMES && shown.every((h) => h.entry.born !== undefined);
+  const word = born
+    ? `${names.join(" & ")}'s birthday${names.length > 1 ? "s" : ""}`
+    : `${names.slice(0, DOT_NAMES).join(" & ")}${more(DOT_NAMES)}`;
   const isToday = now.length > 0;
   const when = isToday ? "today" : "tomorrow";
   const tip = [
@@ -577,8 +617,8 @@ export function datesDot(
     "Click for the Dates page.",
   ];
   return {
-    word: `${names.slice(0, DOT_NAMES).join(" & ")}${more(DOT_NAMES)} ${when}`,
-    short: { name: names[0] ?? "", rest: `${more(1)} ${when}`.trim() },
+    word: `${word} ${when}`,
+    short: { name: names.length === 1 ? word : first, rest: `${more(1)} ${when}`.trim() },
     today: isToday,
     tip: tip.filter((t) => t !== null).join(" "),
   };
@@ -595,7 +635,7 @@ export interface OwnDates {
 }
 
 /** The fields a date in dates.json may have. */
-const OWN_FIELDS = ["name", "about", "when", "kind", "search", "substitute"];
+const OWN_FIELDS = ["name", "about", "born", "when", "kind", "search", "substitute"];
 
 /** What "Create dates.json" writes: one date to change. */
 export const OWN_DATES_EXAMPLE = `${JSON.stringify(
@@ -618,6 +658,10 @@ export function ownCalendar(dates: readonly DateEntry[]): Calendar {
 
 function isKind(v: unknown): v is DateKind {
   return DATE_KINDS.some((k) => k === v);
+}
+
+function isYear(v: unknown): v is number {
+  return typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 9999;
 }
 
 /** One date from dates.json, or null (and why) when it can't be used. */
@@ -650,6 +694,11 @@ function ownEntry(item: unknown, n: number, problems: string[]): DateEntry | nul
   }
   const about = field("about");
   if (typeof about === "string" && about.trim() !== "") entry.about = about;
+  const born = field("born");
+  if (isYear(born)) entry.born = born;
+  else if (born !== undefined) {
+    problems.push(`${which}: "born" is a year, such as 1958 (ignored)`);
+  }
   const search = field("search");
   if (typeof search === "string" && search.trim() !== "") entry.search = search;
   const kind = field("kind");

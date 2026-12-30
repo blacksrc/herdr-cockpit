@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { FINNISH } from "../src/core/calendars/finnish.ts";
 import { CALENDARS } from "../src/core/calendars/index.ts";
-import { PERSIAN } from "../src/core/calendars/persian.ts";
-import { SWEDISH } from "../src/core/calendars/swedish.ts";
-import { UK } from "../src/core/calendars/uk.ts";
+import * as persian from "../src/core/calendars/persian.ts";
+import * as swedish from "../src/core/calendars/swedish.ts";
+import * as uk from "../src/core/calendars/uk.ts";
+import { WORLD } from "../src/core/calendars/world.ts";
 import {
   checkCalendar,
   civil,
@@ -61,6 +63,14 @@ function calendar(dates: readonly DateEntry[], id = "test"): Calendar {
   return { id, label: id, about: "", searchWord: "", dates };
 }
 
+/** A calendar without its birthdays: what's tested on these isn't about them. */
+function daysOf(c: Calendar): Calendar {
+  return { ...c, dates: c.dates.filter((e) => e.born === undefined) };
+}
+const PERSIAN = daysOf(persian.PERSIAN);
+const SWEDISH = daysOf(swedish.SWEDISH);
+const UK = daysOf(uk.UK);
+
 function weekend(d: number): boolean {
   return weekday(d) === 0 || weekday(d) === 6;
 }
@@ -70,9 +80,9 @@ function ukDaysOff(from: string, to: string): string[] {
   return lines(datesBetween([UK], day(from), day(to)).filter((h) => h.entry.kind === "dayOff"));
 }
 
-/** How often a date falls in 2027, not counting a weekday off it moves to. */
-function timesIn2027(entry: DateEntry): number {
-  const hits = datesBetween([calendar([entry])], day("2027-01-01"), day("2027-12-31"));
+/** How often a date falls in 2028, a leap year, not counting a weekday off it moves to. */
+function timesIn2028(entry: DateEntry): number {
+  const hits = datesBetween([calendar([entry])], day("2028-01-01"), day("2028-12-31"));
   return hits.filter((h) => !h.substitute).length;
 }
 
@@ -367,15 +377,30 @@ describe("searchUrl", () => {
 
 describe("the shipped calendars", () => {
   it("are listed once each, in alphabetical order", () => {
-    expect(CALENDARS.map((c) => c.id)).toEqual(["persian", "swedish", "uk"]);
+    expect(new Set(CALENDARS.map((c) => c.id)).size).toBe(36);
     const labels = CALENDARS.map((c) => c.label);
+    expect(labels).toHaveLength(36);
     expect(labels).toEqual(labels.toSorted((a, b) => a.localeCompare(b)));
   });
 
   it("hold the expected dates", () => {
-    expect(PERSIAN.dates).toHaveLength(37);
-    expect(SWEDISH.dates).toHaveLength(44);
-    expect(UK.dates).toHaveLength(31);
+    expect([PERSIAN, SWEDISH, UK, WORLD].map((c) => c.dates.length)).toEqual([37, 44, 31, 23]);
+    const birthdays = CALENDARS.flatMap((c) => c.dates).filter((e) => e.born !== undefined);
+    expect(birthdays.length).toBeGreaterThan(1300);
+    // Hardly a day of the year has nothing at all.
+    const days = datesBetween(CALENDARS, day("2027-01-01"), day("2027-12-31")).map((h) => h.day);
+    expect(new Set(days).size).toBeGreaterThan(355);
+  });
+
+  it("give a person one birthday, whichever calendars they're in", () => {
+    const known = new Map<string, string>();
+    for (const e of CALENDARS.flatMap((c) => c.dates)) {
+      if (e.born === undefined) continue;
+      const birthday = `${e.born}, ${e.when}`;
+      const before = known.get(e.name) ?? birthday;
+      expect([e.name, e.kind, before]).toEqual([e.name, "people", birthday]);
+      known.set(e.name, birthday);
+    }
   });
 
   it("label every kind", () => {
@@ -394,14 +419,13 @@ describe("the shipped calendars", () => {
       expect(cal.dates.filter((e) => e.about?.trim() === "").map((e) => e.name)).toEqual([]);
     });
 
-    it("has a date of every kind", () => {
-      const kinds = new Set(cal.dates.map((e) => e.kind).filter((k) => k !== undefined));
-      expect([...kinds].toSorted()).toEqual([...DATE_KINDS].toSorted());
+    it("has more than traditions, which are off at first", () => {
+      expect(cal.dates.filter((e) => e.kind !== "tradition").length).toBeGreaterThan(20);
     });
 
     it("gives every yearly date once in a year", () => {
       const yearly = cal.dates.filter((e) => !e.when.includes("@"));
-      expect(yearly.filter((e) => timesIn2027(e) !== 1).map((e) => e.name)).toEqual([]);
+      expect(yearly.filter((e) => timesIn2028(e) !== 1).map((e) => e.name)).toEqual([]);
     });
   });
 });
@@ -413,13 +437,17 @@ describe("checkCalendar", () => {
       { "name": "", "when": "06-01", "kind": "people" },
       { "name": "Bad rule", "when": "06-31", "kind": "people" },
       { "name": "Bad kind", "when": "06-01", "kind": "party" },
-      { "name": "Moving flag", "when": "06-06", "kind": "flag", "substitute": true }
+      { "name": "Moving flag", "when": "06-06", "kind": "flag", "substitute": true },
+      { "name": "Some Poet", "born": 1883, "when": "07-03", "kind": "people" },
+      { "name": "A Painter", "about": "painter", "born": "1883", "when": "07-04", "kind": "people" }
     ]`);
     expect(checkCalendar(calendar(dates))).toEqual([
       "test: a date has no name",
       'test: Bad rule: can\'t read "06-31"',
       'test: Bad kind: no kind "party"',
       "test: Moving flag: only a day off can move to a weekday",
+      "test: Some Poet: a birthday needs its year, and a few words on who it is",
+      "test: A Painter: a birthday needs its year, and a few words on who it is",
     ]);
   });
 });
@@ -470,7 +498,7 @@ describe("the Dates tab", () => {
     expect(v.list[1]?.dayOff).toBe(true);
     expect(v.list[1]?.url).toBe("https://www.google.com/search?q=Juldagen+Sverige");
     expect(v.list[5]?.tip).toBe(
-      "Mon 28 Dec, in 3 days · UK · day off. Click to look it up on the web.",
+      "Boxing Day (substitute day): Mon 28 Dec, in 3 days · UK · day off. Click to look it up on the web.",
     );
   });
 
@@ -487,6 +515,21 @@ describe("the Dates tab", () => {
       tip: "Mon 28 Dec, in 3 days: Boxing Day (substitute day)",
     });
     expect(v.lanes[1]?.tip).toBe("Swedish: 5 dates in the next four weeks");
+  });
+
+  it("tells of a birthday what the person did, and looks both up", () => {
+    const list = datesView([FINNISH], ["people"], day("2027-08-08")).list;
+    expect(list[0]).toEqual({
+      date: "Tomorrow",
+      name: "Tove Jansson",
+      about: "writer, painter, the Moomins, born 1914",
+      aside: "Finnish",
+      today: false,
+      dayOff: false,
+      url: "https://www.google.com/search?q=Tove+Jansson+writer%2C+painter%2C+the+Moomins",
+      tip: "Tove Jansson (writer, painter, the Moomins, born 1914): Mon 9 Aug, tomorrow · Finnish · birthday. Click to look it up on the web.",
+    });
+    expect(list[1]?.aside).toBe("Finnish · in 12 days");
   });
 
   it("stacks the dates of one day on one mark", () => {
@@ -570,6 +613,48 @@ describe("the status bar's dot", () => {
     expect(datesDot([SWEDISH], [], christmas)).toBeNull();
   });
 
+  it("says whose birthday it is, and with more to name, only the names", () => {
+    const people = calendar([
+      { name: "Franz Kafka", about: "writer", born: 1883, when: "07-03", kind: "people" },
+      { name: "Leoš Janáček", about: "composer", born: 1854, when: "07-03", kind: "people" },
+      { name: "Joseph Roth", about: "novelist", born: 1894, when: "09-02", kind: "people" },
+    ]);
+    const two = datesDot([people], picked, day("2027-07-03"));
+    expect([two?.word, two?.short]).toEqual([
+      "Franz Kafka & Leoš Janáček's birthdays today",
+      { name: "Franz Kafka", rest: "+1 today" },
+    ]);
+    expect(two?.tip).toContain("Today: Franz Kafka (writer, born 1883, test), Leoš Janáček (");
+    const one = datesDot([people], picked, day("2027-09-01"));
+    expect([one?.word, one?.short]).toEqual([
+      "Joseph Roth's birthday tomorrow",
+      { name: "Joseph Roth's birthday", rest: "tomorrow" },
+    ]);
+    const third = {
+      name: "Third",
+      about: "poet",
+      born: 1902,
+      when: "07-03",
+      kind: "people",
+    } as const;
+    const three = datesDot([people, calendar([third])], picked, day("2027-07-03"));
+    expect(three?.word).toBe("Franz Kafka & Leoš Janáček +1 today");
+  });
+
+  it("names a day before the birthdays, whatever the calendars' order", () => {
+    const roth = { name: "Joseph Roth", about: "novelist", born: 1894, when: "07-03" } as const;
+    const calendars = [
+      calendar([{ ...roth, kind: "people" }]),
+      calendar([{ name: "Book Day", when: "07-03", kind: "culture" }]),
+    ];
+    const all = datesDot(calendars, DATE_KINDS, day("2027-07-03"));
+    expect([all?.word, all?.short.name]).toEqual(["Book Day & Joseph Roth today", "Book Day"]);
+    // Without culture days there's only the birthday.
+    expect(datesDot(calendars, picked, day("2027-07-03"))?.word).toBe(
+      "Joseph Roth's birthday today",
+    );
+  });
+
   it("names a date two calendars share once", () => {
     const mine = calendar([{ name: "Christmas Day", when: "12-25", kind: "dayOff" }], "mine");
     expect(datesDot([UK, mine], picked, christmas)?.word).toBe("Christmas Day today");
@@ -598,6 +683,23 @@ describe("your own dates", () => {
     expect(checkCalendar(own.calendar ?? ownCalendar([]))).toEqual([]);
   });
 
+  it("reads the year someone was born, and says it's their birthday", () => {
+    const own = parseOwnDates(
+      JSON.stringify([
+        { name: "Mum", born: 1958, when: "12-26" },
+        { name: "Dad", born: "1957", when: "12-28" },
+      ]),
+    );
+    expect(own.problems).toEqual(['Date 2 ("Dad"): "born" is a year, such as 1958 (ignored)']);
+    expect(own.calendar?.dates).toEqual([
+      { name: "Mum", born: 1958, when: "12-26" },
+      { name: "Dad", when: "12-28" },
+    ]);
+    const mine = own.calendar ?? ownCalendar([]);
+    expect(datesView([mine], [], today).list[0]).toMatchObject({ name: "Mum", about: "born 1958" });
+    expect(datesDot([mine], [], today)?.word).toBe("Mum's birthday tomorrow");
+  });
+
   it("has no lane without a file, or with nothing in it that works", () => {
     expect(parseOwnDates(null)).toEqual({ calendar: null, problems: [] });
     expect(parseOwnDates("  \n")).toEqual({ calendar: null, problems: [] });
@@ -620,8 +722,8 @@ describe("your own dates", () => {
       'Date 2: it has no "name" (skipped)',
       'Date 3 ("Party"): it has no "when" (skipped)',
       'Date 4 ("Party"): can\'t read "when": "13-40" (skipped)',
-      'Date 5 ("Gig"): "wen" isn\'t one of name, about, when, kind, search, substitute (ignored)',
-      'Date 5 ("Gig"): "kind" is one of dayOff, flag, tradition, people, not "fun" (ignored)',
+      'Date 5 ("Gig"): "wen" isn\'t one of name, about, born, when, kind, search, substitute (ignored)',
+      'Date 5 ("Gig"): "kind" is one of dayOff, flag, tradition, people, culture, not "fun" (ignored)',
       'Date 6 ("Trip"): only a "dayOff" can move to a weekday (substitute ignored)',
     ]);
     expect(own.calendar?.dates).toEqual([
@@ -654,13 +756,13 @@ describe("your own dates", () => {
     const v = datesView([SWEDISH, mine], [], today);
     expect([v.noKinds, v.lanes.map((l) => l.label)]).toEqual([false, ["Swedish", "Mine"]]);
     expect(v.list.map((r) => [r.date, r.name, r.aside, r.url, r.tip])).toEqual([
-      ["Mon 28 Dec", "Dentist", "Mine · in 3 days", null, "Mon 28 Dec, in 3 days · Mine."],
+      ["Mon 28 Dec", "Dentist", "Mine · in 3 days", null, "Dentist: Mon 28 Dec, in 3 days · Mine."],
       [
         "Wed 30 Dec",
         "Moving day",
         "Mine · in 5 days",
         "https://www.google.com/search?q=moving+checklist",
-        "Wed 30 Dec, in 5 days · Mine · day off. Click to look it up on the web.",
+        "Moving day: Wed 30 Dec, in 5 days · Mine · day off. Click to look it up on the web.",
       ],
     ]);
     expect(v.list[1]?.dayOff).toBe(true);

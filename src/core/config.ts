@@ -5,7 +5,7 @@
 
 import { CALENDARS } from "./calendars/index.ts";
 import { GRIDS } from "./co2.ts";
-import type { DateKind } from "./dates.ts";
+import { DATE_KINDS, type DateKind } from "./dates.ts";
 import { SPEED_STYLES, SURPRISE, type SpeedChoice } from "./scenes.ts";
 
 export type CountMode = "new" | "all" | "output";
@@ -794,7 +794,13 @@ export const FIELDS: readonly Field[] = [
     "dates.people",
     true,
     "People's days",
-    "Days for poets, scientists, royals and other famous people: Hafez Day, Burns Night, the King's birthday.",
+    "Birthdays and days of writers, artists, thinkers, royals and other famous people: Franz Kafka, Frida Kahlo, Hafez Day, the King's birthday.",
+  ),
+  bool(
+    "dates.culture",
+    true,
+    "Culture days",
+    "Days for books, art, music and languages: World Poetry Day, Bloomsday, Kalevalan päivä, Hangeul Day.",
   ),
   bool(
     "dates.dot",
@@ -1039,7 +1045,7 @@ export const SETTINGS_GROUPS: ReadonlyArray<{
       { title: "Calendars", settings: CALENDARS.map((c) => `calendars.${c.id}`) },
       {
         title: "Kinds of date",
-        settings: ["dates.dayOff", "dates.flag", "dates.tradition", "dates.people"],
+        settings: DATE_KINDS.map((k) => `dates.${k}`),
       },
       { title: STRIP, settings: ["dates.dot"] },
     ],

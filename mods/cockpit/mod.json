@@ -38,7 +38,7 @@
     {
       "title": "Cockpit: dates",
       "command": "cockpit.dates",
-      "words": "dates holidays calendar birthdays flag days national days off"
+      "words": "dates holidays calendar birthdays writers artists culture flag days national days off"
     },
     {
       "title": "Cockpit: CO₂",

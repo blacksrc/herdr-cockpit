@@ -1,0 +1,95 @@
+// Indian days: the birthdays of writers, musicians, painters and film makers.
+//
+// Sources
+//   Birthdays: Wikipedia and Wikidata, checked as ./index.ts says.
+
+import type { Calendar } from "../dates.ts";
+
+export const INDIAN: Calendar = {
+  id: "indian",
+  label: "Indian",
+  about:
+    "Birthdays of Indian writers, musicians, painters and film makers: Rabindranath Tagore, Satyajit Ray, Amrita Sher-Gil.",
+  searchWord: "India",
+  dates: [
+    { name: "Mahasweta Devi", about: "writer", born: 1926, when: "01-14", kind: "people" },
+    {
+      name: "Vaikom Muhammad Basheer",
+      about: "novelist",
+      born: 1908,
+      when: "01-21",
+      kind: "people",
+    },
+    { name: "Amrita Sher-Gil", about: "painter", born: 1913, when: "01-30", kind: "people" },
+    { name: "Sarojini Naidu", about: "poet", born: 1879, when: "02-13", kind: "people" },
+    { name: "S. H. Raza", about: "painter", born: 1922, when: "02-22", kind: "people" },
+    { name: "Zakir Hussain", about: "tabla player", born: 1951, when: "03-09", kind: "people" },
+    {
+      name: "A. K. Ramanujan",
+      about: "poet, translator",
+      born: 1929,
+      when: "03-16",
+      kind: "people",
+    },
+    { name: "Bismillah Khan", about: "shehnai player", born: 1916, when: "03-21", kind: "people" },
+    { name: "Mahadevi Varma", about: "poet", born: 1907, when: "03-26", kind: "people" },
+    { name: "Kamala Das", about: "poet", born: 1934, when: "03-31", kind: "people" },
+    { name: "Ravi Shankar", about: "sitar player", born: 1920, when: "04-07", kind: "people" },
+    { name: "Jamini Roy", about: "painter", born: 1887, when: "04-11", kind: "people" },
+    { name: "Raja Ravi Varma", about: "painter", born: 1848, when: "04-29", kind: "people" },
+    { name: "Satyajit Ray", about: "film director", born: 1921, when: "05-02", kind: "people" },
+    {
+      name: "Rabindranath Tagore",
+      about: "poet, philosopher",
+      born: 1861,
+      when: "05-07",
+      kind: "people",
+    },
+    { name: "Saadat Hasan Manto", about: "writer", born: 1912, when: "05-11", kind: "people" },
+    { name: "Girish Karnad", about: "playwright", born: 1938, when: "05-19", kind: "people" },
+    {
+      name: "Bankim Chandra Chattopadhyay",
+      about: "novelist",
+      born: 1838,
+      when: "06-26",
+      kind: "people",
+    },
+    { name: "Guru Dutt", about: "film director", born: 1925, when: "07-09", kind: "people" },
+    { name: "Premchand", about: "novelist", born: 1880, when: "07-31", kind: "people" },
+    { name: "Kishore Kumar", about: "singer", born: 1929, when: "08-04", kind: "people" },
+    { name: "B. V. Doshi", about: "architect", born: 1927, when: "08-26", kind: "people" },
+    { name: "Amrita Pritam", about: "poet, novelist", born: 1919, when: "08-31", kind: "people" },
+    { name: "Habib Tanvir", about: "playwright", born: 1923, when: "09-01", kind: "people" },
+    {
+      name: "Sarvepalli Radhakrishnan",
+      about: "philosopher",
+      born: 1888,
+      when: "09-05",
+      kind: "people",
+    },
+    {
+      name: "Sarat Chandra Chattopadhyay",
+      about: "novelist",
+      born: 1876,
+      when: "09-15",
+      kind: "people",
+    },
+    { name: "M. S. Subbulakshmi", about: "singer", born: 1916, when: "09-16", kind: "people" },
+    { name: "M. F. Husain", about: "painter", born: 1915, when: "09-17", kind: "people" },
+    { name: "Lata Mangeshkar", about: "singer", born: 1929, when: "09-28", kind: "people" },
+    { name: "R. K. Narayan", about: "novelist", born: 1906, when: "10-10", kind: "people" },
+    { name: "Ritwik Ghatak", about: "film director", born: 1925, when: "11-04", kind: "people" },
+    { name: "Harivansh Rai Bachchan", about: "poet", born: 1907, when: "11-27", kind: "people" },
+    { name: "Nandalal Bose", about: "painter", born: 1882, when: "12-03", kind: "people" },
+    { name: "Subramania Bharati", about: "poet", born: 1882, when: "12-11", kind: "people" },
+    {
+      name: "Srinivasa Ramanujan",
+      about: "mathematician",
+      born: 1887,
+      when: "12-22",
+      kind: "people",
+    },
+    { name: "Mirza Ghalib", about: "poet", born: 1797, when: "12-27", kind: "people" },
+    { name: "Kuvempu", about: "poet, novelist", born: 1904, when: "12-29", kind: "people" },
+  ],
+};

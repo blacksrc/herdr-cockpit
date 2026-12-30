@@ -1,4 +1,5 @@
-// Swedish days: public holidays, flag days, traditions and food days.
+// Swedish days: public holidays, flag days, traditions, food days and the
+// birthdays of writers, artists, musicians and thinkers.
 //
 // Sources
 //   Public holidays: Lag (1989:253) om allmänna helgdagar. Midsommarafton,
@@ -9,13 +10,15 @@
 //   Food days and traditions: Kanelbullens dag, Våffeldagen, Kladdkakans dag
 //     (since 2008), Chokladbollens dag, Pepparkakans dag (since 1996),
 //     Surströmmingspremiären, Mårtensafton.
+//   Birthdays: Wikipedia and Wikidata, checked as ./index.ts says.
 
 import type { Calendar } from "../dates.ts";
 
 export const SWEDISH: Calendar = {
   id: "swedish",
   label: "Swedish",
-  about: "Swedish public holidays, flag days, traditions and food days.",
+  about:
+    "Swedish public holidays, flag days, traditions and food days. And birthdays of writers, artists and musicians: Astrid Lindgren, Ingmar Bergman, Hilma af Klint.",
   searchWord: "Sweden",
   dates: [
     {
@@ -308,5 +311,93 @@ export const SWEDISH: Calendar = {
       kind: "dayOff",
       search: "Nyårsafton Sverige",
     },
+
+    // Birthdays.
+    {
+      name: "August Strindberg",
+      about: "playwright, writer",
+      born: 1849,
+      when: "01-22",
+      kind: "people",
+    },
+    { name: "Emanuel Swedenborg", about: "philosopher", born: 1688, when: "01-29", kind: "people" },
+    {
+      name: "Carl Michael Bellman",
+      about: "poet, composer",
+      born: 1740,
+      when: "02-04",
+      kind: "people",
+    },
+    {
+      name: "Tage Danielsson",
+      about: "writer, comedian",
+      born: 1928,
+      when: "02-05",
+      kind: "people",
+    },
+    { name: "Elsa Beskow", about: "children's writer", born: 1874, when: "02-11", kind: "people" },
+    { name: "Anders Zorn", about: "painter", born: 1860, when: "02-18", kind: "people" },
+    { name: "Evert Taube", about: "singer, poet", born: 1890, when: "03-12", kind: "people" },
+    { name: "Edith Södergran", about: "poet", born: 1892, when: "04-04", kind: "people" },
+    { name: "Max von Sydow", about: "actor", born: 1929, when: "04-10", kind: "people" },
+    { name: "Tomas Tranströmer", about: "poet", born: 1931, when: "04-15", kind: "people" },
+    { name: "Harry Martinson", about: "writer", born: 1904, when: "05-06", kind: "people" },
+    { name: "Bruno Liljefors", about: "painter", born: 1860, when: "05-14", kind: "people" },
+    { name: "Birgit Nilsson", about: "soprano", born: 1918, when: "05-17", kind: "people" },
+    {
+      name: "Carl von Linné",
+      about: "botanist, known as Linnaeus",
+      born: 1707,
+      when: "05-23",
+      kind: "people",
+    },
+    { name: "Pär Lagerkvist", about: "writer", born: 1891, when: "05-23", kind: "people" },
+    { name: "Carl Larsson", about: "painter", born: 1853, when: "05-28", kind: "people" },
+    { name: "Povel Ramel", about: "entertainer", born: 1922, when: "06-01", kind: "people" },
+    { name: "Hjalmar Söderberg", about: "novelist", born: 1869, when: "07-02", kind: "people" },
+    { name: "Ingmar Bergman", about: "film director", born: 1918, when: "07-14", kind: "people" },
+    {
+      name: "Josef Frank",
+      about: "designer, architect",
+      born: 1885,
+      when: "07-15",
+      kind: "people",
+    },
+    { name: "Sigurd Lewerentz", about: "architect", born: 1885, when: "07-29", kind: "people" },
+    {
+      name: "Cornelis Vreeswijk",
+      about: "singer, poet",
+      born: 1937,
+      when: "08-08",
+      kind: "people",
+    },
+    { name: "Fredrika Bremer", about: "writer", born: 1801, when: "08-17", kind: "people" },
+    { name: "Vilhelm Moberg", about: "novelist", born: 1898, when: "08-20", kind: "people" },
+    { name: "Gustaf Fröding", about: "poet", born: 1860, when: "08-22", kind: "people" },
+    { name: "Ingrid Bergman", about: "actor", born: 1915, when: "08-29", kind: "people" },
+    { name: "Avicii", about: "musician", born: 1989, when: "09-08", kind: "people" },
+    { name: "Gunnar Ekelöf", about: "poet", born: 1907, when: "09-15", kind: "people" },
+    { name: "Greta Garbo", about: "actor", born: 1905, when: "09-18", kind: "people" },
+    { name: "Monica Zetterlund", about: "singer", born: 1937, when: "09-20", kind: "people" },
+    { name: "Gunnar Asplund", about: "architect", born: 1885, when: "09-22", kind: "people" },
+    { name: "Karin Larsson", about: "designer", born: 1859, when: "10-03", kind: "people" },
+    { name: "Stig Dagerman", about: "writer", born: 1923, when: "10-05", kind: "people" },
+    { name: "Jenny Lind", about: "soprano", born: 1820, when: "10-06", kind: "people" },
+    { name: "Hilma af Klint", about: "painter", born: 1862, when: "10-26", kind: "people" },
+    { name: "Karin Boye", about: "poet", born: 1900, when: "10-26", kind: "people" },
+    { name: "Sigrid Hjertén", about: "painter", born: 1885, when: "10-27", kind: "people" },
+    { name: "Moa Martinson", about: "novelist", born: 1890, when: "11-02", kind: "people" },
+    { name: "Esaias Tegnér", about: "poet", born: 1782, when: "11-13", kind: "people" },
+    {
+      name: "Astrid Lindgren",
+      about: "children's writer",
+      born: 1907,
+      when: "11-14",
+      kind: "people",
+    },
+    { name: "Selma Lagerlöf", about: "novelist", born: 1858, when: "11-20", kind: "people" },
+    { name: "Sven Nykvist", about: "cinematographer", born: 1922, when: "12-03", kind: "people" },
+    { name: "Ellen Key", about: "writer", born: 1849, when: "12-11", kind: "people" },
+    { name: "Nils Ferlin", about: "poet", born: 1898, when: "12-11", kind: "people" },
   ],
 };

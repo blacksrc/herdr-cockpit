@@ -1,0 +1,101 @@
+// Polish days: the birthdays of poets, composers, film makers and artists.
+//
+// Sources
+//   Birthdays: Wikipedia and Wikidata, checked as ./index.ts says.
+
+import type { Calendar } from "../dates.ts";
+
+export const POLISH: Calendar = {
+  id: "polish",
+  label: "Polish",
+  about:
+    "Birthdays of Polish poets, composers, film makers and artists: Wisława Szymborska, Fryderyk Chopin, Stanisław Lem.",
+  searchWord: "Poland",
+  dates: [
+    {
+      name: "Stanisław Wyspiański",
+      about: "playwright, painter",
+      born: 1869,
+      when: "01-15",
+      kind: "people",
+    },
+    { name: "Witold Lutosławski", about: "composer", born: 1913, when: "01-25", kind: "people" },
+    { name: "Grażyna Bacewicz", about: "composer", born: 1909, when: "02-05", kind: "people" },
+    {
+      name: "Mikołaj Kopernik",
+      about: "astronomer, known as Copernicus",
+      born: 1473,
+      when: "02-19",
+      kind: "people",
+    },
+    { name: "Zdzisław Beksiński", about: "painter", born: 1929, when: "02-24", kind: "people" },
+    { name: "Fryderyk Chopin", about: "composer", born: 1810, when: "03-01", kind: "people" },
+    {
+      name: "Ryszard Kapuściński",
+      about: "journalist, writer",
+      born: 1932,
+      when: "03-04",
+      kind: "people",
+    },
+    { name: "Andrzej Wajda", about: "film director", born: 1926, when: "03-06", kind: "people" },
+    {
+      name: "Tadeusz Kantor",
+      about: "theatre director",
+      born: 1915,
+      when: "04-06",
+      kind: "people",
+    },
+    { name: "Olga Boznańska", about: "painter", born: 1865, when: "04-15", kind: "people" },
+    { name: "Krzysztof Komeda", about: "jazz composer", born: 1931, when: "04-27", kind: "people" },
+    { name: "Henryk Sienkiewicz", about: "novelist", born: 1846, when: "05-05", kind: "people" },
+    { name: "Władysław Reymont", about: "novelist", born: 1867, when: "05-07", kind: "people" },
+    { name: "Maria Konopnicka", about: "poet", born: 1842, when: "05-23", kind: "people" },
+    { name: "Eliza Orzeszkowa", about: "novelist", born: 1841, when: "06-06", kind: "people" },
+    { name: "Magdalena Abakanowicz", about: "sculptor", born: 1930, when: "06-20", kind: "people" },
+    { name: "Jan Matejko", about: "painter", born: 1838, when: "06-24", kind: "people" },
+    {
+      name: "Krzysztof Kieślowski",
+      about: "film director",
+      born: 1941,
+      when: "06-27",
+      kind: "people",
+    },
+    { name: "Czesław Miłosz", about: "poet", born: 1911, when: "06-30", kind: "people" },
+    { name: "Wisława Szymborska", about: "poet", born: 1923, when: "07-02", kind: "people" },
+    { name: "Bruno Schulz", about: "writer", born: 1892, when: "07-12", kind: "people" },
+    { name: "Jacek Malczewski", about: "painter", born: 1854, when: "07-15", kind: "people" },
+    {
+      name: "Janusz Korczak",
+      about: "educator, writer",
+      born: 1878,
+      when: "07-22",
+      kind: "people",
+    },
+    { name: "Witold Gombrowicz", about: "writer", born: 1904, when: "08-04", kind: "people" },
+    { name: "Juliusz Słowacki", about: "poet", born: 1809, when: "09-04", kind: "people" },
+    { name: "Stanisław Lem", about: "writer", born: 1921, when: "09-12", kind: "people" },
+    { name: "Julian Tuwim", about: "poet", born: 1894, when: "09-13", kind: "people" },
+    { name: "Cyprian Norwid", about: "poet", born: 1821, when: "09-24", kind: "people" },
+    { name: "Karol Szymanowski", about: "composer", born: 1882, when: "10-03", kind: "people" },
+    { name: "Tadeusz Różewicz", about: "poet", born: 1921, when: "10-09", kind: "people" },
+    { name: "Leszek Kołakowski", about: "philosopher", born: 1927, when: "10-23", kind: "people" },
+    { name: "Zbigniew Herbert", about: "poet", born: 1924, when: "10-29", kind: "people" },
+    {
+      name: "Maria Skłodowska-Curie",
+      about: "physicist, chemist",
+      born: 1867,
+      when: "11-07",
+      kind: "people",
+    },
+    { name: "Krzysztof Penderecki", about: "composer", born: 1933, when: "11-23", kind: "people" },
+    { name: "Joseph Conrad", about: "novelist", born: 1857, when: "12-03", kind: "people" },
+    {
+      name: "Henryk Mikołaj Górecki",
+      about: "composer",
+      born: 1933,
+      when: "12-06",
+      kind: "people",
+    },
+    { name: "Adam Mickiewicz", about: "poet", born: 1798, when: "12-24", kind: "people" },
+  ],
+};

@@ -189,7 +189,7 @@ function readUi(cx: AsyncContext): void {
 
 /**
  * Today, and the calendars and kinds of date picked in Settings, with your
- * own dates last. Demo mode shows every calendar, and made-up dates of your own.
+ * own dates last. Demo mode has made-up dates of your own.
  */
 function datePicks(cfg: CockpitConfig): {
   today: number;

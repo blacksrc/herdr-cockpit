@@ -63,8 +63,8 @@ General → Cockpit opens.
   version your account can use is there.
 - **Network:** whether you're online and where it breaks if not, a speed test, a ping chart
   and your connection's details. Nothing about Claude.
-- **Dates:** the next days off, flag days and people's days, and your own. See
-  [Dates](#dates).
+- **Dates:** the next birthdays of writers, artists and thinkers, culture days and days
+  off, and your own. See [Dates](#dates).
 - **CO₂:** about how much your Claude Code use puts out. See [CO₂](#co).
 - **Logbook:** your last four months or the whole year as a calendar, the more a day used
   the brighter; then where your use went, by project and by conversation, and the habit
@@ -102,8 +102,16 @@ gives you another one every day.
 
 ## Dates
 
-Settings → Dates picks the calendars (Persian, Swedish and UK so far) and the kinds of date:
-days off, flag and national days, traditions and food days, and people's days.
+Settings → Dates picks your calendars. There are 36: African, Arabic, Australian, Austrian,
+Belgian, Brazilian, Canadian, Chinese, Czech, Danish, Dutch, Finnish, French, German, Greek,
+Hungarian, Indian, Irish, Italian, Japanese, Korean, Latin American, Norwegian, Persian,
+Polish, Portuguese, Romanian, Russian, Spanish, Swedish, Swiss, Turkish, UK, Ukrainian, US and
+World.
+
+They're about culture most of all: the birthdays of over 1,300 writers, artists, musicians,
+film makers and thinkers, and days such as Bloomsday and World Poetry Day. The Persian,
+Swedish and UK ones also have the days off, flag days and traditions. You pick which kinds
+show.
 
 <details>
 <summary><b>Your own dates:</b> birthdays and the like, in <code>dates.json</code></summary>
@@ -133,15 +141,17 @@ Weekdays are `mon` to `sun`. Any rule can end in `@YYYY/N` for every Nth year fr
 `2-sun:09@2026/4` is Sweden's election day.
 
 The rest is up to you: `about` is a few words after the name, `kind` (`dayOff`, `flag`,
-`tradition` or `people`) changes how the date looks, `search` is what a click looks up on
-the web, and `"substitute": true` gives the next free weekday off when a day off falls on a
-weekend.
+`tradition`, `people` or `culture`) changes how the date looks, `search` is what a click looks
+up on the web, and `"substitute": true` gives the next free weekday off when a day off falls on
+a weekend. For a birthday, `born` can be the year, and `name` just the name: `"name": "Mum",
+"born": 1958` shows as "Mum's birthday today" in the status bar.
 
 </details>
 
-**Adding a calendar:** each is one file in [`src/core/calendars`](src/core/calendars), like
-`swedish.ts`. Name your sources at the top, and leave out days that celebrate a
-dictatorship, a regime or its ideology. `pnpm test` checks every rule.
+**Adding a calendar, or a name to one:** each is one file in
+[`src/core/calendars`](src/core/calendars), like `swedish.ts`. Name your sources at the top (two
+for a birthday), and leave out people and days that stand for a dictatorship, a regime or its
+ideology. `pnpm test` checks every rule.
 
 ## CO₂
 

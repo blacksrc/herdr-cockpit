@@ -45,7 +45,7 @@ import {
   updateDot,
 } from "./parts.ts";
 import { scene } from "./scenes.ts";
-import { type Palette } from "./theme.ts";
+import { alpha, type Palette } from "./theme.ts";
 import { RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
 
 export interface SettingsActions {
@@ -243,6 +243,66 @@ function surpriseRow(
           .child(div().text_color(p.dim).child(`· ${note}`)),
       )
       .child(ring(picked, p)),
+    onPick,
+  );
+}
+
+/** The calendars: a small button each, since a row for each would be a very long page. */
+function calendarButtons(
+  paths: readonly string[],
+  cfg: CockpitConfig,
+  p: Palette,
+  a: SettingsActions,
+): NativeElement {
+  const on = (path: string): boolean => getAt(cfg, path) === true;
+  const picked = paths.filter(on).length;
+  return v_flex()
+    .id("calendars")
+    .py(SPACE.sm)
+    .gap(SPACE.md)
+    .child(
+      div()
+        .text_size(TEXT.meta)
+        .text_color(p.muted)
+        .whitespace_normal()
+        .child(`${picked === 0 ? "None" : picked} picked. Hover one to see what's in it.`),
+    )
+    .child(
+      h_flex()
+        .flex_wrap()
+        .gap(SPACE.sm)
+        .children(
+          paths.flatMap((path) => {
+            const f = fieldFor(path);
+            return f ? [calendarButton(f, on(path), p, (cx) => a.set(cx, path, !on(path)))] : [];
+          }),
+        ),
+    );
+}
+
+/** One of them: tinted, with a line in the accent around it, while its calendar shows. */
+function calendarButton(
+  f: Field,
+  on: boolean,
+  p: Palette,
+  onPick: (cx: Context) => void,
+): NativeElement {
+  return control(
+    div()
+      .id(`set-${f.path}`)
+      .flex_none()
+      .px(SPACE.md + 2)
+      .py(SPACE.xs - 1)
+      .rounded(RADIUS.md)
+      .border_1()
+      .border_color(on ? p.accent : p.border)
+      .bg(on ? alpha(p.accent, "26") : p.raised)
+      .text_size(TEXT.meta + 0.5)
+      .text_color(on ? p.foreground : p.muted)
+      .whitespace_nowrap()
+      .tooltip(f.help)
+      .hover((s) => s.text_color(p.foreground))
+      .child(f.label),
     onPick,
   );
 }
@@ -768,11 +828,13 @@ function groupPage(
             ),
           )
           .children(
-            part.settings.flatMap((path) => {
-              const field = fieldFor(path);
-              const row = field ? fieldRow(field, info, inner, p, a) : null;
-              return row ? [row] : [];
-            }),
+            part.title === "Calendars"
+              ? [calendarButtons(part.settings, info.config, p, a)]
+              : part.settings.flatMap((path) => {
+                  const field = fieldFor(path);
+                  const row = field ? fieldRow(field, info, inner, p, a) : null;
+                  return row ? [row] : [];
+                }),
           ),
       ),
     )

@@ -2,10 +2,16 @@
 // lane each, and the next dates in a list. Like the Network page it isn't about
 // Claude, and it has its own group in Settings.
 
-import { div, type Context, type NativeElement } from "gpui-kit";
+import { div, type Color, type Context, type NativeElement } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { CHART_DAYS, type DatesLane, type DatesRow, type DatesView } from "../core/dates.ts";
-import { button, control, sectionTitle } from "./parts.ts";
+import {
+  CHART_DAYS,
+  type DatesLane,
+  type DatesMark,
+  type DatesRow,
+  type DatesView,
+} from "../core/dates.ts";
+import { button, control, listOf, sectionTitle } from "./parts.ts";
 import { alpha, type Palette } from "./theme.ts";
 import { SPACE, TEXT } from "./tokens.ts";
 
@@ -16,11 +22,14 @@ export interface DatesActions {
   settings(cx: Context): void;
 }
 
-/** The lanes' labels: "Persian", "Swedish". */
-const LABEL_W = 56;
+/** The lanes' labels take as much as the longest needs, "Swedish" or "Latin American": this, or this much a letter. */
+const LABEL_MIN = 56;
+const LETTER_W = 6;
 const LANE_H = 18;
 /** A date's mark; two or three on a day stack up. */
 const DOT = 5;
+/** In a window, this many lanes show at once, and more scroll. */
+const MOST_LANES = 14;
 /** The least a day takes of a lane. */
 const DAY_MIN = 6;
 /** The list's dates: "Tomorrow", "Thu 31 Dec". */
@@ -31,30 +40,41 @@ function dayLeft(index: number, across: number): number {
   return Math.round((index * across) / CHART_DAYS);
 }
 
-function lane(
-  l: DatesLane,
+/** Behind the lanes, which start at `left`: today's column in the accent, weekends faintly shaded. */
+function backdrop(
+  weekends: readonly number[],
+  left: number,
   across: number,
-  weekends: ReadonlySet<number>,
   p: Palette,
-): NativeElement {
-  const marks = new Map(l.marks.map((m) => [m.index, m]));
-  const days = Array.from({ length: CHART_DAYS }, (_, i) => {
-    const m = marks.get(i);
-    const tint =
-      i === 0 ? alpha(p.accent, "26") : weekends.has(i) ? alpha(p.foreground, "0a") : null;
-    let col = v_flex()
-      .id(`dates-${l.id}-${i}`)
-      .flex_none()
+): NativeElement[] {
+  const column = (i: number, color: Color) =>
+    div()
+      .absolute()
+      .top(0)
+      .bottom(0)
+      .left(left + dayLeft(i, across))
       .w(dayLeft(i + 1, across) - dayLeft(i, across))
-      .h(LANE_H)
-      .items_center()
-      .justify_center()
-      .gap(1);
-    if (tint !== null) col = col.bg(tint);
-    if (!m) return col;
-    // Days off stand out; the rest are quieter.
-    const color = m.dayOff ? p.accent : alpha(p.foreground, "b3");
-    return col.tooltip(m.tip).children(
+      .bg(color);
+  const shaded = weekends.filter((i) => i > 0).map((i) => column(i, alpha(p.foreground, "0a")));
+  return [column(0, alpha(p.accent, "26")), ...shaded];
+}
+
+/** A day with dates: a dot each, and what they are on hover. */
+function mark(m: DatesMark, id: string, across: number, p: Palette): NativeElement {
+  // Days off stand out; the rest are quieter.
+  const color = m.dayOff ? p.accent : alpha(p.foreground, "b3");
+  return v_flex()
+    .id(`dates-${id}-${m.index}`)
+    .absolute()
+    .top(0)
+    .left(dayLeft(m.index, across))
+    .w(dayLeft(m.index + 1, across) - dayLeft(m.index, across))
+    .h(LANE_H)
+    .items_center()
+    .justify_center()
+    .gap(1)
+    .tooltip(m.tip)
+    .children(
       Array.from({ length: Math.min(3, m.count) }, () =>
         div()
           .size(DOT)
@@ -62,9 +82,12 @@ function lane(
           .bg(color),
       ),
     );
-  });
+}
+
+function lane(l: DatesLane, labelled: number, across: number, p: Palette): NativeElement {
   return h_flex()
     .id(`dates-lane-${l.id}`)
+    .flex_none()
     .h(LANE_H)
     .items_center()
     .gap(SPACE.md)
@@ -72,7 +95,7 @@ function lane(
       div()
         .id(`dates-label-${l.id}`)
         .flex_none()
-        .w(LABEL_W)
+        .w(labelled)
         .truncate()
         .text_size(TEXT.meta)
         .text_color(p.muted)
@@ -80,7 +103,7 @@ function lane(
         .child(l.label),
     )
     .child(
-      h_flex()
+      div()
         .relative()
         .flex_none()
         .w(across)
@@ -95,23 +118,34 @@ function lane(
             .h(1)
             .bg(p.border),
         )
-        .children(days),
+        .children(l.marks.map((m) => mark(m, l.id, across, p))),
     );
 }
 
-function chart(v: DatesView, width: number, p: Palette): NativeElement {
-  const left = LABEL_W + SPACE.md;
+function chart(v: DatesView, width: number, most: number | null, p: Palette): NativeElement {
+  const labelled = Math.max(LABEL_MIN, ...v.lanes.map((l) => l.label.length * LETTER_W));
+  const left = labelled + SPACE.md;
   const across = Math.max(DAY_MIN * CHART_DAYS, width - left);
-  const weekends = new Set(v.weekends);
+  const lanes = v.lanes.map((l) => lane(l, labelled, across, p));
   return v_flex()
     .id("dates-chart")
+    .flex_initial()
+    .min_h(0)
     .gap(SPACE.sm)
-    .child(sectionTitle("Next four weeks", p))
-    .child(v_flex().children(v.lanes.map((l) => lane(l, across, weekends, p))))
+    .child(sectionTitle("Next four weeks", p).flex_none())
+    .child(
+      v_flex()
+        .relative()
+        .flex_initial()
+        .min_h(0)
+        .children(backdrop(v.weekends, left, across, p))
+        .child(listOf("dates-lanes", lanes, LANE_H, most)),
+    )
     .child(
       // A date each week under the lanes, today's brighter.
       div()
         .relative()
+        .flex_none()
         .w(width)
         .h(14)
         .text_size(TEXT.micro)
@@ -186,6 +220,7 @@ function row(r: DatesRow, i: number, p: Palette, a: DatesActions): NativeElement
 function list(v: DatesView, p: Palette, a: DatesActions): NativeElement {
   return v_flex()
     .id("dates-list")
+    .flex_none()
     .gap(2)
     .child(div().pb(SPACE.xs).child(sectionTitle("Next dates", p)))
     .children(v.list.map((r, i) => row(r, i, p, a)));
@@ -201,16 +236,17 @@ function empty(text: string, p: Palette, a: DatesActions): NativeElement {
     .child(button("dates-settings", "Open Settings", "solid", p, (cx) => a.settings(cx)));
 }
 
-/** The Dates page's body. */
+/** The Dates page's body. At the side (`fills`) it's as long as it needs to be. */
 export function renderDates(
   v: DatesView,
   width: number,
+  fills: boolean,
   p: Palette,
   a: DatesActions,
 ): NativeElement {
   if (v.noCalendars) {
     return empty(
-      "Pick the calendars you follow in Settings → Dates, or add dates of your own there. Their days off, flag days and people's days show here, four weeks ahead.",
+      "Pick the calendars you follow in Settings → Dates, or add dates of your own there. Birthdays of writers and artists, days off and flag days show here, four weeks ahead.",
       p,
       a,
     );
@@ -220,7 +256,8 @@ export function renderDates(
   }
   return v_flex()
     .id("dates-body")
+    .when(!fills, (el) => el.flex_initial().min_h(0))
     .gap(20)
-    .child(chart(v, width, p))
+    .child(chart(v, width, fills ? null : MOST_LANES, p))
     .child(list(v, p, a));
 }

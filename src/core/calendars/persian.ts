@@ -1,5 +1,6 @@
-// Persian days: festivals and commemoration days in the Persian (Solar Hijri)
-// calendar, which Cockpit works out itself (nowruz() in ../dates.ts).
+// Persian days: festivals, commemoration days and the birthdays of writers,
+// artists, musicians and thinkers, in the Persian (Solar Hijri) calendar, which
+// Cockpit works out itself (nowruz() in ../dates.ts).
 //
 // Sources
 //   Commemoration days: the official Iranian (Solar Hijri) calendar for 1405, as
@@ -8,6 +9,7 @@
 //     traditional dates: Tirgan 13 Tir (some calendars: 10 Tir), Mehregan 16 Mehr
 //     (some: 10 Mehr), Sadeh 10 Bahman, Sepandarmazgan 29 Bahman (Zoroastrian
 //     calendar: 5 Esfand). Cyrus the Great Day is unofficial.
+//   Birthdays: Wikipedia and Wikidata, checked as ./index.ts says.
 //   Religious (lunar-calendar) days and political days are left out, as is any
 //   day that celebrates a regime or its ideology.
 
@@ -17,7 +19,7 @@ export const PERSIAN: Calendar = {
   id: "persian",
   label: "Persian",
   about:
-    "Persian festivals and commemoration days, in the Persian calendar: Nowruz, Yalda Night, and poets' and scientists' days.",
+    "Persian festivals and commemoration days, in the Persian calendar: Nowruz, Yalda Night, and poets' and scientists' days. And birthdays of writers, artists and musicians: Forugh Farrokhzad, Abbas Kiarostami, Simin Daneshvar.",
   searchWord: "Persian",
   dates: [
     {
@@ -247,5 +249,170 @@ export const PERSIAN: Calendar = {
       kind: "tradition",
       search: "Chaharshanbe Suri",
     },
+
+    // Birthdays.
+    { name: "Khosrow Shakibai", about: "actor", born: 1944, when: "fa:01-07", kind: "people" },
+    {
+      name: "Ehsan Yarshater",
+      about: "scholar, Encyclopaedia Iranica",
+      born: 1920,
+      when: "fa:01-14",
+      kind: "people",
+    },
+    { name: "Nader Ebrahimi", about: "writer", born: 1936, when: "fa:01-14", kind: "people" },
+    { name: "Hayedeh", about: "singer", born: 1942, when: "fa:01-21", kind: "people" },
+    {
+      name: "Mohammad-Ali Keshavarz",
+      about: "actor",
+      born: 1930,
+      when: "fa:01-26",
+      kind: "people",
+    },
+    { name: "Simin Daneshvar", about: "novelist", born: 1921, when: "fa:02-08", kind: "people" },
+    {
+      name: "Mohammad Moin",
+      about: "scholar, dictionary",
+      born: 1918,
+      when: "fa:02-09",
+      kind: "people",
+    },
+    { name: "Rahi Moayeri", about: "poet", born: 1909, when: "fa:02-10", kind: "people" },
+    {
+      name: "Maryam Mirzakhani",
+      about: "mathematician",
+      born: 1977,
+      when: "fa:02-22",
+      kind: "people",
+    },
+    { name: "Jalil Shahnaz", about: "tar player", born: 1921, when: "fa:03-01", kind: "people" },
+    { name: "Behjat Sadr", about: "painter", born: 1924, when: "fa:03-08", kind: "people" },
+    { name: "Ezzatollah Entezami", about: "actor", born: 1924, when: "fa:03-31", kind: "people" },
+    {
+      name: "Abbas Kiarostami",
+      about: "film director",
+      born: 1940,
+      when: "fa:04-01",
+      kind: "people",
+    },
+    { name: "Maziar", about: "singer", born: 1952, when: "fa:04-01", kind: "people" },
+    {
+      name: "Sohrab Shahid-Saless",
+      about: "film director",
+      born: 1944,
+      when: "fa:04-07",
+      kind: "people",
+    },
+    { name: "Homayoun Khorram", about: "violinist", born: 1930, when: "fa:04-09", kind: "people" },
+    { name: "Simin Behbahani", about: "poet", born: 1927, when: "fa:04-28", kind: "people" },
+    { name: "Mohammad Ghazi", about: "translator", born: 1913, when: "fa:05-12", kind: "people" },
+    {
+      name: "Najaf Daryabandari",
+      about: "translator",
+      born: 1929,
+      when: "fa:06-01",
+      kind: "people",
+    },
+    { name: "Iran Darroudi", about: "painter", born: 1936, when: "fa:06-11", kind: "people" },
+    { name: "Fereydoun Moshiri", about: "poet", born: 1926, when: "fa:06-30", kind: "people" },
+    { name: "Parviz Yahaghi", about: "violinist", born: 1935, when: "fa:06-31", kind: "people" },
+    {
+      name: "Mohammad-Reza Shajarian",
+      about: "singer",
+      born: 1940,
+      when: "fa:07-01",
+      kind: "people",
+    },
+    { name: "Manouchehr Atashi", about: "poet", born: 1931, when: "fa:07-02", kind: "people" },
+    { name: "Hassan Kassai", about: "ney player", born: 1928, when: "fa:07-03", kind: "people" },
+    { name: "Ali-Naqi Vaziri", about: "composer", born: 1886, when: "fa:07-09", kind: "people" },
+    { name: "Mehrdad Bahar", about: "mythologist", born: 1929, when: "fa:07-10", kind: "people" },
+    {
+      name: "Fereydoun Farrokhzad",
+      about: "showman, poet",
+      born: 1938,
+      when: "fa:07-15",
+      kind: "people",
+    },
+    {
+      name: "Sohrab Sepehri",
+      about: "poet, painter",
+      born: 1928,
+      when: "fa:07-15",
+      kind: "people",
+    },
+    {
+      name: "Ebrahim Golestan",
+      about: "writer, film director",
+      born: 1922,
+      when: "fa:07-26",
+      kind: "people",
+    },
+    { name: "Nima Yushij", about: "poet", born: 1897, when: "fa:08-21", kind: "people" },
+    { name: "Mahasti", about: "singer", born: 1946, when: "fa:08-25", kind: "people" },
+    { name: "Jamshid Mashayekhi", about: "actor", born: 1934, when: "fa:09-06", kind: "people" },
+    {
+      name: "Dariush Mehrjui",
+      about: "film director",
+      born: 1939,
+      when: "fa:09-17",
+      kind: "people",
+    },
+    { name: "Mohammad-Taqi Bahar", about: "poet", born: 1886, when: "fa:09-18", kind: "people" },
+    { name: "Mirzadeh Eshghi", about: "poet", born: 1894, when: "fa:09-20", kind: "people" },
+    { name: "Ahmad Shamlou", about: "poet", born: 1925, when: "fa:09-21", kind: "people" },
+    { name: "Javad Tabatabai", about: "philosopher", born: 1945, when: "fa:09-23", kind: "people" },
+    {
+      name: "Bahram Beyzai",
+      about: "film director, playwright",
+      born: 1938,
+      when: "fa:10-05",
+      kind: "people",
+    },
+    { name: "Forugh Farrokhzad", about: "poet", born: 1934, when: "fa:10-08", kind: "people" },
+    {
+      name: "Mohammad-Reza Lotfi",
+      about: "tar player",
+      born: 1947,
+      when: "fa:10-17",
+      kind: "people",
+    },
+    {
+      name: "Mohammad-Ali Jamalzadeh",
+      about: "writer",
+      born: 1892,
+      when: "fa:10-23",
+      kind: "people",
+    },
+    { name: "Gholam-Hossein Saedi", about: "writer", born: 1936, when: "fa:10-24", kind: "people" },
+    { name: "Farhad Mehrad", about: "singer", born: 1944, when: "fa:10-29", kind: "people" },
+    { name: "Khosrow Sinai", about: "film director", born: 1941, when: "fa:10-29", kind: "people" },
+    {
+      name: "Dariush Shayegan",
+      about: "philosopher",
+      born: 1935,
+      when: "fa:11-04",
+      kind: "people",
+    },
+    { name: "Parviz Fannizadeh", about: "actor", born: 1938, when: "fa:11-07", kind: "people" },
+    {
+      name: "Ebrahim Pourdavoud",
+      about: "scholar of the Avesta",
+      born: 1886,
+      when: "fa:11-20",
+      kind: "people",
+    },
+    {
+      name: "Faramarz Payvar",
+      about: "santur player",
+      born: 1933,
+      when: "fa:11-21",
+      kind: "people",
+    },
+    { name: "Sadegh Hedayat", about: "writer", born: 1903, when: "fa:11-28", kind: "people" },
+    { name: "Esmail Fassih", about: "novelist", born: 1935, when: "fa:12-02", kind: "people" },
+    { name: "Hushang Ebtehaj", about: "poet", born: 1928, when: "fa:12-06", kind: "people" },
+    { name: "Bahman Mohassess", about: "painter", born: 1931, when: "fa:12-10", kind: "people" },
+    { name: "Mehdi Akhavan-Sales", about: "poet", born: 1929, when: "fa:12-10", kind: "people" },
+    { name: "Houshang Golshiri", about: "novelist", born: 1938, when: "fa:12-25", kind: "people" },
   ],
 };

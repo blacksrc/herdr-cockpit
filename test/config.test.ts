@@ -12,6 +12,7 @@ import {
   serializeConfig,
   withValue,
 } from "../src/core/config.ts";
+import { CALENDARS } from "../src/core/calendars/index.ts";
 import { DATE_KINDS } from "../src/core/dates.ts";
 
 const values = (path: string) => {
@@ -268,12 +269,14 @@ describe("the speed bar's look", () => {
 
 describe("dates settings", () => {
   it("picks no calendar, every kind of date but traditions, and the dot, by default", () => {
-    expect(DEFAULT_CONFIG.calendars).toEqual({ persian: false, swedish: false, uk: false });
+    expect(Object.keys(DEFAULT_CONFIG.calendars)).toEqual(CALENDARS.map((c) => c.id));
+    expect(Object.values(DEFAULT_CONFIG.calendars)).not.toContain(true);
     expect(DEFAULT_CONFIG.dates).toEqual({
       dayOff: true,
       flag: true,
       tradition: false,
       people: true,
+      culture: true,
       dot: true,
     });
   });
@@ -289,7 +292,7 @@ describe("dates settings", () => {
       calendars: { persian: true, klingon: true },
       dates: { tradition: true },
     });
-    expect(config.calendars).toEqual({ persian: true, swedish: false, uk: false });
+    expect(config.calendars).toEqual({ ...DEFAULT_CONFIG.calendars, persian: true });
     expect(config.dates.tradition).toBe(true);
     expect(warnings).toEqual(["calendars.klingon: not a Cockpit setting (ignored)"]);
   });
@@ -298,7 +301,7 @@ describe("dates settings", () => {
     const dates = SETTINGS_GROUPS.find((g) => g.id === "dates");
     expect(dates?.parts[0]).toEqual({
       title: "Calendars",
-      settings: ["calendars.persian", "calendars.swedish", "calendars.uk"],
+      settings: CALENDARS.map((c) => `calendars.${c.id}`),
     });
     expect(dates?.parts[1]?.settings).toEqual(DATE_KINDS.map((k) => `dates.${k}`));
   });

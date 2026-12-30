@@ -1,9 +1,10 @@
 // Opens the built web demo (web/out) in Chrome and clicks through it: every
-// page of the panel, at the side and in a window, the Logbook's year, every
-// group of settings, every look of the speed bar and every theme. Fails on any
-// error, on anything asked of another site, on a page that's wider than its
-// window, and on a text without a size: Herdr's own size for it doesn't follow
-// its zoom. `CHROME` names the browser, if it isn't one of the usual.
+// page of the panel, at the side and in a window, the Logbook's year, a calendar
+// of the Dates page, every group of settings, every look of the speed bar and
+// every theme. Fails on any error, on anything asked of another site, on a page
+// that's wider than its window, and on a text without a size: Herdr's own size
+// for it doesn't follow its zoom. `CHROME` names the browser, if it isn't one of
+// the usual.
 // Run by CI, and before the demo goes online: `node scripts/check-web.ts`.
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -213,6 +214,24 @@ async function lookBack(): Promise<void> {
   const [project = "a project"] = await all("log-row-/");
   await click(project, () => `!!${part("log-back")}`);
 }
+/** In Settings → Dates: a calendar that isn't picked yet, which then has its lane on the Dates page. */
+async function pickCalendar(): Promise<void> {
+  const lanes = async (): Promise<string[]> => {
+    await click("menu-dates", () => titled("Dates"));
+    return all("dates-lane-");
+  };
+  const before = await lanes();
+  const lane = "dates-lane-czech";
+  if (before.includes(lane)) problems.add(`${lane} is there before it's picked`);
+  await click("menu-settings", () => titled("Settings"));
+  await click("group-dates", () => titled("Dates"));
+  const picked = `parseInt(${part("calendars")}.textContent)`;
+  const count = Number(await ask(picked));
+  await click("set-calendars.czech", () => `${picked} === ${count + 1}`);
+  const after = await lanes();
+  if (!after.includes(lane) || after.length !== before.length + 1)
+    problems.add(`with ${lane} picked the lanes are ${after.join(", ")}`);
+}
 /** Goes through the menu, and returns its pages. */
 async function turnPages(): Promise<string[]> {
   const pages = await all("menu-");
@@ -244,6 +263,7 @@ async function check(): Promise<string> {
 
   const pages = await turnPages();
   await lookBack();
+  await pickCalendar();
   await click("menu-settings", () => titled("Settings"));
   const groups = await all("group-");
   for (const group of groups) {

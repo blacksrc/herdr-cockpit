@@ -4,8 +4,8 @@ Claude Code usage in Herdr. In the status bar: a speed tape of tokens per minute
 arrow at the speed limit, fuel gauges for the 5-hour and 7-day limits, the focused agent's
 context, and warning lights. A click opens the rest in a column next to the terminals:
 charts, every agent's context, prompt cache and share of the limit, a network page with a
-speed test, days off from the calendars you pick, a CO₂ estimate, a logbook of where your use
-went, and settings for every item.
+speed test, days off and birthdays of writers and artists, a CO₂ estimate, a logbook of where
+your use went, and settings for every item.
 
 ![Cockpit](preview.png)
 
@@ -64,8 +64,9 @@ went, and settings for every item.
     agent goes on: "hold 16:40"); RUNAWAY, WAIT and HOLD jump to their agent when
     clicked, STATUS opens the status page.
   - a date today or tomorrow (Settings → Dates → Dot for today and tomorrow, on by
-    default): a dot and "Juldagen & Rudaki Day today" in the accent, or "Nyårsafton
-    tomorrow" dimmer; three or more name two and count the rest ("+1"), days off first.
+    default): a dot and "Juldagen & Rudaki Day today" in the accent, or "Franz Kafka's
+    birthday tomorrow" dimmer; three or more name two and count the rest ("+1"), days off
+    first and birthdays last, by name alone ("Juldagen & Isaac Newton today").
     Hover lists every one with its calendar; a click opens the Dates page. Short of room it
     drops its second name with the reset times ("Juldagen +2 today"), then the 7-day gauge
     goes, then it shows the first name alone, cut short if need be; only then does it go
@@ -261,17 +262,20 @@ went, and settings for every item.
     `ipconfig getsummary` (newer macOS may hide the Wi-Fi name) and `scutil --dns`.
 - **Dates page**, top to bottom:
   - Next four weeks: a lane per calendar picked (Settings → Dates → Calendars) in Settings'
-    order, then Mine (the person's own dates) last, each 18px with its label on the left;
-    28 day columns from today, today's tinted in the accent and weekends faintly shaded; a
-    5px dot per date (up to three stacked on one day), days off in the accent and the rest
-    dimmer. Hovering a lane says how many dates it has in the four weeks. Under the lanes:
-    "today", then a date a week apart ("1 Jan");
+    order, then Mine (the person's own dates) last, each 18px with its label on the left (as
+    wide as the longest); 28 day columns from today, today's tinted in the accent and
+    weekends faintly shaded; a 5px dot per date (up to three stacked on one day), days off in
+    the accent and the rest dimmer. Hovering a dot names its dates, hovering a label says how
+    many its lane has in the four weeks. Under the lanes: "today", then a date a week apart
+    ("1 Jan"). In a window 14 lanes show at once, or fewer on a short screen, and the rest
+    scroll;
   - Next dates: the next 8 within a year, a row each: "Today", "Tomorrow" or "Mon 28 Dec";
     the name (a day off's a little bolder) and "· Christmas Day" (its `about`, or
-    "substitute day" for a weekday off standing in for a weekend one); the calendar and
-    "in 3 days" on the right. Hover for the date, how far off, the calendar and the kind.
-    A click opens a web search (its `search`, or its name and the calendar's search word);
-    one of the person's own only when it names a `search`;
+    "substitute day" for a weekday off standing in for a weekend one), "· writer, born 1883"
+    for a birthday, cut short if need be; the calendar and "in 3 days" on the right. Hover
+    for the whole of it, with the date and the kind. A click opens a web search (its
+    `search`, or its name and the calendar's search word, a birthday's with what the person
+    did); one of the person's own only when it names a `search`;
   - no calendar and no dates of one's own: "Pick the calendars you follow in Settings →
     Dates, or add dates of your own there. …" with Open Settings; every kind off: "Every
     kind of date is turned off in Settings → Dates."
@@ -349,8 +353,10 @@ went, and settings for every item.
   - Warning lights: in either place, which lights, and what sets off RUNAWAY, WAIT and
     STATUS, with Resume at reset and Soft landing (off by default; with 3, 5 or 10% left);
   - Network: NET light, Ping chart and Hide external IP (off by default);
-  - Dates: Calendars (Persian, Swedish and UK, each off until picked), Kinds of date (Days
-    off, Flag and national days, Traditions and food days (off by default), People's days),
+  - Dates: Calendars (36, from African to World, each off until picked: a small button each,
+    side by side, tinted with an accent border when picked; "3 picked. Hover one to see
+    what's in it." above them), Kinds of date (Days off, Flag and national days, Traditions
+    and food days (off by default), People's days, birthdays among them, and Culture days),
     Dot for today and tomorrow, and Your own dates: Create dates.json, then the file's path
     with Copy path, how many dates work, and "Problems in dates.json";
   - CO₂: today's in the status bar (off by default) and the power grid it's counted with (US,
@@ -479,8 +485,11 @@ went, and settings for every item.
   computer: a fixed date, days from Easter Sunday, a date in the Persian calendar (its new
   year worked out by Cockpit), the first such weekday on or after a date, the Nth or last
   such weekday of a month, and "every N years from YYYY". Nothing goes online until a date
-  is clicked. The person's own are in `data/cockpit/dates.json`, a list like
-  `[{"name": "Mum's birthday", "when": "03-14", "kind": "people"}]` (also `about`,
+  is clicked. A date with `born`, the year, is a birthday and `name` the person: over 1,300
+  writers, artists, musicians, film makers and thinkers who have died, each checked in two
+  sources (`src/core/calendars/index.ts` says how). The person's own are in
+  `data/cockpit/dates.json`, a list like
+  `[{"name": "Mum's birthday", "when": "03-14", "kind": "people"}]` (also `about`, `born`,
   `search`, `substitute`); it's read again when the data folder changes, like config.json.
   They show whichever kinds are picked; `kind` only sets the look. A date or field that
   can't be used is skipped and named under "Problems in dates.json". Create dates.json
@@ -545,8 +554,8 @@ went, and settings for every item.
   - Network page: see above; curl when it's there, else `fetch` (timed as a whole, and no
     speed test).
   - Dates: a file per calendar in `src/core/calendars/` (its sources named at the top;
-    days that celebrate a dictatorship, a regime or its ideology left out), and the
-    person's `data/cockpit/dates.json`.
+    people and days that stand for a dictatorship, a regime or its ideology left out), and
+    the person's `data/cockpit/dates.json`.
 - **Herdr functions:** `agents`, `focused`, `theme`, `settings`, `exec` (and `hc send` through
   it), `readTextFile`, `writeTextFile`, `watchFolder`, `openOverlay`, `closeOverlay`,
   `layout`, `layouts`, `shared("layout")`, `run` (`pane.focus`, `layout.show`, `layout.hide`,
@@ -685,8 +694,9 @@ went, and settings for every item.
   opens on the one picked last.
 - Switching an item off in Settings removes it at once and writes `config.json`. Editing
   `config.json` by hand changes the strip within a second.
-- The Dates page shows a lane per calendar picked; a date added to `dates.json` shows in
-  its Mine lane within a second, and one it can't read is named in Settings → Dates.
+- The Dates page shows a lane per calendar picked, all 36 of them too; a date added to
+  `dates.json` shows in its Mine lane within a second, and one it can't read is named in
+  Settings → Dates.
 - The CO₂ page's agents add up to today's number, and another power grid picked in Settings →
   CO₂ changes the past days with it.
 - The Logbook's conversations add up to its projects, a click on a project shows its days and

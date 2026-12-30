@@ -191,11 +191,6288 @@ function modelFamilies(catalog, current) {
 	return out;
 }
 
+// src/core/calendars/african.ts
+const AFRICAN = {
+	id: "african",
+	label: "African",
+	about: "Birthdays of writers, musicians, film makers and thinkers from Senegal to South Africa: Chinua Achebe, Miriam Makeba, Ousmane Sembène. And Kiswahili Language Day.",
+	searchWord: "Africa",
+	dates: [
+		{
+			name: "World Kiswahili Language Day",
+			about: "Swahili",
+			when: "07-07",
+			kind: "culture"
+		},
+		{
+			name: "Camara Laye",
+			about: "novelist, Guinea",
+			born: 1928,
+			when: "01-01",
+			kind: "people"
+		},
+		{
+			name: "Ousmane Sembène",
+			about: "film director, writer, Senegal",
+			born: 1923,
+			when: "01-01",
+			kind: "people"
+		},
+		{
+			name: "Ngũgĩ wa Thiong'o",
+			about: "novelist, Kenya",
+			born: 1938,
+			when: "01-05",
+			kind: "people"
+		},
+		{
+			name: "Alan Paton",
+			about: "novelist, South Africa",
+			born: 1903,
+			when: "01-11",
+			kind: "people"
+		},
+		{
+			name: "Flora Nwapa",
+			about: "novelist, Nigeria",
+			born: 1931,
+			when: "01-13",
+			kind: "people"
+		},
+		{
+			name: "Binyavanga Wainaina",
+			about: "writer, Kenya",
+			born: 1971,
+			when: "01-18",
+			kind: "people"
+		},
+		{
+			name: "Djibril Diop Mambéty",
+			about: "film director, Senegal",
+			born: 1945,
+			when: "01-23",
+			kind: "people"
+		},
+		{
+			name: "Miriam Makeba",
+			about: "singer, South Africa",
+			born: 1932,
+			when: "03-04",
+			kind: "people"
+		},
+		{
+			name: "Ama Ata Aidoo",
+			about: "writer, Ghana",
+			born: 1942,
+			when: "03-23",
+			kind: "people"
+		},
+		{
+			name: "Olive Schreiner",
+			about: "novelist, South Africa",
+			born: 1855,
+			when: "03-24",
+			kind: "people"
+		},
+		{
+			name: "Hugh Masekela",
+			about: "trumpeter, South Africa",
+			born: 1939,
+			when: "04-04",
+			kind: "people"
+		},
+		{
+			name: "Mariama Bâ",
+			about: "novelist, Senegal",
+			born: 1929,
+			when: "04-17",
+			kind: "people"
+		},
+		{
+			name: "Grace Ogot",
+			about: "writer, Kenya",
+			born: 1930,
+			when: "05-15",
+			kind: "people"
+		},
+		{
+			name: "Dambudzo Marechera",
+			about: "writer, Zimbabwe",
+			born: 1952,
+			when: "06-04",
+			kind: "people"
+		},
+		{
+			name: "Okot p'Bitek",
+			about: "poet, Uganda",
+			born: 1931,
+			when: "06-07",
+			kind: "people"
+		},
+		{
+			name: "Athol Fugard",
+			about: "playwright, South Africa",
+			born: 1932,
+			when: "06-11",
+			kind: "people"
+		},
+		{
+			name: "Mongo Beti",
+			about: "novelist, Cameroon",
+			born: 1932,
+			when: "06-30",
+			kind: "people"
+		},
+		{
+			name: "Bessie Head",
+			about: "writer, Botswana",
+			born: 1937,
+			when: "07-06",
+			kind: "people"
+		},
+		{
+			name: "Ben Enwonwu",
+			about: "painter, sculptor, Nigeria",
+			born: 1917,
+			when: "07-14",
+			kind: "people"
+		},
+		{
+			name: "Tony Allen",
+			about: "drummer, Nigeria",
+			born: 1940,
+			when: "07-20",
+			kind: "people"
+		},
+		{
+			name: "Buchi Emecheta",
+			about: "novelist, Nigeria",
+			born: 1944,
+			when: "07-21",
+			kind: "people"
+		},
+		{
+			name: "Christopher Okigbo",
+			about: "poet, Nigeria",
+			born: 1932,
+			when: "08-16",
+			kind: "people"
+		},
+		{
+			name: "Cesária Évora",
+			about: "singer, Cape Verde",
+			born: 1941,
+			when: "08-27",
+			kind: "people"
+		},
+		{
+			name: "Kwasi Wiredu",
+			about: "philosopher, Ghana",
+			born: 1931,
+			when: "10-03",
+			kind: "people"
+		},
+		{
+			name: "Fela Kuti",
+			about: "musician, Nigeria",
+			born: 1938,
+			when: "10-15",
+			kind: "people"
+		},
+		{
+			name: "Ali Farka Touré",
+			about: "musician, Mali",
+			born: 1939,
+			when: "10-31",
+			kind: "people"
+		},
+		{
+			name: "Brenda Fassie",
+			about: "singer, South Africa",
+			born: 1964,
+			when: "11-03",
+			kind: "people"
+		},
+		{
+			name: "Chinua Achebe",
+			about: "novelist, Nigeria",
+			born: 1930,
+			when: "11-16",
+			kind: "people"
+		},
+		{
+			name: "Nadine Gordimer",
+			about: "novelist, South Africa",
+			born: 1923,
+			when: "11-20",
+			kind: "people"
+		},
+		{
+			name: "Safi Faye",
+			about: "film director, Senegal",
+			born: 1943,
+			when: "11-22",
+			kind: "people"
+		},
+		{
+			name: "Ahmadou Kourouma",
+			about: "novelist, Ivory Coast",
+			born: 1927,
+			when: "11-24",
+			kind: "people"
+		},
+		{
+			name: "V. Y. Mudimbe",
+			about: "philosopher, DR Congo",
+			born: 1941,
+			when: "12-08",
+			kind: "people"
+		},
+		{
+			name: "Gerard Sekoto",
+			about: "painter, South Africa",
+			born: 1913,
+			when: "12-09",
+			kind: "people"
+		},
+		{
+			name: "Manu Dibango",
+			about: "saxophonist, Cameroon",
+			born: 1933,
+			when: "12-12",
+			kind: "people"
+		},
+		{
+			name: "Es'kia Mphahlele",
+			about: "writer, South Africa",
+			born: 1919,
+			when: "12-17",
+			kind: "people"
+		},
+		{
+			name: "Cheikh Anta Diop",
+			about: "historian, Senegal",
+			born: 1923,
+			when: "12-29",
+			kind: "people"
+		}
+	]
+};
+
+// src/core/calendars/arabic.ts
+const ARABIC = {
+	id: "arabic",
+	label: "Arabic",
+	about: "Birthdays of writers, artists and thinkers of the Arabic-speaking world: Mahmoud Darwish, Naguib Mahfouz, Zaha Hadid.",
+	searchWord: "Arabic",
+	dates: [
+		{
+			name: "Kahlil Gibran",
+			about: "poet, painter, Lebanon",
+			born: 1883,
+			when: "01-06",
+			kind: "people"
+		},
+		{
+			name: "Youssef Chahine",
+			about: "film director, Egypt",
+			born: 1926,
+			when: "01-25",
+			kind: "people"
+		},
+		{
+			name: "May Ziadeh",
+			about: "writer, Lebanon",
+			born: 1886,
+			when: "02-11",
+			kind: "people"
+		},
+		{
+			name: "Aboul-Qacem Echebbi",
+			about: "poet, Tunisia",
+			born: 1909,
+			when: "02-24",
+			kind: "people"
+		},
+		{
+			name: "Etel Adnan",
+			about: "poet, painter, Lebanon",
+			born: 1925,
+			when: "02-24",
+			kind: "people"
+		},
+		{
+			name: "Fadwa Tuqan",
+			about: "poet, Palestine",
+			born: 1917,
+			when: "03-01",
+			kind: "people"
+		},
+		{
+			name: "Mahmoud Darwish",
+			about: "poet, Palestine",
+			born: 1941,
+			when: "03-13",
+			kind: "people"
+		},
+		{
+			name: "Nizar Qabbani",
+			about: "poet, Syria",
+			born: 1923,
+			when: "03-21",
+			kind: "people"
+		},
+		{
+			name: "Hassan Fathy",
+			about: "architect, Egypt",
+			born: 1900,
+			when: "03-23",
+			kind: "people"
+		},
+		{
+			name: "Omar Sharif",
+			about: "actor, Egypt",
+			born: 1932,
+			when: "04-10",
+			kind: "people"
+		},
+		{
+			name: "Ibn Rushd",
+			about: "philosopher, known as Averroes",
+			born: 1126,
+			when: "04-14",
+			kind: "people"
+		},
+		{
+			name: "Mahmoud Mokhtar",
+			about: "sculptor, Egypt",
+			born: 1891,
+			when: "05-10",
+			kind: "people"
+		},
+		{
+			name: "Yusuf Idris",
+			about: "writer, Egypt",
+			born: 1927,
+			when: "05-19",
+			kind: "people"
+		},
+		{
+			name: "Radwa Ashour",
+			about: "novelist, Egypt",
+			born: 1946,
+			when: "05-26",
+			kind: "people"
+		},
+		{
+			name: "Faten Hamama",
+			about: "actor, Egypt",
+			born: 1931,
+			when: "05-27",
+			kind: "people"
+		},
+		{
+			name: "Ibn Khaldun",
+			about: "historian, philosopher, Tunisia",
+			born: 1332,
+			when: "05-27",
+			kind: "people"
+		},
+		{
+			name: "Abdul Rahman Munif",
+			about: "novelist, Saudi Arabia",
+			born: 1933,
+			when: "05-29",
+			kind: "people"
+		},
+		{
+			name: "Abdel Halim Hafez",
+			about: "singer, Egypt",
+			born: 1929,
+			when: "06-21",
+			kind: "people"
+		},
+		{
+			name: "Saloua Raouda Choucair",
+			about: "painter, sculptor, Lebanon",
+			born: 1916,
+			when: "06-24",
+			kind: "people"
+		},
+		{
+			name: "Assia Djebar",
+			about: "novelist, Algeria",
+			born: 1936,
+			when: "06-30",
+			kind: "people"
+		},
+		{
+			name: "Tayeb Salih",
+			about: "novelist, Sudan",
+			born: 1929,
+			when: "07-12",
+			kind: "people"
+		},
+		{
+			name: "Mohamed Choukri",
+			about: "writer, Morocco",
+			born: 1935,
+			when: "07-15",
+			kind: "people"
+		},
+		{
+			name: "Warda Al-Jazairia",
+			about: "singer, Algeria",
+			born: 1939,
+			when: "07-22",
+			kind: "people"
+		},
+		{
+			name: "Sonallah Ibrahim",
+			about: "novelist, Egypt",
+			born: 1937,
+			when: "08-03",
+			kind: "people"
+		},
+		{
+			name: "Nazik al-Malaika",
+			about: "poet, Iraq",
+			born: 1923,
+			when: "08-23",
+			kind: "people"
+		},
+		{
+			name: "Jabra Ibrahim Jabra",
+			about: "writer, Palestine",
+			born: 1919,
+			when: "08-28",
+			kind: "people"
+		},
+		{
+			name: "Tawfiq al-Hakim",
+			about: "playwright, Egypt",
+			born: 1898,
+			when: "10-09",
+			kind: "people"
+		},
+		{
+			name: "Nawal El Saadawi",
+			about: "writer, Egypt",
+			born: 1931,
+			when: "10-27",
+			kind: "people"
+		},
+		{
+			name: "Zaha Hadid",
+			about: "architect, Iraq",
+			born: 1950,
+			when: "10-31",
+			kind: "people"
+		},
+		{
+			name: "Edward Said",
+			about: "literary critic, Palestine",
+			born: 1935,
+			when: "11-01",
+			kind: "people"
+		},
+		{
+			name: "Taha Hussein",
+			about: "writer, Egypt",
+			born: 1889,
+			when: "11-14",
+			kind: "people"
+		},
+		{
+			name: "Asmahan",
+			about: "singer, Syria",
+			born: 1912,
+			when: "11-25",
+			kind: "people"
+		},
+		{
+			name: "Naguib Mahfouz",
+			about: "novelist, Egypt",
+			born: 1911,
+			when: "12-11",
+			kind: "people"
+		},
+		{
+			name: "Badr Shakir al-Sayyab",
+			about: "poet, Iraq",
+			born: 1926,
+			when: "12-24",
+			kind: "people"
+		}
+	]
+};
+
+// src/core/calendars/australian.ts
+const AUSTRALIAN = {
+	id: "australian",
+	label: "Australian",
+	about: "Birthdays of Australian writers, painters and musicians: Patrick White, Albert Namatjira, Joan Sutherland.",
+	searchWord: "Australia",
+	dates: [
+		{
+			name: "Archie Roach",
+			about: "singer",
+			born: 1956,
+			when: "01-08",
+			kind: "people"
+		},
+		{
+			name: "Fred Williams",
+			about: "painter",
+			born: 1927,
+			when: "01-23",
+			kind: "people"
+		},
+		{
+			name: "Banjo Paterson",
+			about: "poet",
+			born: 1864,
+			when: "02-17",
+			kind: "people"
+		},
+		{
+			name: "Barry Humphries",
+			about: "comedian",
+			born: 1934,
+			when: "02-17",
+			kind: "people"
+		},
+		{
+			name: "Kenneth Slessor",
+			about: "poet",
+			born: 1901,
+			when: "03-27",
+			kind: "people"
+		},
+		{
+			name: "Brett Whiteley",
+			about: "painter",
+			born: 1939,
+			when: "04-07",
+			kind: "people"
+		},
+		{
+			name: "Arthur Streeton",
+			about: "painter",
+			born: 1867,
+			when: "04-08",
+			kind: "people"
+		},
+		{
+			name: "Grace Cossington Smith",
+			about: "painter",
+			born: 1892,
+			when: "04-20",
+			kind: "people"
+		},
+		{
+			name: "Max Dupain",
+			about: "photographer",
+			born: 1911,
+			when: "04-22",
+			kind: "people"
+		},
+		{
+			name: "Sidney Nolan",
+			about: "painter",
+			born: 1917,
+			when: "04-22",
+			kind: "people"
+		},
+		{
+			name: "Margaret Preston",
+			about: "painter",
+			born: 1875,
+			when: "04-29",
+			kind: "people"
+		},
+		{
+			name: "Peter Sculthorpe",
+			about: "composer",
+			born: 1929,
+			when: "04-29",
+			kind: "people"
+		},
+		{
+			name: "Nellie Melba",
+			about: "soprano",
+			born: 1861,
+			when: "05-19",
+			kind: "people"
+		},
+		{
+			name: "Dorothy Hewett",
+			about: "poet, playwright",
+			born: 1923,
+			when: "05-21",
+			kind: "people"
+		},
+		{
+			name: "Patrick White",
+			about: "novelist",
+			born: 1912,
+			when: "05-28",
+			kind: "people"
+		},
+		{
+			name: "Judith Wright",
+			about: "poet",
+			born: 1915,
+			when: "05-31",
+			kind: "people"
+		},
+		{
+			name: "Colleen McCullough",
+			about: "novelist",
+			born: 1937,
+			when: "06-01",
+			kind: "people"
+		},
+		{
+			name: "Henry Lawson",
+			about: "writer",
+			born: 1867,
+			when: "06-17",
+			kind: "people"
+		},
+		{
+			name: "Margaret Olley",
+			about: "painter",
+			born: 1923,
+			when: "06-24",
+			kind: "people"
+		},
+		{
+			name: "Harry Seidler",
+			about: "architect",
+			born: 1923,
+			when: "06-25",
+			kind: "people"
+		},
+		{
+			name: "David Gulpilil",
+			about: "actor",
+			born: 1953,
+			when: "07-01",
+			kind: "people"
+		},
+		{
+			name: "Percy Grainger",
+			about: "composer",
+			born: 1882,
+			when: "07-08",
+			kind: "people"
+		},
+		{
+			name: "Olive Cotton",
+			about: "photographer",
+			born: 1911,
+			when: "07-11",
+			kind: "people"
+		},
+		{
+			name: "Christina Stead",
+			about: "novelist",
+			born: 1902,
+			when: "07-17",
+			kind: "people"
+		},
+		{
+			name: "Arthur Boyd",
+			about: "painter",
+			born: 1920,
+			when: "07-24",
+			kind: "people"
+		},
+		{
+			name: "Albert Namatjira",
+			about: "painter",
+			born: 1902,
+			when: "07-28",
+			kind: "people"
+		},
+		{
+			name: "P. L. Travers",
+			about: "writer, Mary Poppins",
+			born: 1899,
+			when: "08-09",
+			kind: "people"
+		},
+		{
+			name: "Clive James",
+			about: "writer",
+			born: 1939,
+			when: "10-07",
+			kind: "people"
+		},
+		{
+			name: "Miles Franklin",
+			about: "novelist",
+			born: 1879,
+			when: "10-14",
+			kind: "people"
+		},
+		{
+			name: "Les Murray",
+			about: "poet",
+			born: 1938,
+			when: "10-17",
+			kind: "people"
+		},
+		{
+			name: "Oodgeroo Noonuccal",
+			about: "poet",
+			born: 1920,
+			when: "11-03",
+			kind: "people"
+		},
+		{
+			name: "Joan Sutherland",
+			about: "soprano",
+			born: 1926,
+			when: "11-07",
+			kind: "people"
+		}
+	]
+};
+
+// src/core/calendars/austrian.ts
+const AUSTRIAN = {
+	id: "austrian",
+	label: "Austrian",
+	about: "Birthdays of Austrian composers, writers, painters and philosophers: Mozart, Ingeborg Bachmann, Ludwig Wittgenstein.",
+	searchWord: "Austria",
+	dates: [
+		{
+			name: "Franz Grillparzer",
+			about: "playwright",
+			born: 1791,
+			when: "01-15",
+			kind: "people"
+		},
+		{
+			name: "Margarete Schütte-Lihotzky",
+			about: "architect",
+			born: 1897,
+			when: "01-23",
+			kind: "people"
+		},
+		{
+			name: "Wolfgang Amadeus Mozart",
+			about: "composer",
+			born: 1756,
+			when: "01-27",
+			kind: "people"
+		},
+		{
+			name: "Franz Schubert",
+			about: "composer",
+			born: 1797,
+			when: "01-31",
+			kind: "people"
+		},
+		{
+			name: "Alban Berg",
+			about: "composer",
+			born: 1885,
+			when: "02-09",
+			kind: "people"
+		},
+		{
+			name: "Thomas Bernhard",
+			about: "writer",
+			born: 1931,
+			when: "02-09",
+			kind: "people"
+		},
+		{
+			name: "Oskar Kokoschka",
+			about: "painter",
+			born: 1886,
+			when: "03-01",
+			kind: "people"
+		},
+		{
+			name: "Lucie Rie",
+			about: "potter",
+			born: 1902,
+			when: "03-16",
+			kind: "people"
+		},
+		{
+			name: "Joseph Haydn",
+			about: "composer",
+			born: 1732,
+			when: "03-31",
+			kind: "people"
+		},
+		{
+			name: "Marlen Haushofer",
+			about: "novelist",
+			born: 1920,
+			when: "04-11",
+			kind: "people"
+		},
+		{
+			name: "Ludwig Wittgenstein",
+			about: "philosopher",
+			born: 1889,
+			when: "04-26",
+			kind: "people"
+		},
+		{
+			name: "Sigmund Freud",
+			about: "founder of psychoanalysis",
+			born: 1856,
+			when: "05-06",
+			kind: "people"
+		},
+		{
+			name: "Arthur Schnitzler",
+			about: "writer",
+			born: 1862,
+			when: "05-15",
+			kind: "people"
+		},
+		{
+			name: "Bertha von Suttner",
+			about: "writer, peace activist",
+			born: 1843,
+			when: "06-09",
+			kind: "people"
+		},
+		{
+			name: "Egon Schiele",
+			about: "painter",
+			born: 1890,
+			when: "06-12",
+			kind: "people"
+		},
+		{
+			name: "Billy Wilder",
+			about: "film director",
+			born: 1906,
+			when: "06-22",
+			kind: "people"
+		},
+		{
+			name: "Ingeborg Bachmann",
+			about: "poet",
+			born: 1926,
+			when: "06-25",
+			kind: "people"
+		},
+		{
+			name: "Gustav Mahler",
+			about: "composer",
+			born: 1860,
+			when: "07-07",
+			kind: "people"
+		},
+		{
+			name: "Otto Wagner",
+			about: "architect",
+			born: 1841,
+			when: "07-13",
+			kind: "people"
+		},
+		{
+			name: "Gustav Klimt",
+			about: "painter",
+			born: 1862,
+			when: "07-14",
+			kind: "people"
+		},
+		{
+			name: "Karl Popper",
+			about: "philosopher",
+			born: 1902,
+			when: "07-28",
+			kind: "people"
+		},
+		{
+			name: "Ernst Jandl",
+			about: "poet",
+			born: 1925,
+			when: "08-01",
+			kind: "people"
+		},
+		{
+			name: "Joseph Roth",
+			about: "novelist",
+			born: 1894,
+			when: "09-02",
+			kind: "people"
+		},
+		{
+			name: "Anton Bruckner",
+			about: "composer",
+			born: 1824,
+			when: "09-04",
+			kind: "people"
+		},
+		{
+			name: "Maria Lassnig",
+			about: "painter",
+			born: 1919,
+			when: "09-08",
+			kind: "people"
+		},
+		{
+			name: "Arnold Schönberg",
+			about: "composer",
+			born: 1874,
+			when: "09-13",
+			kind: "people"
+		},
+		{
+			name: "Marie von Ebner-Eschenbach",
+			about: "writer",
+			born: 1830,
+			when: "09-13",
+			kind: "people"
+		},
+		{
+			name: "Romy Schneider",
+			about: "actor",
+			born: 1938,
+			when: "09-23",
+			kind: "people"
+		},
+		{
+			name: "Adalbert Stifter",
+			about: "writer",
+			born: 1805,
+			when: "10-23",
+			kind: "people"
+		},
+		{
+			name: "Johann Strauss",
+			about: "composer, The Blue Danube",
+			born: 1825,
+			when: "10-25",
+			kind: "people"
+		},
+		{
+			name: "Robert Musil",
+			about: "novelist",
+			born: 1880,
+			when: "11-06",
+			kind: "people"
+		},
+		{
+			name: "Hedy Lamarr",
+			about: "actor, inventor",
+			born: 1914,
+			when: "11-09",
+			kind: "people"
+		},
+		{
+			name: "Stefan Zweig",
+			about: "writer",
+			born: 1881,
+			when: "11-28",
+			kind: "people"
+		},
+		{
+			name: "Rainer Maria Rilke",
+			about: "poet",
+			born: 1875,
+			when: "12-04",
+			kind: "people"
+		},
+		{
+			name: "Fritz Lang",
+			about: "film director",
+			born: 1890,
+			when: "12-05",
+			kind: "people"
+		},
+		{
+			name: "Johann Nestroy",
+			about: "playwright",
+			born: 1801,
+			when: "12-07",
+			kind: "people"
+		},
+		{
+			name: "Friedensreich Hundertwasser",
+			about: "painter",
+			born: 1928,
+			when: "12-15",
+			kind: "people"
+		},
+		{
+			name: "Friederike Mayröcker",
+			about: "poet",
+			born: 1924,
+			when: "12-20",
+			kind: "people"
+		}
+	]
+};
+
+// src/core/calendars/belgian.ts
+const BELGIAN = {
+	id: "belgian",
+	label: "Belgian",
+	about: "Birthdays of Belgian painters, writers, musicians and comics artists: René Magritte, Georges Simenon, Jacques Brel. And Flanders' poetry day.",
+	searchWord: "Belgium",
+	dates: [
+		{
+			name: "Gedichtendag",
+			about: "poetry day",
+			when: "last-thu:01",
+			kind: "culture",
+			search: "Gedichtendag Vlaanderen"
+		},
+		{
+			name: "André Franquin",
+			about: "comics artist",
+			born: 1924,
+			when: "01-03",
+			kind: "people"
+		},
+		{
+			name: "Victor Horta",
+			about: "architect",
+			born: 1861,
+			when: "01-06",
+			kind: "people"
+		},
+		{
+			name: "Django Reinhardt",
+			about: "guitarist",
+			born: 1910,
+			when: "01-23",
+			kind: "people"
+		},
+		{
+			name: "Marcel Broodthaers",
+			about: "artist",
+			born: 1924,
+			when: "01-28",
+			kind: "people"
+		},
+		{
+			name: "Georges Simenon",
+			about: "novelist",
+			born: 1903,
+			when: "02-13",
+			kind: "people"
+		},
+		{
+			name: "Paul van Ostaijen",
+			about: "poet",
+			born: 1896,
+			when: "02-22",
+			kind: "people"
+		},
+		{
+			name: "Louis Paul Boon",
+			about: "novelist",
+			born: 1912,
+			when: "03-15",
+			kind: "people"
+		},
+		{
+			name: "Anthony van Dyck",
+			about: "painter",
+			born: 1599,
+			when: "03-22",
+			kind: "people"
+		},
+		{
+			name: "Hugo Claus",
+			about: "writer",
+			born: 1929,
+			when: "04-05",
+			kind: "people"
+		},
+		{
+			name: "Jacques Brel",
+			about: "singer",
+			born: 1929,
+			when: "04-08",
+			kind: "people"
+		},
+		{
+			name: "James Ensor",
+			about: "painter",
+			born: 1860,
+			when: "04-13",
+			kind: "people"
+		},
+		{
+			name: "Pol Bury",
+			about: "sculptor",
+			born: 1922,
+			when: "04-26",
+			kind: "people"
+		},
+		{
+			name: "Toots Thielemans",
+			about: "jazz musician",
+			born: 1922,
+			when: "04-29",
+			kind: "people"
+		},
+		{
+			name: "Guido Gezelle",
+			about: "poet",
+			born: 1830,
+			when: "05-01",
+			kind: "people"
+		},
+		{
+			name: "Audrey Hepburn",
+			about: "actor",
+			born: 1929,
+			when: "05-04",
+			kind: "people"
+		},
+		{
+			name: "Suzanne Lilar",
+			about: "writer",
+			born: 1901,
+			when: "05-21",
+			kind: "people"
+		},
+		{
+			name: "Émile Verhaeren",
+			about: "poet",
+			born: 1855,
+			when: "05-21",
+			kind: "people"
+		},
+		{
+			name: "Henri Michaux",
+			about: "poet, painter",
+			born: 1899,
+			when: "05-24",
+			kind: "people"
+		},
+		{
+			name: "Chantal Akerman",
+			about: "film director",
+			born: 1950,
+			when: "06-06",
+			kind: "people"
+		},
+		{
+			name: "Peyo",
+			about: "comics artist, the Smurfs",
+			born: 1928,
+			when: "06-25",
+			kind: "people"
+		},
+		{
+			name: "Peter Paul Rubens",
+			about: "painter",
+			born: 1577,
+			when: "06-28",
+			kind: "people"
+		},
+		{
+			name: "Jacqueline Harpman",
+			about: "novelist",
+			born: 1929,
+			when: "07-05",
+			kind: "people"
+		},
+		{
+			name: "Eugène Ysaÿe",
+			about: "violinist",
+			born: 1858,
+			when: "07-16",
+			kind: "people"
+		},
+		{
+			name: "Paul Delvaux",
+			about: "painter",
+			born: 1897,
+			when: "09-23",
+			kind: "people"
+		},
+		{
+			name: "Maurice Grevisse",
+			about: "grammarian",
+			born: 1895,
+			when: "10-07",
+			kind: "people"
+		},
+		{
+			name: "Adolphe Sax",
+			about: "inventor of the saxophone",
+			born: 1814,
+			when: "11-06",
+			kind: "people"
+		},
+		{
+			name: "René Magritte",
+			about: "painter",
+			born: 1898,
+			when: "11-21",
+			kind: "people"
+		},
+		{
+			name: "Morris",
+			about: "comics artist, Lucky Luke",
+			born: 1923,
+			when: "12-01",
+			kind: "people"
+		},
+		{
+			name: "César Franck",
+			about: "composer",
+			born: 1822,
+			when: "12-10",
+			kind: "people"
+		},
+		{
+			name: "Andreas Vesalius",
+			about: "anatomist",
+			born: 1514,
+			when: "12-31",
+			kind: "people"
+		}
+	]
+};
+
+// src/core/calendars/brazilian.ts
+const BRAZILIAN = {
+	id: "brazilian",
+	label: "Brazilian",
+	about: "Birthdays of Brazilian writers, musicians, artists and architects: Clarice Lispector, Tom Jobim, Machado de Assis. And the days of choro and samba.",
+	searchWord: "Brazil",
+	dates: [
+		{
+			name: "Dia Nacional do Choro",
+			about: "choro music day",
+			when: "04-23",
+			kind: "culture"
+		},
+		{
+			name: "Dia Nacional do Samba",
+			about: "samba day",
+			when: "12-02",
+			kind: "culture"
+		},
+		{
+			name: "João Cabral de Melo Neto",
+			about: "poet",
+			born: 1920,
+			when: "01-09",
+			kind: "people"
+		},
+		{
+			name: "Oswald de Andrade",
+			about: "poet",
+			born: 1890,
+			when: "01-11",
+			kind: "people"
+		},
+		{
+			name: "Tom Jobim",
+			about: "composer",
+			born: 1927,
+			when: "01-25",
+			kind: "people"
+		},
+		{
+			name: "Nise da Silveira",
+			about: "psychiatrist",
+			born: 1905,
+			when: "02-15",
+			kind: "people"
+		},
+		{
+			name: "Heitor Villa-Lobos",
+			about: "composer",
+			born: 1887,
+			when: "03-05",
+			kind: "people"
+		},
+		{
+			name: "Carolina Maria de Jesus",
+			about: "writer",
+			born: 1914,
+			when: "03-14",
+			kind: "people"
+		},
+		{
+			name: "Castro Alves",
+			about: "poet",
+			born: 1847,
+			when: "03-14",
+			kind: "people"
+		},
+		{
+			name: "Glauber Rocha",
+			about: "film director",
+			born: 1939,
+			when: "03-14",
+			kind: "people"
+		},
+		{
+			name: "Elis Regina",
+			about: "singer",
+			born: 1945,
+			when: "03-17",
+			kind: "people"
+		},
+		{
+			name: "Lygia Fagundes Telles",
+			about: "novelist",
+			born: 1918,
+			when: "04-19",
+			kind: "people"
+		},
+		{
+			name: "Manuel Bandeira",
+			about: "poet",
+			born: 1886,
+			when: "04-19",
+			kind: "people"
+		},
+		{
+			name: "Hilda Hilst",
+			about: "poet",
+			born: 1930,
+			when: "04-21",
+			kind: "people"
+		},
+		{
+			name: "João Gilberto",
+			about: "singer, bossa nova",
+			born: 1931,
+			when: "06-10",
+			kind: "people"
+		},
+		{
+			name: "Ariano Suassuna",
+			about: "playwright",
+			born: 1927,
+			when: "06-16",
+			kind: "people"
+		},
+		{
+			name: "Machado de Assis",
+			about: "novelist",
+			born: 1839,
+			when: "06-21",
+			kind: "people"
+		},
+		{
+			name: "João Guimarães Rosa",
+			about: "novelist",
+			born: 1908,
+			when: "06-27",
+			kind: "people"
+		},
+		{
+			name: "Hélio Oiticica",
+			about: "artist",
+			born: 1937,
+			when: "07-26",
+			kind: "people"
+		},
+		{
+			name: "Mário Quintana",
+			about: "poet",
+			born: 1906,
+			when: "07-30",
+			kind: "people"
+		},
+		{
+			name: "Jorge Amado",
+			about: "novelist",
+			born: 1912,
+			when: "08-10",
+			kind: "people"
+		},
+		{
+			name: "Cora Coralina",
+			about: "poet",
+			born: 1889,
+			when: "08-20",
+			kind: "people"
+		},
+		{
+			name: "Nelson Rodrigues",
+			about: "playwright",
+			born: 1912,
+			when: "08-23",
+			kind: "people"
+		},
+		{
+			name: "Tarsila do Amaral",
+			about: "painter",
+			born: 1886,
+			when: "09-01",
+			kind: "people"
+		},
+		{
+			name: "Paulo Freire",
+			about: "philosopher of education",
+			born: 1921,
+			when: "09-19",
+			kind: "people"
+		},
+		{
+			name: "Gal Costa",
+			about: "singer",
+			born: 1945,
+			when: "09-26",
+			kind: "people"
+		},
+		{
+			name: "Mário de Andrade",
+			about: "writer",
+			born: 1893,
+			when: "10-09",
+			kind: "people"
+		},
+		{
+			name: "Cartola",
+			about: "composer, samba",
+			born: 1908,
+			when: "10-11",
+			kind: "people"
+		},
+		{
+			name: "Vinicius de Moraes",
+			about: "poet",
+			born: 1913,
+			when: "10-19",
+			kind: "people"
+		},
+		{
+			name: "Lygia Clark",
+			about: "artist",
+			born: 1920,
+			when: "10-23",
+			kind: "people"
+		},
+		{
+			name: "Graciliano Ramos",
+			about: "novelist",
+			born: 1892,
+			when: "10-27",
+			kind: "people"
+		},
+		{
+			name: "Carlos Drummond de Andrade",
+			about: "poet",
+			born: 1902,
+			when: "10-31",
+			kind: "people"
+		},
+		{
+			name: "Cecília Meireles",
+			about: "poet",
+			born: 1901,
+			when: "11-07",
+			kind: "people"
+		},
+		{
+			name: "Rachel de Queiroz",
+			about: "novelist",
+			born: 1910,
+			when: "11-17",
+			kind: "people"
+		},
+		{
+			name: "Anita Malfatti",
+			about: "painter",
+			born: 1889,
+			when: "12-02",
+			kind: "people"
+		},
+		{
+			name: "Lina Bo Bardi",
+			about: "architect",
+			born: 1914,
+			when: "12-05",
+			kind: "people"
+		},
+		{
+			name: "Clarice Lispector",
+			about: "novelist",
+			born: 1920,
+			when: "12-10",
+			kind: "people"
+		},
+		{
+			name: "Oscar Niemeyer",
+			about: "architect",
+			born: 1907,
+			when: "12-15",
+			kind: "people"
+		},
+		{
+			name: "Candido Portinari",
+			about: "painter",
+			born: 1903,
+			when: "12-29",
+			kind: "people"
+		},
+		{
+			name: "Rita Lee",
+			about: "singer",
+			born: 1947,
+			when: "12-31",
+			kind: "people"
+		}
+	]
+};
+
+// src/core/calendars/canadian.ts
+const CANADIAN = {
+	id: "canadian",
+	label: "Canadian",
+	about: "Birthdays of Canadian writers, painters and musicians: L. M. Montgomery, Emily Carr, Leonard Cohen.",
+	searchWord: "Canada",
+	dates: [
+		{
+			name: "Bill Reid",
+			about: "sculptor",
+			born: 1920,
+			when: "01-12",
+			kind: "people"
+		},
+		{
+			name: "Mordecai Richler",
+			about: "novelist",
+			born: 1931,
+			when: "01-27",
+			kind: "people"
+		},
+		{
+			name: "E. Pauline Johnson",
+			about: "poet",
+			born: 1861,
+			when: "03-10",
+			kind: "people"
+		},
+		{
+			name: "Claude Jutra",
+			about: "film director",
+			born: 1930,
+			when: "03-11",
+			kind: "people"
+		},
+		{
+			name: "Norval Morrisseau",
+			about: "painter",
+			born: 1932,
+			when: "03-14",
+			kind: "people"
+		},
+		{
+			name: "Mary Pratt",
+			about: "painter",
+			born: 1935,
+			when: "03-15",
+			kind: "people"
+		},
+		{
+			name: "Gabrielle Roy",
+			about: "novelist",
+			born: 1909,
+			when: "03-22",
+			kind: "people"
+		},
+		{
+			name: "Norman McLaren",
+			about: "animator",
+			born: 1914,
+			when: "04-11",
+			kind: "people"
+		},
+		{
+			name: "Farley Mowat",
+			about: "writer",
+			born: 1921,
+			when: "05-12",
+			kind: "people"
+		},
+		{
+			name: "Carol Shields",
+			about: "novelist",
+			born: 1935,
+			when: "06-02",
+			kind: "people"
+		},
+		{
+			name: "Arthur Erickson",
+			about: "architect",
+			born: 1924,
+			when: "06-14",
+			kind: "people"
+		},
+		{
+			name: "Northrop Frye",
+			about: "literary critic",
+			born: 1912,
+			when: "07-14",
+			kind: "people"
+		},
+		{
+			name: "Donald Sutherland",
+			about: "actor",
+			born: 1935,
+			when: "07-17",
+			kind: "people"
+		},
+		{
+			name: "Margaret Laurence",
+			about: "novelist",
+			born: 1926,
+			when: "07-18",
+			kind: "people"
+		},
+		{
+			name: "Alistair MacLeod",
+			about: "writer",
+			born: 1936,
+			when: "07-20",
+			kind: "people"
+		},
+		{
+			name: "Marshall McLuhan",
+			about: "media philosopher",
+			born: 1911,
+			when: "07-21",
+			kind: "people"
+		},
+		{
+			name: "Anne Hébert",
+			about: "novelist, poet",
+			born: 1916,
+			when: "08-01",
+			kind: "people"
+		},
+		{
+			name: "Tom Thomson",
+			about: "painter",
+			born: 1877,
+			when: "08-05",
+			kind: "people"
+		},
+		{
+			name: "Oscar Peterson",
+			about: "jazz pianist",
+			born: 1925,
+			when: "08-15",
+			kind: "people"
+		},
+		{
+			name: "Alex Colville",
+			about: "painter",
+			born: 1920,
+			when: "08-24",
+			kind: "people"
+		},
+		{
+			name: "Robertson Davies",
+			about: "novelist",
+			born: 1913,
+			when: "08-28",
+			kind: "people"
+		},
+		{
+			name: "Oliver Jones",
+			about: "jazz pianist",
+			born: 1934,
+			when: "09-11",
+			kind: "people"
+		},
+		{
+			name: "Leonard Cohen",
+			about: "poet, singer",
+			born: 1934,
+			when: "09-21",
+			kind: "people"
+		},
+		{
+			name: "Glenn Gould",
+			about: "pianist",
+			born: 1932,
+			when: "09-25",
+			kind: "people"
+		},
+		{
+			name: "Marie-Claire Blais",
+			about: "novelist",
+			born: 1939,
+			when: "10-05",
+			kind: "people"
+		},
+		{
+			name: "Jean Paul Riopelle",
+			about: "painter",
+			born: 1923,
+			when: "10-07",
+			kind: "people"
+		},
+		{
+			name: "Lawren Harris",
+			about: "painter",
+			born: 1885,
+			when: "10-23",
+			kind: "people"
+		},
+		{
+			name: "Paul-Émile Borduas",
+			about: "painter",
+			born: 1905,
+			when: "11-01",
+			kind: "people"
+		},
+		{
+			name: "Gordon Lightfoot",
+			about: "singer",
+			born: 1938,
+			when: "11-17",
+			kind: "people"
+		},
+		{
+			name: "L. M. Montgomery",
+			about: "writer, Anne of Green Gables",
+			born: 1874,
+			when: "11-30",
+			kind: "people"
+		},
+		{
+			name: "Christopher Plummer",
+			about: "actor",
+			born: 1929,
+			when: "12-13",
+			kind: "people"
+		},
+		{
+			name: "Emily Carr",
+			about: "painter",
+			born: 1871,
+			when: "12-13",
+			kind: "people"
+		},
+		{
+			name: "Yousuf Karsh",
+			about: "photographer",
+			born: 1908,
+			when: "12-23",
+			kind: "people"
+		},
+		{
+			name: "Émile Nelligan",
+			about: "poet",
+			born: 1879,
+			when: "12-24",
+			kind: "people"
+		},
+		{
+			name: "Al Purdy",
+			about: "poet",
+			born: 1918,
+			when: "12-30",
+			kind: "people"
+		},
+		{
+			name: "Stephen Leacock",
+			about: "humorist",
+			born: 1869,
+			when: "12-30",
+			kind: "people"
+		}
+	]
+};
+
+// src/core/calendars/chinese.ts
+const CHINESE = {
+	id: "chinese",
+	label: "Chinese",
+	about: "Birthdays of Chinese writers, painters, film makers and philosophers: Lu Xun, Su Shi, Eileen Chang.",
+	searchWord: "China",
+	dates: [
+		{
+			name: "Qi Baishi",
+			about: "painter",
+			born: 1864,
+			when: "01-01",
+			kind: "people"
+		},
+		{
+			name: "Su Shi",
+			about: "poet",
+			born: 1037,
+			when: "01-08",
+			kind: "people"
+		},
+		{
+			name: "Cai Yuanpei",
+			about: "philosopher",
+			born: 1868,
+			when: "01-11",
+			kind: "people"
+		},
+		{
+			name: "Xu Zhimo",
+			about: "poet",
+			born: 1897,
+			when: "01-15",
+			kind: "people"
+		},
+		{
+			name: "Teresa Teng",
+			about: "singer",
+			born: 1953,
+			when: "01-29",
+			kind: "people"
+		},
+		{
+			name: "Zao Wou-Ki",
+			about: "painter",
+			born: 1920,
+			when: "02-01",
+			kind: "people"
+		},
+		{
+			name: "Lao She",
+			about: "novelist",
+			born: 1899,
+			when: "02-03",
+			kind: "people"
+		},
+		{
+			name: "Jin Yong",
+			about: "novelist",
+			born: 1924,
+			when: "02-06",
+			kind: "people"
+		},
+		{
+			name: "Liang Qichao",
+			about: "scholar",
+			born: 1873,
+			when: "02-23",
+			kind: "people"
+		},
+		{
+			name: "Hai Zi",
+			about: "poet",
+			born: 1964,
+			when: "03-24",
+			kind: "people"
+		},
+		{
+			name: "Sanmao",
+			about: "writer",
+			born: 1943,
+			when: "03-26",
+			kind: "people"
+		},
+		{
+			name: "Liang Sicheng",
+			about: "architect",
+			born: 1901,
+			when: "04-20",
+			kind: "people"
+		},
+		{
+			name: "I. M. Pei",
+			about: "architect",
+			born: 1917,
+			when: "04-26",
+			kind: "people"
+		},
+		{
+			name: "King Hu",
+			about: "film director",
+			born: 1932,
+			when: "04-29",
+			kind: "people"
+		},
+		{
+			name: "Zhang Daqian",
+			about: "painter",
+			born: 1899,
+			when: "05-10",
+			kind: "people"
+		},
+		{
+			name: "Chien-Shiung Wu",
+			about: "physicist",
+			born: 1912,
+			when: "05-31",
+			kind: "people"
+		},
+		{
+			name: "Xiao Hong",
+			about: "novelist",
+			born: 1911,
+			when: "06-01",
+			kind: "people"
+		},
+		{
+			name: "Lin Huiyin",
+			about: "architect, poet",
+			born: 1904,
+			when: "06-10",
+			kind: "people"
+		},
+		{
+			name: "Pan Yuliang",
+			about: "painter",
+			born: 1895,
+			when: "06-14",
+			kind: "people"
+		},
+		{
+			name: "Yang Jiang",
+			about: "playwright, translator",
+			born: 1911,
+			when: "07-17",
+			kind: "people"
+		},
+		{
+			name: "Xu Beihong",
+			about: "painter",
+			born: 1895,
+			when: "07-19",
+			kind: "people"
+		},
+		{
+			name: "Wu Guanzhong",
+			about: "painter",
+			born: 1919,
+			when: "08-29",
+			kind: "people"
+		},
+		{
+			name: "Leslie Cheung",
+			about: "actor, singer",
+			born: 1956,
+			when: "09-12",
+			kind: "people"
+		},
+		{
+			name: "Cao Yu",
+			about: "playwright",
+			born: 1910,
+			when: "09-24",
+			kind: "people"
+		},
+		{
+			name: "Lu Xun",
+			about: "writer",
+			born: 1881,
+			when: "09-25",
+			kind: "people"
+		},
+		{
+			name: "Eileen Chang",
+			about: "novelist",
+			born: 1920,
+			when: "09-30",
+			kind: "people"
+		},
+		{
+			name: "Bing Xin",
+			about: "writer",
+			born: 1900,
+			when: "10-05",
+			kind: "people"
+		},
+		{
+			name: "Zhu Xi",
+			about: "philosopher",
+			born: 1130,
+			when: "10-18",
+			kind: "people"
+		},
+		{
+			name: "Mei Lanfang",
+			about: "Peking opera singer",
+			born: 1894,
+			when: "10-22",
+			kind: "people"
+		},
+		{
+			name: "Edward Yang",
+			about: "film director",
+			born: 1947,
+			when: "11-06",
+			kind: "people"
+		},
+		{
+			name: "Qian Zhongshu",
+			about: "novelist, scholar",
+			born: 1910,
+			when: "11-21",
+			kind: "people"
+		},
+		{
+			name: "Ba Jin",
+			about: "novelist",
+			born: 1904,
+			when: "11-25",
+			kind: "people"
+		},
+		{
+			name: "Bruce Lee",
+			about: "actor, martial artist",
+			born: 1940,
+			when: "11-27",
+			kind: "people"
+		},
+		{
+			name: "Hu Shih",
+			about: "philosopher",
+			born: 1891,
+			when: "12-17",
+			kind: "people"
+		},
+		{
+			name: "Shen Congwen",
+			about: "writer",
+			born: 1902,
+			when: "12-28",
+			kind: "people"
+		}
+	]
+};
+
+// src/core/calendars/czech.ts
+const CZECH = {
+	id: "czech",
+	label: "Czech",
+	about: "Birthdays of Czech writers, composers, artists and film makers: Franz Kafka, Antonín Dvořák, Božena Němcová.",
+	searchWord: "Czech",
+	dates: [
+		{
+			name: "Karel Čapek",
+			about: "writer",
+			born: 1890,
+			when: "01-09",
+			kind: "people"
+		},
+		{
+			name: "Věra Chytilová",
+			about: "film director",
+			born: 1929,
+			when: "02-02",
+			kind: "people"
+		},
+		{
+			name: "Božena Němcová",
+			about: "writer",
+			born: 1820,
+			when: "02-04",
+			kind: "people"
+		},
+		{
+			name: "Miloš Forman",
+			about: "film director",
+			born: 1932,
+			when: "02-18",
+			kind: "people"
+		},
+		{
+			name: "Jiří Trnka",
+			about: "puppet film maker",
+			born: 1912,
+			when: "02-24",
+			kind: "people"
+		},
+		{
+			name: "Ema Destinnová",
+			about: "soprano, known as Emmy Destinn",
+			born: 1878,
+			when: "02-26",
+			kind: "people"
+		},
+		{
+			name: "Bedřich Smetana",
+			about: "composer",
+			born: 1824,
+			when: "03-02",
+			kind: "people"
+		},
+		{
+			name: "Josef Sudek",
+			about: "photographer",
+			born: 1896,
+			when: "03-17",
+			kind: "people"
+		},
+		{
+			name: "Josef Čapek",
+			about: "painter, writer",
+			born: 1887,
+			when: "03-23",
+			kind: "people"
+		},
+		{
+			name: "Bohumil Hrabal",
+			about: "writer",
+			born: 1914,
+			when: "03-28",
+			kind: "people"
+		},
+		{
+			name: "Jan Amos Komenský",
+			about: "educator, known as Comenius",
+			born: 1592,
+			when: "03-28",
+			kind: "people"
+		},
+		{
+			name: "Milan Kundera",
+			about: "novelist",
+			born: 1929,
+			when: "04-01",
+			kind: "people"
+		},
+		{
+			name: "Edmund Husserl",
+			about: "philosopher",
+			born: 1859,
+			when: "04-08",
+			kind: "people"
+		},
+		{
+			name: "Jan Kaplický",
+			about: "architect",
+			born: 1937,
+			when: "04-18",
+			kind: "people"
+		},
+		{
+			name: "Jaroslav Hašek",
+			about: "writer",
+			born: 1883,
+			when: "04-30",
+			kind: "people"
+		},
+		{
+			name: "Jan Patočka",
+			about: "philosopher",
+			born: 1907,
+			when: "06-01",
+			kind: "people"
+		},
+		{
+			name: "Rafael Kubelík",
+			about: "conductor",
+			born: 1914,
+			when: "06-29",
+			kind: "people"
+		},
+		{
+			name: "Franz Kafka",
+			about: "writer",
+			born: 1883,
+			when: "07-03",
+			kind: "people"
+		},
+		{
+			name: "Leoš Janáček",
+			about: "composer",
+			born: 1854,
+			when: "07-03",
+			kind: "people"
+		},
+		{
+			name: "Jan Neruda",
+			about: "writer",
+			born: 1834,
+			when: "07-09",
+			kind: "people"
+		},
+		{
+			name: "Václav Hollar",
+			about: "etcher, known as Wenceslaus Hollar",
+			born: 1607,
+			when: "07-13",
+			kind: "people"
+		},
+		{
+			name: "Alfons Mucha",
+			about: "painter",
+			born: 1860,
+			when: "07-24",
+			kind: "people"
+		},
+		{
+			name: "Milena Jesenská",
+			about: "journalist, translator",
+			born: 1896,
+			when: "08-10",
+			kind: "people"
+		},
+		{
+			name: "Antonín Dvořák",
+			about: "composer",
+			born: 1841,
+			when: "09-08",
+			kind: "people"
+		},
+		{
+			name: "Ivan Klíma",
+			about: "novelist",
+			born: 1931,
+			when: "09-14",
+			kind: "people"
+		},
+		{
+			name: "Toyen",
+			about: "painter",
+			born: 1902,
+			when: "09-21",
+			kind: "people"
+		},
+		{
+			name: "František Kupka",
+			about: "painter",
+			born: 1871,
+			when: "09-23",
+			kind: "people"
+		},
+		{
+			name: "Jaroslav Seifert",
+			about: "poet",
+			born: 1901,
+			when: "09-23",
+			kind: "people"
+		},
+		{
+			name: "Josef Škvorecký",
+			about: "novelist",
+			born: 1924,
+			when: "09-27",
+			kind: "people"
+		},
+		{
+			name: "Václav Havel",
+			about: "playwright, president",
+			born: 1936,
+			when: "10-05",
+			kind: "people"
+		},
+		{
+			name: "Karel Hynek Mácha",
+			about: "poet",
+			born: 1810,
+			when: "11-16",
+			kind: "people"
+		},
+		{
+			name: "Bohuslav Martinů",
+			about: "composer",
+			born: 1890,
+			when: "12-08",
+			kind: "people"
+		},
+		{
+			name: "Arnošt Lustig",
+			about: "writer",
+			born: 1926,
+			when: "12-21",
+			kind: "people"
+		}
+	]
+};
+
+// src/core/calendars/danish.ts
+const DANISH = {
+	id: "danish",
+	label: "Danish",
+	about: "Birthdays of Danish writers, designers, artists and thinkers: H. C. Andersen, Karen Blixen, Søren Kierkegaard. And Sankthansaften, Midsummer's bonfires.",
+	searchWord: "Denmark",
+	dates: [
+		{
+			name: "Sankthansaften",
+			about: "Midsummer bonfires",
+			when: "06-23",
+			kind: "tradition"
+		},
+		{
+			name: "Victor Borge",
+			about: "pianist, comedian",
+			born: 1909,
+			when: "01-03",
+			kind: "people"
+		},
+		{
+			name: "Inger Christensen",
+			about: "poet",
+			born: 1935,
+			when: "01-16",
+			kind: "people"
+		},
+		{
+			name: "Johannes V. Jensen",
+			about: "novelist",
+			born: 1873,
+			when: "01-20",
+			kind: "people"
+		},
+		{
+			name: "Halfdan Rasmussen",
+			about: "poet",
+			born: 1915,
+			when: "01-29",
+			kind: "people"
+		},
+		{
+			name: "Finn Juhl",
+			about: "furniture designer",
+			born: 1912,
+			when: "01-30",
+			kind: "people"
+		},
+		{
+			name: "Carl Theodor Dreyer",
+			about: "film director",
+			born: 1889,
+			when: "02-03",
+			kind: "people"
+		},
+		{
+			name: "Arne Jacobsen",
+			about: "architect, designer",
+			born: 1902,
+			when: "02-11",
+			kind: "people"
+		},
+		{
+			name: "Verner Panton",
+			about: "designer",
+			born: 1926,
+			when: "02-13",
+			kind: "people"
+		},
+		{
+			name: "Asger Jorn",
+			about: "painter",
+			born: 1914,
+			when: "03-03",
+			kind: "people"
+		},
+		{
+			name: "H. C. Andersen",
+			about: "writer",
+			born: 1805,
+			when: "04-02",
+			kind: "people"
+		},
+		{
+			name: "Hans J. Wegner",
+			about: "furniture designer",
+			born: 1914,
+			when: "04-02",
+			kind: "people"
+		},
+		{
+			name: "J. P. Jacobsen",
+			about: "writer",
+			born: 1847,
+			when: "04-07",
+			kind: "people"
+		},
+		{
+			name: "Jørn Utzon",
+			about: "architect",
+			born: 1918,
+			when: "04-09",
+			kind: "people"
+		},
+		{
+			name: "Karen Blixen",
+			about: "writer",
+			born: 1885,
+			when: "04-17",
+			kind: "people"
+		},
+		{
+			name: "Søren Kierkegaard",
+			about: "philosopher",
+			born: 1813,
+			when: "05-05",
+			kind: "people"
+		},
+		{
+			name: "Vilhelm Hammershøi",
+			about: "painter",
+			born: 1864,
+			when: "05-15",
+			kind: "people"
+		},
+		{
+			name: "Yahya Hassan",
+			about: "poet",
+			born: 1995,
+			when: "05-19",
+			kind: "people"
+		},
+		{
+			name: "Carl Nielsen",
+			about: "composer",
+			born: 1865,
+			when: "06-09",
+			kind: "people"
+		},
+		{
+			name: "Michael Ancher",
+			about: "painter",
+			born: 1849,
+			when: "06-09",
+			kind: "people"
+		},
+		{
+			name: "P. S. Krøyer",
+			about: "painter",
+			born: 1851,
+			when: "07-23",
+			kind: "people"
+		},
+		{
+			name: "Henrik Pontoppidan",
+			about: "novelist",
+			born: 1857,
+			when: "07-24",
+			kind: "people"
+		},
+		{
+			name: "Hans Christian Ørsted",
+			about: "physicist",
+			born: 1777,
+			when: "08-14",
+			kind: "people"
+		},
+		{
+			name: "Anna Ancher",
+			about: "painter",
+			born: 1859,
+			when: "08-18",
+			kind: "people"
+		},
+		{
+			name: "Per Kirkeby",
+			about: "painter",
+			born: 1938,
+			when: "09-01",
+			kind: "people"
+		},
+		{
+			name: "N. F. S. Grundtvig",
+			about: "writer, teacher",
+			born: 1783,
+			when: "09-08",
+			kind: "people"
+		},
+		{
+			name: "Asta Nielsen",
+			about: "actor",
+			born: 1881,
+			when: "09-11",
+			kind: "people"
+		},
+		{
+			name: "Nanna Ditzel",
+			about: "designer",
+			born: 1923,
+			when: "10-06",
+			kind: "people"
+		},
+		{
+			name: "Niels Bohr",
+			about: "physicist",
+			born: 1885,
+			when: "10-07",
+			kind: "people"
+		},
+		{
+			name: "Kim Larsen",
+			about: "singer",
+			born: 1945,
+			when: "10-23",
+			kind: "people"
+		},
+		{
+			name: "Benny Andersen",
+			about: "poet",
+			born: 1929,
+			when: "11-07",
+			kind: "people"
+		},
+		{
+			name: "Bertel Thorvaldsen",
+			about: "sculptor",
+			born: 1770,
+			when: "11-19",
+			kind: "people"
+		},
+		{
+			name: "Ludvig Holberg",
+			about: "playwright",
+			born: 1684,
+			when: "12-03",
+			kind: "people"
+		},
+		{
+			name: "Tove Ditlevsen",
+			about: "poet, novelist",
+			born: 1917,
+			when: "12-14",
+			kind: "people"
+		},
+		{
+			name: "Tycho Brahe",
+			about: "astronomer",
+			born: 1546,
+			when: "12-14",
+			kind: "people"
+		},
+		{
+			name: "Klaus Rifbjerg",
+			about: "writer",
+			born: 1931,
+			when: "12-15",
+			kind: "people"
+		}
+	]
+};
+
+// src/core/calendars/dutch.ts
+const DUTCH = {
+	id: "dutch",
+	label: "Dutch",
+	about: "Birthdays of Dutch painters, writers and philosophers: Vincent van Gogh, Baruch Spinoza, Annie M. G. Schmidt. And the days of poetry and heritage.",
+	searchWord: "Netherlands",
+	dates: [
+		{
+			name: "Gedichtendag",
+			about: "poetry day",
+			when: "last-thu:01",
+			kind: "culture"
+		},
+		{
+			name: "Open Monumentendag",
+			about: "heritage weekend",
+			when: "2-sat:09",
+			kind: "culture"
+		},
+		{
+			name: "Etty Hillesum",
+			about: "diarist",
+			born: 1914,
+			when: "01-15",
+			kind: "people"
+		},
+		{
+			name: "Rutger Hauer",
+			about: "actor",
+			born: 1944,
+			when: "01-23",
+			kind: "people"
+		},
+		{
+			name: "Hella Haasse",
+			about: "novelist",
+			born: 1918,
+			when: "02-02",
+			kind: "people"
+		},
+		{
+			name: "M. Vasalis",
+			about: "poet",
+			born: 1909,
+			when: "02-13",
+			kind: "people"
+		},
+		{
+			name: "Multatuli",
+			about: "novelist",
+			born: 1820,
+			when: "03-02",
+			kind: "people"
+		},
+		{
+			name: "Bernard Haitink",
+			about: "conductor",
+			born: 1929,
+			when: "03-04",
+			kind: "people"
+		},
+		{
+			name: "Piet Mondriaan",
+			about: "painter",
+			born: 1872,
+			when: "03-07",
+			kind: "people"
+		},
+		{
+			name: "Ed van der Elsken",
+			about: "photographer",
+			born: 1925,
+			when: "03-10",
+			kind: "people"
+		},
+		{
+			name: "Vincent van Gogh",
+			about: "painter",
+			born: 1853,
+			when: "03-30",
+			kind: "people"
+		},
+		{
+			name: "Johan van der Keuken",
+			about: "film director",
+			born: 1938,
+			when: "04-04",
+			kind: "people"
+		},
+		{
+			name: "Hugo de Groot",
+			about: "legal philosopher, known as Grotius",
+			born: 1583,
+			when: "04-10",
+			kind: "people"
+		},
+		{
+			name: "Christiaan Huygens",
+			about: "scientist",
+			born: 1629,
+			when: "04-14",
+			kind: "people"
+		},
+		{
+			name: "Karel Appel",
+			about: "painter",
+			born: 1921,
+			when: "04-25",
+			kind: "people"
+		},
+		{
+			name: "Ida Gerhardt",
+			about: "poet",
+			born: 1905,
+			when: "05-11",
+			kind: "people"
+		},
+		{
+			name: "Annie M. G. Schmidt",
+			about: "children's writer",
+			born: 1911,
+			when: "05-20",
+			kind: "people"
+		},
+		{
+			name: "Rachel Ruysch",
+			about: "painter",
+			born: 1664,
+			when: "06-03",
+			kind: "people"
+		},
+		{
+			name: "Louis Andriessen",
+			about: "composer",
+			born: 1939,
+			when: "06-06",
+			kind: "people"
+		},
+		{
+			name: "Louis Couperus",
+			about: "novelist",
+			born: 1863,
+			when: "06-10",
+			kind: "people"
+		},
+		{
+			name: "Anne Frank",
+			about: "diarist",
+			born: 1929,
+			when: "06-12",
+			kind: "people"
+		},
+		{
+			name: "M. C. Escher",
+			about: "graphic artist",
+			born: 1898,
+			when: "06-17",
+			kind: "people"
+		},
+		{
+			name: "Gerrit Rietveld",
+			about: "architect, designer",
+			born: 1888,
+			when: "06-24",
+			kind: "people"
+		},
+		{
+			name: "Rembrandt",
+			about: "painter",
+			born: 1606,
+			when: "07-15",
+			kind: "people"
+		},
+		{
+			name: "Judith Leyster",
+			about: "painter",
+			born: 1609,
+			when: "07-28",
+			kind: "people"
+		},
+		{
+			name: "Remco Campert",
+			about: "poet",
+			born: 1929,
+			when: "07-28",
+			kind: "people"
+		},
+		{
+			name: "Harry Mulisch",
+			about: "novelist",
+			born: 1927,
+			when: "07-29",
+			kind: "people"
+		},
+		{
+			name: "Cees Nooteboom",
+			about: "writer",
+			born: 1933,
+			when: "07-31",
+			kind: "people"
+		},
+		{
+			name: "Dick Bruna",
+			about: "illustrator, Miffy",
+			born: 1927,
+			when: "08-23",
+			kind: "people"
+		},
+		{
+			name: "Theo van Doesburg",
+			about: "painter",
+			born: 1883,
+			when: "08-30",
+			kind: "people"
+		},
+		{
+			name: "Willem Frederik Hermans",
+			about: "novelist",
+			born: 1921,
+			when: "09-01",
+			kind: "people"
+		},
+		{
+			name: "Constantijn Huygens",
+			about: "poet",
+			born: 1596,
+			when: "09-04",
+			kind: "people"
+		},
+		{
+			name: "Belle van Zuylen",
+			about: "writer, known as Isabelle de Charrière",
+			born: 1740,
+			when: "10-20",
+			kind: "people"
+		},
+		{
+			name: "Jan Wolkers",
+			about: "writer, sculptor",
+			born: 1925,
+			when: "10-26",
+			kind: "people"
+		},
+		{
+			name: "Erasmus",
+			about: "philosopher",
+			born: 1466,
+			when: "10-28",
+			kind: "people"
+		},
+		{
+			name: "Joost van den Vondel",
+			about: "playwright, poet",
+			born: 1587,
+			when: "11-17",
+			kind: "people"
+		},
+		{
+			name: "Baruch Spinoza",
+			about: "philosopher",
+			born: 1632,
+			when: "11-24",
+			kind: "people"
+		},
+		{
+			name: "Johan Huizinga",
+			about: "historian",
+			born: 1872,
+			when: "12-07",
+			kind: "people"
+		},
+		{
+			name: "Gerard Reve",
+			about: "novelist",
+			born: 1923,
+			when: "12-14",
+			kind: "people"
+		}
+	]
+};
+
+// src/core/calendars/finnish.ts
+const FINNISH = {
+	id: "finnish",
+	label: "Finnish",
+	about: "Birthdays of Finnish writers, architects, designers and composers, and the country's own days for some: Tove Jansson, Alvar Aalto, Kalevala Day.",
+	searchWord: "Finland",
+	dates: [
+		{
+			name: "Runebergin päivä",
+			about: "Runeberg, the national poet",
+			when: "02-05",
+			kind: "people"
+		},
+		{
+			name: "Kalevalan päivä",
+			about: "the national epic",
+			when: "02-28",
+			kind: "culture"
+		},
+		{
+			name: "Minna Canthin päivä",
+			about: "writer, and the day of equality",
+			when: "03-19",
+			kind: "people"
+		},
+		{
+			name: "Mikael Agricolan päivä",
+			about: "father of written Finnish",
+			when: "04-09",
+			kind: "people"
+		},
+		{
+			name: "Eino Leinon päivä",
+			about: "poet, and the day of poetry",
+			when: "07-06",
+			kind: "people"
+		},
+		{
+			name: "Aleksis Kiven päivä",
+			about: "novelist, and the day of literature",
+			when: "10-10",
+			kind: "people"
+		},
+		{
+			name: "Jean Sibeliuksen päivä",
+			about: "composer, and the day of Finnish music",
+			when: "12-08",
+			kind: "people"
+		},
+		{
+			name: "Vesa-Matti Loiri",
+			about: "actor, singer",
+			born: 1945,
+			when: "01-04",
+			kind: "people"
+		},
+		{
+			name: "Zachris Topelius",
+			about: "writer",
+			born: 1818,
+			when: "01-14",
+			kind: "people"
+		},
+		{
+			name: "Aino Aalto",
+			about: "architect, designer",
+			born: 1894,
+			when: "01-25",
+			kind: "people"
+		},
+		{
+			name: "Paavo Haavikko",
+			about: "poet",
+			born: 1931,
+			when: "01-25",
+			kind: "people"
+		},
+		{
+			name: "Alvar Aalto",
+			about: "architect, designer",
+			born: 1898,
+			when: "02-03",
+			kind: "people"
+		},
+		{
+			name: "Maija Isola",
+			about: "textile designer",
+			born: 1927,
+			when: "03-15",
+			kind: "people"
+		},
+		{
+			name: "Fredrik Pacius",
+			about: "composer",
+			born: 1809,
+			when: "03-19",
+			kind: "people"
+		},
+		{
+			name: "Edith Södergran",
+			about: "poet",
+			born: 1892,
+			when: "04-04",
+			kind: "people"
+		},
+		{
+			name: "Arto Paasilinna",
+			about: "novelist",
+			born: 1942,
+			when: "04-20",
+			kind: "people"
+		},
+		{
+			name: "Akseli Gallen-Kallela",
+			about: "painter",
+			born: 1865,
+			when: "04-26",
+			kind: "people"
+		},
+		{
+			name: "L. Onerva",
+			about: "poet",
+			born: 1882,
+			when: "04-28",
+			kind: "people"
+		},
+		{
+			name: "Tapio Wirkkala",
+			about: "designer",
+			born: 1915,
+			when: "06-02",
+			kind: "people"
+		},
+		{
+			name: "Georg Henrik von Wright",
+			about: "philosopher",
+			born: 1916,
+			when: "06-14",
+			kind: "people"
+		},
+		{
+			name: "Hugo Simberg",
+			about: "painter",
+			born: 1873,
+			when: "06-24",
+			kind: "people"
+		},
+		{
+			name: "Helene Schjerfbeck",
+			about: "painter",
+			born: 1862,
+			when: "07-10",
+			kind: "people"
+		},
+		{
+			name: "Armi Ratia",
+			about: "founder of Marimekko",
+			born: 1912,
+			when: "07-13",
+			kind: "people"
+		},
+		{
+			name: "Albert Edelfelt",
+			about: "painter",
+			born: 1854,
+			when: "07-21",
+			kind: "people"
+		},
+		{
+			name: "Oskar Merikanto",
+			about: "composer",
+			born: 1868,
+			when: "08-05",
+			kind: "people"
+		},
+		{
+			name: "Tove Jansson",
+			about: "writer, painter, the Moomins",
+			born: 1914,
+			when: "08-09",
+			kind: "people"
+		},
+		{
+			name: "Eero Saarinen",
+			about: "architect, designer",
+			born: 1910,
+			when: "08-20",
+			kind: "people"
+		},
+		{
+			name: "Eliel Saarinen",
+			about: "architect",
+			born: 1873,
+			when: "08-20",
+			kind: "people"
+		},
+		{
+			name: "F. E. Sillanpää",
+			about: "novelist",
+			born: 1888,
+			when: "09-16",
+			kind: "people"
+		},
+		{
+			name: "Mika Waltari",
+			about: "novelist",
+			born: 1908,
+			when: "09-19",
+			kind: "people"
+		},
+		{
+			name: "Einojuhani Rautavaara",
+			about: "composer",
+			born: 1928,
+			when: "10-09",
+			kind: "people"
+		},
+		{
+			name: "Kaija Saariaho",
+			about: "composer",
+			born: 1952,
+			when: "10-14",
+			kind: "people"
+		},
+		{
+			name: "Bo Carpelan",
+			about: "poet",
+			born: 1926,
+			when: "10-25",
+			kind: "people"
+		},
+		{
+			name: "Eero Järnefelt",
+			about: "painter",
+			born: 1863,
+			when: "11-08",
+			kind: "people"
+		},
+		{
+			name: "Kaj Franck",
+			about: "designer",
+			born: 1911,
+			when: "11-09",
+			kind: "people"
+		},
+		{
+			name: "Eila Hiltunen",
+			about: "sculptor",
+			born: 1922,
+			when: "11-22",
+			kind: "people"
+		},
+		{
+			name: "Eeva-Liisa Manner",
+			about: "poet",
+			born: 1921,
+			when: "12-05",
+			kind: "people"
+		},
+		{
+			name: "Väinö Linna",
+			about: "novelist",
+			born: 1920,
+			when: "12-20",
+			kind: "people"
+		},
+		{
+			name: "Larin Paraske",
+			about: "rune singer",
+			born: 1833,
+			when: "12-27",
+			kind: "people"
+		}
+	]
+};
+
+// src/core/calendars/french.ts
+const FRENCH = {
+	id: "french",
+	label: "French",
+	about: "Birthdays of French writers, painters, composers and philosophers: Simone de Beauvoir, Claude Monet, Victor Hugo. And the days of music and heritage.",
+	searchWord: "France",
+	dates: [
+		{
+			name: "Fête de la musique",
+			about: "music in every street",
+			when: "06-21",
+			kind: "culture"
+		},
+		{
+			name: "Journées du patrimoine",
+			about: "heritage weekend",
+			when: "3-sat:09",
+			kind: "culture",
+			search: "Journées européennes du patrimoine"
+		},
+		{
+			name: "Simone de Beauvoir",
+			about: "philosopher, writer",
+			born: 1908,
+			when: "01-09",
+			kind: "people"
+		},
+		{
+			name: "Berthe Morisot",
+			about: "painter",
+			born: 1841,
+			when: "01-14",
+			kind: "people"
+		},
+		{
+			name: "Molière",
+			about: "playwright",
+			born: 1622,
+			when: "01-15",
+			kind: "people"
+		},
+		{
+			name: "Paul Cézanne",
+			about: "painter",
+			born: 1839,
+			when: "01-19",
+			kind: "people"
+		},
+		{
+			name: "Édouard Manet",
+			about: "painter",
+			born: 1832,
+			when: "01-23",
+			kind: "people"
+		},
+		{
+			name: "Colette",
+			about: "writer",
+			born: 1873,
+			when: "01-28",
+			kind: "people"
+		},
+		{
+			name: "Simone Weil",
+			about: "philosopher",
+			born: 1909,
+			when: "02-03",
+			kind: "people"
+		},
+		{
+			name: "François Truffaut",
+			about: "film director",
+			born: 1932,
+			when: "02-06",
+			kind: "people"
+		},
+		{
+			name: "Jules Verne",
+			about: "novelist",
+			born: 1828,
+			when: "02-08",
+			kind: "people"
+		},
+		{
+			name: "Auguste Renoir",
+			about: "painter",
+			born: 1841,
+			when: "02-25",
+			kind: "people"
+		},
+		{
+			name: "Victor Hugo",
+			about: "novelist, poet",
+			born: 1802,
+			when: "02-26",
+			kind: "people"
+		},
+		{
+			name: "Michel de Montaigne",
+			about: "philosopher",
+			born: 1533,
+			when: "02-28",
+			kind: "people"
+		},
+		{
+			name: "Maurice Ravel",
+			about: "composer",
+			born: 1875,
+			when: "03-07",
+			kind: "people"
+		},
+		{
+			name: "Paul Verlaine",
+			about: "poet",
+			born: 1844,
+			when: "03-30",
+			kind: "people"
+		},
+		{
+			name: "René Descartes",
+			about: "philosopher",
+			born: 1596,
+			when: "03-31",
+			kind: "people"
+		},
+		{
+			name: "Émile Zola",
+			about: "novelist",
+			born: 1840,
+			when: "04-02",
+			kind: "people"
+		},
+		{
+			name: "Marguerite Duras",
+			about: "novelist",
+			born: 1914,
+			when: "04-04",
+			kind: "people"
+		},
+		{
+			name: "Charles Baudelaire",
+			about: "poet",
+			born: 1821,
+			when: "04-09",
+			kind: "people"
+		},
+		{
+			name: "Olympe de Gouges",
+			about: "writer",
+			born: 1748,
+			when: "05-07",
+			kind: "people"
+		},
+		{
+			name: "Erik Satie",
+			about: "composer",
+			born: 1866,
+			when: "05-17",
+			kind: "people"
+		},
+		{
+			name: "Honoré de Balzac",
+			about: "novelist",
+			born: 1799,
+			when: "05-20",
+			kind: "people"
+		},
+		{
+			name: "Agnès Varda",
+			about: "film director",
+			born: 1928,
+			when: "05-30",
+			kind: "people"
+		},
+		{
+			name: "Marguerite Yourcenar",
+			about: "novelist",
+			born: 1903,
+			when: "06-08",
+			kind: "people"
+		},
+		{
+			name: "Blaise Pascal",
+			about: "philosopher",
+			born: 1623,
+			when: "06-19",
+			kind: "people"
+		},
+		{
+			name: "Jean-Paul Sartre",
+			about: "philosopher",
+			born: 1905,
+			when: "06-21",
+			kind: "people"
+		},
+		{
+			name: "Antoine de Saint-Exupéry",
+			about: "writer, The Little Prince",
+			born: 1900,
+			when: "06-29",
+			kind: "people"
+		},
+		{
+			name: "George Sand",
+			about: "novelist",
+			born: 1804,
+			when: "07-01",
+			kind: "people"
+		},
+		{
+			name: "Marcel Proust",
+			about: "novelist",
+			born: 1871,
+			when: "07-10",
+			kind: "people"
+		},
+		{
+			name: "Alexandre Dumas",
+			about: "novelist",
+			born: 1802,
+			when: "07-24",
+			kind: "people"
+		},
+		{
+			name: "Lili Boulanger",
+			about: "composer",
+			born: 1893,
+			when: "08-21",
+			kind: "people"
+		},
+		{
+			name: "Claude Debussy",
+			about: "composer",
+			born: 1862,
+			when: "08-22",
+			kind: "people"
+		},
+		{
+			name: "Denis Diderot",
+			about: "philosopher",
+			born: 1713,
+			when: "10-05",
+			kind: "people"
+		},
+		{
+			name: "Arthur Rimbaud",
+			about: "poet",
+			born: 1854,
+			when: "10-20",
+			kind: "people"
+		},
+		{
+			name: "Albert Camus",
+			about: "writer, philosopher",
+			born: 1913,
+			when: "11-07",
+			kind: "people"
+		},
+		{
+			name: "Auguste Rodin",
+			about: "sculptor",
+			born: 1840,
+			when: "11-12",
+			kind: "people"
+		},
+		{
+			name: "Roland Barthes",
+			about: "philosopher",
+			born: 1915,
+			when: "11-12",
+			kind: "people"
+		},
+		{
+			name: "Claude Monet",
+			about: "painter",
+			born: 1840,
+			when: "11-14",
+			kind: "people"
+		},
+		{
+			name: "Voltaire",
+			about: "philosopher, writer",
+			born: 1694,
+			when: "11-21",
+			kind: "people"
+		},
+		{
+			name: "Camille Claudel",
+			about: "sculptor",
+			born: 1864,
+			when: "12-08",
+			kind: "people"
+		},
+		{
+			name: "Hector Berlioz",
+			about: "composer",
+			born: 1803,
+			when: "12-11",
+			kind: "people"
+		},
+		{
+			name: "Gustave Flaubert",
+			about: "novelist",
+			born: 1821,
+			when: "12-12",
+			kind: "people"
+		},
+		{
+			name: "Édith Piaf",
+			about: "singer",
+			born: 1915,
+			when: "12-19",
+			kind: "people"
+		},
+		{
+			name: "Henri Matisse",
+			about: "painter",
+			born: 1869,
+			when: "12-31",
+			kind: "people"
+		}
+	]
+};
+
+// src/core/calendars/german.ts
+const GERMAN = {
+	id: "german",
+	label: "German",
+	about: "Birthdays of German writers, composers, philosophers and artists: Johann Sebastian Bach, Hannah Arendt, Thomas Mann. And the heritage day.",
+	searchWord: "Germany",
+	dates: [
+		{
+			name: "Tag des offenen Denkmals",
+			about: "heritage day",
+			when: "2-sun:09",
+			kind: "culture"
+		},
+		{
+			name: "August Macke",
+			about: "painter",
+			born: 1887,
+			when: "01-03",
+			kind: "people"
+		},
+		{
+			name: "Jacob Grimm",
+			about: "collector of fairy tales",
+			born: 1785,
+			when: "01-04",
+			kind: "people"
+		},
+		{
+			name: "Gotthold Ephraim Lessing",
+			about: "playwright",
+			born: 1729,
+			when: "01-22",
+			kind: "people"
+		},
+		{
+			name: "E. T. A. Hoffmann",
+			about: "writer",
+			born: 1776,
+			when: "01-24",
+			kind: "people"
+		},
+		{
+			name: "Felix Mendelssohn",
+			about: "composer",
+			born: 1809,
+			when: "02-03",
+			kind: "people"
+		},
+		{
+			name: "Franz Marc",
+			about: "painter",
+			born: 1880,
+			when: "02-08",
+			kind: "people"
+		},
+		{
+			name: "Paula Modersohn-Becker",
+			about: "painter",
+			born: 1876,
+			when: "02-08",
+			kind: "people"
+		},
+		{
+			name: "Bertolt Brecht",
+			about: "playwright",
+			born: 1898,
+			when: "02-10",
+			kind: "people"
+		},
+		{
+			name: "Else Lasker-Schüler",
+			about: "poet",
+			born: 1869,
+			when: "02-11",
+			kind: "people"
+		},
+		{
+			name: "Arthur Schopenhauer",
+			about: "philosopher",
+			born: 1788,
+			when: "02-22",
+			kind: "people"
+		},
+		{
+			name: "Erich Kästner",
+			about: "writer",
+			born: 1899,
+			when: "02-23",
+			kind: "people"
+		},
+		{
+			name: "Wilhelm Grimm",
+			about: "collector of fairy tales",
+			born: 1786,
+			when: "02-24",
+			kind: "people"
+		},
+		{
+			name: "Georg Friedrich Händel",
+			about: "composer",
+			born: 1685,
+			when: "03-05",
+			kind: "people"
+		},
+		{
+			name: "Albert Einstein",
+			about: "physicist",
+			born: 1879,
+			when: "03-14",
+			kind: "people"
+		},
+		{
+			name: "Friedrich Hölderlin",
+			about: "poet",
+			born: 1770,
+			when: "03-20",
+			kind: "people"
+		},
+		{
+			name: "Johann Sebastian Bach",
+			about: "composer",
+			born: 1685,
+			when: "03-31",
+			kind: "people"
+		},
+		{
+			name: "Max Ernst",
+			about: "painter",
+			born: 1891,
+			when: "04-02",
+			kind: "people"
+		},
+		{
+			name: "Immanuel Kant",
+			about: "philosopher",
+			born: 1724,
+			when: "04-22",
+			kind: "people"
+		},
+		{
+			name: "Novalis",
+			about: "poet",
+			born: 1772,
+			when: "05-02",
+			kind: "people"
+		},
+		{
+			name: "Johannes Brahms",
+			about: "composer",
+			born: 1833,
+			when: "05-07",
+			kind: "people"
+		},
+		{
+			name: "Joseph Beuys",
+			about: "artist",
+			born: 1921,
+			when: "05-12",
+			kind: "people"
+		},
+		{
+			name: "Walter Gropius",
+			about: "architect, Bauhaus",
+			born: 1883,
+			when: "05-18",
+			kind: "people"
+		},
+		{
+			name: "Albrecht Dürer",
+			about: "painter",
+			born: 1471,
+			when: "05-21",
+			kind: "people"
+		},
+		{
+			name: "Thomas Mann",
+			about: "novelist",
+			born: 1875,
+			when: "06-06",
+			kind: "people"
+		},
+		{
+			name: "Robert Schumann",
+			about: "composer",
+			born: 1810,
+			when: "06-08",
+			kind: "people"
+		},
+		{
+			name: "Gottfried Wilhelm Leibniz",
+			about: "philosopher",
+			born: 1646,
+			when: "07-01",
+			kind: "people"
+		},
+		{
+			name: "Hermann Hesse",
+			about: "novelist",
+			born: 1877,
+			when: "07-02",
+			kind: "people"
+		},
+		{
+			name: "Käthe Kollwitz",
+			about: "artist",
+			born: 1867,
+			when: "07-08",
+			kind: "people"
+		},
+		{
+			name: "Walter Benjamin",
+			about: "philosopher",
+			born: 1892,
+			when: "07-15",
+			kind: "people"
+		},
+		{
+			name: "Pina Bausch",
+			about: "dancer, choreographer",
+			born: 1940,
+			when: "07-27",
+			kind: "people"
+		},
+		{
+			name: "G. W. F. Hegel",
+			about: "philosopher",
+			born: 1770,
+			when: "08-27",
+			kind: "people"
+		},
+		{
+			name: "Johann Wolfgang von Goethe",
+			about: "writer",
+			born: 1749,
+			when: "08-28",
+			kind: "people"
+		},
+		{
+			name: "Caspar David Friedrich",
+			about: "painter",
+			born: 1774,
+			when: "09-05",
+			kind: "people"
+		},
+		{
+			name: "Theodor W. Adorno",
+			about: "philosopher",
+			born: 1903,
+			when: "09-11",
+			kind: "people"
+		},
+		{
+			name: "Clara Schumann",
+			about: "pianist, composer",
+			born: 1819,
+			when: "09-13",
+			kind: "people"
+		},
+		{
+			name: "Hannah Arendt",
+			about: "philosopher",
+			born: 1906,
+			when: "10-14",
+			kind: "people"
+		},
+		{
+			name: "Friedrich Nietzsche",
+			about: "philosopher",
+			born: 1844,
+			when: "10-15",
+			kind: "people"
+		},
+		{
+			name: "Heinrich von Kleist",
+			about: "writer",
+			born: 1777,
+			when: "10-18",
+			kind: "people"
+		},
+		{
+			name: "Hannah Höch",
+			about: "artist",
+			born: 1889,
+			when: "11-01",
+			kind: "people"
+		},
+		{
+			name: "Friedrich Schiller",
+			about: "poet, playwright",
+			born: 1759,
+			when: "11-10",
+			kind: "people"
+		},
+		{
+			name: "Michael Ende",
+			about: "writer",
+			born: 1929,
+			when: "11-12",
+			kind: "people"
+		},
+		{
+			name: "Nelly Sachs",
+			about: "poet",
+			born: 1891,
+			when: "12-10",
+			kind: "people"
+		},
+		{
+			name: "Heinrich Heine",
+			about: "poet",
+			born: 1797,
+			when: "12-13",
+			kind: "people"
+		},
+		{
+			name: "Ludwig van Beethoven",
+			about: "composer",
+			born: 1770,
+			when: "12-16",
+			kind: "people"
+		},
+		{
+			name: "Heinrich Böll",
+			about: "novelist",
+			born: 1917,
+			when: "12-21",
+			kind: "people"
+		},
+		{
+			name: "Marlene Dietrich",
+			about: "actor",
+			born: 1901,
+			when: "12-27",
+			kind: "people"
+		}
+	]
+};
+
+// src/core/calendars/greek.ts
+const GREEK = {
+	id: "greek",
+	label: "Greek",
+	about: "Birthdays of Greek poets, composers, painters and film makers: C. P. Cavafy, Maria Callas, Nikos Kazantzakis. And Greek Language Day.",
+	searchWord: "Greece",
+	dates: [
+		{
+			name: "World Greek Language Day",
+			about: "the day the poet Solomos died",
+			when: "02-09",
+			kind: "culture"
+		},
+		{
+			name: "Kostis Palamas",
+			about: "poet",
+			born: 1859,
+			when: "01-13",
+			kind: "people"
+		},
+		{
+			name: "Yannis Tsarouchis",
+			about: "painter",
+			born: 1910,
+			when: "01-13",
+			kind: "people"
+		},
+		{
+			name: "Dido Sotiriou",
+			about: "novelist",
+			born: 1909,
+			when: "02-18",
+			kind: "people"
+		},
+		{
+			name: "Nikos Hadjikyriakos-Ghika",
+			about: "painter",
+			born: 1906,
+			when: "02-26",
+			kind: "people"
+		},
+		{
+			name: "Nikos Kazantzakis",
+			about: "novelist",
+			born: 1883,
+			when: "03-02",
+			kind: "people"
+		},
+		{
+			name: "Alexandros Papadiamantis",
+			about: "writer",
+			born: 1851,
+			when: "03-04",
+			kind: "people"
+		},
+		{
+			name: "Georgios Vizyinos",
+			about: "writer",
+			born: 1849,
+			when: "03-08",
+			kind: "people"
+		},
+		{
+			name: "Cornelius Castoriadis",
+			about: "philosopher",
+			born: 1922,
+			when: "03-11",
+			kind: "people"
+		},
+		{
+			name: "Giorgos Seferis",
+			about: "poet",
+			born: 1900,
+			when: "03-13",
+			kind: "people"
+		},
+		{
+			name: "Vangelis",
+			about: "composer",
+			born: 1943,
+			when: "03-29",
+			kind: "people"
+		},
+		{
+			name: "Dionysios Solomos",
+			about: "poet",
+			born: 1798,
+			when: "04-08",
+			kind: "people"
+		},
+		{
+			name: "Yannis Moralis",
+			about: "painter",
+			born: 1916,
+			when: "04-23",
+			kind: "people"
+		},
+		{
+			name: "Theo Angelopoulos",
+			about: "film director",
+			born: 1935,
+			when: "04-27",
+			kind: "people"
+		},
+		{
+			name: "C. P. Cavafy",
+			about: "poet",
+			born: 1863,
+			when: "04-29",
+			kind: "people"
+		},
+		{
+			name: "Yiannis Ritsos",
+			about: "poet",
+			born: 1909,
+			when: "05-01",
+			kind: "people"
+		},
+		{
+			name: "Markos Vamvakaris",
+			about: "rebetiko musician",
+			born: 1905,
+			when: "05-10",
+			kind: "people"
+		},
+		{
+			name: "Iannis Xenakis",
+			about: "composer",
+			born: 1922,
+			when: "05-29",
+			kind: "people"
+		},
+		{
+			name: "Kiki Dimoula",
+			about: "poet",
+			born: 1931,
+			when: "06-06",
+			kind: "people"
+		},
+		{
+			name: "Stratis Myrivilis",
+			about: "novelist",
+			born: 1890,
+			when: "06-30",
+			kind: "people"
+		},
+		{
+			name: "Mikis Theodorakis",
+			about: "composer",
+			born: 1925,
+			when: "07-29",
+			kind: "people"
+		},
+		{
+			name: "Sotiria Bellou",
+			about: "rebetiko singer",
+			born: 1921,
+			when: "08-22",
+			kind: "people"
+		},
+		{
+			name: "Andreas Embirikos",
+			about: "poet",
+			born: 1901,
+			when: "09-02",
+			kind: "people"
+		},
+		{
+			name: "Irene Papas",
+			about: "actor",
+			born: 1929,
+			when: "09-03",
+			kind: "people"
+		},
+		{
+			name: "El Greco",
+			about: "painter",
+			born: 1541,
+			when: "10-01",
+			kind: "people"
+		},
+		{
+			name: "Melina Mercouri",
+			about: "actor",
+			born: 1920,
+			when: "10-18",
+			kind: "people"
+		},
+		{
+			name: "Nikos Engonopoulos",
+			about: "painter, poet",
+			born: 1907,
+			when: "10-21",
+			kind: "people"
+		},
+		{
+			name: "Manolis Andronikos",
+			about: "archaeologist",
+			born: 1919,
+			when: "10-23",
+			kind: "people"
+		},
+		{
+			name: "Manos Hatzidakis",
+			about: "composer",
+			born: 1925,
+			when: "10-23",
+			kind: "people"
+		},
+		{
+			name: "Kostas Karyotakis",
+			about: "poet",
+			born: 1896,
+			when: "10-30",
+			kind: "people"
+		},
+		{
+			name: "Odysseas Elytis",
+			about: "poet",
+			born: 1911,
+			when: "11-02",
+			kind: "people"
+		},
+		{
+			name: "Maria Callas",
+			about: "soprano",
+			born: 1923,
+			when: "12-02",
+			kind: "people"
+		},
+		{
+			name: "Nikos Gatsos",
+			about: "poet",
+			born: 1911,
+			when: "12-08",
+			kind: "people"
+		},
+		{
+			name: "Alki Zei",
+			about: "novelist",
+			born: 1923,
+			when: "12-15",
+			kind: "people"
+		}
+	]
+};
+
+// src/core/calendars/hungarian.ts
+const HUNGARIAN = {
+	id: "hungarian",
+	label: "Hungarian",
+	about: "Birthdays of Hungarian poets, composers, photographers and film makers: Bartók Béla, Szabó Magda, Petőfi Sándor. And the days of culture and poetry.",
+	searchWord: "Hungary",
+	dates: [
+		{
+			name: "A magyar kultúra napja",
+			about: "day of Hungarian culture",
+			when: "01-22",
+			kind: "culture"
+		},
+		{
+			name: "A magyar költészet napja",
+			about: "poetry day",
+			when: "04-11",
+			kind: "culture"
+		},
+		{
+			name: "Petőfi Sándor",
+			about: "poet",
+			born: 1823,
+			when: "01-01",
+			kind: "people"
+		},
+		{
+			name: "Nemes Nagy Ágnes",
+			about: "poet",
+			born: 1922,
+			when: "01-03",
+			kind: "people"
+		},
+		{
+			name: "Molnár Ferenc",
+			about: "playwright",
+			born: 1878,
+			when: "01-12",
+			kind: "people"
+		},
+		{
+			name: "Mikszáth Kálmán",
+			about: "novelist",
+			born: 1847,
+			when: "01-16",
+			kind: "people"
+		},
+		{
+			name: "Madách Imre",
+			about: "playwright",
+			born: 1823,
+			when: "01-20",
+			kind: "people"
+		},
+		{
+			name: "Jókai Mór",
+			about: "novelist",
+			born: 1825,
+			when: "02-18",
+			kind: "people"
+		},
+		{
+			name: "Munkácsy Mihály",
+			about: "painter",
+			born: 1844,
+			when: "02-20",
+			kind: "people"
+		},
+		{
+			name: "Arany János",
+			about: "poet",
+			born: 1817,
+			when: "03-02",
+			kind: "people"
+		},
+		{
+			name: "Bartók Béla",
+			about: "composer",
+			born: 1881,
+			when: "03-25",
+			kind: "people"
+		},
+		{
+			name: "Kosztolányi Dezső",
+			about: "poet, novelist",
+			born: 1885,
+			when: "03-29",
+			kind: "people"
+		},
+		{
+			name: "Örkény István",
+			about: "writer",
+			born: 1912,
+			when: "04-05",
+			kind: "people"
+		},
+		{
+			name: "Victor Vasarely",
+			about: "painter",
+			born: 1906,
+			when: "04-09",
+			kind: "people"
+		},
+		{
+			name: "József Attila",
+			about: "poet",
+			born: 1905,
+			when: "04-11",
+			kind: "people"
+		},
+		{
+			name: "Márai Sándor",
+			about: "novelist",
+			born: 1900,
+			when: "04-11",
+			kind: "people"
+		},
+		{
+			name: "Esterházy Péter",
+			about: "novelist",
+			born: 1950,
+			when: "04-14",
+			kind: "people"
+		},
+		{
+			name: "Radnóti Miklós",
+			about: "poet",
+			born: 1909,
+			when: "05-05",
+			kind: "people"
+		},
+		{
+			name: "Heller Ágnes",
+			about: "philosopher",
+			born: 1929,
+			when: "05-12",
+			kind: "people"
+		},
+		{
+			name: "Breuer Marcell",
+			about: "architect, designer",
+			born: 1902,
+			when: "05-21",
+			kind: "people"
+		},
+		{
+			name: "Ligeti György",
+			about: "composer",
+			born: 1923,
+			when: "05-28",
+			kind: "people"
+		},
+		{
+			name: "Weöres Sándor",
+			about: "poet",
+			born: 1913,
+			when: "06-22",
+			kind: "people"
+		},
+		{
+			name: "André Kertész",
+			about: "photographer",
+			born: 1894,
+			when: "07-02",
+			kind: "people"
+		},
+		{
+			name: "Csontváry Kosztka Tivadar",
+			about: "painter",
+			born: 1853,
+			when: "07-05",
+			kind: "people"
+		},
+		{
+			name: "Moholy-Nagy László",
+			about: "artist, Bauhaus",
+			born: 1895,
+			when: "07-20",
+			kind: "people"
+		},
+		{
+			name: "Tarr Béla",
+			about: "film director",
+			born: 1955,
+			when: "07-21",
+			kind: "people"
+		},
+		{
+			name: "Kölcsey Ferenc",
+			about: "poet, the anthem",
+			born: 1790,
+			when: "08-08",
+			kind: "people"
+		},
+		{
+			name: "Brassaï",
+			about: "photographer",
+			born: 1899,
+			when: "09-09",
+			kind: "people"
+		},
+		{
+			name: "Jancsó Miklós",
+			about: "film director",
+			born: 1921,
+			when: "09-27",
+			kind: "people"
+		},
+		{
+			name: "Szabó Magda",
+			about: "novelist",
+			born: 1917,
+			when: "10-05",
+			kind: "people"
+		},
+		{
+			name: "Liszt Ferenc",
+			about: "composer",
+			born: 1811,
+			when: "10-22",
+			kind: "people"
+		},
+		{
+			name: "Robert Capa",
+			about: "photographer",
+			born: 1913,
+			when: "10-22",
+			kind: "people"
+		},
+		{
+			name: "Kertész Imre",
+			about: "novelist",
+			born: 1929,
+			when: "11-09",
+			kind: "people"
+		},
+		{
+			name: "Ady Endre",
+			about: "poet",
+			born: 1877,
+			when: "11-22",
+			kind: "people"
+		},
+		{
+			name: "Babits Mihály",
+			about: "poet",
+			born: 1883,
+			when: "11-26",
+			kind: "people"
+		},
+		{
+			name: "Pilinszky János",
+			about: "poet",
+			born: 1921,
+			when: "11-27",
+			kind: "people"
+		},
+		{
+			name: "Kodály Zoltán",
+			about: "composer",
+			born: 1882,
+			when: "12-16",
+			kind: "people"
+		}
+	]
+};
+
+// src/core/calendars/indian.ts
+const INDIAN = {
+	id: "indian",
+	label: "Indian",
+	about: "Birthdays of Indian writers, musicians, painters and film makers: Rabindranath Tagore, Satyajit Ray, Amrita Sher-Gil.",
+	searchWord: "India",
+	dates: [
+		{
+			name: "Mahasweta Devi",
+			about: "writer",
+			born: 1926,
+			when: "01-14",
+			kind: "people"
+		},
+		{
+			name: "Vaikom Muhammad Basheer",
+			about: "novelist",
+			born: 1908,
+			when: "01-21",
+			kind: "people"
+		},
+		{
+			name: "Amrita Sher-Gil",
+			about: "painter",
+			born: 1913,
+			when: "01-30",
+			kind: "people"
+		},
+		{
+			name: "Sarojini Naidu",
+			about: "poet",
+			born: 1879,
+			when: "02-13",
+			kind: "people"
+		},
+		{
+			name: "S. H. Raza",
+			about: "painter",
+			born: 1922,
+			when: "02-22",
+			kind: "people"
+		},
+		{
+			name: "Zakir Hussain",
+			about: "tabla player",
+			born: 1951,
+			when: "03-09",
+			kind: "people"
+		},
+		{
+			name: "A. K. Ramanujan",
+			about: "poet, translator",
+			born: 1929,
+			when: "03-16",
+			kind: "people"
+		},
+		{
+			name: "Bismillah Khan",
+			about: "shehnai player",
+			born: 1916,
+			when: "03-21",
+			kind: "people"
+		},
+		{
+			name: "Mahadevi Varma",
+			about: "poet",
+			born: 1907,
+			when: "03-26",
+			kind: "people"
+		},
+		{
+			name: "Kamala Das",
+			about: "poet",
+			born: 1934,
+			when: "03-31",
+			kind: "people"
+		},
+		{
+			name: "Ravi Shankar",
+			about: "sitar player",
+			born: 1920,
+			when: "04-07",
+			kind: "people"
+		},
+		{
+			name: "Jamini Roy",
+			about: "painter",
+			born: 1887,
+			when: "04-11",
+			kind: "people"
+		},
+		{
+			name: "Raja Ravi Varma",
+			about: "painter",
+			born: 1848,
+			when: "04-29",
+			kind: "people"
+		},
+		{
+			name: "Satyajit Ray",
+			about: "film director",
+			born: 1921,
+			when: "05-02",
+			kind: "people"
+		},
+		{
+			name: "Rabindranath Tagore",
+			about: "poet, philosopher",
+			born: 1861,
+			when: "05-07",
+			kind: "people"
+		},
+		{
+			name: "Saadat Hasan Manto",
+			about: "writer",
+			born: 1912,
+			when: "05-11",
+			kind: "people"
+		},
+		{
+			name: "Girish Karnad",
+			about: "playwright",
+			born: 1938,
+			when: "05-19",
+			kind: "people"
+		},
+		{
+			name: "Bankim Chandra Chattopadhyay",
+			about: "novelist",
+			born: 1838,
+			when: "06-26",
+			kind: "people"
+		},
+		{
+			name: "Guru Dutt",
+			about: "film director",
+			born: 1925,
+			when: "07-09",
+			kind: "people"
+		},
+		{
+			name: "Premchand",
+			about: "novelist",
+			born: 1880,
+			when: "07-31",
+			kind: "people"
+		},
+		{
+			name: "Kishore Kumar",
+			about: "singer",
+			born: 1929,
+			when: "08-04",
+			kind: "people"
+		},
+		{
+			name: "B. V. Doshi",
+			about: "architect",
+			born: 1927,
+			when: "08-26",
+			kind: "people"
+		},
+		{
+			name: "Amrita Pritam",
+			about: "poet, novelist",
+			born: 1919,
+			when: "08-31",
+			kind: "people"
+		},
+		{
+			name: "Habib Tanvir",
+			about: "playwright",
+			born: 1923,
+			when: "09-01",
+			kind: "people"
+		},
+		{
+			name: "Sarvepalli Radhakrishnan",
+			about: "philosopher",
+			born: 1888,
+			when: "09-05",
+			kind: "people"
+		},
+		{
+			name: "Sarat Chandra Chattopadhyay",
+			about: "novelist",
+			born: 1876,
+			when: "09-15",
+			kind: "people"
+		},
+		{
+			name: "M. S. Subbulakshmi",
+			about: "singer",
+			born: 1916,
+			when: "09-16",
+			kind: "people"
+		},
+		{
+			name: "M. F. Husain",
+			about: "painter",
+			born: 1915,
+			when: "09-17",
+			kind: "people"
+		},
+		{
+			name: "Lata Mangeshkar",
+			about: "singer",
+			born: 1929,
+			when: "09-28",
+			kind: "people"
+		},
+		{
+			name: "R. K. Narayan",
+			about: "novelist",
+			born: 1906,
+			when: "10-10",
+			kind: "people"
+		},
+		{
+			name: "Ritwik Ghatak",
+			about: "film director",
+			born: 1925,
+			when: "11-04",
+			kind: "people"
+		},
+		{
+			name: "Harivansh Rai Bachchan",
+			about: "poet",
+			born: 1907,
+			when: "11-27",
+			kind: "people"
+		},
+		{
+			name: "Nandalal Bose",
+			about: "painter",
+			born: 1882,
+			when: "12-03",
+			kind: "people"
+		},
+		{
+			name: "Subramania Bharati",
+			about: "poet",
+			born: 1882,
+			when: "12-11",
+			kind: "people"
+		},
+		{
+			name: "Srinivasa Ramanujan",
+			about: "mathematician",
+			born: 1887,
+			when: "12-22",
+			kind: "people"
+		},
+		{
+			name: "Mirza Ghalib",
+			about: "poet",
+			born: 1797,
+			when: "12-27",
+			kind: "people"
+		},
+		{
+			name: "Kuvempu",
+			about: "poet, novelist",
+			born: 1904,
+			when: "12-29",
+			kind: "people"
+		}
+	]
+};
+
+// src/core/calendars/irish.ts
+const IRISH = {
+	id: "irish",
+	label: "Irish",
+	about: "Birthdays of Irish writers, painters and musicians: James Joyce, Oscar Wilde, Sinéad O'Connor. And Bloomsday.",
+	searchWord: "Ireland",
+	dates: [
+		{
+			name: "Bloomsday",
+			about: "the day of Joyce's Ulysses",
+			when: "06-16",
+			kind: "culture"
+		},
+		{
+			name: "Maria Edgeworth",
+			about: "novelist",
+			born: 1768,
+			when: "01-01",
+			kind: "people"
+		},
+		{
+			name: "Brian Friel",
+			about: "playwright",
+			born: 1929,
+			when: "01-09",
+			kind: "people"
+		},
+		{
+			name: "James Joyce",
+			about: "novelist",
+			born: 1882,
+			when: "02-02",
+			kind: "people"
+		},
+		{
+			name: "Brendan Behan",
+			about: "playwright",
+			born: 1923,
+			when: "02-09",
+			kind: "people"
+		},
+		{
+			name: "George Berkeley",
+			about: "philosopher",
+			born: 1685,
+			when: "03-12",
+			kind: "people"
+		},
+		{
+			name: "Lady Gregory",
+			about: "playwright",
+			born: 1852,
+			when: "03-15",
+			kind: "people"
+		},
+		{
+			name: "Harry Clarke",
+			about: "stained glass artist",
+			born: 1889,
+			when: "03-17",
+			kind: "people"
+		},
+		{
+			name: "Peig Sayers",
+			about: "storyteller",
+			born: 1873,
+			when: "03-29",
+			kind: "people"
+		},
+		{
+			name: "Samuel Beckett",
+			about: "playwright",
+			born: 1906,
+			when: "04-13",
+			kind: "people"
+		},
+		{
+			name: "Seamus Heaney",
+			about: "poet",
+			born: 1939,
+			when: "04-13",
+			kind: "people"
+		},
+		{
+			name: "J. M. Synge",
+			about: "playwright",
+			born: 1871,
+			when: "04-16",
+			kind: "people"
+		},
+		{
+			name: "Mainie Jellett",
+			about: "painter",
+			born: 1897,
+			when: "04-29",
+			kind: "people"
+		},
+		{
+			name: "William Trevor",
+			about: "writer",
+			born: 1928,
+			when: "05-24",
+			kind: "people"
+		},
+		{
+			name: "Maeve Binchy",
+			about: "novelist",
+			born: 1939,
+			when: "05-28",
+			kind: "people"
+		},
+		{
+			name: "Elizabeth Bowen",
+			about: "novelist",
+			born: 1899,
+			when: "06-07",
+			kind: "people"
+		},
+		{
+			name: "W. B. Yeats",
+			about: "poet",
+			born: 1865,
+			when: "06-13",
+			kind: "people"
+		},
+		{
+			name: "Iris Murdoch",
+			about: "novelist, philosopher",
+			born: 1919,
+			when: "07-15",
+			kind: "people"
+		},
+		{
+			name: "John Field",
+			about: "composer",
+			born: 1782,
+			when: "07-26",
+			kind: "people"
+		},
+		{
+			name: "Eileen Gray",
+			about: "designer, architect",
+			born: 1878,
+			when: "08-09",
+			kind: "people"
+		},
+		{
+			name: "Maureen O'Hara",
+			about: "actor",
+			born: 1920,
+			when: "08-17",
+			kind: "people"
+		},
+		{
+			name: "Jack B. Yeats",
+			about: "painter",
+			born: 1871,
+			when: "08-29",
+			kind: "people"
+		},
+		{
+			name: "Dolores O'Riordan",
+			about: "singer",
+			born: 1971,
+			when: "09-06",
+			kind: "people"
+		},
+		{
+			name: "Louis MacNeice",
+			about: "poet",
+			born: 1907,
+			when: "09-12",
+			kind: "people"
+		},
+		{
+			name: "Eavan Boland",
+			about: "poet",
+			born: 1944,
+			when: "09-24",
+			kind: "people"
+		},
+		{
+			name: "Flann O'Brien",
+			about: "novelist",
+			born: 1911,
+			when: "10-05",
+			kind: "people"
+		},
+		{
+			name: "Oscar Wilde",
+			about: "writer",
+			born: 1854,
+			when: "10-16",
+			kind: "people"
+		},
+		{
+			name: "Patrick Kavanagh",
+			about: "poet",
+			born: 1904,
+			when: "10-21",
+			kind: "people"
+		},
+		{
+			name: "Francis Bacon",
+			about: "painter",
+			born: 1909,
+			when: "10-28",
+			kind: "people"
+		},
+		{
+			name: "Bram Stoker",
+			about: "novelist",
+			born: 1847,
+			when: "11-08",
+			kind: "people"
+		},
+		{
+			name: "Oliver Goldsmith",
+			about: "writer",
+			born: 1728,
+			when: "11-10",
+			kind: "people"
+		},
+		{
+			name: "John McGahern",
+			about: "novelist",
+			born: 1934,
+			when: "11-12",
+			kind: "people"
+		},
+		{
+			name: "Luke Kelly",
+			about: "singer",
+			born: 1940,
+			when: "11-17",
+			kind: "people"
+		},
+		{
+			name: "Laurence Sterne",
+			about: "novelist",
+			born: 1713,
+			when: "11-24",
+			kind: "people"
+		},
+		{
+			name: "C. S. Lewis",
+			about: "writer",
+			born: 1898,
+			when: "11-29",
+			kind: "people"
+		},
+		{
+			name: "Jonathan Swift",
+			about: "writer",
+			born: 1667,
+			when: "11-30",
+			kind: "people"
+		},
+		{
+			name: "Sinéad O'Connor",
+			about: "singer",
+			born: 1966,
+			when: "12-08",
+			kind: "people"
+		},
+		{
+			name: "Edna O'Brien",
+			about: "novelist",
+			born: 1930,
+			when: "12-15",
+			kind: "people"
+		},
+		{
+			name: "Shane MacGowan",
+			about: "singer",
+			born: 1957,
+			when: "12-25",
+			kind: "people"
+		}
+	]
+};
+
+// src/core/calendars/italian.ts
+const ITALIAN = {
+	id: "italian",
+	label: "Italian",
+	about: "Birthdays of Italian writers, painters, composers and film makers: Leonardo da Vinci, Natalia Ginzburg, Federico Fellini. And Dante's day.",
+	searchWord: "Italy",
+	dates: [
+		{
+			name: "Dantedì",
+			about: "Dante's day",
+			when: "03-25",
+			kind: "people"
+		},
+		{
+			name: "Sergio Leone",
+			about: "film director",
+			born: 1929,
+			when: "01-03",
+			kind: "people"
+		},
+		{
+			name: "Umberto Eco",
+			about: "writer, philosopher",
+			born: 1932,
+			when: "01-05",
+			kind: "people"
+		},
+		{
+			name: "Federico Fellini",
+			about: "film director",
+			born: 1920,
+			when: "01-20",
+			kind: "people"
+		},
+		{
+			name: "Ugo Foscolo",
+			about: "poet",
+			born: 1778,
+			when: "02-06",
+			kind: "people"
+		},
+		{
+			name: "Galileo Galilei",
+			about: "astronomer",
+			born: 1564,
+			when: "02-15",
+			kind: "people"
+		},
+		{
+			name: "Gioachino Rossini",
+			about: "composer",
+			born: 1792,
+			when: "02-29",
+			kind: "people"
+		},
+		{
+			name: "Antonio Vivaldi",
+			about: "composer",
+			born: 1678,
+			when: "03-04",
+			kind: "people"
+		},
+		{
+			name: "Pier Paolo Pasolini",
+			about: "writer, film director",
+			born: 1922,
+			when: "03-05",
+			kind: "people"
+		},
+		{
+			name: "Carla Lonzi",
+			about: "art critic",
+			born: 1931,
+			when: "03-06",
+			kind: "people"
+		},
+		{
+			name: "Michelangelo",
+			about: "sculptor, painter",
+			born: 1475,
+			when: "03-06",
+			kind: "people"
+		},
+		{
+			name: "Alessandro Manzoni",
+			about: "novelist",
+			born: 1785,
+			when: "03-07",
+			kind: "people"
+		},
+		{
+			name: "Anna Magnani",
+			about: "actor",
+			born: 1908,
+			when: "03-07",
+			kind: "people"
+		},
+		{
+			name: "Torquato Tasso",
+			about: "poet",
+			born: 1544,
+			when: "03-11",
+			kind: "people"
+		},
+		{
+			name: "Alda Merini",
+			about: "poet",
+			born: 1931,
+			when: "03-21",
+			kind: "people"
+		},
+		{
+			name: "Raffaello",
+			about: "painter, known as Raphael",
+			born: 1483,
+			when: "04-06",
+			kind: "people"
+		},
+		{
+			name: "Leonardo da Vinci",
+			about: "painter, inventor",
+			born: 1452,
+			when: "04-15",
+			kind: "people"
+		},
+		{
+			name: "Claudio Monteverdi",
+			about: "composer",
+			born: 1567,
+			when: "05-15",
+			kind: "people"
+		},
+		{
+			name: "Giambattista Vico",
+			about: "philosopher",
+			born: 1668,
+			when: "06-23",
+			kind: "people"
+		},
+		{
+			name: "Giacomo Leopardi",
+			about: "poet",
+			born: 1798,
+			when: "06-29",
+			kind: "people"
+		},
+		{
+			name: "Artemisia Gentileschi",
+			about: "painter",
+			born: 1593,
+			when: "07-08",
+			kind: "people"
+		},
+		{
+			name: "Amedeo Modigliani",
+			about: "painter",
+			born: 1884,
+			when: "07-12",
+			kind: "people"
+		},
+		{
+			name: "Natalia Ginzburg",
+			about: "writer",
+			born: 1916,
+			when: "07-14",
+			kind: "people"
+		},
+		{
+			name: "Francesco Petrarca",
+			about: "poet, known as Petrarch",
+			born: 1304,
+			when: "07-20",
+			kind: "people"
+		},
+		{
+			name: "Giorgio Morandi",
+			about: "painter",
+			born: 1890,
+			when: "07-20",
+			kind: "people"
+		},
+		{
+			name: "Primo Levi",
+			about: "writer",
+			born: 1919,
+			when: "07-31",
+			kind: "people"
+		},
+		{
+			name: "Elsa Morante",
+			about: "novelist",
+			born: 1912,
+			when: "08-18",
+			kind: "people"
+		},
+		{
+			name: "Ludovico Ariosto",
+			about: "poet",
+			born: 1474,
+			when: "09-08",
+			kind: "people"
+		},
+		{
+			name: "Cesare Pavese",
+			about: "writer",
+			born: 1908,
+			when: "09-09",
+			kind: "people"
+		},
+		{
+			name: "Grazia Deledda",
+			about: "novelist",
+			born: 1871,
+			when: "09-27",
+			kind: "people"
+		},
+		{
+			name: "Caravaggio",
+			about: "painter",
+			born: 1571,
+			when: "09-29",
+			kind: "people"
+		},
+		{
+			name: "Michelangelo Antonioni",
+			about: "film director",
+			born: 1912,
+			when: "09-29",
+			kind: "people"
+		},
+		{
+			name: "Giuseppe Verdi",
+			about: "composer",
+			born: 1813,
+			when: "10-10",
+			kind: "people"
+		},
+		{
+			name: "Eugenio Montale",
+			about: "poet",
+			born: 1896,
+			when: "10-12",
+			kind: "people"
+		},
+		{
+			name: "Luciano Pavarotti",
+			about: "tenor",
+			born: 1935,
+			when: "10-12",
+			kind: "people"
+		},
+		{
+			name: "Italo Calvino",
+			about: "writer",
+			born: 1923,
+			when: "10-15",
+			kind: "people"
+		},
+		{
+			name: "Gianni Rodari",
+			about: "children's writer",
+			born: 1920,
+			when: "10-23",
+			kind: "people"
+		},
+		{
+			name: "Ennio Morricone",
+			about: "composer",
+			born: 1928,
+			when: "11-10",
+			kind: "people"
+		},
+		{
+			name: "Andrea Palladio",
+			about: "architect",
+			born: 1508,
+			when: "11-30",
+			kind: "people"
+		},
+		{
+			name: "Gae Aulenti",
+			about: "architect",
+			born: 1927,
+			when: "12-04",
+			kind: "people"
+		},
+		{
+			name: "Gian Lorenzo Bernini",
+			about: "sculptor, architect",
+			born: 1598,
+			when: "12-07",
+			kind: "people"
+		},
+		{
+			name: "Italo Svevo",
+			about: "novelist",
+			born: 1861,
+			when: "12-19",
+			kind: "people"
+		},
+		{
+			name: "Giacomo Puccini",
+			about: "composer",
+			born: 1858,
+			when: "12-22",
+			kind: "people"
+		}
+	]
+};
+
+// src/core/calendars/japanese.ts
+const JAPANESE = {
+	id: "japanese",
+	label: "Japanese",
+	about: "Birthdays of Japanese writers, film makers, artists and manga artists: Natsume Sōseki, Akira Kurosawa, Hokusai. And Culture Day and Tanabata.",
+	searchWord: "Japan",
+	dates: [
+		{
+			name: "Tanabata",
+			about: "star festival",
+			when: "07-07",
+			kind: "tradition"
+		},
+		{
+			name: "Bunka no Hi",
+			about: "Culture Day",
+			when: "11-03",
+			kind: "culture",
+			search: "Bunka no Hi Culture Day"
+		},
+		{
+			name: "Ryuichi Sakamoto",
+			about: "composer",
+			born: 1952,
+			when: "01-17",
+			kind: "people"
+		},
+		{
+			name: "Machiko Hasegawa",
+			about: "manga artist",
+			born: 1920,
+			when: "01-30",
+			kind: "people"
+		},
+		{
+			name: "Kenzaburō Ōe",
+			about: "novelist",
+			born: 1935,
+			when: "01-31",
+			kind: "people"
+		},
+		{
+			name: "Natsume Sōseki",
+			about: "novelist",
+			born: 1867,
+			when: "02-09",
+			kind: "people"
+		},
+		{
+			name: "Okakura Kakuzō",
+			about: "writer, The Book of Tea",
+			born: 1863,
+			when: "02-14",
+			kind: "people"
+		},
+		{
+			name: "Mori Ōgai",
+			about: "writer",
+			born: 1862,
+			when: "02-17",
+			kind: "people"
+		},
+		{
+			name: "Tarō Okamoto",
+			about: "artist",
+			born: 1911,
+			when: "02-26",
+			kind: "people"
+		},
+		{
+			name: "Ryūnosuke Akutagawa",
+			about: "writer",
+			born: 1892,
+			when: "03-01",
+			kind: "people"
+		},
+		{
+			name: "Kōbō Abe",
+			about: "novelist",
+			born: 1924,
+			when: "03-07",
+			kind: "people"
+		},
+		{
+			name: "Akira Kurosawa",
+			about: "film director",
+			born: 1910,
+			when: "03-23",
+			kind: "people"
+		},
+		{
+			name: "Shūsaku Endō",
+			about: "novelist",
+			born: 1923,
+			when: "03-27",
+			kind: "people"
+		},
+		{
+			name: "Toshiro Mifune",
+			about: "actor",
+			born: 1920,
+			when: "04-01",
+			kind: "people"
+		},
+		{
+			name: "Akira Toriyama",
+			about: "manga artist",
+			born: 1955,
+			when: "04-05",
+			kind: "people"
+		},
+		{
+			name: "Misuzu Kaneko",
+			about: "poet",
+			born: 1903,
+			when: "04-11",
+			kind: "people"
+		},
+		{
+			name: "Issey Miyake",
+			about: "fashion designer",
+			born: 1938,
+			when: "04-22",
+			kind: "people"
+		},
+		{
+			name: "Ichiyō Higuchi",
+			about: "writer",
+			born: 1872,
+			when: "05-02",
+			kind: "people"
+		},
+		{
+			name: "Kenji Mizoguchi",
+			about: "film director",
+			born: 1898,
+			when: "05-16",
+			kind: "people"
+		},
+		{
+			name: "Yasunari Kawabata",
+			about: "novelist",
+			born: 1899,
+			when: "06-11",
+			kind: "people"
+		},
+		{
+			name: "Kobayashi Issa",
+			about: "haiku poet",
+			born: 1763,
+			when: "06-15",
+			kind: "people"
+		},
+		{
+			name: "Setsuko Hara",
+			about: "actor",
+			born: 1920,
+			when: "06-17",
+			kind: "people"
+		},
+		{
+			name: "Osamu Dazai",
+			about: "novelist",
+			born: 1909,
+			when: "06-19",
+			kind: "people"
+		},
+		{
+			name: "Motoori Norinaga",
+			about: "scholar",
+			born: 1730,
+			when: "06-21",
+			kind: "people"
+		},
+		{
+			name: "Arata Isozaki",
+			about: "architect",
+			born: 1931,
+			when: "07-23",
+			kind: "people"
+		},
+		{
+			name: "Jun'ichirō Tanizaki",
+			about: "novelist",
+			born: 1886,
+			when: "07-24",
+			kind: "people"
+		},
+		{
+			name: "Rentarō Taki",
+			about: "composer",
+			born: 1879,
+			when: "08-24",
+			kind: "people"
+		},
+		{
+			name: "Kenji Miyazawa",
+			about: "poet, writer",
+			born: 1896,
+			when: "08-27",
+			kind: "people"
+		},
+		{
+			name: "Kenzō Tange",
+			about: "architect",
+			born: 1913,
+			when: "09-04",
+			kind: "people"
+		},
+		{
+			name: "Fumiko Enchi",
+			about: "novelist",
+			born: 1905,
+			when: "10-02",
+			kind: "people"
+		},
+		{
+			name: "Toru Takemitsu",
+			about: "composer",
+			born: 1930,
+			when: "10-08",
+			kind: "people"
+		},
+		{
+			name: "Satoshi Kon",
+			about: "film director",
+			born: 1963,
+			when: "10-12",
+			kind: "people"
+		},
+		{
+			name: "Masaoka Shiki",
+			about: "haiku poet",
+			born: 1867,
+			when: "10-14",
+			kind: "people"
+		},
+		{
+			name: "D. T. Suzuki",
+			about: "philosopher",
+			born: 1870,
+			when: "10-18",
+			kind: "people"
+		},
+		{
+			name: "Isao Takahata",
+			about: "film director",
+			born: 1935,
+			when: "10-29",
+			kind: "people"
+		},
+		{
+			name: "Hokusai",
+			about: "painter, printmaker",
+			born: 1760,
+			when: "10-31",
+			kind: "people"
+		},
+		{
+			name: "Osamu Tezuka",
+			about: "manga artist",
+			born: 1928,
+			when: "11-03",
+			kind: "people"
+		},
+		{
+			name: "Kyōka Izumi",
+			about: "writer",
+			born: 1873,
+			when: "11-04",
+			kind: "people"
+		},
+		{
+			name: "Isamu Noguchi",
+			about: "sculptor",
+			born: 1904,
+			when: "11-17",
+			kind: "people"
+		},
+		{
+			name: "Akiko Yosano",
+			about: "poet",
+			born: 1878,
+			when: "12-07",
+			kind: "people"
+		},
+		{
+			name: "Yasujirō Ozu",
+			about: "film director",
+			born: 1903,
+			when: "12-12",
+			kind: "people"
+		},
+		{
+			name: "Shuntarō Tanikawa",
+			about: "poet",
+			born: 1931,
+			when: "12-15",
+			kind: "people"
+		},
+		{
+			name: "Fumiko Hayashi",
+			about: "novelist",
+			born: 1903,
+			when: "12-31",
+			kind: "people"
+		}
+	]
+};
+
+// src/core/calendars/korean.ts
+const KOREAN = {
+	id: "korean",
+	label: "Korean",
+	about: "Birthdays of Korean poets, novelists, painters and film makers: Yun Dong-ju, Park Kyung-ni, Nam June Paik. And Hangeul Day.",
+	searchWord: "Korea",
+	dates: [
+		{
+			name: "Hangeul Day",
+			about: "the Korean alphabet",
+			when: "10-09",
+			kind: "culture"
+		},
+		{
+			name: "Kim Kwang-seok",
+			about: "singer",
+			born: 1964,
+			when: "01-22",
+			kind: "people"
+		},
+		{
+			name: "Cheon Sang-byeong",
+			about: "poet",
+			born: 1930,
+			when: "01-29",
+			kind: "people"
+		},
+		{
+			name: "Park Soo-keun",
+			about: "painter",
+			born: 1914,
+			when: "02-21",
+			kind: "people"
+		},
+		{
+			name: "Ki Hyung-do",
+			about: "poet",
+			born: 1960,
+			when: "03-13",
+			kind: "people"
+		},
+		{
+			name: "Hwang Sun-won",
+			about: "writer",
+			born: 1915,
+			when: "03-26",
+			kind: "people"
+		},
+		{
+			name: "Kim Whanki",
+			about: "painter",
+			born: 1913,
+			when: "04-03",
+			kind: "people"
+		},
+		{
+			name: "Shin Kyeong-nim",
+			about: "poet",
+			born: 1936,
+			when: "04-06",
+			kind: "people"
+		},
+		{
+			name: "Lee Jung-seob",
+			about: "painter",
+			born: 1916,
+			when: "04-10",
+			kind: "people"
+		},
+		{
+			name: "Kim Jeong-hui",
+			about: "calligrapher",
+			born: 1786,
+			when: "06-03",
+			kind: "people"
+		},
+		{
+			name: "Jeong Ji-yong",
+			about: "poet",
+			born: 1902,
+			when: "06-20",
+			kind: "people"
+		},
+		{
+			name: "Baek Seok",
+			about: "poet",
+			born: 1912,
+			when: "07-01",
+			kind: "people"
+		},
+		{
+			name: "Nam June Paik",
+			about: "video artist",
+			born: 1932,
+			when: "07-20",
+			kind: "people"
+		},
+		{
+			name: "Jeong Yak-yong",
+			about: "philosopher",
+			born: 1762,
+			when: "08-05",
+			kind: "people"
+		},
+		{
+			name: "Yi Cheong-jun",
+			about: "novelist",
+			born: 1939,
+			when: "08-09",
+			kind: "people"
+		},
+		{
+			name: "Shin Dong-yup",
+			about: "poet",
+			born: 1930,
+			when: "08-18",
+			kind: "people"
+		},
+		{
+			name: "Cho Se-hui",
+			about: "novelist",
+			born: 1942,
+			when: "08-20",
+			kind: "people"
+		},
+		{
+			name: "Han Yong-un",
+			about: "poet",
+			born: 1879,
+			when: "08-29",
+			kind: "people"
+		},
+		{
+			name: "Kim Sowol",
+			about: "poet",
+			born: 1902,
+			when: "09-07",
+			kind: "people"
+		},
+		{
+			name: "Yi Sang",
+			about: "poet",
+			born: 1910,
+			when: "09-23",
+			kind: "people"
+		},
+		{
+			name: "Kim Ki-young",
+			about: "film director",
+			born: 1919,
+			when: "10-10",
+			kind: "people"
+		},
+		{
+			name: "Park Wan-suh",
+			about: "novelist",
+			born: 1931,
+			when: "10-20",
+			kind: "people"
+		},
+		{
+			name: "Chun Kyung-ja",
+			about: "painter",
+			born: 1924,
+			when: "11-11",
+			kind: "people"
+		},
+		{
+			name: "Chang Ucchin",
+			about: "painter",
+			born: 1917,
+			when: "11-26",
+			kind: "people"
+		},
+		{
+			name: "Kim Su-young",
+			about: "poet",
+			born: 1921,
+			when: "11-27",
+			kind: "people"
+		},
+		{
+			name: "Park Kyung-ni",
+			about: "novelist",
+			born: 1926,
+			when: "12-02",
+			kind: "people"
+		},
+		{
+			name: "Shin Saimdang",
+			about: "painter, poet",
+			born: 1504,
+			when: "12-05",
+			kind: "people"
+		},
+		{
+			name: "Kim Tschang-yeul",
+			about: "painter of water drops",
+			born: 1929,
+			when: "12-24",
+			kind: "people"
+		},
+		{
+			name: "Yun Dong-ju",
+			about: "poet",
+			born: 1917,
+			when: "12-30",
+			kind: "people"
+		}
+	]
+};
+
+// src/core/calendars/latin-american.ts
+const LATIN_AMERICAN = {
+	id: "latinAmerican",
+	label: "Latin American",
+	about: "Birthdays of writers, painters and musicians from Mexico to Argentina: Frida Kahlo, Jorge Luis Borges, Gabriela Mistral.",
+	searchWord: "Latin America",
+	dates: [
+		{
+			name: "José María Arguedas",
+			about: "novelist, Peru",
+			born: 1911,
+			when: "01-18",
+			kind: "people"
+		},
+		{
+			name: "Rubén Darío",
+			about: "poet, Nicaragua",
+			born: 1867,
+			when: "01-18",
+			kind: "people"
+		},
+		{
+			name: "José Martí",
+			about: "poet, Cuba",
+			born: 1853,
+			when: "01-28",
+			kind: "people"
+		},
+		{
+			name: "Gabriel García Márquez",
+			about: "novelist, Colombia",
+			born: 1927,
+			when: "03-06",
+			kind: "people"
+		},
+		{
+			name: "Luis Barragán",
+			about: "architect, Mexico",
+			born: 1902,
+			when: "03-09",
+			kind: "people"
+		},
+		{
+			name: "Astor Piazzolla",
+			about: "composer, Argentina",
+			born: 1921,
+			when: "03-11",
+			kind: "people"
+		},
+		{
+			name: "César Vallejo",
+			about: "poet, Peru",
+			born: 1892,
+			when: "03-16",
+			kind: "people"
+		},
+		{
+			name: "Mario Vargas Llosa",
+			about: "novelist, Peru",
+			born: 1936,
+			when: "03-28",
+			kind: "people"
+		},
+		{
+			name: "Octavio Paz",
+			about: "poet, Mexico",
+			born: 1914,
+			when: "03-31",
+			kind: "people"
+		},
+		{
+			name: "Leonora Carrington",
+			about: "painter, Mexico",
+			born: 1917,
+			when: "04-06",
+			kind: "people"
+		},
+		{
+			name: "Gabriela Mistral",
+			about: "poet, Chile",
+			born: 1889,
+			when: "04-07",
+			kind: "people"
+		},
+		{
+			name: "Victoria Ocampo",
+			about: "writer, Argentina",
+			born: 1890,
+			when: "04-07",
+			kind: "people"
+		},
+		{
+			name: "Fernando Botero",
+			about: "painter, Colombia",
+			born: 1932,
+			when: "04-19",
+			kind: "people"
+		},
+		{
+			name: "Roberto Bolaño",
+			about: "novelist, Chile",
+			born: 1953,
+			when: "04-28",
+			kind: "people"
+		},
+		{
+			name: "Alejandra Pizarnik",
+			about: "poet, Argentina",
+			born: 1936,
+			when: "04-29",
+			kind: "people"
+		},
+		{
+			name: "Juan Rulfo",
+			about: "writer, Mexico",
+			born: 1917,
+			when: "05-16",
+			kind: "people"
+		},
+		{
+			name: "Rosario Castellanos",
+			about: "poet, novelist, Mexico",
+			born: 1925,
+			when: "05-25",
+			kind: "people"
+		},
+		{
+			name: "Augusto Roa Bastos",
+			about: "novelist, Paraguay",
+			born: 1917,
+			when: "06-13",
+			kind: "people"
+		},
+		{
+			name: "Ernesto Sabato",
+			about: "novelist, Argentina",
+			born: 1911,
+			when: "06-24",
+			kind: "people"
+		},
+		{
+			name: "Juan Carlos Onetti",
+			about: "novelist, Uruguay",
+			born: 1909,
+			when: "07-01",
+			kind: "people"
+		},
+		{
+			name: "Frida Kahlo",
+			about: "painter, Mexico",
+			born: 1907,
+			when: "07-06",
+			kind: "people"
+		},
+		{
+			name: "Oswaldo Guayasamín",
+			about: "painter, Ecuador",
+			born: 1919,
+			when: "07-06",
+			kind: "people"
+		},
+		{
+			name: "Mercedes Sosa",
+			about: "singer, Argentina",
+			born: 1935,
+			when: "07-09",
+			kind: "people"
+		},
+		{
+			name: "Pablo Neruda",
+			about: "poet, Chile",
+			born: 1904,
+			when: "07-12",
+			kind: "people"
+		},
+		{
+			name: "Quino",
+			about: "cartoonist, Mafalda, Argentina",
+			born: 1932,
+			when: "07-17",
+			kind: "people"
+		},
+		{
+			name: "Joaquín Torres-García",
+			about: "painter, Uruguay",
+			born: 1874,
+			when: "07-28",
+			kind: "people"
+		},
+		{
+			name: "Silvina Ocampo",
+			about: "writer, Argentina",
+			born: 1903,
+			when: "07-28",
+			kind: "people"
+		},
+		{
+			name: "Blanca Varela",
+			about: "poet, Peru",
+			born: 1926,
+			when: "08-10",
+			kind: "people"
+		},
+		{
+			name: "Jorge Luis Borges",
+			about: "writer, Argentina",
+			born: 1899,
+			when: "08-24",
+			kind: "people"
+		},
+		{
+			name: "Julio Cortázar",
+			about: "writer, Argentina",
+			born: 1914,
+			when: "08-26",
+			kind: "people"
+		},
+		{
+			name: "Eduardo Galeano",
+			about: "writer, Uruguay",
+			born: 1940,
+			when: "09-03",
+			kind: "people"
+		},
+		{
+			name: "Nicanor Parra",
+			about: "poet, Chile",
+			born: 1914,
+			when: "09-05",
+			kind: "people"
+		},
+		{
+			name: "Mario Benedetti",
+			about: "writer, Uruguay",
+			born: 1920,
+			when: "09-14",
+			kind: "people"
+		},
+		{
+			name: "Víctor Jara",
+			about: "singer, Chile",
+			born: 1932,
+			when: "09-28",
+			kind: "people"
+		},
+		{
+			name: "Violeta Parra",
+			about: "singer, Chile",
+			born: 1917,
+			when: "10-04",
+			kind: "people"
+		},
+		{
+			name: "Miguel Ángel Asturias",
+			about: "novelist, Guatemala",
+			born: 1899,
+			when: "10-19",
+			kind: "people"
+		},
+		{
+			name: "Celia Cruz",
+			about: "singer, Cuba",
+			born: 1925,
+			when: "10-21",
+			kind: "people"
+		},
+		{
+			name: "Delmira Agustini",
+			about: "poet, Uruguay",
+			born: 1886,
+			when: "10-24",
+			kind: "people"
+		},
+		{
+			name: "Carlos Fuentes",
+			about: "novelist, Mexico",
+			born: 1928,
+			when: "11-11",
+			kind: "people"
+		},
+		{
+			name: "Sor Juana Inés de la Cruz",
+			about: "poet, philosopher, Mexico",
+			born: 1648,
+			when: "11-12",
+			kind: "people"
+		},
+		{
+			name: "José Asunción Silva",
+			about: "poet, Colombia",
+			born: 1865,
+			when: "11-27",
+			kind: "people"
+		},
+		{
+			name: "Andrés Bello",
+			about: "poet, scholar, Venezuela",
+			born: 1781,
+			when: "11-29",
+			kind: "people"
+		},
+		{
+			name: "Diego Rivera",
+			about: "painter, Mexico",
+			born: 1886,
+			when: "12-08",
+			kind: "people"
+		},
+		{
+			name: "Wifredo Lam",
+			about: "painter, Cuba",
+			born: 1902,
+			when: "12-08",
+			kind: "people"
+		},
+		{
+			name: "Dulce María Loynaz",
+			about: "poet, Cuba",
+			born: 1902,
+			when: "12-10",
+			kind: "people"
+		},
+		{
+			name: "Elena Garro",
+			about: "writer, Mexico",
+			born: 1916,
+			when: "12-11",
+			kind: "people"
+		},
+		{
+			name: "Augusto Monterroso",
+			about: "writer, Guatemala",
+			born: 1921,
+			when: "12-21",
+			kind: "people"
+		},
+		{
+			name: "Teresa Carreño",
+			about: "pianist, Venezuela",
+			born: 1853,
+			when: "12-22",
+			kind: "people"
+		}
+	]
+};
+
+// src/core/calendars/norwegian.ts
+const NORWEGIAN = {
+	id: "norwegian",
+	label: "Norwegian",
+	about: "Birthdays of Norwegian writers, painters, composers and thinkers: Henrik Ibsen, Edvard Munch, Sigrid Undset.",
+	searchWord: "Norway",
+	dates: [
+		{
+			name: "Peter Christen Asbjørnsen",
+			about: "collector of folk tales",
+			born: 1812,
+			when: "01-15",
+			kind: "people"
+		},
+		{
+			name: "Harriet Backer",
+			about: "painter",
+			born: 1845,
+			when: "01-21",
+			kind: "people"
+		},
+		{
+			name: "Camilla Collett",
+			about: "writer",
+			born: 1813,
+			when: "01-23",
+			kind: "people"
+		},
+		{
+			name: "Arne Næss",
+			about: "philosopher",
+			born: 1912,
+			when: "01-27",
+			kind: "people"
+		},
+		{
+			name: "Ole Bull",
+			about: "violinist",
+			born: 1810,
+			when: "02-05",
+			kind: "people"
+		},
+		{
+			name: "Alexander Kielland",
+			about: "novelist",
+			born: 1849,
+			when: "02-18",
+			kind: "people"
+		},
+		{
+			name: "J. C. Dahl",
+			about: "painter",
+			born: 1788,
+			when: "02-24",
+			kind: "people"
+		},
+		{
+			name: "Henrik Ibsen",
+			about: "playwright",
+			born: 1828,
+			when: "03-20",
+			kind: "people"
+		},
+		{
+			name: "Hannah Ryggen",
+			about: "textile artist",
+			born: 1894,
+			when: "03-21",
+			kind: "people"
+		},
+		{
+			name: "Inger Hagerup",
+			about: "poet",
+			born: 1905,
+			when: "04-12",
+			kind: "people"
+		},
+		{
+			name: "Jørgen Moe",
+			about: "collector of folk tales",
+			born: 1813,
+			when: "04-22",
+			kind: "people"
+		},
+		{
+			name: "Arnulf Øverland",
+			about: "poet",
+			born: 1889,
+			when: "04-27",
+			kind: "people"
+		},
+		{
+			name: "Theodor Kittelsen",
+			about: "painter",
+			born: 1857,
+			when: "04-27",
+			kind: "people"
+		},
+		{
+			name: "Sigrid Undset",
+			about: "novelist",
+			born: 1882,
+			when: "05-20",
+			kind: "people"
+		},
+		{
+			name: "Edvard Grieg",
+			about: "composer",
+			born: 1843,
+			when: "06-15",
+			kind: "people"
+		},
+		{
+			name: "Henrik Wergeland",
+			about: "poet",
+			born: 1808,
+			when: "06-17",
+			kind: "people"
+		},
+		{
+			name: "Alf Prøysen",
+			about: "writer, singer",
+			born: 1914,
+			when: "07-23",
+			kind: "people"
+		},
+		{
+			name: "Ivar Aasen",
+			about: "linguist",
+			born: 1813,
+			when: "08-05",
+			kind: "people"
+		},
+		{
+			name: "Christian Krohg",
+			about: "painter",
+			born: 1852,
+			when: "08-13",
+			kind: "people"
+		},
+		{
+			name: "Sverre Fehn",
+			about: "architect",
+			born: 1924,
+			when: "08-14",
+			kind: "people"
+		},
+		{
+			name: "Olav H. Hauge",
+			about: "poet",
+			born: 1908,
+			when: "08-18",
+			kind: "people"
+		},
+		{
+			name: "Tarjei Vesaas",
+			about: "novelist",
+			born: 1897,
+			when: "08-20",
+			kind: "people"
+		},
+		{
+			name: "Amalie Skram",
+			about: "novelist",
+			born: 1846,
+			when: "08-22",
+			kind: "people"
+		},
+		{
+			name: "Nikolai Astrup",
+			about: "painter",
+			born: 1880,
+			when: "08-30",
+			kind: "people"
+		},
+		{
+			name: "Jens Bjørneboe",
+			about: "novelist",
+			born: 1920,
+			when: "10-09",
+			kind: "people"
+		},
+		{
+			name: "Fridtjof Nansen",
+			about: "explorer, humanitarian",
+			born: 1861,
+			when: "10-10",
+			kind: "people"
+		},
+		{
+			name: "Jonas Lie",
+			about: "novelist",
+			born: 1833,
+			when: "11-06",
+			kind: "people"
+		},
+		{
+			name: "Halldis Moren Vesaas",
+			about: "poet",
+			born: 1907,
+			when: "11-18",
+			kind: "people"
+		},
+		{
+			name: "Harald Sohlberg",
+			about: "painter",
+			born: 1869,
+			when: "11-29",
+			kind: "people"
+		},
+		{
+			name: "Agathe Backer Grøndahl",
+			about: "pianist, composer",
+			born: 1847,
+			when: "12-01",
+			kind: "people"
+		},
+		{
+			name: "Bjørnstjerne Bjørnson",
+			about: "writer",
+			born: 1832,
+			when: "12-08",
+			kind: "people"
+		},
+		{
+			name: "Edvard Munch",
+			about: "painter",
+			born: 1863,
+			when: "12-12",
+			kind: "people"
+		},
+		{
+			name: "Thorbjørn Egner",
+			about: "children's writer",
+			born: 1912,
+			when: "12-12",
+			kind: "people"
+		},
+		{
+			name: "Peter Wessel Zapffe",
+			about: "philosopher",
+			born: 1899,
+			when: "12-18",
+			kind: "people"
+		},
+		{
+			name: "Cora Sandel",
+			about: "novelist",
+			born: 1880,
+			when: "12-20",
+			kind: "people"
+		}
+	]
+};
+
 // src/core/calendars/persian.ts
 const PERSIAN = {
 	id: "persian",
 	label: "Persian",
-	about: "Persian festivals and commemoration days, in the Persian calendar: Nowruz, Yalda Night, and poets' and scientists' days.",
+	about: "Persian festivals and commemoration days, in the Persian calendar: Nowruz, Yalda Night, and poets' and scientists' days. And birthdays of writers, artists and musicians: Forugh Farrokhzad, Abbas Kiarostami, Simin Daneshvar.",
 	searchWord: "Persian",
 	dates: [
 		{
@@ -454,6 +6731,1767 @@ const PERSIAN = {
 			when: "chaharshanbe-suri",
 			kind: "tradition",
 			search: "Chaharshanbe Suri"
+		},
+		{
+			name: "Khosrow Shakibai",
+			about: "actor",
+			born: 1944,
+			when: "fa:01-07",
+			kind: "people"
+		},
+		{
+			name: "Ehsan Yarshater",
+			about: "scholar, Encyclopaedia Iranica",
+			born: 1920,
+			when: "fa:01-14",
+			kind: "people"
+		},
+		{
+			name: "Nader Ebrahimi",
+			about: "writer",
+			born: 1936,
+			when: "fa:01-14",
+			kind: "people"
+		},
+		{
+			name: "Hayedeh",
+			about: "singer",
+			born: 1942,
+			when: "fa:01-21",
+			kind: "people"
+		},
+		{
+			name: "Mohammad-Ali Keshavarz",
+			about: "actor",
+			born: 1930,
+			when: "fa:01-26",
+			kind: "people"
+		},
+		{
+			name: "Simin Daneshvar",
+			about: "novelist",
+			born: 1921,
+			when: "fa:02-08",
+			kind: "people"
+		},
+		{
+			name: "Mohammad Moin",
+			about: "scholar, dictionary",
+			born: 1918,
+			when: "fa:02-09",
+			kind: "people"
+		},
+		{
+			name: "Rahi Moayeri",
+			about: "poet",
+			born: 1909,
+			when: "fa:02-10",
+			kind: "people"
+		},
+		{
+			name: "Maryam Mirzakhani",
+			about: "mathematician",
+			born: 1977,
+			when: "fa:02-22",
+			kind: "people"
+		},
+		{
+			name: "Jalil Shahnaz",
+			about: "tar player",
+			born: 1921,
+			when: "fa:03-01",
+			kind: "people"
+		},
+		{
+			name: "Behjat Sadr",
+			about: "painter",
+			born: 1924,
+			when: "fa:03-08",
+			kind: "people"
+		},
+		{
+			name: "Ezzatollah Entezami",
+			about: "actor",
+			born: 1924,
+			when: "fa:03-31",
+			kind: "people"
+		},
+		{
+			name: "Abbas Kiarostami",
+			about: "film director",
+			born: 1940,
+			when: "fa:04-01",
+			kind: "people"
+		},
+		{
+			name: "Maziar",
+			about: "singer",
+			born: 1952,
+			when: "fa:04-01",
+			kind: "people"
+		},
+		{
+			name: "Sohrab Shahid-Saless",
+			about: "film director",
+			born: 1944,
+			when: "fa:04-07",
+			kind: "people"
+		},
+		{
+			name: "Homayoun Khorram",
+			about: "violinist",
+			born: 1930,
+			when: "fa:04-09",
+			kind: "people"
+		},
+		{
+			name: "Simin Behbahani",
+			about: "poet",
+			born: 1927,
+			when: "fa:04-28",
+			kind: "people"
+		},
+		{
+			name: "Mohammad Ghazi",
+			about: "translator",
+			born: 1913,
+			when: "fa:05-12",
+			kind: "people"
+		},
+		{
+			name: "Najaf Daryabandari",
+			about: "translator",
+			born: 1929,
+			when: "fa:06-01",
+			kind: "people"
+		},
+		{
+			name: "Iran Darroudi",
+			about: "painter",
+			born: 1936,
+			when: "fa:06-11",
+			kind: "people"
+		},
+		{
+			name: "Fereydoun Moshiri",
+			about: "poet",
+			born: 1926,
+			when: "fa:06-30",
+			kind: "people"
+		},
+		{
+			name: "Parviz Yahaghi",
+			about: "violinist",
+			born: 1935,
+			when: "fa:06-31",
+			kind: "people"
+		},
+		{
+			name: "Mohammad-Reza Shajarian",
+			about: "singer",
+			born: 1940,
+			when: "fa:07-01",
+			kind: "people"
+		},
+		{
+			name: "Manouchehr Atashi",
+			about: "poet",
+			born: 1931,
+			when: "fa:07-02",
+			kind: "people"
+		},
+		{
+			name: "Hassan Kassai",
+			about: "ney player",
+			born: 1928,
+			when: "fa:07-03",
+			kind: "people"
+		},
+		{
+			name: "Ali-Naqi Vaziri",
+			about: "composer",
+			born: 1886,
+			when: "fa:07-09",
+			kind: "people"
+		},
+		{
+			name: "Mehrdad Bahar",
+			about: "mythologist",
+			born: 1929,
+			when: "fa:07-10",
+			kind: "people"
+		},
+		{
+			name: "Fereydoun Farrokhzad",
+			about: "showman, poet",
+			born: 1938,
+			when: "fa:07-15",
+			kind: "people"
+		},
+		{
+			name: "Sohrab Sepehri",
+			about: "poet, painter",
+			born: 1928,
+			when: "fa:07-15",
+			kind: "people"
+		},
+		{
+			name: "Ebrahim Golestan",
+			about: "writer, film director",
+			born: 1922,
+			when: "fa:07-26",
+			kind: "people"
+		},
+		{
+			name: "Nima Yushij",
+			about: "poet",
+			born: 1897,
+			when: "fa:08-21",
+			kind: "people"
+		},
+		{
+			name: "Mahasti",
+			about: "singer",
+			born: 1946,
+			when: "fa:08-25",
+			kind: "people"
+		},
+		{
+			name: "Jamshid Mashayekhi",
+			about: "actor",
+			born: 1934,
+			when: "fa:09-06",
+			kind: "people"
+		},
+		{
+			name: "Dariush Mehrjui",
+			about: "film director",
+			born: 1939,
+			when: "fa:09-17",
+			kind: "people"
+		},
+		{
+			name: "Mohammad-Taqi Bahar",
+			about: "poet",
+			born: 1886,
+			when: "fa:09-18",
+			kind: "people"
+		},
+		{
+			name: "Mirzadeh Eshghi",
+			about: "poet",
+			born: 1894,
+			when: "fa:09-20",
+			kind: "people"
+		},
+		{
+			name: "Ahmad Shamlou",
+			about: "poet",
+			born: 1925,
+			when: "fa:09-21",
+			kind: "people"
+		},
+		{
+			name: "Javad Tabatabai",
+			about: "philosopher",
+			born: 1945,
+			when: "fa:09-23",
+			kind: "people"
+		},
+		{
+			name: "Bahram Beyzai",
+			about: "film director, playwright",
+			born: 1938,
+			when: "fa:10-05",
+			kind: "people"
+		},
+		{
+			name: "Forugh Farrokhzad",
+			about: "poet",
+			born: 1934,
+			when: "fa:10-08",
+			kind: "people"
+		},
+		{
+			name: "Mohammad-Reza Lotfi",
+			about: "tar player",
+			born: 1947,
+			when: "fa:10-17",
+			kind: "people"
+		},
+		{
+			name: "Mohammad-Ali Jamalzadeh",
+			about: "writer",
+			born: 1892,
+			when: "fa:10-23",
+			kind: "people"
+		},
+		{
+			name: "Gholam-Hossein Saedi",
+			about: "writer",
+			born: 1936,
+			when: "fa:10-24",
+			kind: "people"
+		},
+		{
+			name: "Farhad Mehrad",
+			about: "singer",
+			born: 1944,
+			when: "fa:10-29",
+			kind: "people"
+		},
+		{
+			name: "Khosrow Sinai",
+			about: "film director",
+			born: 1941,
+			when: "fa:10-29",
+			kind: "people"
+		},
+		{
+			name: "Dariush Shayegan",
+			about: "philosopher",
+			born: 1935,
+			when: "fa:11-04",
+			kind: "people"
+		},
+		{
+			name: "Parviz Fannizadeh",
+			about: "actor",
+			born: 1938,
+			when: "fa:11-07",
+			kind: "people"
+		},
+		{
+			name: "Ebrahim Pourdavoud",
+			about: "scholar of the Avesta",
+			born: 1886,
+			when: "fa:11-20",
+			kind: "people"
+		},
+		{
+			name: "Faramarz Payvar",
+			about: "santur player",
+			born: 1933,
+			when: "fa:11-21",
+			kind: "people"
+		},
+		{
+			name: "Sadegh Hedayat",
+			about: "writer",
+			born: 1903,
+			when: "fa:11-28",
+			kind: "people"
+		},
+		{
+			name: "Esmail Fassih",
+			about: "novelist",
+			born: 1935,
+			when: "fa:12-02",
+			kind: "people"
+		},
+		{
+			name: "Hushang Ebtehaj",
+			about: "poet",
+			born: 1928,
+			when: "fa:12-06",
+			kind: "people"
+		},
+		{
+			name: "Bahman Mohassess",
+			about: "painter",
+			born: 1931,
+			when: "fa:12-10",
+			kind: "people"
+		},
+		{
+			name: "Mehdi Akhavan-Sales",
+			about: "poet",
+			born: 1929,
+			when: "fa:12-10",
+			kind: "people"
+		},
+		{
+			name: "Houshang Golshiri",
+			about: "novelist",
+			born: 1938,
+			when: "fa:12-25",
+			kind: "people"
+		}
+	]
+};
+
+// src/core/calendars/polish.ts
+const POLISH = {
+	id: "polish",
+	label: "Polish",
+	about: "Birthdays of Polish poets, composers, film makers and artists: Wisława Szymborska, Fryderyk Chopin, Stanisław Lem.",
+	searchWord: "Poland",
+	dates: [
+		{
+			name: "Stanisław Wyspiański",
+			about: "playwright, painter",
+			born: 1869,
+			when: "01-15",
+			kind: "people"
+		},
+		{
+			name: "Witold Lutosławski",
+			about: "composer",
+			born: 1913,
+			when: "01-25",
+			kind: "people"
+		},
+		{
+			name: "Grażyna Bacewicz",
+			about: "composer",
+			born: 1909,
+			when: "02-05",
+			kind: "people"
+		},
+		{
+			name: "Mikołaj Kopernik",
+			about: "astronomer, known as Copernicus",
+			born: 1473,
+			when: "02-19",
+			kind: "people"
+		},
+		{
+			name: "Zdzisław Beksiński",
+			about: "painter",
+			born: 1929,
+			when: "02-24",
+			kind: "people"
+		},
+		{
+			name: "Fryderyk Chopin",
+			about: "composer",
+			born: 1810,
+			when: "03-01",
+			kind: "people"
+		},
+		{
+			name: "Ryszard Kapuściński",
+			about: "journalist, writer",
+			born: 1932,
+			when: "03-04",
+			kind: "people"
+		},
+		{
+			name: "Andrzej Wajda",
+			about: "film director",
+			born: 1926,
+			when: "03-06",
+			kind: "people"
+		},
+		{
+			name: "Tadeusz Kantor",
+			about: "theatre director",
+			born: 1915,
+			when: "04-06",
+			kind: "people"
+		},
+		{
+			name: "Olga Boznańska",
+			about: "painter",
+			born: 1865,
+			when: "04-15",
+			kind: "people"
+		},
+		{
+			name: "Krzysztof Komeda",
+			about: "jazz composer",
+			born: 1931,
+			when: "04-27",
+			kind: "people"
+		},
+		{
+			name: "Henryk Sienkiewicz",
+			about: "novelist",
+			born: 1846,
+			when: "05-05",
+			kind: "people"
+		},
+		{
+			name: "Władysław Reymont",
+			about: "novelist",
+			born: 1867,
+			when: "05-07",
+			kind: "people"
+		},
+		{
+			name: "Maria Konopnicka",
+			about: "poet",
+			born: 1842,
+			when: "05-23",
+			kind: "people"
+		},
+		{
+			name: "Eliza Orzeszkowa",
+			about: "novelist",
+			born: 1841,
+			when: "06-06",
+			kind: "people"
+		},
+		{
+			name: "Magdalena Abakanowicz",
+			about: "sculptor",
+			born: 1930,
+			when: "06-20",
+			kind: "people"
+		},
+		{
+			name: "Jan Matejko",
+			about: "painter",
+			born: 1838,
+			when: "06-24",
+			kind: "people"
+		},
+		{
+			name: "Krzysztof Kieślowski",
+			about: "film director",
+			born: 1941,
+			when: "06-27",
+			kind: "people"
+		},
+		{
+			name: "Czesław Miłosz",
+			about: "poet",
+			born: 1911,
+			when: "06-30",
+			kind: "people"
+		},
+		{
+			name: "Wisława Szymborska",
+			about: "poet",
+			born: 1923,
+			when: "07-02",
+			kind: "people"
+		},
+		{
+			name: "Bruno Schulz",
+			about: "writer",
+			born: 1892,
+			when: "07-12",
+			kind: "people"
+		},
+		{
+			name: "Jacek Malczewski",
+			about: "painter",
+			born: 1854,
+			when: "07-15",
+			kind: "people"
+		},
+		{
+			name: "Janusz Korczak",
+			about: "educator, writer",
+			born: 1878,
+			when: "07-22",
+			kind: "people"
+		},
+		{
+			name: "Witold Gombrowicz",
+			about: "writer",
+			born: 1904,
+			when: "08-04",
+			kind: "people"
+		},
+		{
+			name: "Juliusz Słowacki",
+			about: "poet",
+			born: 1809,
+			when: "09-04",
+			kind: "people"
+		},
+		{
+			name: "Stanisław Lem",
+			about: "writer",
+			born: 1921,
+			when: "09-12",
+			kind: "people"
+		},
+		{
+			name: "Julian Tuwim",
+			about: "poet",
+			born: 1894,
+			when: "09-13",
+			kind: "people"
+		},
+		{
+			name: "Cyprian Norwid",
+			about: "poet",
+			born: 1821,
+			when: "09-24",
+			kind: "people"
+		},
+		{
+			name: "Karol Szymanowski",
+			about: "composer",
+			born: 1882,
+			when: "10-03",
+			kind: "people"
+		},
+		{
+			name: "Tadeusz Różewicz",
+			about: "poet",
+			born: 1921,
+			when: "10-09",
+			kind: "people"
+		},
+		{
+			name: "Leszek Kołakowski",
+			about: "philosopher",
+			born: 1927,
+			when: "10-23",
+			kind: "people"
+		},
+		{
+			name: "Zbigniew Herbert",
+			about: "poet",
+			born: 1924,
+			when: "10-29",
+			kind: "people"
+		},
+		{
+			name: "Maria Skłodowska-Curie",
+			about: "physicist, chemist",
+			born: 1867,
+			when: "11-07",
+			kind: "people"
+		},
+		{
+			name: "Krzysztof Penderecki",
+			about: "composer",
+			born: 1933,
+			when: "11-23",
+			kind: "people"
+		},
+		{
+			name: "Joseph Conrad",
+			about: "novelist",
+			born: 1857,
+			when: "12-03",
+			kind: "people"
+		},
+		{
+			name: "Henryk Mikołaj Górecki",
+			about: "composer",
+			born: 1933,
+			when: "12-06",
+			kind: "people"
+		},
+		{
+			name: "Adam Mickiewicz",
+			about: "poet",
+			born: 1798,
+			when: "12-24",
+			kind: "people"
+		}
+	]
+};
+
+// src/core/calendars/portuguese.ts
+const PORTUGUESE = {
+	id: "portuguese",
+	label: "Portuguese",
+	about: "Birthdays of Portuguese poets, novelists, painters and musicians: Fernando Pessoa, Amália Rodrigues, José Saramago. And the day of the language.",
+	searchWord: "Portugal",
+	dates: [
+		{
+			name: "Dia Mundial da Língua Portuguesa",
+			about: "Portuguese language day",
+			when: "05-05",
+			kind: "culture"
+		},
+		{
+			name: "Eugénio de Andrade",
+			about: "poet",
+			born: 1923,
+			when: "01-19",
+			kind: "people"
+		},
+		{
+			name: "Paula Rego",
+			about: "painter",
+			born: 1935,
+			when: "01-26",
+			kind: "people"
+		},
+		{
+			name: "Vergílio Ferreira",
+			about: "novelist",
+			born: 1916,
+			when: "01-28",
+			kind: "people"
+		},
+		{
+			name: "Almeida Garrett",
+			about: "poet, playwright",
+			born: 1799,
+			when: "02-04",
+			kind: "people"
+		},
+		{
+			name: "António Vieira",
+			about: "writer",
+			born: 1608,
+			when: "02-06",
+			kind: "people"
+		},
+		{
+			name: "Agostinho da Silva",
+			about: "philosopher",
+			born: 1906,
+			when: "02-13",
+			kind: "people"
+		},
+		{
+			name: "Carlos Paredes",
+			about: "guitarist",
+			born: 1925,
+			when: "02-16",
+			kind: "people"
+		},
+		{
+			name: "Cesário Verde",
+			about: "poet",
+			born: 1855,
+			when: "02-25",
+			kind: "people"
+		},
+		{
+			name: "Camilo Castelo Branco",
+			about: "novelist",
+			born: 1825,
+			when: "03-16",
+			kind: "people"
+		},
+		{
+			name: "Rafael Bordalo Pinheiro",
+			about: "artist, ceramist",
+			born: 1846,
+			when: "03-21",
+			kind: "people"
+		},
+		{
+			name: "Mário de Sá-Carneiro",
+			about: "poet",
+			born: 1890,
+			when: "05-19",
+			kind: "people"
+		},
+		{
+			name: "Maria Teresa Horta",
+			about: "poet",
+			born: 1937,
+			when: "05-20",
+			kind: "people"
+		},
+		{
+			name: "Eduardo Lourenço",
+			about: "philosopher",
+			born: 1923,
+			when: "05-23",
+			kind: "people"
+		},
+		{
+			name: "Fernando Pessoa",
+			about: "poet",
+			born: 1888,
+			when: "06-13",
+			kind: "people"
+		},
+		{
+			name: "Maria Helena Vieira da Silva",
+			about: "painter",
+			born: 1908,
+			when: "06-13",
+			kind: "people"
+		},
+		{
+			name: "Maria Velho da Costa",
+			about: "novelist",
+			born: 1938,
+			when: "06-26",
+			kind: "people"
+		},
+		{
+			name: "Guilhermina Suggia",
+			about: "cellist",
+			born: 1885,
+			when: "06-27",
+			kind: "people"
+		},
+		{
+			name: "Amália Rodrigues",
+			about: "fado singer",
+			born: 1920,
+			when: "07-23",
+			kind: "people"
+		},
+		{
+			name: "José Afonso",
+			about: "singer",
+			born: 1929,
+			when: "08-02",
+			kind: "people"
+		},
+		{
+			name: "Miguel Torga",
+			about: "poet",
+			born: 1907,
+			when: "08-12",
+			kind: "people"
+		},
+		{
+			name: "Fernando Távora",
+			about: "architect",
+			born: 1923,
+			when: "08-25",
+			kind: "people"
+		},
+		{
+			name: "António Lobo Antunes",
+			about: "novelist",
+			born: 1942,
+			when: "09-01",
+			kind: "people"
+		},
+		{
+			name: "Natália Correia",
+			about: "poet",
+			born: 1923,
+			when: "09-13",
+			kind: "people"
+		},
+		{
+			name: "Bocage",
+			about: "poet",
+			born: 1765,
+			when: "09-15",
+			kind: "people"
+		},
+		{
+			name: "José Cardoso Pires",
+			about: "novelist",
+			born: 1925,
+			when: "10-02",
+			kind: "people"
+		},
+		{
+			name: "Maria Lamas",
+			about: "writer",
+			born: 1893,
+			when: "10-06",
+			kind: "people"
+		},
+		{
+			name: "Agustina Bessa-Luís",
+			about: "novelist",
+			born: 1922,
+			when: "10-15",
+			kind: "people"
+		},
+		{
+			name: "Sophia de Mello Breyner Andresen",
+			about: "poet",
+			born: 1919,
+			when: "11-06",
+			kind: "people"
+		},
+		{
+			name: "Amadeo de Souza Cardoso",
+			about: "painter",
+			born: 1887,
+			when: "11-14",
+			kind: "people"
+		},
+		{
+			name: "José Saramago",
+			about: "novelist",
+			born: 1922,
+			when: "11-16",
+			kind: "people"
+		},
+		{
+			name: "Herberto Hélder",
+			about: "poet",
+			born: 1930,
+			when: "11-23",
+			kind: "people"
+		},
+		{
+			name: "Eça de Queirós",
+			about: "novelist",
+			born: 1845,
+			when: "11-25",
+			kind: "people"
+		},
+		{
+			name: "Florbela Espanca",
+			about: "poet",
+			born: 1894,
+			when: "12-08",
+			kind: "people"
+		},
+		{
+			name: "Manoel de Oliveira",
+			about: "film director",
+			born: 1908,
+			when: "12-11",
+			kind: "people"
+		},
+		{
+			name: "Fernando Lopes-Graça",
+			about: "composer",
+			born: 1906,
+			when: "12-17",
+			kind: "people"
+		}
+	]
+};
+
+// src/core/calendars/romanian.ts
+const ROMANIAN = {
+	id: "romanian",
+	label: "Romanian",
+	about: "Birthdays of Romanian poets, composers, artists and playwrights: Mihai Eminescu, Constantin Brâncuși, George Enescu. And Culture Day, Dragobete and Mărțișor.",
+	searchWord: "Romania",
+	dates: [
+		{
+			name: "Ziua Culturii Naționale",
+			about: "day of Romanian culture",
+			when: "01-15",
+			kind: "culture"
+		},
+		{
+			name: "Dragobete",
+			about: "day of love and spring",
+			when: "02-24",
+			kind: "tradition"
+		},
+		{
+			name: "Mărțișor",
+			about: "first day of spring",
+			when: "03-01",
+			kind: "tradition"
+		},
+		{
+			name: "Clara Haskil",
+			about: "pianist",
+			born: 1895,
+			when: "01-07",
+			kind: "people"
+		},
+		{
+			name: "Mihai Eminescu",
+			about: "poet",
+			born: 1850,
+			when: "01-15",
+			kind: "people"
+		},
+		{
+			name: "Ștefan Luchian",
+			about: "painter",
+			born: 1868,
+			when: "02-01",
+			kind: "people"
+		},
+		{
+			name: "Ion Luca Caragiale",
+			about: "playwright",
+			born: 1852,
+			when: "02-13",
+			kind: "people"
+		},
+		{
+			name: "Constantin Brâncuși",
+			about: "sculptor",
+			born: 1876,
+			when: "02-19",
+			kind: "people"
+		},
+		{
+			name: "Marin Sorescu",
+			about: "poet",
+			born: 1936,
+			when: "02-29",
+			kind: "people"
+		},
+		{
+			name: "Theodor Aman",
+			about: "painter",
+			born: 1831,
+			when: "03-20",
+			kind: "people"
+		},
+		{
+			name: "Nichita Stănescu",
+			about: "poet",
+			born: 1933,
+			when: "03-31",
+			kind: "people"
+		},
+		{
+			name: "Dinu Lipatti",
+			about: "pianist",
+			born: 1917,
+			when: "04-01",
+			kind: "people"
+		},
+		{
+			name: "Magda Isanos",
+			about: "poet",
+			born: 1916,
+			when: "04-17",
+			kind: "people"
+		},
+		{
+			name: "Tristan Tzara",
+			about: "poet, Dada",
+			born: 1896,
+			when: "04-28",
+			kind: "people"
+		},
+		{
+			name: "Lucian Blaga",
+			about: "poet, philosopher",
+			born: 1895,
+			when: "05-09",
+			kind: "people"
+		},
+		{
+			name: "Nicolae Grigorescu",
+			about: "painter",
+			born: 1838,
+			when: "05-15",
+			kind: "people"
+		},
+		{
+			name: "Matei Călinescu",
+			about: "literary critic",
+			born: 1934,
+			when: "06-15",
+			kind: "people"
+		},
+		{
+			name: "Victor Brauner",
+			about: "painter",
+			born: 1903,
+			when: "06-15",
+			kind: "people"
+		},
+		{
+			name: "Sergiu Celibidache",
+			about: "conductor",
+			born: 1912,
+			when: "07-11",
+			kind: "people"
+		},
+		{
+			name: "Gellu Naum",
+			about: "poet",
+			born: 1915,
+			when: "08-01",
+			kind: "people"
+		},
+		{
+			name: "Panait Istrati",
+			about: "novelist",
+			born: 1884,
+			when: "08-10",
+			kind: "people"
+		},
+		{
+			name: "George Enescu",
+			about: "composer",
+			born: 1881,
+			when: "08-19",
+			kind: "people"
+		},
+		{
+			name: "Max Blecher",
+			about: "writer",
+			born: 1909,
+			when: "09-08",
+			kind: "people"
+		},
+		{
+			name: "George Bacovia",
+			about: "poet",
+			born: 1881,
+			when: "09-17",
+			kind: "people"
+		},
+		{
+			name: "Maria Tănase",
+			about: "singer",
+			born: 1913,
+			when: "09-25",
+			kind: "people"
+		},
+		{
+			name: "Ciprian Porumbescu",
+			about: "composer",
+			born: 1853,
+			when: "10-14",
+			kind: "people"
+		},
+		{
+			name: "Mihail Sebastian",
+			about: "playwright, novelist",
+			born: 1907,
+			when: "10-18",
+			kind: "people"
+		},
+		{
+			name: "Paul Celan",
+			about: "poet",
+			born: 1920,
+			when: "11-23",
+			kind: "people"
+		},
+		{
+			name: "Eugen Ionescu",
+			about: "playwright, known as Ionesco",
+			born: 1909,
+			when: "11-26",
+			kind: "people"
+		},
+		{
+			name: "Hortensia Papadat-Bengescu",
+			about: "novelist",
+			born: 1876,
+			when: "12-08",
+			kind: "people"
+		}
+	]
+};
+
+// src/core/calendars/russian.ts
+const RUSSIAN = {
+	id: "russian",
+	label: "Russian",
+	about: "Birthdays of Russian writers, composers, painters and film makers: Leo Tolstoy, Anna Akhmatova, Andrei Tarkovsky.",
+	searchWord: "Russia",
+	dates: [
+		{
+			name: "Osip Mandelstam",
+			about: "poet",
+			born: 1891,
+			when: "01-14",
+			kind: "people"
+		},
+		{
+			name: "Konstantin Stanislavski",
+			about: "theatre director",
+			born: 1863,
+			when: "01-17",
+			kind: "people"
+		},
+		{
+			name: "Vladimir Vysotsky",
+			about: "singer, poet",
+			born: 1938,
+			when: "01-25",
+			kind: "people"
+		},
+		{
+			name: "Anton Chekhov",
+			about: "writer",
+			born: 1860,
+			when: "01-29",
+			kind: "people"
+		},
+		{
+			name: "Boris Pasternak",
+			about: "poet, novelist",
+			born: 1890,
+			when: "02-10",
+			kind: "people"
+		},
+		{
+			name: "Anna Pavlova",
+			about: "dancer",
+			born: 1881,
+			when: "02-12",
+			kind: "people"
+		},
+		{
+			name: "Vaslav Nijinsky",
+			about: "dancer",
+			born: 1889,
+			when: "03-12",
+			kind: "people"
+		},
+		{
+			name: "Nikolai Berdyaev",
+			about: "philosopher",
+			born: 1874,
+			when: "03-18",
+			kind: "people"
+		},
+		{
+			name: "Nikolai Rimsky-Korsakov",
+			about: "composer",
+			born: 1844,
+			when: "03-18",
+			kind: "people"
+		},
+		{
+			name: "Modest Mussorgsky",
+			about: "composer",
+			born: 1839,
+			when: "03-21",
+			kind: "people"
+		},
+		{
+			name: "Sergei Rachmaninoff",
+			about: "composer",
+			born: 1873,
+			when: "04-01",
+			kind: "people"
+		},
+		{
+			name: "Andrei Tarkovsky",
+			about: "film director",
+			born: 1932,
+			when: "04-04",
+			kind: "people"
+		},
+		{
+			name: "Alexander Herzen",
+			about: "writer",
+			born: 1812,
+			when: "04-06",
+			kind: "people"
+		},
+		{
+			name: "Bella Akhmadulina",
+			about: "poet",
+			born: 1937,
+			when: "04-10",
+			kind: "people"
+		},
+		{
+			name: "Vladimir Nabokov",
+			about: "novelist",
+			born: 1899,
+			when: "04-22",
+			kind: "people"
+		},
+		{
+			name: "Pyotr Ilyich Tchaikovsky",
+			about: "composer",
+			born: 1840,
+			when: "05-07",
+			kind: "people"
+		},
+		{
+			name: "Bulat Okudzhava",
+			about: "singer, poet",
+			born: 1924,
+			when: "05-09",
+			kind: "people"
+		},
+		{
+			name: "Mikhail Bulgakov",
+			about: "writer",
+			born: 1891,
+			when: "05-15",
+			kind: "people"
+		},
+		{
+			name: "Joseph Brodsky",
+			about: "poet",
+			born: 1940,
+			when: "05-24",
+			kind: "people"
+		},
+		{
+			name: "Alexander Pushkin",
+			about: "poet",
+			born: 1799,
+			when: "06-06",
+			kind: "people"
+		},
+		{
+			name: "Igor Stravinsky",
+			about: "composer",
+			born: 1882,
+			when: "06-17",
+			kind: "people"
+		},
+		{
+			name: "Varlam Shalamov",
+			about: "writer",
+			born: 1907,
+			when: "06-18",
+			kind: "people"
+		},
+		{
+			name: "Anna Akhmatova",
+			about: "poet",
+			born: 1889,
+			when: "06-23",
+			kind: "people"
+		},
+		{
+			name: "Natalia Goncharova",
+			about: "painter",
+			born: 1881,
+			when: "07-03",
+			kind: "people"
+		},
+		{
+			name: "Marc Chagall",
+			about: "painter",
+			born: 1887,
+			when: "07-06",
+			kind: "people"
+		},
+		{
+			name: "Andrei Platonov",
+			about: "writer",
+			born: 1899,
+			when: "08-28",
+			kind: "people"
+		},
+		{
+			name: "Leo Tolstoy",
+			about: "novelist",
+			born: 1828,
+			when: "09-09",
+			kind: "people"
+		},
+		{
+			name: "Dmitri Shostakovich",
+			about: "composer",
+			born: 1906,
+			when: "09-25",
+			kind: "people"
+		},
+		{
+			name: "Marina Tsvetaeva",
+			about: "poet",
+			born: 1892,
+			when: "10-08",
+			kind: "people"
+		},
+		{
+			name: "Mikhail Lermontov",
+			about: "poet",
+			born: 1814,
+			when: "10-15",
+			kind: "people"
+		},
+		{
+			name: "Ivan Bunin",
+			about: "writer",
+			born: 1870,
+			when: "10-22",
+			kind: "people"
+		},
+		{
+			name: "Sofia Gubaidulina",
+			about: "composer",
+			born: 1931,
+			when: "10-24",
+			kind: "people"
+		},
+		{
+			name: "Ivan Turgenev",
+			about: "novelist",
+			born: 1818,
+			when: "11-09",
+			kind: "people"
+		},
+		{
+			name: "Fyodor Dostoevsky",
+			about: "novelist",
+			born: 1821,
+			when: "11-11",
+			kind: "people"
+		},
+		{
+			name: "Mikhail Bakhtin",
+			about: "philosopher",
+			born: 1895,
+			when: "11-17",
+			kind: "people"
+		},
+		{
+			name: "Alexander Blok",
+			about: "poet",
+			born: 1880,
+			when: "11-28",
+			kind: "people"
+		},
+		{
+			name: "Zinaida Serebriakova",
+			about: "painter",
+			born: 1884,
+			when: "12-10",
+			kind: "people"
+		},
+		{
+			name: "Vasily Grossman",
+			about: "novelist",
+			born: 1905,
+			when: "12-12",
+			kind: "people"
+		},
+		{
+			name: "Wassily Kandinsky",
+			about: "painter",
+			born: 1866,
+			when: "12-16",
+			kind: "people"
+		},
+		{
+			name: "Daniil Kharms",
+			about: "writer",
+			born: 1905,
+			when: "12-30",
+			kind: "people"
+		}
+	]
+};
+
+// src/core/calendars/spanish.ts
+const SPANISH = {
+	id: "spanish",
+	label: "Spanish",
+	about: "Birthdays of Spanish writers, painters, composers and philosophers: Miguel de Cervantes, Joan Miró, María Zambrano. And Sant Jordi, the day of books and roses.",
+	searchWord: "Spain",
+	dates: [
+		{
+			name: "Sant Jordi",
+			about: "books and roses in Catalonia",
+			when: "04-23",
+			kind: "culture",
+			search: "Diada de Sant Jordi"
+		},
+		{
+			name: "Maruja Mallo",
+			about: "painter",
+			born: 1902,
+			when: "01-05",
+			kind: "people"
+		},
+		{
+			name: "Eduardo Chillida",
+			about: "sculptor",
+			born: 1924,
+			when: "01-10",
+			kind: "people"
+		},
+		{
+			name: "Calderón de la Barca",
+			about: "playwright",
+			born: 1600,
+			when: "01-17",
+			kind: "people"
+		},
+		{
+			name: "Concepción Arenal",
+			about: "writer",
+			born: 1820,
+			when: "01-31",
+			kind: "people"
+		},
+		{
+			name: "Clara Campoamor",
+			about: "lawyer, writer",
+			born: 1888,
+			when: "02-12",
+			kind: "people"
+		},
+		{
+			name: "Gustavo Adolfo Bécquer",
+			about: "poet",
+			born: 1836,
+			when: "02-17",
+			kind: "people"
+		},
+		{
+			name: "Luis Buñuel",
+			about: "film director",
+			born: 1900,
+			when: "02-22",
+			kind: "people"
+		},
+		{
+			name: "Rosalía de Castro",
+			about: "poet",
+			born: 1837,
+			when: "02-23",
+			kind: "people"
+		},
+		{
+			name: "Joaquín Sorolla",
+			about: "painter",
+			born: 1863,
+			when: "02-27",
+			kind: "people"
+		},
+		{
+			name: "Juan Gris",
+			about: "painter",
+			born: 1887,
+			when: "03-23",
+			kind: "people"
+		},
+		{
+			name: "Teresa de Ávila",
+			about: "writer, mystic",
+			born: 1515,
+			when: "03-28",
+			kind: "people"
+		},
+		{
+			name: "Francisco Goya",
+			about: "painter",
+			born: 1746,
+			when: "03-30",
+			kind: "people"
+		},
+		{
+			name: "Joan Miró",
+			about: "painter",
+			born: 1893,
+			when: "04-20",
+			kind: "people"
+		},
+		{
+			name: "María Zambrano",
+			about: "philosopher",
+			born: 1904,
+			when: "04-22",
+			kind: "people"
+		},
+		{
+			name: "Leopoldo Alas",
+			about: "novelist, known as Clarín",
+			born: 1852,
+			when: "04-25",
+			kind: "people"
+		},
+		{
+			name: "Almudena Grandes",
+			about: "novelist",
+			born: 1960,
+			when: "05-07",
+			kind: "people"
+		},
+		{
+			name: "José Ortega y Gasset",
+			about: "philosopher",
+			born: 1883,
+			when: "05-09",
+			kind: "people"
+		},
+		{
+			name: "Benito Pérez Galdós",
+			about: "novelist",
+			born: 1843,
+			when: "05-10",
+			kind: "people"
+		},
+		{
+			name: "Isaac Albéniz",
+			about: "composer",
+			born: 1860,
+			when: "05-29",
+			kind: "people"
+		},
+		{
+			name: "Federico García Lorca",
+			about: "poet, playwright",
+			born: 1898,
+			when: "06-05",
+			kind: "people"
+		},
+		{
+			name: "Diego Velázquez",
+			about: "painter",
+			born: 1599,
+			when: "06-06",
+			kind: "people"
+		},
+		{
+			name: "Luis García Berlanga",
+			about: "film director",
+			born: 1921,
+			when: "06-12",
+			kind: "people"
+		},
+		{
+			name: "Antoni Gaudí",
+			about: "architect",
+			born: 1852,
+			when: "06-25",
+			kind: "people"
+		},
+		{
+			name: "Salvador Espriu",
+			about: "poet",
+			born: 1913,
+			when: "07-10",
+			kind: "people"
+		},
+		{
+			name: "Luis de Góngora",
+			about: "poet",
+			born: 1561,
+			when: "07-11",
+			kind: "people"
+		},
+		{
+			name: "Ana María Matute",
+			about: "novelist",
+			born: 1925,
+			when: "07-26",
+			kind: "people"
+		},
+		{
+			name: "Antonio Machado",
+			about: "poet",
+			born: 1875,
+			when: "07-26",
+			kind: "people"
+		},
+		{
+			name: "Enrique Granados",
+			about: "composer",
+			born: 1867,
+			when: "07-27",
+			kind: "people"
+		},
+		{
+			name: "Gloria Fuertes",
+			about: "poet",
+			born: 1917,
+			when: "07-28",
+			kind: "people"
+		},
+		{
+			name: "Carmen Laforet",
+			about: "novelist",
+			born: 1921,
+			when: "09-06",
+			kind: "people"
+		},
+		{
+			name: "Emilia Pardo Bazán",
+			about: "novelist",
+			born: 1851,
+			when: "09-16",
+			kind: "people"
+		},
+		{
+			name: "Miguel de Cervantes",
+			about: "novelist",
+			born: 1547,
+			when: "09-29",
+			kind: "people"
+		},
+		{
+			name: "Miguel de Unamuno",
+			about: "writer, philosopher",
+			born: 1864,
+			when: "09-29",
+			kind: "people"
+		},
+		{
+			name: "Mercè Rodoreda",
+			about: "novelist",
+			born: 1908,
+			when: "10-10",
+			kind: "people"
+		},
+		{
+			name: "Miguel Delibes",
+			about: "novelist",
+			born: 1920,
+			when: "10-17",
+			kind: "people"
+		},
+		{
+			name: "Pablo Picasso",
+			about: "painter",
+			born: 1881,
+			when: "10-25",
+			kind: "people"
+		},
+		{
+			name: "Miguel Hernández",
+			about: "poet",
+			born: 1910,
+			when: "10-30",
+			kind: "people"
+		},
+		{
+			name: "Manuel de Falla",
+			about: "composer",
+			born: 1876,
+			when: "11-23",
+			kind: "people"
+		},
+		{
+			name: "Lope de Vega",
+			about: "playwright",
+			born: 1562,
+			when: "11-25",
+			kind: "people"
+		},
+		{
+			name: "Carmen Martín Gaite",
+			about: "novelist",
+			born: 1925,
+			when: "12-08",
+			kind: "people"
+		},
+		{
+			name: "Antoni Tàpies",
+			about: "painter",
+			born: 1923,
+			when: "12-13",
+			kind: "people"
+		},
+		{
+			name: "Rafael Alberti",
+			about: "poet",
+			born: 1902,
+			when: "12-16",
+			kind: "people"
+		},
+		{
+			name: "Remedios Varo",
+			about: "painter",
+			born: 1908,
+			when: "12-16",
+			kind: "people"
+		},
+		{
+			name: "Paco de Lucía",
+			about: "guitarist",
+			born: 1947,
+			when: "12-21",
+			kind: "people"
+		},
+		{
+			name: "Juan Ramón Jiménez",
+			about: "poet",
+			born: 1881,
+			when: "12-23",
+			kind: "people"
+		},
+		{
+			name: "Pau Casals",
+			about: "cellist",
+			born: 1876,
+			when: "12-29",
+			kind: "people"
 		}
 	]
 };
@@ -462,7 +8500,7 @@ const PERSIAN = {
 const SWEDISH = {
 	id: "swedish",
 	label: "Swedish",
-	about: "Swedish public holidays, flag days, traditions and food days.",
+	about: "Swedish public holidays, flag days, traditions and food days. And birthdays of writers, artists and musicians: Astrid Lindgren, Ingmar Bergman, Hilma af Klint.",
 	searchWord: "Sweden",
 	dates: [
 		{
@@ -771,6 +8809,817 @@ const SWEDISH = {
 			when: "12-31",
 			kind: "dayOff",
 			search: "Nyårsafton Sverige"
+		},
+		{
+			name: "August Strindberg",
+			about: "playwright, writer",
+			born: 1849,
+			when: "01-22",
+			kind: "people"
+		},
+		{
+			name: "Emanuel Swedenborg",
+			about: "philosopher",
+			born: 1688,
+			when: "01-29",
+			kind: "people"
+		},
+		{
+			name: "Carl Michael Bellman",
+			about: "poet, composer",
+			born: 1740,
+			when: "02-04",
+			kind: "people"
+		},
+		{
+			name: "Tage Danielsson",
+			about: "writer, comedian",
+			born: 1928,
+			when: "02-05",
+			kind: "people"
+		},
+		{
+			name: "Elsa Beskow",
+			about: "children's writer",
+			born: 1874,
+			when: "02-11",
+			kind: "people"
+		},
+		{
+			name: "Anders Zorn",
+			about: "painter",
+			born: 1860,
+			when: "02-18",
+			kind: "people"
+		},
+		{
+			name: "Evert Taube",
+			about: "singer, poet",
+			born: 1890,
+			when: "03-12",
+			kind: "people"
+		},
+		{
+			name: "Edith Södergran",
+			about: "poet",
+			born: 1892,
+			when: "04-04",
+			kind: "people"
+		},
+		{
+			name: "Max von Sydow",
+			about: "actor",
+			born: 1929,
+			when: "04-10",
+			kind: "people"
+		},
+		{
+			name: "Tomas Tranströmer",
+			about: "poet",
+			born: 1931,
+			when: "04-15",
+			kind: "people"
+		},
+		{
+			name: "Harry Martinson",
+			about: "writer",
+			born: 1904,
+			when: "05-06",
+			kind: "people"
+		},
+		{
+			name: "Bruno Liljefors",
+			about: "painter",
+			born: 1860,
+			when: "05-14",
+			kind: "people"
+		},
+		{
+			name: "Birgit Nilsson",
+			about: "soprano",
+			born: 1918,
+			when: "05-17",
+			kind: "people"
+		},
+		{
+			name: "Carl von Linné",
+			about: "botanist, known as Linnaeus",
+			born: 1707,
+			when: "05-23",
+			kind: "people"
+		},
+		{
+			name: "Pär Lagerkvist",
+			about: "writer",
+			born: 1891,
+			when: "05-23",
+			kind: "people"
+		},
+		{
+			name: "Carl Larsson",
+			about: "painter",
+			born: 1853,
+			when: "05-28",
+			kind: "people"
+		},
+		{
+			name: "Povel Ramel",
+			about: "entertainer",
+			born: 1922,
+			when: "06-01",
+			kind: "people"
+		},
+		{
+			name: "Hjalmar Söderberg",
+			about: "novelist",
+			born: 1869,
+			when: "07-02",
+			kind: "people"
+		},
+		{
+			name: "Ingmar Bergman",
+			about: "film director",
+			born: 1918,
+			when: "07-14",
+			kind: "people"
+		},
+		{
+			name: "Josef Frank",
+			about: "designer, architect",
+			born: 1885,
+			when: "07-15",
+			kind: "people"
+		},
+		{
+			name: "Sigurd Lewerentz",
+			about: "architect",
+			born: 1885,
+			when: "07-29",
+			kind: "people"
+		},
+		{
+			name: "Cornelis Vreeswijk",
+			about: "singer, poet",
+			born: 1937,
+			when: "08-08",
+			kind: "people"
+		},
+		{
+			name: "Fredrika Bremer",
+			about: "writer",
+			born: 1801,
+			when: "08-17",
+			kind: "people"
+		},
+		{
+			name: "Vilhelm Moberg",
+			about: "novelist",
+			born: 1898,
+			when: "08-20",
+			kind: "people"
+		},
+		{
+			name: "Gustaf Fröding",
+			about: "poet",
+			born: 1860,
+			when: "08-22",
+			kind: "people"
+		},
+		{
+			name: "Ingrid Bergman",
+			about: "actor",
+			born: 1915,
+			when: "08-29",
+			kind: "people"
+		},
+		{
+			name: "Avicii",
+			about: "musician",
+			born: 1989,
+			when: "09-08",
+			kind: "people"
+		},
+		{
+			name: "Gunnar Ekelöf",
+			about: "poet",
+			born: 1907,
+			when: "09-15",
+			kind: "people"
+		},
+		{
+			name: "Greta Garbo",
+			about: "actor",
+			born: 1905,
+			when: "09-18",
+			kind: "people"
+		},
+		{
+			name: "Monica Zetterlund",
+			about: "singer",
+			born: 1937,
+			when: "09-20",
+			kind: "people"
+		},
+		{
+			name: "Gunnar Asplund",
+			about: "architect",
+			born: 1885,
+			when: "09-22",
+			kind: "people"
+		},
+		{
+			name: "Karin Larsson",
+			about: "designer",
+			born: 1859,
+			when: "10-03",
+			kind: "people"
+		},
+		{
+			name: "Stig Dagerman",
+			about: "writer",
+			born: 1923,
+			when: "10-05",
+			kind: "people"
+		},
+		{
+			name: "Jenny Lind",
+			about: "soprano",
+			born: 1820,
+			when: "10-06",
+			kind: "people"
+		},
+		{
+			name: "Hilma af Klint",
+			about: "painter",
+			born: 1862,
+			when: "10-26",
+			kind: "people"
+		},
+		{
+			name: "Karin Boye",
+			about: "poet",
+			born: 1900,
+			when: "10-26",
+			kind: "people"
+		},
+		{
+			name: "Sigrid Hjertén",
+			about: "painter",
+			born: 1885,
+			when: "10-27",
+			kind: "people"
+		},
+		{
+			name: "Moa Martinson",
+			about: "novelist",
+			born: 1890,
+			when: "11-02",
+			kind: "people"
+		},
+		{
+			name: "Esaias Tegnér",
+			about: "poet",
+			born: 1782,
+			when: "11-13",
+			kind: "people"
+		},
+		{
+			name: "Astrid Lindgren",
+			about: "children's writer",
+			born: 1907,
+			when: "11-14",
+			kind: "people"
+		},
+		{
+			name: "Selma Lagerlöf",
+			about: "novelist",
+			born: 1858,
+			when: "11-20",
+			kind: "people"
+		},
+		{
+			name: "Sven Nykvist",
+			about: "cinematographer",
+			born: 1922,
+			when: "12-03",
+			kind: "people"
+		},
+		{
+			name: "Ellen Key",
+			about: "writer",
+			born: 1849,
+			when: "12-11",
+			kind: "people"
+		},
+		{
+			name: "Nils Ferlin",
+			about: "poet",
+			born: 1898,
+			when: "12-11",
+			kind: "people"
+		}
+	]
+};
+
+// src/core/calendars/swiss.ts
+const SWISS = {
+	id: "swiss",
+	label: "Swiss",
+	about: "Birthdays of Swiss writers, artists and thinkers: Max Frisch, Alberto Giacometti, Johanna Spyri.",
+	searchWord: "Switzerland",
+	dates: [
+		{
+			name: "Friedrich Dürrenmatt",
+			about: "playwright",
+			born: 1921,
+			when: "01-05",
+			kind: "people"
+		},
+		{
+			name: "Johann Heinrich Pestalozzi",
+			about: "educator",
+			born: 1746,
+			when: "01-12",
+			kind: "people"
+		},
+		{
+			name: "Sophie Taeuber-Arp",
+			about: "artist",
+			born: 1889,
+			when: "01-19",
+			kind: "people"
+		},
+		{
+			name: "Friedrich Glauser",
+			about: "writer",
+			born: 1896,
+			when: "02-04",
+			kind: "people"
+		},
+		{
+			name: "H. R. Giger",
+			about: "artist, Alien",
+			born: 1940,
+			when: "02-05",
+			kind: "people"
+		},
+		{
+			name: "Hans Erni",
+			about: "painter",
+			born: 1909,
+			when: "02-21",
+			kind: "people"
+		},
+		{
+			name: "Ferdinand Hodler",
+			about: "painter",
+			born: 1853,
+			when: "03-14",
+			kind: "people"
+		},
+		{
+			name: "Leonhard Euler",
+			about: "mathematician",
+			born: 1707,
+			when: "04-15",
+			kind: "people"
+		},
+		{
+			name: "Robert Walser",
+			about: "writer",
+			born: 1878,
+			when: "04-15",
+			kind: "people"
+		},
+		{
+			name: "Germaine de Staël",
+			about: "writer",
+			born: 1766,
+			when: "04-22",
+			kind: "people"
+		},
+		{
+			name: "Max Frisch",
+			about: "writer",
+			born: 1911,
+			when: "05-15",
+			kind: "people"
+		},
+		{
+			name: "Jean Tinguely",
+			about: "sculptor",
+			born: 1925,
+			when: "05-22",
+			kind: "people"
+		},
+		{
+			name: "Annemarie Schwarzenbach",
+			about: "writer",
+			born: 1908,
+			when: "05-23",
+			kind: "people"
+		},
+		{
+			name: "Adrian Frutiger",
+			about: "type designer",
+			born: 1928,
+			when: "05-24",
+			kind: "people"
+		},
+		{
+			name: "Jacob Burckhardt",
+			about: "historian",
+			born: 1818,
+			when: "05-25",
+			kind: "people"
+		},
+		{
+			name: "Johanna Spyri",
+			about: "writer, Heidi",
+			born: 1827,
+			when: "06-12",
+			kind: "people"
+		},
+		{
+			name: "Jean-Jacques Rousseau",
+			about: "philosopher",
+			born: 1712,
+			when: "06-28",
+			kind: "people"
+		},
+		{
+			name: "Philippe Jaccottet",
+			about: "poet",
+			born: 1925,
+			when: "06-30",
+			kind: "people"
+		},
+		{
+			name: "Gottfried Keller",
+			about: "writer",
+			born: 1819,
+			when: "07-19",
+			kind: "people"
+		},
+		{
+			name: "Mani Matter",
+			about: "singer",
+			born: 1936,
+			when: "08-04",
+			kind: "people"
+		},
+		{
+			name: "Jean Piaget",
+			about: "psychologist",
+			born: 1896,
+			when: "08-09",
+			kind: "people"
+		},
+		{
+			name: "Blaise Cendrars",
+			about: "writer",
+			born: 1887,
+			when: "09-01",
+			kind: "people"
+		},
+		{
+			name: "Charles-Ferdinand Ramuz",
+			about: "writer",
+			born: 1878,
+			when: "09-24",
+			kind: "people"
+		},
+		{
+			name: "Jeremias Gotthelf",
+			about: "writer",
+			born: 1797,
+			when: "10-04",
+			kind: "people"
+		},
+		{
+			name: "Meret Oppenheim",
+			about: "artist",
+			born: 1913,
+			when: "10-06",
+			kind: "people"
+		},
+		{
+			name: "Alberto Giacometti",
+			about: "sculptor",
+			born: 1901,
+			when: "10-10",
+			kind: "people"
+		},
+		{
+			name: "Conrad Ferdinand Meyer",
+			about: "poet",
+			born: 1825,
+			when: "10-11",
+			kind: "people"
+		},
+		{
+			name: "Angelika Kauffmann",
+			about: "painter",
+			born: 1741,
+			when: "10-30",
+			kind: "people"
+		},
+		{
+			name: "Johannes Itten",
+			about: "painter, Bauhaus",
+			born: 1888,
+			when: "11-11",
+			kind: "people"
+		},
+		{
+			name: "Jean Starobinski",
+			about: "literary critic",
+			born: 1920,
+			when: "11-17",
+			kind: "people"
+		},
+		{
+			name: "Ferdinand de Saussure",
+			about: "linguist",
+			born: 1857,
+			when: "11-26",
+			kind: "people"
+		},
+		{
+			name: "Jean-Luc Godard",
+			about: "film director",
+			born: 1930,
+			when: "12-03",
+			kind: "people"
+		},
+		{
+			name: "Paul Klee",
+			about: "painter",
+			born: 1879,
+			when: "12-18",
+			kind: "people"
+		},
+		{
+			name: "Max Bill",
+			about: "artist, designer",
+			born: 1908,
+			when: "12-22",
+			kind: "people"
+		},
+		{
+			name: "Félix Vallotton",
+			about: "painter",
+			born: 1865,
+			when: "12-28",
+			kind: "people"
+		}
+	]
+};
+
+// src/core/calendars/turkish.ts
+const TURKISH = {
+	id: "turkish",
+	label: "Turkish",
+	about: "Birthdays of Turkish poets, novelists, musicians and film makers: Yaşar Kemal, Tezer Özlü, Barış Manço.",
+	searchWord: "Turkey",
+	dates: [
+		{
+			name: "Metin Erksan",
+			about: "film director",
+			born: 1929,
+			when: "01-01",
+			kind: "people"
+		},
+		{
+			name: "Barış Manço",
+			about: "singer",
+			born: 1943,
+			when: "01-02",
+			kind: "people"
+		},
+		{
+			name: "Zeki Müren",
+			about: "singer",
+			born: 1931,
+			when: "01-02",
+			kind: "people"
+		},
+		{
+			name: "Leylâ Erbil",
+			about: "writer",
+			born: 1931,
+			when: "01-12",
+			kind: "people"
+		},
+		{
+			name: "Nâzım Hikmet",
+			about: "poet",
+			born: 1902,
+			when: "01-15",
+			kind: "people"
+		},
+		{
+			name: "Gülten Akın",
+			about: "poet",
+			born: 1933,
+			when: "01-23",
+			kind: "people"
+		},
+		{
+			name: "Sabahattin Ali",
+			about: "writer",
+			born: 1907,
+			when: "02-25",
+			kind: "people"
+		},
+		{
+			name: "Abidin Dino",
+			about: "painter",
+			born: 1913,
+			when: "03-23",
+			kind: "people"
+		},
+		{
+			name: "Cem Karaca",
+			about: "singer",
+			born: 1945,
+			when: "04-05",
+			kind: "people"
+		},
+		{
+			name: "Orhan Veli Kanık",
+			about: "poet",
+			born: 1914,
+			when: "04-13",
+			kind: "people"
+		},
+		{
+			name: "Behçet Necatigil",
+			about: "poet",
+			born: 1916,
+			when: "04-16",
+			kind: "people"
+		},
+		{
+			name: "Ahmed Arif",
+			about: "poet",
+			born: 1927,
+			when: "04-21",
+			kind: "people"
+		},
+		{
+			name: "Attilâ İlhan",
+			about: "poet",
+			born: 1925,
+			when: "06-15",
+			kind: "people"
+		},
+		{
+			name: "Ahmet Hamdi Tanpınar",
+			about: "novelist",
+			born: 1901,
+			when: "06-23",
+			kind: "people"
+		},
+		{
+			name: "Yusuf Atılgan",
+			about: "novelist",
+			born: 1921,
+			when: "06-27",
+			kind: "people"
+		},
+		{
+			name: "Turgut Uyar",
+			about: "poet",
+			born: 1927,
+			when: "08-04",
+			kind: "people"
+		},
+		{
+			name: "Edip Cansever",
+			about: "poet",
+			born: 1928,
+			when: "08-08",
+			kind: "people"
+		},
+		{
+			name: "Ara Güler",
+			about: "photographer",
+			born: 1928,
+			when: "08-16",
+			kind: "people"
+		},
+		{
+			name: "Can Yücel",
+			about: "poet",
+			born: 1926,
+			when: "08-21",
+			kind: "people"
+		},
+		{
+			name: "Ahmet Adnan Saygun",
+			about: "composer",
+			born: 1907,
+			when: "09-07",
+			kind: "people"
+		},
+		{
+			name: "Tezer Özlü",
+			about: "writer",
+			born: 1943,
+			when: "09-10",
+			kind: "people"
+		},
+		{
+			name: "Orhan Kemal",
+			about: "novelist",
+			born: 1914,
+			when: "09-15",
+			kind: "people"
+		},
+		{
+			name: "Sevgi Soysal",
+			about: "writer",
+			born: 1936,
+			when: "09-30",
+			kind: "people"
+		},
+		{
+			name: "Cahit Sıtkı Tarancı",
+			about: "poet",
+			born: 1910,
+			when: "10-04",
+			kind: "people"
+		},
+		{
+			name: "Yaşar Kemal",
+			about: "novelist",
+			born: 1923,
+			when: "10-06",
+			kind: "people"
+		},
+		{
+			name: "Leyla Gencer",
+			about: "soprano",
+			born: 1928,
+			when: "10-10",
+			kind: "people"
+		},
+		{
+			name: "Oğuz Atay",
+			about: "novelist",
+			born: 1934,
+			when: "10-12",
+			kind: "people"
+		},
+		{
+			name: "Adalet Ağaoğlu",
+			about: "novelist",
+			born: 1929,
+			when: "10-23",
+			kind: "people"
+		},
+		{
+			name: "Âşık Veysel",
+			about: "folk poet, singer",
+			born: 1894,
+			when: "10-25",
+			kind: "people"
+		},
+		{
+			name: "Füruzan",
+			about: "writer",
+			born: 1932,
+			when: "10-29",
+			kind: "people"
+		},
+		{
+			name: "Sait Faik Abasıyanık",
+			about: "writer",
+			born: 1906,
+			when: "11-18",
+			kind: "people"
+		},
+		{
+			name: "Reşat Nuri Güntekin",
+			about: "novelist",
+			born: 1889,
+			when: "11-25",
+			kind: "people"
+		},
+		{
+			name: "Aziz Nesin",
+			about: "writer",
+			born: 1915,
+			when: "12-20",
+			kind: "people"
+		},
+		{
+			name: "Osman Hamdi Bey",
+			about: "painter",
+			born: 1842,
+			when: "12-30",
+			kind: "people"
 		}
 	]
 };
@@ -779,7 +9628,7 @@ const SWEDISH = {
 const UK = {
 	id: "uk",
 	label: "UK",
-	about: "Bank holidays in England and Wales, the Union Flag's designated days, and traditions.",
+	about: "Bank holidays in England and Wales, the Union Flag's designated days, and traditions. And birthdays of writers, artists and thinkers: Jane Austen, Charles Dickens, David Bowie.",
 	searchWord: "UK",
 	dates: [
 		{
@@ -952,15 +9801,1133 @@ const UK = {
 			name: "New Year's Eve",
 			when: "12-31",
 			kind: "tradition"
+		},
+		{
+			name: "J. R. R. Tolkien",
+			about: "writer",
+			born: 1892,
+			when: "01-03",
+			kind: "people"
+		},
+		{
+			name: "David Bowie",
+			about: "musician",
+			born: 1947,
+			when: "01-08",
+			kind: "people"
+		},
+		{
+			name: "Barbara Hepworth",
+			about: "sculptor",
+			born: 1903,
+			when: "01-10",
+			kind: "people"
+		},
+		{
+			name: "Lord Byron",
+			about: "poet",
+			born: 1788,
+			when: "01-22",
+			kind: "people"
+		},
+		{
+			name: "Virginia Woolf",
+			about: "novelist",
+			born: 1882,
+			when: "01-25",
+			kind: "people"
+		},
+		{
+			name: "Lewis Carroll",
+			about: "writer, Alice",
+			born: 1832,
+			when: "01-27",
+			kind: "people"
+		},
+		{
+			name: "Charles Dickens",
+			about: "novelist",
+			born: 1812,
+			when: "02-07",
+			kind: "people"
+		},
+		{
+			name: "Charles Darwin",
+			about: "naturalist",
+			born: 1809,
+			when: "02-12",
+			kind: "people"
+		},
+		{
+			name: "Douglas Adams",
+			about: "writer",
+			born: 1952,
+			when: "03-11",
+			kind: "people"
+		},
+		{
+			name: "William Morris",
+			about: "designer, writer",
+			born: 1834,
+			when: "03-24",
+			kind: "people"
+		},
+		{
+			name: "William Wordsworth",
+			about: "poet",
+			born: 1770,
+			when: "04-07",
+			kind: "people"
+		},
+		{
+			name: "Charlie Chaplin",
+			about: "film maker",
+			born: 1889,
+			when: "04-16",
+			kind: "people"
+		},
+		{
+			name: "Charlotte Brontë",
+			about: "novelist",
+			born: 1816,
+			when: "04-21",
+			kind: "people"
+		},
+		{
+			name: "J. M. W. Turner",
+			about: "painter",
+			born: 1775,
+			when: "04-23",
+			kind: "people"
+		},
+		{
+			name: "Mary Wollstonecraft",
+			about: "philosopher",
+			born: 1759,
+			when: "04-27",
+			kind: "people"
+		},
+		{
+			name: "Terry Pratchett",
+			about: "writer",
+			born: 1948,
+			when: "04-28",
+			kind: "people"
+		},
+		{
+			name: "David Hume",
+			about: "philosopher",
+			born: 1711,
+			when: "05-07",
+			kind: "people"
+		},
+		{
+			name: "Bertrand Russell",
+			about: "philosopher",
+			born: 1872,
+			when: "05-18",
+			kind: "people"
+		},
+		{
+			name: "John Stuart Mill",
+			about: "philosopher",
+			born: 1806,
+			when: "05-20",
+			kind: "people"
+		},
+		{
+			name: "Arthur Conan Doyle",
+			about: "writer, Sherlock Holmes",
+			born: 1859,
+			when: "05-22",
+			kind: "people"
+		},
+		{
+			name: "Edward Elgar",
+			about: "composer",
+			born: 1857,
+			when: "06-02",
+			kind: "people"
+		},
+		{
+			name: "Thomas Hardy",
+			about: "novelist",
+			born: 1840,
+			when: "06-02",
+			kind: "people"
+		},
+		{
+			name: "John Constable",
+			about: "painter",
+			born: 1776,
+			when: "06-11",
+			kind: "people"
+		},
+		{
+			name: "Alan Turing",
+			about: "mathematician",
+			born: 1912,
+			when: "06-23",
+			kind: "people"
+		},
+		{
+			name: "George Orwell",
+			about: "writer",
+			born: 1903,
+			when: "06-25",
+			kind: "people"
+		},
+		{
+			name: "Beatrix Potter",
+			about: "writer, illustrator",
+			born: 1866,
+			when: "07-28",
+			kind: "people"
+		},
+		{
+			name: "Emily Brontë",
+			about: "novelist",
+			born: 1818,
+			when: "07-30",
+			kind: "people"
+		},
+		{
+			name: "Henry Moore",
+			about: "sculptor",
+			born: 1898,
+			when: "07-30",
+			kind: "people"
+		},
+		{
+			name: "Alfred Hitchcock",
+			about: "film director",
+			born: 1899,
+			when: "08-13",
+			kind: "people"
+		},
+		{
+			name: "Walter Scott",
+			about: "novelist",
+			born: 1771,
+			when: "08-15",
+			kind: "people"
+		},
+		{
+			name: "John Locke",
+			about: "philosopher",
+			born: 1632,
+			when: "08-29",
+			kind: "people"
+		},
+		{
+			name: "Mary Shelley",
+			about: "novelist, Frankenstein",
+			born: 1797,
+			when: "08-30",
+			kind: "people"
+		},
+		{
+			name: "Agatha Christie",
+			about: "novelist",
+			born: 1890,
+			when: "09-15",
+			kind: "people"
+		},
+		{
+			name: "Gustav Holst",
+			about: "composer",
+			born: 1874,
+			when: "09-21",
+			kind: "people"
+		},
+		{
+			name: "John Lennon",
+			about: "musician",
+			born: 1940,
+			when: "10-09",
+			kind: "people"
+		},
+		{
+			name: "Doris Lessing",
+			about: "novelist",
+			born: 1919,
+			when: "10-22",
+			kind: "people"
+		},
+		{
+			name: "Dylan Thomas",
+			about: "poet",
+			born: 1914,
+			when: "10-27",
+			kind: "people"
+		},
+		{
+			name: "John Keats",
+			about: "poet",
+			born: 1795,
+			when: "10-31",
+			kind: "people"
+		},
+		{
+			name: "Robert Louis Stevenson",
+			about: "novelist",
+			born: 1850,
+			when: "11-13",
+			kind: "people"
+		},
+		{
+			name: "Benjamin Britten",
+			about: "composer",
+			born: 1913,
+			when: "11-22",
+			kind: "people"
+		},
+		{
+			name: "George Eliot",
+			about: "novelist",
+			born: 1819,
+			when: "11-22",
+			kind: "people"
+		},
+		{
+			name: "William Blake",
+			about: "poet, painter",
+			born: 1757,
+			when: "11-28",
+			kind: "people"
+		},
+		{
+			name: "John Milton",
+			about: "poet",
+			born: 1608,
+			when: "12-09",
+			kind: "people"
+		},
+		{
+			name: "Ada Lovelace",
+			about: "mathematician",
+			born: 1815,
+			when: "12-10",
+			kind: "people"
+		},
+		{
+			name: "Jane Austen",
+			about: "novelist",
+			born: 1775,
+			when: "12-16",
+			kind: "people"
+		},
+		{
+			name: "Isaac Newton",
+			about: "physicist",
+			born: 1642,
+			when: "12-25",
+			kind: "people"
+		}
+	]
+};
+
+// src/core/calendars/ukrainian.ts
+const UKRAINIAN = {
+	id: "ukrainian",
+	label: "Ukrainian",
+	about: "Birthdays of Ukrainian writers, artists and composers: Lesya Ukrainka, Taras Shevchenko, Maria Prymachenko. And the days of the language and of the vyshyvanka.",
+	searchWord: "Ukraine",
+	dates: [
+		{
+			name: "Vyshyvanka Day",
+			about: "embroidered shirts",
+			when: "3-thu:05",
+			kind: "culture"
+		},
+		{
+			name: "Day of Ukrainian Writing and Language",
+			when: "10-27",
+			kind: "culture"
+		},
+		{
+			name: "Victoria Amelina",
+			about: "writer",
+			born: 1986,
+			when: "01-01",
+			kind: "people"
+		},
+		{
+			name: "Vasyl Stus",
+			about: "poet",
+			born: 1938,
+			when: "01-06",
+			kind: "people"
+		},
+		{
+			name: "Vasyl Symonenko",
+			about: "poet",
+			born: 1935,
+			when: "01-08",
+			kind: "people"
+		},
+		{
+			name: "Serhii Paradzhanov",
+			about: "film director, known as Parajanov",
+			born: 1924,
+			when: "01-09",
+			kind: "people"
+		},
+		{
+			name: "Maria Prymachenko",
+			about: "painter",
+			born: 1909,
+			when: "01-12",
+			kind: "people"
+		},
+		{
+			name: "Valerian Pidmohylny",
+			about: "novelist",
+			born: 1901,
+			when: "02-02",
+			kind: "people"
+		},
+		{
+			name: "Kazimir Malevich",
+			about: "painter",
+			born: 1879,
+			when: "02-23",
+			kind: "people"
+		},
+		{
+			name: "Les Kurbas",
+			about: "theatre director",
+			born: 1887,
+			when: "02-25",
+			kind: "people"
+		},
+		{
+			name: "Lesya Ukrainka",
+			about: "poet",
+			born: 1871,
+			when: "02-25",
+			kind: "people"
+		},
+		{
+			name: "Volodymyr Ivasiuk",
+			about: "composer",
+			born: 1949,
+			when: "03-04",
+			kind: "people"
+		},
+		{
+			name: "Heorhiy Narbut",
+			about: "graphic artist",
+			born: 1886,
+			when: "03-09",
+			kind: "people"
+		},
+		{
+			name: "Taras Shevchenko",
+			about: "poet, painter",
+			born: 1814,
+			when: "03-09",
+			kind: "people"
+		},
+		{
+			name: "Mykola Lysenko",
+			about: "composer",
+			born: 1842,
+			when: "03-22",
+			kind: "people"
+		},
+		{
+			name: "Mykola Hohol",
+			about: "writer, known as Gogol",
+			born: 1809,
+			when: "04-01",
+			kind: "people"
+		},
+		{
+			name: "Kvitka Cisyk",
+			about: "singer",
+			born: 1953,
+			when: "04-04",
+			kind: "people"
+		},
+		{
+			name: "Mykola Zerov",
+			about: "poet",
+			born: 1890,
+			when: "04-26",
+			kind: "people"
+		},
+		{
+			name: "Oleksandr Arkhypenko",
+			about: "sculptor, known as Archipenko",
+			born: 1887,
+			when: "05-30",
+			kind: "people"
+		},
+		{
+			name: "Myroslav Skoryk",
+			about: "composer",
+			born: 1938,
+			when: "07-13",
+			kind: "people"
+		},
+		{
+			name: "Ivan Franko",
+			about: "writer",
+			born: 1856,
+			when: "08-27",
+			kind: "people"
+		},
+		{
+			name: "Ivan Kotliarevsky",
+			about: "writer",
+			born: 1769,
+			when: "09-09",
+			kind: "people"
+		},
+		{
+			name: "Mykhailo Kotsiubynsky",
+			about: "writer",
+			born: 1864,
+			when: "09-17",
+			kind: "people"
+		},
+		{
+			name: "Alla Horska",
+			about: "painter",
+			born: 1929,
+			when: "09-18",
+			kind: "people"
+		},
+		{
+			name: "Solomiya Krushelnytska",
+			about: "soprano",
+			born: 1872,
+			when: "09-23",
+			kind: "people"
+		},
+		{
+			name: "Ivan Bahrianyi",
+			about: "novelist",
+			born: 1906,
+			when: "10-02",
+			kind: "people"
+		},
+		{
+			name: "Bohdan-Ihor Antonych",
+			about: "poet",
+			born: 1909,
+			when: "10-05",
+			kind: "people"
+		},
+		{
+			name: "Sonia Delaunay",
+			about: "painter",
+			born: 1885,
+			when: "11-14",
+			kind: "people"
+		},
+		{
+			name: "Olha Kobylianska",
+			about: "novelist",
+			born: 1863,
+			when: "11-27",
+			kind: "people"
+		},
+		{
+			name: "Hryhorii Skovoroda",
+			about: "philosopher",
+			born: 1722,
+			when: "12-03",
+			kind: "people"
+		},
+		{
+			name: "Kateryna Bilokur",
+			about: "painter",
+			born: 1900,
+			when: "12-07",
+			kind: "people"
+		},
+		{
+			name: "Mykola Khvylovy",
+			about: "writer",
+			born: 1893,
+			when: "12-13",
+			kind: "people"
+		},
+		{
+			name: "Mykola Leontovych",
+			about: "composer, Carol of the Bells",
+			born: 1877,
+			when: "12-13",
+			kind: "people"
+		},
+		{
+			name: "Marko Vovchok",
+			about: "writer",
+			born: 1833,
+			when: "12-22",
+			kind: "people"
+		}
+	]
+};
+
+// src/core/calendars/us.ts
+const US = {
+	id: "us",
+	label: "US",
+	about: "Birthdays of American writers, musicians, artists and film makers: Toni Morrison, Duke Ellington, Georgia O'Keeffe.",
+	searchWord: "US",
+	dates: [
+		{
+			name: "Isaac Asimov",
+			about: "writer",
+			born: 1920,
+			when: "01-02",
+			kind: "people"
+		},
+		{
+			name: "Zora Neale Hurston",
+			about: "writer",
+			born: 1891,
+			when: "01-07",
+			kind: "people"
+		},
+		{
+			name: "William James",
+			about: "philosopher",
+			born: 1842,
+			when: "01-11",
+			kind: "people"
+		},
+		{
+			name: "Susan Sontag",
+			about: "writer",
+			born: 1933,
+			when: "01-16",
+			kind: "people"
+		},
+		{
+			name: "Edgar Allan Poe",
+			about: "writer",
+			born: 1809,
+			when: "01-19",
+			kind: "people"
+		},
+		{
+			name: "Edith Wharton",
+			about: "novelist",
+			born: 1862,
+			when: "01-24",
+			kind: "people"
+		},
+		{
+			name: "Jackson Pollock",
+			about: "painter",
+			born: 1912,
+			when: "01-28",
+			kind: "people"
+		},
+		{
+			name: "Langston Hughes",
+			about: "poet",
+			born: 1901,
+			when: "02-01",
+			kind: "people"
+		},
+		{
+			name: "Toni Morrison",
+			about: "novelist",
+			born: 1931,
+			when: "02-18",
+			kind: "people"
+		},
+		{
+			name: "Ansel Adams",
+			about: "photographer",
+			born: 1902,
+			when: "02-20",
+			kind: "people"
+		},
+		{
+			name: "John Rawls",
+			about: "philosopher",
+			born: 1921,
+			when: "02-21",
+			kind: "people"
+		},
+		{
+			name: "Nina Simone",
+			about: "singer, pianist",
+			born: 1933,
+			when: "02-21",
+			kind: "people"
+		},
+		{
+			name: "John Steinbeck",
+			about: "novelist",
+			born: 1902,
+			when: "02-27",
+			kind: "people"
+		},
+		{
+			name: "Dr. Seuss",
+			about: "children's writer",
+			born: 1904,
+			when: "03-02",
+			kind: "people"
+		},
+		{
+			name: "Flannery O'Connor",
+			about: "writer",
+			born: 1925,
+			when: "03-25",
+			kind: "people"
+		},
+		{
+			name: "Maya Angelou",
+			about: "poet",
+			born: 1928,
+			when: "04-04",
+			kind: "people"
+		},
+		{
+			name: "Billie Holiday",
+			about: "singer",
+			born: 1915,
+			when: "04-07",
+			kind: "people"
+		},
+		{
+			name: "Ella Fitzgerald",
+			about: "singer",
+			born: 1917,
+			when: "04-25",
+			kind: "people"
+		},
+		{
+			name: "Harper Lee",
+			about: "novelist",
+			born: 1926,
+			when: "04-28",
+			kind: "people"
+		},
+		{
+			name: "Duke Ellington",
+			about: "jazz composer",
+			born: 1899,
+			when: "04-29",
+			kind: "people"
+		},
+		{
+			name: "Martha Graham",
+			about: "dancer, choreographer",
+			born: 1894,
+			when: "05-11",
+			kind: "people"
+		},
+		{
+			name: "Mary Cassatt",
+			about: "painter",
+			born: 1844,
+			when: "05-22",
+			kind: "people"
+		},
+		{
+			name: "Ralph Waldo Emerson",
+			about: "philosopher",
+			born: 1803,
+			when: "05-25",
+			kind: "people"
+		},
+		{
+			name: "Dorothea Lange",
+			about: "photographer",
+			born: 1895,
+			when: "05-26",
+			kind: "people"
+		},
+		{
+			name: "Miles Davis",
+			about: "jazz musician",
+			born: 1926,
+			when: "05-26",
+			kind: "people"
+		},
+		{
+			name: "Walt Whitman",
+			about: "poet",
+			born: 1819,
+			when: "05-31",
+			kind: "people"
+		},
+		{
+			name: "Frank Lloyd Wright",
+			about: "architect",
+			born: 1867,
+			when: "06-08",
+			kind: "people"
+		},
+		{
+			name: "Nathaniel Hawthorne",
+			about: "novelist",
+			born: 1804,
+			when: "07-04",
+			kind: "people"
+		},
+		{
+			name: "Henry David Thoreau",
+			about: "writer, philosopher",
+			born: 1817,
+			when: "07-12",
+			kind: "people"
+		},
+		{
+			name: "Ernest Hemingway",
+			about: "novelist",
+			born: 1899,
+			when: "07-21",
+			kind: "people"
+		},
+		{
+			name: "Edward Hopper",
+			about: "painter",
+			born: 1882,
+			when: "07-22",
+			kind: "people"
+		},
+		{
+			name: "Stanley Kubrick",
+			about: "film director",
+			born: 1928,
+			when: "07-26",
+			kind: "people"
+		},
+		{
+			name: "Herman Melville",
+			about: "novelist",
+			born: 1819,
+			when: "08-01",
+			kind: "people"
+		},
+		{
+			name: "James Baldwin",
+			about: "writer",
+			born: 1924,
+			when: "08-02",
+			kind: "people"
+		},
+		{
+			name: "Louis Armstrong",
+			about: "jazz musician",
+			born: 1901,
+			when: "08-04",
+			kind: "people"
+		},
+		{
+			name: "Andy Warhol",
+			about: "artist",
+			born: 1928,
+			when: "08-06",
+			kind: "people"
+		},
+		{
+			name: "Ray Bradbury",
+			about: "writer",
+			born: 1920,
+			when: "08-22",
+			kind: "people"
+		},
+		{
+			name: "Leonard Bernstein",
+			about: "composer",
+			born: 1918,
+			when: "08-25",
+			kind: "people"
+		},
+		{
+			name: "John Coltrane",
+			about: "jazz musician",
+			born: 1926,
+			when: "09-23",
+			kind: "people"
+		},
+		{
+			name: "F. Scott Fitzgerald",
+			about: "novelist",
+			born: 1896,
+			when: "09-24",
+			kind: "people"
+		},
+		{
+			name: "Jim Henson",
+			about: "puppeteer, the Muppets",
+			born: 1936,
+			when: "09-24",
+			kind: "people"
+		},
+		{
+			name: "Mark Rothko",
+			about: "painter",
+			born: 1903,
+			when: "09-25",
+			kind: "people"
+		},
+		{
+			name: "William Faulkner",
+			about: "novelist",
+			born: 1897,
+			when: "09-25",
+			kind: "people"
+		},
+		{
+			name: "George Gershwin",
+			about: "composer",
+			born: 1898,
+			when: "09-26",
+			kind: "people"
+		},
+		{
+			name: "Buster Keaton",
+			about: "film maker",
+			born: 1895,
+			when: "10-04",
+			kind: "people"
+		},
+		{
+			name: "John Dewey",
+			about: "philosopher",
+			born: 1859,
+			when: "10-20",
+			kind: "people"
+		},
+		{
+			name: "Ursula K. Le Guin",
+			about: "writer",
+			born: 1929,
+			when: "10-21",
+			kind: "people"
+		},
+		{
+			name: "Sylvia Plath",
+			about: "poet",
+			born: 1932,
+			when: "10-27",
+			kind: "people"
+		},
+		{
+			name: "Kurt Vonnegut",
+			about: "novelist",
+			born: 1922,
+			when: "11-11",
+			kind: "people"
+		},
+		{
+			name: "Georgia O'Keeffe",
+			about: "painter",
+			born: 1887,
+			when: "11-15",
+			kind: "people"
+		},
+		{
+			name: "Louisa May Alcott",
+			about: "novelist",
+			born: 1832,
+			when: "11-29",
+			kind: "people"
+		},
+		{
+			name: "Mark Twain",
+			about: "writer",
+			born: 1835,
+			when: "11-30",
+			kind: "people"
+		},
+		{
+			name: "Emily Dickinson",
+			about: "poet",
+			born: 1830,
+			when: "12-10",
+			kind: "people"
+		},
+		{
+			name: "Jean-Michel Basquiat",
+			about: "painter",
+			born: 1960,
+			when: "12-22",
+			kind: "people"
+		}
+	]
+};
+
+// src/core/calendars/world.ts
+const WORLD = {
+	id: "world",
+	label: "World",
+	about: "Days for books, art, music, theatre and languages all over the world: World Poetry Day, International Museum Day, World Philosophy Day.",
+	searchWord: "",
+	dates: [
+		{
+			name: "World Logic Day",
+			when: "01-14",
+			kind: "culture"
+		},
+		{
+			name: "World Day for African Culture",
+			when: "01-24",
+			kind: "culture",
+			search: "World Day for African and Afrodescendant Culture"
+		},
+		{
+			name: "International Mother Language Day",
+			when: "02-21",
+			kind: "culture"
+		},
+		{
+			name: "World Storytelling Day",
+			when: "03-20",
+			kind: "culture"
+		},
+		{
+			name: "World Poetry Day",
+			when: "03-21",
+			kind: "culture"
+		},
+		{
+			name: "World Puppetry Day",
+			when: "03-21",
+			kind: "culture"
+		},
+		{
+			name: "World Theatre Day",
+			when: "03-27",
+			kind: "culture"
+		},
+		{
+			name: "International Children's Book Day",
+			about: "H. C. Andersen's birthday",
+			when: "04-02",
+			kind: "culture"
+		},
+		{
+			name: "World Art Day",
+			about: "Leonardo da Vinci's birthday",
+			when: "04-15",
+			kind: "culture"
+		},
+		{
+			name: "World Heritage Day",
+			about: "monuments and sites",
+			when: "04-18",
+			kind: "culture"
+		},
+		{
+			name: "World Book Day",
+			when: "04-23",
+			kind: "culture"
+		},
+		{
+			name: "International Dance Day",
+			when: "04-29",
+			kind: "culture"
+		},
+		{
+			name: "International Jazz Day",
+			when: "04-30",
+			kind: "culture"
+		},
+		{
+			name: "International Museum Day",
+			when: "05-18",
+			kind: "culture"
+		},
+		{
+			name: "World Day for Cultural Diversity",
+			when: "05-21",
+			kind: "culture"
+		},
+		{
+			name: "World Music Day",
+			about: "Fête de la musique",
+			when: "06-21",
+			kind: "culture"
+		},
+		{
+			name: "World Photography Day",
+			when: "08-19",
+			kind: "culture"
+		},
+		{
+			name: "International Literacy Day",
+			when: "09-08",
+			kind: "culture"
+		},
+		{
+			name: "International Translation Day",
+			when: "09-30",
+			kind: "culture"
+		},
+		{
+			name: "World Architecture Day",
+			when: "1-mon:10",
+			kind: "culture"
+		},
+		{
+			name: "International Animation Day",
+			when: "10-28",
+			kind: "culture"
+		},
+		{
+			name: "World Philosophy Day",
+			when: "3-thu:11",
+			kind: "culture"
+		},
+		{
+			name: "World Arabic Language Day",
+			when: "12-18",
+			kind: "culture"
 		}
 	]
 };
 
 // src/core/calendars/index.ts
 const CALENDARS = [
+	AFRICAN,
+	ARABIC,
+	AUSTRALIAN,
+	AUSTRIAN,
+	BELGIAN,
+	BRAZILIAN,
+	CANADIAN,
+	CHINESE,
+	CZECH,
+	DANISH,
+	DUTCH,
+	FINNISH,
+	FRENCH,
+	GERMAN,
+	GREEK,
+	HUNGARIAN,
+	INDIAN,
+	IRISH,
+	ITALIAN,
+	JAPANESE,
+	KOREAN,
+	LATIN_AMERICAN,
+	NORWEGIAN,
 	PERSIAN,
+	POLISH,
+	PORTUGUESE,
+	ROMANIAN,
+	RUSSIAN,
+	SPANISH,
 	SWEDISH,
-	UK
+	SWISS,
+	TURKISH,
+	UK,
+	UKRAINIAN,
+	US,
+	WORLD
 ];
 
 // src/core/format.ts
@@ -2248,6 +12215,595 @@ function co2Model(h, agents, grid, now) {
 	};
 }
 
+// src/core/dates.ts
+/** In the order Settings lists them. */
+const DATE_KINDS = [
+	"dayOff",
+	"flag",
+	"tradition",
+	"people",
+	"culture"
+];
+/** One of a kind, in a sentence: "Swedish · day off". */
+const KIND_WORDS = {
+	dayOff: "day off",
+	flag: "flag or national day",
+	tradition: "tradition",
+	people: "people's day",
+	culture: "culture day"
+};
+const DAY_MS = 864e5;
+/** The day number of a calendar date (month 1–12; days past the month's end roll over). */
+function dayOf(year, month, day) {
+	return Math.round(Date.UTC(year, month - 1, day) / DAY_MS);
+}
+/** [year, month 1–12, day of the month] of a day number. */
+function civil(day) {
+	const d = /* @__PURE__ */ new Date(day * DAY_MS);
+	return [
+		d.getUTCFullYear(),
+		d.getUTCMonth() + 1,
+		d.getUTCDate()
+	];
+}
+/** 0 for Sunday to 6 for Saturday (1 January 1970 was a Thursday). */
+function weekday(day) {
+	return mod(day + 4, 7);
+}
+/** The calendar day it is (or was) at that moment, where this computer is. */
+function localDay(epochSec) {
+	const d = /* @__PURE__ */ new Date(epochSec * 1e3);
+	return dayOf(d.getFullYear(), d.getMonth() + 1, d.getDate());
+}
+function mod(a, b) {
+	return (a % b + b) % b;
+}
+/** Easter Sunday of a year (the anonymous Gregorian algorithm). */
+function easter(year) {
+	const a = year % 19;
+	const b = Math.floor(year / 100);
+	const c = year % 100;
+	const f = Math.floor((b + 8) / 25);
+	const g = Math.floor((b - f + 1) / 3);
+	const h = (19 * a + b - Math.floor(b / 4) - g + 15) % 30;
+	const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - c % 4) % 7;
+	const m = Math.floor((a + 11 * h + 22 * l) / 451);
+	const n = h + l - 7 * m + 114;
+	return dayOf(year, Math.floor(n / 31), n % 31 + 1);
+}
+const FIRST_BREAK = -61;
+const BREAKS = [
+	9,
+	38,
+	199,
+	426,
+	686,
+	756,
+	818,
+	1111,
+	1181,
+	1210,
+	1635,
+	2060,
+	2097,
+	2192,
+	2262,
+	2324,
+	2394,
+	2456,
+	3178
+];
+/** Division and remainder that round towards zero, as in the reference code. */
+function div(a, b) {
+	return Math.trunc(a / b);
+}
+function rem(a, b) {
+	return a - div(a, b) * b;
+}
+/** Nowruz, 1 Farvardin, of a Persian year. */
+function nowruz(jy) {
+	let leapJ = -14;
+	let jp = FIRST_BREAK;
+	let jump = 0;
+	for (const jm of BREAKS) {
+		jump = jm - jp;
+		if (jy < jm) break;
+		leapJ += div(jump, 33) * 8 + div(rem(jump, 33), 4);
+		jp = jm;
+	}
+	const n = jy - jp;
+	leapJ += div(n, 33) * 8 + div(rem(n, 33) + 3, 4);
+	if (rem(jump, 33) === 4 && jump - n === 4) leapJ += 1;
+	const gy = jy + 621;
+	const leapG = div(gy, 4) - div((div(gy, 100) + 1) * 3, 4) - 150;
+	return dayOf(gy, 3, 20 + leapJ - leapG);
+}
+/** Day jd of month jm of a Persian year: months 1–6 have 31 days, 7–11 have 30, 12 has 29 or 30. */
+function persianDay(jy, jm, jd) {
+	return nowruz(jy) + (jm - 1) * 31 - Math.floor(jm / 7) * (jm - 7) + jd - 1;
+}
+/** As rules spell them, 0 for Sunday. */
+const RULE_WEEKDAYS = [
+	"sun",
+	"mon",
+	"tue",
+	"wed",
+	"thu",
+	"fri",
+	"sat"
+];
+const MONTH_DAYS = [
+	31,
+	29,
+	31,
+	30,
+	31,
+	30,
+	31,
+	31,
+	30,
+	31,
+	30,
+	31
+];
+function leap$1(year) {
+	return year % 4 === 0 && year % 100 !== 0 || year % 400 === 0;
+}
+function gregorian(month, day) {
+	return month >= 1 && month <= 12 && day >= 1 && day <= (MONTH_DAYS[month - 1] ?? 0);
+}
+function parseRule(text) {
+	if (text === "chaharshanbe-suri") return { type: "suri" };
+	let m = /^easter(?:([+-])(\d{1,3}))?$/.exec(text);
+	if (m) {
+		const offset = Number(m[2] ?? 0) * (m[1] === "-" ? -1 : 1);
+		return Math.abs(offset) <= 300 ? {
+			type: "easter",
+			offset
+		} : null;
+	}
+	m = /^(\d\d)-(\d\d)$/.exec(text);
+	if (m) {
+		const month = Number(m[1]);
+		const day = Number(m[2]);
+		return gregorian(month, day) ? {
+			type: "date",
+			month,
+			day
+		} : null;
+	}
+	m = /^fa:(\d\d)-(\d\d)$/.exec(text);
+	if (m) {
+		const month = Number(m[1]);
+		const day = Number(m[2]);
+		return month >= 1 && month <= 12 && day >= 1 && day <= (month <= 6 ? 31 : 30) ? {
+			type: "persian",
+			month,
+			day
+		} : null;
+	}
+	m = /^([a-z]{3}):(\d\d)-(\d\d)$/.exec(text);
+	if (m) {
+		const wd = RULE_WEEKDAYS.indexOf(m[1] ?? "");
+		const month = Number(m[2]);
+		const day = Number(m[3]);
+		return wd >= 0 && gregorian(month, day) ? {
+			type: "onOrAfter",
+			weekday: wd,
+			month,
+			day
+		} : null;
+	}
+	m = /^([1-5]|last)-([a-z]{3}):(\d\d)$/.exec(text);
+	if (m) {
+		const wd = RULE_WEEKDAYS.indexOf(m[2] ?? "");
+		const month = Number(m[3]);
+		const nth = m[1] === "last" ? 0 : Number(m[1]);
+		return wd >= 0 && month >= 1 && month <= 12 ? {
+			type: "nth",
+			weekday: wd,
+			month,
+			nth
+		} : null;
+	}
+	return null;
+}
+/** A rule read from its text, or null if it can't be. */
+function parseWhen(text) {
+	const [ruleText = "", everyText, ...more] = text.trim().split("@");
+	if (more.length > 0) return null;
+	const rule = parseRule(ruleText);
+	if (!rule) return null;
+	if (everyText === void 0) return {
+		rule,
+		every: null
+	};
+	const m = /^(\d{4})\/(\d{1,3})$/.exec(everyText);
+	const step = Number(m?.[2] ?? 0);
+	return m && step >= 1 ? {
+		rule,
+		every: {
+			from: Number(m[1]),
+			step
+		}
+	} : null;
+}
+const parsed = /* @__PURE__ */ new Map();
+function whenOf(text) {
+	let w = parsed.get(text);
+	if (w === void 0) {
+		w = parseWhen(text);
+		parsed.set(text, w);
+	}
+	return w;
+}
+/**
+* The day a rule falls on for a year, or null when it doesn't that year (29
+* February, a fifth Monday, an off year). For a Persian rule, the year is the
+* one that starts with Nowruz in its March; Chaharshanbe Suri is in that March.
+*/
+function dayFor(when, year) {
+	if (when.every && mod(year - when.every.from, when.every.step) !== 0) return null;
+	const r = when.rule;
+	switch (r.type) {
+		case "date": return r.day === 29 && r.month === 2 && !leap$1(year) ? null : dayOf(year, r.month, r.day);
+		case "easter": return easter(year) + r.offset;
+		case "persian": {
+			const jy = year - 621;
+			const d = persianDay(jy, r.month, r.day);
+			return d < nowruz(jy + 1) ? d : null;
+		}
+		case "onOrAfter": {
+			const d = dayOf(year, r.month, r.day);
+			return d + mod(r.weekday - weekday(d), 7);
+		}
+		case "nth": {
+			if (r.nth === 0) {
+				const last = dayOf(year, r.month + 1, 1) - 1;
+				return last - mod(weekday(last) - r.weekday, 7);
+			}
+			const first = dayOf(year, r.month, 1);
+			const d = first + mod(r.weekday - weekday(first), 7) + 7 * (r.nth - 1);
+			return civil(d)[1] === r.month ? d : null;
+		}
+	}
+	let d = nowruz(year - 621) - 1;
+	while (weekday(d) !== 3) d -= 1;
+	return d - 1;
+}
+/** Every date of these calendars from day `from` to day `to`, both included: soonest first, then in calendar order. */
+function datesBetween(calendars, from, to) {
+	const lo = from - 7;
+	const hi = to + 7;
+	const [firstYear] = civil(lo);
+	const [lastYear] = civil(hi);
+	const out = [];
+	calendars.forEach((calendar, c) => {
+		const own = [];
+		calendar.dates.forEach((entry, e) => {
+			const when = whenOf(entry.when);
+			if (!when) return;
+			const beside = when.rule.type === "date" ? 0 : 1;
+			for (let y = firstYear - beside; y <= lastYear + beside; y++) {
+				const day = dayFor(when, y);
+				if (day !== null && day >= lo && day <= hi) own.push({
+					hit: {
+						day,
+						calendar,
+						entry,
+						substitute: false
+					},
+					order: c * 1e4 + e
+				});
+			}
+		});
+		const off = new Set(own.filter((x) => x.hit.entry.kind === "dayOff").map((x) => x.hit.day));
+		const moved = own.filter((x) => x.hit.entry.substitute && x.hit.entry.kind === "dayOff").filter((x) => weekday(x.hit.day) === 0 || weekday(x.hit.day) === 6).toSorted((a, b) => a.hit.day - b.hit.day || a.order - b.order);
+		for (const x of moved) {
+			let day = x.hit.day + 1;
+			while (weekday(day) === 0 || weekday(day) === 6 || off.has(day)) day += 1;
+			off.add(day);
+			own.push({
+				hit: {
+					...x.hit,
+					day,
+					substitute: true
+				},
+				order: x.order + 5e3
+			});
+		}
+		out.push(...own.filter((x) => x.hit.day >= from && x.hit.day <= to));
+	});
+	return out.toSorted((a, b) => a.hit.day - b.hit.day || a.order - b.order).map((x) => x.hit);
+}
+/**
+* A web search for a date: its own search words, or its name with its
+* calendar's search word, a birthday's with what the person did.
+*/
+function searchUrl({ calendar, entry }) {
+	if (calendar.own === true && entry.search === void 0) return null;
+	const more = entry.born === void 0 ? calendar.searchWord : entry.about;
+	const words = entry.search ?? [entry.name, more].filter(Boolean).join(" ");
+	return `https://www.google.com/search?q=${encodeURIComponent(words).replace(/%20/g, "+")}`;
+}
+/** How many days the chart shows, from today. */
+const CHART_DAYS = 28;
+/** How many dates the list under the chart shows. */
+const LIST_ROWS = 8;
+/** How far ahead the list looks, today included: a year, so each date turns up once. */
+const LIST_DAYS = 364;
+/** "Fri 25 Dec". */
+function dateLabel(day) {
+	const [, m, d] = civil(day);
+	return `${WEEKDAYS[weekday(day)] ?? ""} ${d} ${MONTHS[m - 1] ?? ""}`;
+}
+/** "today", "tomorrow", "in 6 days", "in 3 weeks", "in 4 months". */
+function untilLabel(days) {
+	if (days <= 0) return "today";
+	if (days === 1) return "tomorrow";
+	if (days < 14) return `in ${days} days`;
+	if (days < 60) return `in ${Math.round(days / 7)} weeks`;
+	return `in ${Math.round(days / 30)} months`;
+}
+/** Whether a date shows: one of the kinds picked, or one of the person's own. */
+function shows(hit, wanted) {
+	return hit.calendar.own === true || hit.entry.kind !== void 0 && wanted.has(hit.entry.kind);
+}
+/** What a date says about itself: a weekday off what it stands in for, a birthday the year too. */
+function aboutOf({ entry, substitute }) {
+	const { about, born } = entry;
+	if (substitute) return "substitute day";
+	if (born === void 0) return about ?? null;
+	return about === void 0 ? `born ${born}` : `${about}, born ${born}`;
+}
+/** What sort of day it is, in a sentence; null for one of your own that doesn't say. */
+function kindOf$1({ entry }) {
+	if (entry.born !== void 0) return "birthday";
+	return entry.kind === void 0 ? null : KIND_WORDS[entry.kind];
+}
+/** "Juldagen (Christmas Day)". */
+function titleOf(hit) {
+	const about = aboutOf(hit);
+	return about ? `${hit.entry.name} (${about})` : hit.entry.name;
+}
+function whenOn(day, today) {
+	const n = day - today;
+	return n === 0 ? "today" : n === 1 ? "tomorrow" : untilLabel(n);
+}
+/**
+* The Dates page: the next four weeks on a lane per calendar, and the next
+* dates in a list, keeping only the kinds picked.
+*/
+function datesView(calendars, kinds, today) {
+	const wanted = new Set(kinds);
+	const own = calendars.some((c) => c.own === true);
+	const within = (days) => datesBetween(calendars, today, today + days).filter((h) => shows(h, wanted));
+	const chart = within(27);
+	const soon = chart.length < 8 ? within(LIST_DAYS) : chart;
+	const lanes = calendars.map((calendar) => {
+		const byDay = /* @__PURE__ */ new Map();
+		for (const h of chart) if (h.calendar === calendar) byDay.set(h.day, [...byDay.get(h.day) ?? [], h]);
+		const marks = [...byDay].map(([day, hits]) => ({
+			index: day - today,
+			count: hits.length,
+			dayOff: hits.some((h) => h.entry.kind === "dayOff"),
+			tip: `${dateLabel(day)}, ${whenOn(day, today)}: ${hits.map(titleOf).join(" · ")}`
+		}));
+		const n = marks.reduce((sum, m) => sum + m.count, 0);
+		const tip = n === 0 ? `${calendar.label}: nothing in the next four weeks` : `${calendar.label}: ${n === 1 ? "one date" : `${n} dates`} in the next four weeks`;
+		return {
+			id: calendar.id,
+			label: calendar.label,
+			marks,
+			tip
+		};
+	});
+	const list = soon.slice(0, 8).map((h) => {
+		const n = h.day - today;
+		const when = whenOn(h.day, today);
+		const kind = kindOf$1(h);
+		const url = searchUrl(h);
+		const where = kind === null ? h.calendar.label : `${h.calendar.label} · ${kind}`;
+		const look = url === null ? "" : " Click to look it up on the web.";
+		return {
+			date: n === 0 ? "Today" : n === 1 ? "Tomorrow" : dateLabel(h.day),
+			name: h.entry.name,
+			about: aboutOf(h),
+			aside: n <= 1 ? h.calendar.label : `${h.calendar.label} · ${when}`,
+			today: n === 0,
+			dayOff: h.entry.kind === "dayOff",
+			url,
+			tip: `${titleOf(h)}: ${dateLabel(h.day)}, ${when} · ${where}.${look}`
+		};
+	});
+	const ticks = [
+		0,
+		7,
+		14,
+		21
+	].map((index) => {
+		const [, m, d] = civil(today + index);
+		return {
+			index,
+			label: index === 0 ? "today" : `${d} ${MONTHS[m - 1] ?? ""}`
+		};
+	});
+	const weekends = [];
+	for (let i = 0; i < 28; i++) {
+		const wd = weekday(today + i);
+		if (wd === 0 || wd === 6) weekends.push(i);
+	}
+	return {
+		today: dateLabel(today),
+		noCalendars: calendars.length === 0,
+		noKinds: wanted.size === 0 && !own,
+		lanes,
+		ticks,
+		weekends,
+		list
+	};
+}
+/** How many names the dot shows before a count. */
+const DOT_NAMES = 2;
+/** Days off come first, birthdays last. */
+function rank({ entry }) {
+	if (entry.kind === "dayOff") return 0;
+	return entry.born === void 0 ? 1 : 2;
+}
+/** The dates of a day, what matters most first, and otherwise in calendar order. */
+function ranked(hits, day) {
+	return hits.filter((h) => h.day === day).toSorted((a, b) => rank(a) - rank(b));
+}
+/** "Juldagen (Christmas Day, Swedish), Rudaki Day (poet, Persian)". */
+function hitList(hits) {
+	return hits.map((h) => {
+		const about = aboutOf(h);
+		return `${h.entry.name} (${about === null ? "" : `${about}, `}${h.calendar.label})`;
+	}).join(", ");
+}
+/**
+* The status bar's dot: the dates of the kinds picked today or, when today
+* has none, tomorrow, days off first and birthdays last. Null when neither day
+* has one.
+*/
+function datesDot(calendars, kinds, today) {
+	const wanted = new Set(kinds);
+	const own = calendars.some((c) => c.own === true);
+	if (calendars.length === 0 || wanted.size === 0 && !own) return null;
+	const hits = datesBetween(calendars, today, today + 1).filter((h) => shows(h, wanted));
+	const now = ranked(hits, today);
+	const next = ranked(hits, today + 1);
+	const shown = now.length > 0 ? now : next;
+	if (shown.length === 0) return null;
+	const names = [...new Set(shown.map((h) => h.entry.name))];
+	const more = (named) => names.length > named ? ` +${names.length - named}` : "";
+	const [first = ""] = names;
+	const word = names.length <= DOT_NAMES && shown.every((h) => h.entry.born !== void 0) ? `${names.join(" & ")}'s birthday${names.length > 1 ? "s" : ""}` : `${names.slice(0, DOT_NAMES).join(" & ")}${more(DOT_NAMES)}`;
+	const isToday = now.length > 0;
+	const when = isToday ? "today" : "tomorrow";
+	const tip = [
+		now.length > 0 ? `Today: ${hitList(now)}.` : null,
+		next.length > 0 ? `Tomorrow: ${hitList(next)}.` : null,
+		"Click for the Dates page."
+	];
+	return {
+		word: `${word} ${when}`,
+		short: {
+			name: names.length === 1 ? word : first,
+			rest: `${more(1)} ${when}`.trim()
+		},
+		today: isToday,
+		tip: tip.filter((t) => t !== null).join(" ")
+	};
+}
+/** The fields a date in dates.json may have. */
+const OWN_FIELDS = [
+	"name",
+	"about",
+	"born",
+	"when",
+	"kind",
+	"search",
+	"substitute"
+];
+/** What "Create dates.json" writes: one date to change. */
+const OWN_DATES_EXAMPLE = `${JSON.stringify([{
+	name: "My birthday",
+	about: "an example: change it",
+	when: "06-15",
+	kind: "people"
+}], null, 2)}\n`;
+/** The lane for the person's own dates. */
+function ownCalendar(dates) {
+	return {
+		id: "mine",
+		label: "Mine",
+		about: "Your own dates, from dates.json.",
+		searchWord: "",
+		own: true,
+		dates
+	};
+}
+function isKind(v) {
+	return DATE_KINDS.some((k) => k === v);
+}
+function isYear(v) {
+	return typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 9999;
+}
+/** One date from dates.json, or null (and why) when it can't be used. */
+function ownEntry(item, n, problems) {
+	if (typeof item !== "object" || item === null || Array.isArray(item)) {
+		problems.push(`Date ${n}: not a {…} with a name and a when (skipped)`);
+		return null;
+	}
+	const field = (key) => Object.getOwnPropertyDescriptor(item, key)?.value;
+	const name = field("name");
+	if (typeof name !== "string" || name.trim() === "") {
+		problems.push(`Date ${n}: it has no "name" (skipped)`);
+		return null;
+	}
+	const which = `Date ${n} ("${name}")`;
+	const when = field("when");
+	if (typeof when !== "string") {
+		problems.push(`${which}: it has no "when" (skipped)`);
+		return null;
+	}
+	if (!parseWhen(when)) {
+		problems.push(`${which}: can't read "when": "${when}" (skipped)`);
+		return null;
+	}
+	const entry = {
+		name,
+		when
+	};
+	for (const key of Object.keys(item)) if (!OWN_FIELDS.includes(key)) problems.push(`${which}: "${key}" isn't one of ${OWN_FIELDS.join(", ")} (ignored)`);
+	const about = field("about");
+	if (typeof about === "string" && about.trim() !== "") entry.about = about;
+	const born = field("born");
+	if (isYear(born)) entry.born = born;
+	else if (born !== void 0) problems.push(`${which}: "born" is a year, such as 1958 (ignored)`);
+	const search = field("search");
+	if (typeof search === "string" && search.trim() !== "") entry.search = search;
+	const kind = field("kind");
+	if (isKind(kind)) entry.kind = kind;
+	else if (kind !== void 0) problems.push(`${which}: "kind" is one of ${DATE_KINDS.join(", ")}, not ${JSON.stringify(kind)} (ignored)`);
+	if (field("substitute") === true) {
+		if (entry.kind === "dayOff") entry.substitute = true;
+		else problems.push(`${which}: only a "dayOff" can move to a weekday (substitute ignored)`);
+	}
+	return entry;
+}
+/**
+* Reads dates.json: a list like [{"name": "Mum's birthday", "when": "03-14"}],
+* each date with the same fields and rules as a calendar's.
+*/
+function parseOwnDates(text) {
+	if (text === null || text.trim() === "") return {
+		calendar: null,
+		problems: []
+	};
+	let data;
+	try {
+		data = JSON.parse(text);
+	} catch (e) {
+		return {
+			calendar: null,
+			problems: [`It isn't JSON that can be read: ${e instanceof Error ? e.message : String(e)}`]
+		};
+	}
+	if (!Array.isArray(data)) return {
+		calendar: null,
+		problems: ["It should be a list of dates: [{\"name\": \"…\", \"when\": \"MM-DD\"}]"]
+	};
+	const list = data;
+	const problems = [];
+	const dates = list.map((item, i) => ownEntry(item, i + 1, problems)).filter((e) => e !== null);
+	return {
+		calendar: dates.length > 0 ? ownCalendar(dates) : null,
+		problems
+	};
+}
+
 // src/core/dice.ts
 /** Numbers from 0 to 1 that look random, the same ones each time. */
 function dice(seed) {
@@ -3493,7 +14049,8 @@ const FIELDS = [
 	bool("dates.dayOff", true, "Days off", "Public holidays and the days most people have off: Juldagen, Nowruz, bank holidays."),
 	bool("dates.flag", true, "Flag and national days", "National days and official flag days: Sveriges nationaldag, Persian Gulf Day, St George's Day."),
 	bool("dates.tradition", false, "Traditions and food days", "Festivals, traditions and food days: Yalda Night, Kanelbullens dag, Pancake Day, Halloween."),
-	bool("dates.people", true, "People's days", "Days for poets, scientists, royals and other famous people: Hafez Day, Burns Night, the King's birthday."),
+	bool("dates.people", true, "People's days", "Birthdays and days of writers, artists, thinkers, royals and other famous people: Franz Kafka, Frida Kahlo, Hafez Day, the King's birthday."),
+	bool("dates.culture", true, "Culture days", "Days for books, art, music and languages: World Poetry Day, Bloomsday, Kalevalan päivä, Hangeul Day."),
 	bool("dates.dot", true, "Dot for today and tomorrow", "A dot in the status bar on the day of a date and the day before: \"● Juldagen & Rudaki Day today\". Hover for every date; click for the Dates page."),
 	bool("co2.strip", false, "Today's CO₂", "Today's estimate in the status bar, after the context: \"CO₂ 41 g\". When the bar runs out of room, it's the first to go. Click it for the CO₂ page."),
 	numbers$2("co2.grid", GRIDS[0].grams, [0, 2e3], "Power grid", `How clean the electricity is where Claude runs. ${GRIDS.map((g) => `${g.label}: ${g.grams} g of CO₂ per kWh`).join(", ")}. Anthropic doesn't say where its data centres are, so Cockpit starts with the US average. The past days follow your choice too. For another number, set co2.grid in config.json.`, GRIDS.map((g) => [g.grams, g.label]), "Where Claude runs, not your home"),
@@ -3718,12 +14275,7 @@ const SETTINGS_GROUPS = [
 			},
 			{
 				title: "Kinds of date",
-				settings: [
-					"dates.dayOff",
-					"dates.flag",
-					"dates.tradition",
-					"dates.people"
-				]
+				settings: DATE_KINDS.map((k) => `dates.${k}`)
 			},
 			{
 				title: STRIP,
@@ -5697,563 +16249,6 @@ function buildModel(input) {
 	};
 }
 
-// src/core/dates.ts
-/** In the order Settings lists them. */
-const DATE_KINDS = [
-	"dayOff",
-	"flag",
-	"tradition",
-	"people"
-];
-/** One of a kind, in a sentence: "Swedish · day off". */
-const KIND_WORDS = {
-	dayOff: "day off",
-	flag: "flag or national day",
-	tradition: "tradition",
-	people: "people's day"
-};
-const DAY_MS = 864e5;
-/** The day number of a calendar date (month 1–12; days past the month's end roll over). */
-function dayOf(year, month, day) {
-	return Math.round(Date.UTC(year, month - 1, day) / DAY_MS);
-}
-/** [year, month 1–12, day of the month] of a day number. */
-function civil(day) {
-	const d = /* @__PURE__ */ new Date(day * DAY_MS);
-	return [
-		d.getUTCFullYear(),
-		d.getUTCMonth() + 1,
-		d.getUTCDate()
-	];
-}
-/** 0 for Sunday to 6 for Saturday (1 January 1970 was a Thursday). */
-function weekday(day) {
-	return mod(day + 4, 7);
-}
-/** The calendar day it is (or was) at that moment, where this computer is. */
-function localDay(epochSec) {
-	const d = /* @__PURE__ */ new Date(epochSec * 1e3);
-	return dayOf(d.getFullYear(), d.getMonth() + 1, d.getDate());
-}
-function mod(a, b) {
-	return (a % b + b) % b;
-}
-/** Easter Sunday of a year (the anonymous Gregorian algorithm). */
-function easter(year) {
-	const a = year % 19;
-	const b = Math.floor(year / 100);
-	const c = year % 100;
-	const f = Math.floor((b + 8) / 25);
-	const g = Math.floor((b - f + 1) / 3);
-	const h = (19 * a + b - Math.floor(b / 4) - g + 15) % 30;
-	const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - c % 4) % 7;
-	const m = Math.floor((a + 11 * h + 22 * l) / 451);
-	const n = h + l - 7 * m + 114;
-	return dayOf(year, Math.floor(n / 31), n % 31 + 1);
-}
-const FIRST_BREAK = -61;
-const BREAKS = [
-	9,
-	38,
-	199,
-	426,
-	686,
-	756,
-	818,
-	1111,
-	1181,
-	1210,
-	1635,
-	2060,
-	2097,
-	2192,
-	2262,
-	2324,
-	2394,
-	2456,
-	3178
-];
-/** Division and remainder that round towards zero, as in the reference code. */
-function div(a, b) {
-	return Math.trunc(a / b);
-}
-function rem(a, b) {
-	return a - div(a, b) * b;
-}
-/** Nowruz, 1 Farvardin, of a Persian year. */
-function nowruz(jy) {
-	let leapJ = -14;
-	let jp = FIRST_BREAK;
-	let jump = 0;
-	for (const jm of BREAKS) {
-		jump = jm - jp;
-		if (jy < jm) break;
-		leapJ += div(jump, 33) * 8 + div(rem(jump, 33), 4);
-		jp = jm;
-	}
-	const n = jy - jp;
-	leapJ += div(n, 33) * 8 + div(rem(n, 33) + 3, 4);
-	if (rem(jump, 33) === 4 && jump - n === 4) leapJ += 1;
-	const gy = jy + 621;
-	const leapG = div(gy, 4) - div((div(gy, 100) + 1) * 3, 4) - 150;
-	return dayOf(gy, 3, 20 + leapJ - leapG);
-}
-/** Day jd of month jm of a Persian year: months 1–6 have 31 days, 7–11 have 30, 12 has 29 or 30. */
-function persianDay(jy, jm, jd) {
-	return nowruz(jy) + (jm - 1) * 31 - Math.floor(jm / 7) * (jm - 7) + jd - 1;
-}
-/** As rules spell them, 0 for Sunday. */
-const RULE_WEEKDAYS = [
-	"sun",
-	"mon",
-	"tue",
-	"wed",
-	"thu",
-	"fri",
-	"sat"
-];
-const MONTH_DAYS = [
-	31,
-	29,
-	31,
-	30,
-	31,
-	30,
-	31,
-	31,
-	30,
-	31,
-	30,
-	31
-];
-function gregorian(month, day) {
-	return month >= 1 && month <= 12 && day >= 1 && day <= (MONTH_DAYS[month - 1] ?? 0);
-}
-function parseRule(text) {
-	if (text === "chaharshanbe-suri") return { type: "suri" };
-	let m = /^easter(?:([+-])(\d{1,3}))?$/.exec(text);
-	if (m) {
-		const offset = Number(m[2] ?? 0) * (m[1] === "-" ? -1 : 1);
-		return Math.abs(offset) <= 300 ? {
-			type: "easter",
-			offset
-		} : null;
-	}
-	m = /^(\d\d)-(\d\d)$/.exec(text);
-	if (m) {
-		const month = Number(m[1]);
-		const day = Number(m[2]);
-		return gregorian(month, day) ? {
-			type: "date",
-			month,
-			day
-		} : null;
-	}
-	m = /^fa:(\d\d)-(\d\d)$/.exec(text);
-	if (m) {
-		const month = Number(m[1]);
-		const day = Number(m[2]);
-		return month >= 1 && month <= 12 && day >= 1 && day <= (month <= 6 ? 31 : 30) ? {
-			type: "persian",
-			month,
-			day
-		} : null;
-	}
-	m = /^([a-z]{3}):(\d\d)-(\d\d)$/.exec(text);
-	if (m) {
-		const wd = RULE_WEEKDAYS.indexOf(m[1] ?? "");
-		const month = Number(m[2]);
-		const day = Number(m[3]);
-		return wd >= 0 && gregorian(month, day) ? {
-			type: "onOrAfter",
-			weekday: wd,
-			month,
-			day
-		} : null;
-	}
-	m = /^([1-5]|last)-([a-z]{3}):(\d\d)$/.exec(text);
-	if (m) {
-		const wd = RULE_WEEKDAYS.indexOf(m[2] ?? "");
-		const month = Number(m[3]);
-		const nth = m[1] === "last" ? 0 : Number(m[1]);
-		return wd >= 0 && month >= 1 && month <= 12 ? {
-			type: "nth",
-			weekday: wd,
-			month,
-			nth
-		} : null;
-	}
-	return null;
-}
-/** A rule read from its text, or null if it can't be. */
-function parseWhen(text) {
-	const [ruleText = "", everyText, ...more] = text.trim().split("@");
-	if (more.length > 0) return null;
-	const rule = parseRule(ruleText);
-	if (!rule) return null;
-	if (everyText === void 0) return {
-		rule,
-		every: null
-	};
-	const m = /^(\d{4})\/(\d{1,3})$/.exec(everyText);
-	const step = Number(m?.[2] ?? 0);
-	return m && step >= 1 ? {
-		rule,
-		every: {
-			from: Number(m[1]),
-			step
-		}
-	} : null;
-}
-const parsed = /* @__PURE__ */ new Map();
-function whenOf(text) {
-	let w = parsed.get(text);
-	if (w === void 0) {
-		w = parseWhen(text);
-		parsed.set(text, w);
-	}
-	return w;
-}
-/**
-* The day a rule falls on for a year, or null when it doesn't that year (29
-* February, a fifth Monday, an off year). For a Persian rule, the year is the
-* one that starts with Nowruz in its March; Chaharshanbe Suri is in that March.
-*/
-function dayFor(when, year) {
-	if (when.every && mod(year - when.every.from, when.every.step) !== 0) return null;
-	const r = when.rule;
-	switch (r.type) {
-		case "date": {
-			const d = dayOf(year, r.month, r.day);
-			return civil(d)[1] === r.month ? d : null;
-		}
-		case "easter": return easter(year) + r.offset;
-		case "persian": {
-			const jy = year - 621;
-			const d = persianDay(jy, r.month, r.day);
-			return d < nowruz(jy + 1) ? d : null;
-		}
-		case "onOrAfter": {
-			const d = dayOf(year, r.month, r.day);
-			return d + mod(r.weekday - weekday(d), 7);
-		}
-		case "nth": {
-			if (r.nth === 0) {
-				const last = dayOf(year, r.month + 1, 1) - 1;
-				return last - mod(weekday(last) - r.weekday, 7);
-			}
-			const first = dayOf(year, r.month, 1);
-			const d = first + mod(r.weekday - weekday(first), 7) + 7 * (r.nth - 1);
-			return civil(d)[1] === r.month ? d : null;
-		}
-	}
-	let d = nowruz(year - 621) - 1;
-	while (weekday(d) !== 3) d -= 1;
-	return d - 1;
-}
-/** Every date of these calendars from day `from` to day `to`, both included: soonest first, then in calendar order. */
-function datesBetween(calendars, from, to) {
-	const lo = from - 7;
-	const firstYear = civil(lo)[0] - 1;
-	const lastYear = civil(to)[0] + 1;
-	const out = [];
-	calendars.forEach((calendar, c) => {
-		const own = [];
-		calendar.dates.forEach((entry, e) => {
-			const when = whenOf(entry.when);
-			if (!when) return;
-			for (let y = firstYear; y <= lastYear; y++) {
-				const day = dayFor(when, y);
-				if (day !== null && day >= lo && day <= to + 7) own.push({
-					hit: {
-						day,
-						calendar,
-						entry,
-						substitute: false
-					},
-					order: c * 1e4 + e
-				});
-			}
-		});
-		const off = new Set(own.filter((x) => x.hit.entry.kind === "dayOff").map((x) => x.hit.day));
-		const moved = own.filter((x) => x.hit.entry.substitute && x.hit.entry.kind === "dayOff").filter((x) => weekday(x.hit.day) === 0 || weekday(x.hit.day) === 6).toSorted((a, b) => a.hit.day - b.hit.day || a.order - b.order);
-		for (const x of moved) {
-			let day = x.hit.day + 1;
-			while (weekday(day) === 0 || weekday(day) === 6 || off.has(day)) day += 1;
-			off.add(day);
-			own.push({
-				hit: {
-					...x.hit,
-					day,
-					substitute: true
-				},
-				order: x.order + 5e3
-			});
-		}
-		out.push(...own.filter((x) => x.hit.day >= from && x.hit.day <= to));
-	});
-	return out.toSorted((a, b) => a.hit.day - b.hit.day || a.order - b.order).map((x) => x.hit);
-}
-/** A web search for a date: its own search words, or its name and its calendar's search word. */
-function searchUrl(hit) {
-	if (hit.calendar.own === true && hit.entry.search === void 0) return null;
-	const words = hit.entry.search ?? [hit.entry.name, hit.calendar.searchWord].filter(Boolean).join(" ");
-	return `https://www.google.com/search?q=${encodeURIComponent(words).replace(/%20/g, "+")}`;
-}
-/** How many days the chart shows, from today. */
-const CHART_DAYS = 28;
-/** How many dates the list under the chart shows. */
-const LIST_ROWS = 8;
-/** How far ahead the list looks, today included: a year, so each date turns up once. */
-const LIST_DAYS = 364;
-/** "Fri 25 Dec". */
-function dateLabel(day) {
-	const [, m, d] = civil(day);
-	return `${WEEKDAYS[weekday(day)] ?? ""} ${d} ${MONTHS[m - 1] ?? ""}`;
-}
-/** "today", "tomorrow", "in 6 days", "in 3 weeks", "in 4 months". */
-function untilLabel(days) {
-	if (days <= 0) return "today";
-	if (days === 1) return "tomorrow";
-	if (days < 14) return `in ${days} days`;
-	if (days < 60) return `in ${Math.round(days / 7)} weeks`;
-	return `in ${Math.round(days / 30)} months`;
-}
-/** Whether a date shows: one of the kinds picked, or one of the person's own. */
-function shows(hit, wanted) {
-	return hit.calendar.own === true || hit.entry.kind !== void 0 && wanted.has(hit.entry.kind);
-}
-/** What a date says about itself: a weekday off says what it stands in for. */
-function aboutOf(hit) {
-	return hit.substitute ? "substitute day" : hit.entry.about ?? null;
-}
-/** "Juldagen (Christmas Day)". */
-function titleOf(hit) {
-	const about = aboutOf(hit);
-	return about ? `${hit.entry.name} (${about})` : hit.entry.name;
-}
-function whenOn(day, today) {
-	const n = day - today;
-	return n === 0 ? "today" : n === 1 ? "tomorrow" : untilLabel(n);
-}
-/**
-* The Dates page: the next four weeks on a lane per calendar, and the next
-* dates in a list, keeping only the kinds picked.
-*/
-function datesView(calendars, kinds, today) {
-	const wanted = new Set(kinds);
-	const own = calendars.some((c) => c.own === true);
-	const soon = calendars.length > 0 && (wanted.size > 0 || own) ? datesBetween(calendars, today, today + LIST_DAYS).filter((h) => shows(h, wanted)) : [];
-	const chart = soon.filter((h) => h.day < today + 28);
-	const lanes = calendars.map((calendar) => {
-		const byDay = /* @__PURE__ */ new Map();
-		for (const h of chart) if (h.calendar === calendar) byDay.set(h.day, [...byDay.get(h.day) ?? [], h]);
-		const marks = [...byDay].map(([day, hits]) => ({
-			index: day - today,
-			count: hits.length,
-			dayOff: hits.some((h) => h.entry.kind === "dayOff"),
-			tip: `${dateLabel(day)}, ${whenOn(day, today)}: ${hits.map(titleOf).join(" · ")}`
-		}));
-		const n = marks.reduce((sum, m) => sum + m.count, 0);
-		const tip = n === 0 ? `${calendar.label}: nothing in the next four weeks` : `${calendar.label}: ${n === 1 ? "one date" : `${n} dates`} in the next four weeks`;
-		return {
-			id: calendar.id,
-			label: calendar.label,
-			marks,
-			tip
-		};
-	});
-	const list = soon.slice(0, 8).map((h) => {
-		const n = h.day - today;
-		const when = whenOn(h.day, today);
-		const kind = h.entry.kind === void 0 ? null : KIND_WORDS[h.entry.kind];
-		const url = searchUrl(h);
-		const where = kind === null ? h.calendar.label : `${h.calendar.label} · ${kind}`;
-		return {
-			date: n === 0 ? "Today" : n === 1 ? "Tomorrow" : dateLabel(h.day),
-			name: h.entry.name,
-			about: aboutOf(h),
-			aside: n <= 1 ? h.calendar.label : `${h.calendar.label} · ${when}`,
-			today: n === 0,
-			dayOff: h.entry.kind === "dayOff",
-			url,
-			tip: `${dateLabel(h.day)}, ${when} · ${where}.${url === null ? "" : " Click to look it up on the web."}`
-		};
-	});
-	const ticks = [
-		0,
-		7,
-		14,
-		21
-	].map((index) => {
-		const [, m, d] = civil(today + index);
-		return {
-			index,
-			label: index === 0 ? "today" : `${d} ${MONTHS[m - 1] ?? ""}`
-		};
-	});
-	const weekends = [];
-	for (let i = 0; i < 28; i++) {
-		const wd = weekday(today + i);
-		if (wd === 0 || wd === 6) weekends.push(i);
-	}
-	return {
-		today: dateLabel(today),
-		noCalendars: calendars.length === 0,
-		noKinds: wanted.size === 0 && !own,
-		lanes,
-		ticks,
-		weekends,
-		list
-	};
-}
-/** How many names the dot shows before a count. */
-const DOT_NAMES = 2;
-/** Days off first, then the rest, each in calendar order. */
-function dayOffFirst(hits) {
-	const rank = (h) => h.entry.kind === "dayOff" ? 0 : 1;
-	return hits.toSorted((a, b) => rank(a) - rank(b));
-}
-/** "Juldagen (Christmas Day, Swedish), Rudaki Day (poet, Persian)". */
-function hitList(hits) {
-	return hits.map((h) => {
-		const about = aboutOf(h);
-		return `${h.entry.name} (${about === null ? "" : `${about}, `}${h.calendar.label})`;
-	}).join(", ");
-}
-/**
-* The status bar's dot: the dates of the kinds picked today or, when today
-* has none, tomorrow, days off first. Null when neither day has one.
-*/
-function datesDot(calendars, kinds, today) {
-	const wanted = new Set(kinds);
-	const own = calendars.some((c) => c.own === true);
-	if (calendars.length === 0 || wanted.size === 0 && !own) return null;
-	const hits = datesBetween(calendars, today, today + 1).filter((h) => shows(h, wanted));
-	const now = dayOffFirst(hits.filter((h) => h.day === today));
-	const next = dayOffFirst(hits.filter((h) => h.day === today + 1));
-	const shown = now.length > 0 ? now : next;
-	if (shown.length === 0) return null;
-	const names = [...new Set(shown.map((h) => h.entry.name))];
-	const more = (named) => names.length > named ? ` +${names.length - named}` : "";
-	const isToday = now.length > 0;
-	const when = isToday ? "today" : "tomorrow";
-	const tip = [
-		now.length > 0 ? `Today: ${hitList(now)}.` : null,
-		next.length > 0 ? `Tomorrow: ${hitList(next)}.` : null,
-		"Click for the Dates page."
-	];
-	return {
-		word: `${names.slice(0, DOT_NAMES).join(" & ")}${more(DOT_NAMES)} ${when}`,
-		short: {
-			name: names[0] ?? "",
-			rest: `${more(1)} ${when}`.trim()
-		},
-		today: isToday,
-		tip: tip.filter((t) => t !== null).join(" ")
-	};
-}
-/** The fields a date in dates.json may have. */
-const OWN_FIELDS = [
-	"name",
-	"about",
-	"when",
-	"kind",
-	"search",
-	"substitute"
-];
-/** What "Create dates.json" writes: one date to change. */
-const OWN_DATES_EXAMPLE = `${JSON.stringify([{
-	name: "My birthday",
-	about: "an example: change it",
-	when: "06-15",
-	kind: "people"
-}], null, 2)}\n`;
-/** The lane for the person's own dates. */
-function ownCalendar(dates) {
-	return {
-		id: "mine",
-		label: "Mine",
-		about: "Your own dates, from dates.json.",
-		searchWord: "",
-		own: true,
-		dates
-	};
-}
-function isKind(v) {
-	return DATE_KINDS.some((k) => k === v);
-}
-/** One date from dates.json, or null (and why) when it can't be used. */
-function ownEntry(item, n, problems) {
-	if (typeof item !== "object" || item === null || Array.isArray(item)) {
-		problems.push(`Date ${n}: not a {…} with a name and a when (skipped)`);
-		return null;
-	}
-	const field = (key) => Object.getOwnPropertyDescriptor(item, key)?.value;
-	const name = field("name");
-	if (typeof name !== "string" || name.trim() === "") {
-		problems.push(`Date ${n}: it has no "name" (skipped)`);
-		return null;
-	}
-	const which = `Date ${n} ("${name}")`;
-	const when = field("when");
-	if (typeof when !== "string") {
-		problems.push(`${which}: it has no "when" (skipped)`);
-		return null;
-	}
-	if (!parseWhen(when)) {
-		problems.push(`${which}: can't read "when": "${when}" (skipped)`);
-		return null;
-	}
-	const entry = {
-		name,
-		when
-	};
-	for (const key of Object.keys(item)) if (!OWN_FIELDS.includes(key)) problems.push(`${which}: "${key}" isn't one of ${OWN_FIELDS.join(", ")} (ignored)`);
-	const about = field("about");
-	if (typeof about === "string" && about.trim() !== "") entry.about = about;
-	const search = field("search");
-	if (typeof search === "string" && search.trim() !== "") entry.search = search;
-	const kind = field("kind");
-	if (isKind(kind)) entry.kind = kind;
-	else if (kind !== void 0) problems.push(`${which}: "kind" is one of ${DATE_KINDS.join(", ")}, not ${JSON.stringify(kind)} (ignored)`);
-	if (field("substitute") === true) {
-		if (entry.kind === "dayOff") entry.substitute = true;
-		else problems.push(`${which}: only a "dayOff" can move to a weekday (substitute ignored)`);
-	}
-	return entry;
-}
-/**
-* Reads dates.json: a list like [{"name": "Mum's birthday", "when": "03-14"}],
-* each date with the same fields and rules as a calendar's.
-*/
-function parseOwnDates(text) {
-	if (text === null || text.trim() === "") return {
-		calendar: null,
-		problems: []
-	};
-	let data;
-	try {
-		data = JSON.parse(text);
-	} catch (e) {
-		return {
-			calendar: null,
-			problems: [`It isn't JSON that can be read: ${e instanceof Error ? e.message : String(e)}`]
-		};
-	}
-	if (!Array.isArray(data)) return {
-		calendar: null,
-		problems: ["It should be a list of dates: [{\"name\": \"…\", \"when\": \"MM-DD\"}]"]
-	};
-	const list = data;
-	const problems = [];
-	const dates = list.map((item, i) => ownEntry(item, i + 1, problems)).filter((e) => e !== null);
-	return {
-		calendar: dates.length > 0 ? ownCalendar(dates) : null,
-		problems
-	};
-}
-
 // src/core/ping.ts
 /** Samples kept: three minutes at one a second. */
 const PING_KEEP = 180;
@@ -6450,12 +16445,21 @@ function demoOwnDates(today) {
 		kind: "dayOff"
 	}]);
 }
-/** The settings the sample shows: the defaults, with reset times and today's CO₂ in the status bar. */
+/** The calendars the sample has picked: with days off, birthdays and culture days. */
+const PICKED = [
+	"french",
+	"japanese",
+	"persian",
+	"swedish",
+	"uk",
+	"world"
+];
+/** The settings the sample shows: the defaults, with calendars, reset times and today's CO₂ in the status bar. */
 function demoConfig() {
 	const c = cloneConfig(DEFAULT_CONFIG);
 	c.strip.resetTimes = true;
 	c.co2.strip = true;
-	for (const id of Object.keys(c.calendars)) c.calendars[id] = true;
+	for (const id of PICKED) c.calendars[id] = true;
 	return c;
 }
 /** The sample's usual window: a calmer day than this one, about 70% used by the reset. */
@@ -12444,7 +22448,7 @@ function pingChart(c) {
 }
 
 // src/ui/network.ts
-const LABEL_W$2 = 78;
+const LABEL_W$1 = 78;
 const CHART_H$1 = 56;
 const BAR_H = 8;
 /** "About 60 MB": what the speed test uses, said before it runs. */
@@ -12527,7 +22531,7 @@ function row$1(id, label, value, p, opts = {}) {
 	const text = div$1().id(`${id}-value`).min_w(0).truncate().text_color(opts.dim ? p.dim : p.foreground).child(value);
 	const copy = opts.copy;
 	const a = opts.a;
-	return h_flex().id(id).h(22).gap(SPACE.md).items_center().text_size(TEXT.body).child(div$1().flex_none().w(LABEL_W$2).text_size(TEXT.meta).text_color(p.muted).child(label)).child(copy && a ? control(text.hover((s) => s.text_color(p.accent)).tooltip("Click to copy"), (cx) => a.copy(copy, cx)) : text).when(opts.extra !== void 0, (el) => el.child(opts.extra ?? div$1()));
+	return h_flex().id(id).h(22).gap(SPACE.md).items_center().text_size(TEXT.body).child(div$1().flex_none().w(LABEL_W$1).text_size(TEXT.meta).text_color(p.muted).child(label)).child(copy && a ? control(text.hover((s) => s.text_color(p.accent)).tooltip("Click to copy"), (cx) => a.copy(copy, cx)) : text).when(opts.extra !== void 0, (el) => el.child(opts.extra ?? div$1()));
 }
 function linkWords(c) {
 	const rate = c.rateMbps === null ? null : c.rateMbps >= 1e3 ? `${c.rateMbps / 1e3} Gbit/s` : `${Math.round(c.rateMbps)} Mbit/s`;
@@ -12727,11 +22731,14 @@ function renderCo2(m, width, p, most, focus) {
 }
 
 // src/ui/dates.ts
-/** The lanes' labels: "Persian", "Swedish". */
-const LABEL_W$1 = 56;
+/** The lanes' labels take as much as the longest needs, "Swedish" or "Latin American": this, or this much a letter. */
+const LABEL_MIN = 56;
+const LETTER_W = 6;
 const LANE_H = 18;
 /** A date's mark; two or three on a day stack up. */
 const DOT = 5;
+/** In a window, this many lanes show at once, and more scroll. */
+const MOST_LANES = 14;
 /** The least a day takes of a lane. */
 const DAY_MIN = 6;
 /** The list's dates: "Tomorrow", "Thu 31 Dec". */
@@ -12740,24 +22747,26 @@ const DATE_W = 74;
 function dayLeft(index, across) {
 	return Math.round(index * across / 28);
 }
-function lane(l, across, weekends, p) {
-	const marks = new Map(l.marks.map((m) => [m.index, m]));
-	const days = Array.from({ length: 28 }, (_, i) => {
-		const m = marks.get(i);
-		const tint = i === 0 ? alpha(p.accent, "26") : weekends.has(i) ? alpha(p.foreground, "0a") : null;
-		let col = v_flex().id(`dates-${l.id}-${i}`).flex_none().w(dayLeft(i + 1, across) - dayLeft(i, across)).h(LANE_H).items_center().justify_center().gap(1);
-		if (tint !== null) col = col.bg(tint);
-		if (!m) return col;
-		const color = m.dayOff ? p.accent : alpha(p.foreground, "b3");
-		return col.tooltip(m.tip).children(Array.from({ length: Math.min(3, m.count) }, () => div$1().size(DOT).rounded(DOT / 2).bg(color)));
-	});
-	return h_flex().id(`dates-lane-${l.id}`).h(LANE_H).items_center().gap(SPACE.md).child(div$1().id(`dates-label-${l.id}`).flex_none().w(LABEL_W$1).truncate().text_size(TEXT.meta).text_color(p.muted).tooltip(l.tip).child(l.label)).child(h_flex().relative().flex_none().w(across).h(LANE_H).child(div$1().absolute().left(0).top(LANE_H / 2).w(across).h(1).bg(p.border)).children(days));
+/** Behind the lanes, which start at `left`: today's column in the accent, weekends faintly shaded. */
+function backdrop(weekends, left, across, p) {
+	const column = (i, color) => div$1().absolute().top(0).bottom(0).left(left + dayLeft(i, across)).w(dayLeft(i + 1, across) - dayLeft(i, across)).bg(color);
+	const shaded = weekends.filter((i) => i > 0).map((i) => column(i, alpha(p.foreground, "0a")));
+	return [column(0, alpha(p.accent, "26")), ...shaded];
 }
-function chart(v, width, p) {
-	const left = LABEL_W$1 + SPACE.md;
+/** A day with dates: a dot each, and what they are on hover. */
+function mark(m, id, across, p) {
+	const color = m.dayOff ? p.accent : alpha(p.foreground, "b3");
+	return v_flex().id(`dates-${id}-${m.index}`).absolute().top(0).left(dayLeft(m.index, across)).w(dayLeft(m.index + 1, across) - dayLeft(m.index, across)).h(LANE_H).items_center().justify_center().gap(1).tooltip(m.tip).children(Array.from({ length: Math.min(3, m.count) }, () => div$1().size(DOT).rounded(DOT / 2).bg(color)));
+}
+function lane(l, labelled, across, p) {
+	return h_flex().id(`dates-lane-${l.id}`).flex_none().h(LANE_H).items_center().gap(SPACE.md).child(div$1().id(`dates-label-${l.id}`).flex_none().w(labelled).truncate().text_size(TEXT.meta).text_color(p.muted).tooltip(l.tip).child(l.label)).child(div$1().relative().flex_none().w(across).h(LANE_H).child(div$1().absolute().left(0).top(LANE_H / 2).w(across).h(1).bg(p.border)).children(l.marks.map((m) => mark(m, l.id, across, p))));
+}
+function chart(v, width, most, p) {
+	const labelled = Math.max(LABEL_MIN, ...v.lanes.map((l) => l.label.length * LETTER_W));
+	const left = labelled + SPACE.md;
 	const across = Math.max(DAY_MIN * 28, width - left);
-	const weekends = new Set(v.weekends);
-	return v_flex().id("dates-chart").gap(SPACE.sm).child(sectionTitle("Next four weeks", p)).child(v_flex().children(v.lanes.map((l) => lane(l, across, weekends, p)))).child(div$1().relative().w(width).h(14).text_size(TEXT.micro).text_color(p.dim).children(v.ticks.map((t) => div$1().absolute().top(0).left(left + dayLeft(t.index, across)).whitespace_nowrap().when(t.index === 0, (el) => el.text_color(p.foreground).font_medium()).child(t.label))));
+	const lanes = v.lanes.map((l) => lane(l, labelled, across, p));
+	return v_flex().id("dates-chart").flex_initial().min_h(0).gap(SPACE.sm).child(sectionTitle("Next four weeks", p).flex_none()).child(v_flex().relative().flex_initial().min_h(0).children(backdrop(v.weekends, left, across, p)).child(listOf("dates-lanes", lanes, LANE_H, most))).child(div$1().relative().flex_none().w(width).h(14).text_size(TEXT.micro).text_color(p.dim).children(v.ticks.map((t) => div$1().absolute().top(0).left(left + dayLeft(t.index, across)).whitespace_nowrap().when(t.index === 0, (el) => el.text_color(p.foreground).font_medium()).child(t.label))));
 }
 /** A date in the list; clicking one looks it up, unless it's one of your own that names no search. */
 function row(r, i, p, a) {
@@ -12766,17 +22775,17 @@ function row(r, i, p, a) {
 	return url === null ? line : control(line.hover((st) => st.opacity(.8)), () => a.open(url));
 }
 function list(v, p, a) {
-	return v_flex().id("dates-list").gap(2).child(div$1().pb(SPACE.xs).child(sectionTitle("Next dates", p))).children(v.list.map((r, i) => row(r, i, p, a)));
+	return v_flex().id("dates-list").flex_none().gap(2).child(div$1().pb(SPACE.xs).child(sectionTitle("Next dates", p))).children(v.list.map((r, i) => row(r, i, p, a)));
 }
 /** What to say, and a way to Settings, when there's nothing to show. */
 function empty(text, p, a) {
 	return v_flex().id("dates-empty").gap(SPACE.lg).items_start().child(div$1().text_size(TEXT.body).text_color(p.muted).whitespace_normal().child(text)).child(button("dates-settings", "Open Settings", "solid", p, (cx) => a.settings(cx)));
 }
-/** The Dates page's body. */
-function renderDates(v, width, p, a) {
-	if (v.noCalendars) return empty("Pick the calendars you follow in Settings → Dates, or add dates of your own there. Their days off, flag days and people's days show here, four weeks ahead.", p, a);
+/** The Dates page's body. At the side (`fills`) it's as long as it needs to be. */
+function renderDates(v, width, fills, p, a) {
+	if (v.noCalendars) return empty("Pick the calendars you follow in Settings → Dates, or add dates of your own there. Birthdays of writers and artists, days off and flag days show here, four weeks ahead.", p, a);
 	if (v.noKinds) return empty("Every kind of date is turned off in Settings → Dates.", p, a);
-	return v_flex().id("dates-body").gap(20).child(chart(v, width, p)).child(list(v, p, a));
+	return v_flex().id("dates-body").when(!fills, (el) => el.flex_initial().min_h(0)).gap(20).child(chart(v, width, fills ? null : MOST_LANES, p)).child(list(v, p, a));
 }
 
 // src/ui/year.ts
@@ -16135,7 +26144,7 @@ function renderPanel(m, cfg, warnings, p, state, a) {
 	const saver = m.saver !== null && m.saver.key !== state.hiddenSaver ? m.saver : null;
 	const rangeAlone = !cfg.panel.speed && cfg.panel.range ? rangeRow(m, p) : null;
 	const most = state.fills ? null : 6;
-	return pageBox("cockpit-panel", state.fills, p).relative().when(!state.fills, (el) => el.max_h(state.maxHeight)).when(state.dropdown !== null, (el) => el.min_h(Math.min(DROPDOWN_ROOM, state.maxHeight))).child(net ? networkBar(net.checked, p, a) : dates ? datesBar(dates.view.today, p, a) : co2 || log ? plainBar(state.page, p, a) : top.el).child(v_flex().id(`panel-body-${state.page}`).when(!state.fills, (el) => el.flex_initial().overflow_hidden()).when(state.fills, (el) => el.flex_1().overflow_y_scrollbar()).min_h(0).px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).when(net !== null, (el) => el.child(net ? renderNetwork(net.info, inner, p, net.actions) : div$1())).when(dates !== null, (el) => el.child(dates ? renderDates(dates.view, inner, p, dates.actions) : div$1())).when(co2, (el) => el.child(renderCo2(m.co2, inner, p, most, (pane) => a.focusAgent(pane)))).when(log !== null, (el) => el.child(log ? renderLogbook(log.model, log.ask, inner, p, most, log.actions) : div$1())).when(claude && state.setup !== null, (el) => el.child(setupCard(m, state.setup ?? {
+	return pageBox("cockpit-panel", state.fills, p).relative().when(!state.fills, (el) => el.max_h(state.maxHeight)).when(state.dropdown !== null, (el) => el.min_h(Math.min(DROPDOWN_ROOM, state.maxHeight))).child(net ? networkBar(net.checked, p, a) : dates ? datesBar(dates.view.today, p, a) : co2 || log ? plainBar(state.page, p, a) : top.el).child(v_flex().id(`panel-body-${state.page}`).when(!state.fills, (el) => el.flex_initial().overflow_hidden()).when(state.fills, (el) => el.flex_1().overflow_y_scrollbar()).min_h(0).px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).when(net !== null, (el) => el.child(net ? renderNetwork(net.info, inner, p, net.actions) : div$1())).when(dates !== null, (el) => el.child(dates ? renderDates(dates.view, inner, state.fills, p, dates.actions) : div$1())).when(co2, (el) => el.child(renderCo2(m.co2, inner, p, most, (pane) => a.focusAgent(pane)))).when(log !== null, (el) => el.child(log ? renderLogbook(log.model, log.ask, inner, p, most, log.actions) : div$1())).when(claude && state.setup !== null, (el) => el.child(setupCard(m, state.setup ?? {
 		placed: true,
 		side: false,
 		note: null,
@@ -16194,6 +26203,19 @@ function surpriseRow(today, picked, width, p, onPick) {
 	const { id, name, about } = SURPRISE;
 	const note = picked ? `today it's ${styleInfo(today).name}` : "another look every day";
 	return control(h_flex().id(`style-${id}`).relative().w(width).h(TILE_HEIGHT).gap(SPACE.md).items_center().justify_center().rounded(RADIUS.md).bg(p.hover).tooltip(about).text_size(TEXT.meta).text_color(picked ? p.foreground : p.muted).hover((s) => s.text_color(p.foreground)).child(icon("question", SIZE.icon, picked ? p.accent : p.muted)).child(h_flex().gap(SPACE.xs).child(div$1().when(picked, (el) => el.font_medium()).child(name)).child(div$1().text_color(p.dim).child(`· ${note}`))).child(ring(picked, p)), onPick);
+}
+/** The calendars: a small button each, since a row for each would be a very long page. */
+function calendarButtons(paths, cfg, p, a) {
+	const on = (path) => getAt(cfg, path) === true;
+	const picked = paths.filter(on).length;
+	return v_flex().id("calendars").py(SPACE.sm).gap(SPACE.md).child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(`${picked === 0 ? "None" : picked} picked. Hover one to see what's in it.`)).child(h_flex().flex_wrap().gap(SPACE.sm).children(paths.flatMap((path) => {
+		const f = fieldFor(path);
+		return f ? [calendarButton(f, on(path), p, (cx) => a.set(cx, path, !on(path)))] : [];
+	})));
+}
+/** One of them: tinted, with a line in the accent around it, while its calendar shows. */
+function calendarButton(f, on, p, onPick) {
+	return control(div$1().id(`set-${f.path}`).flex_none().px(SPACE.md + 2).py(SPACE.xs - 1).rounded(RADIUS.md).border_1().border_color(on ? p.accent : p.border).bg(on ? alpha(p.accent, "26") : p.raised).text_size(TEXT.meta + .5).text_color(on ? p.foreground : p.muted).whitespace_nowrap().tooltip(f.help).hover((s) => s.text_color(p.foreground)).child(f.label), onPick);
 }
 function fieldRow(f, info, inner, p, a) {
 	const cfg = info.config;
@@ -16319,7 +26341,7 @@ function groupList(info, p, a) {
 /** One group: its settings by where they show, with the cards that belong there. */
 function groupPage(group, info, inner, p, a) {
 	const general = group.id === "general";
-	return v_flex().p(SIZE.pad).gap(20).when(general, (el) => el.child(claudeCard(info, p, a)).child(statusBarCard(info.placement, p, a))).children(group.parts.map((part) => v_flex().id(`part-${part.title}`).child(sectionTitle(part.title, p)).when(part.title === "Updates", (el) => el.child(div$1().pt(SPACE.xs).pb(SPACE.sm).child(updateCard(info.update, info.config, p, a)))).children(part.settings.flatMap((path) => {
+	return v_flex().p(SIZE.pad).gap(20).when(general, (el) => el.child(claudeCard(info, p, a)).child(statusBarCard(info.placement, p, a))).children(group.parts.map((part) => v_flex().id(`part-${part.title}`).child(sectionTitle(part.title, p)).when(part.title === "Updates", (el) => el.child(div$1().pt(SPACE.xs).pb(SPACE.sm).child(updateCard(info.update, info.config, p, a)))).children(part.title === "Calendars" ? [calendarButtons(part.settings, info.config, p, a)] : part.settings.flatMap((path) => {
 		const field = fieldFor(path);
 		const row = field ? fieldRow(field, info, inner, p, a) : null;
 		return row ? [row] : [];
@@ -16600,7 +26622,7 @@ function readUi(cx) {
 }
 /**
 * Today, and the calendars and kinds of date picked in Settings, with your
-* own dates last. Demo mode shows every calendar, and made-up dates of your own.
+* own dates last. Demo mode has made-up dates of your own.
 */
 function datePicks(cfg) {
 	const today = localDay(Date.now() / 1e3);
