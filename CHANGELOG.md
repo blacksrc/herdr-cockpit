@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.12.0](https://github.com/blacksrc/herdr-cockpit/compare/v0.11.0...v0.12.0) (2026-12-30)
+
+
+### Features
+
+* 33 more calendars, with the birthdays of 1,300 writers, artists and thinkers ([7a95bfe](https://github.com/blacksrc/herdr-cockpit/commit/7a95bfe5a7dd41e0f29d5419fc5a4d70dc1abd7d))
+* a Logbook page, with where your use went by project and by conversation ([090f795](https://github.com/blacksrc/herdr-cockpit/commit/090f7954e398a38c5b00c544098c3fe78f8a9246))
+* Soft landing, agents finish their step before a limit stops them ([cb9a5a0](https://github.com/blacksrc/herdr-cockpit/commit/cb9a5a0a38d32c08891c3ed28ca17ad3edbdb7dd))
+* your last months or the whole year on the Logbook page, a square for each day ([7fcf71e](https://github.com/blacksrc/herdr-cockpit/commit/7fcf71eb6c227bff3f01a9787d92d6484ef80188))
+
+
+### Bug Fixes
+
+* Cockpit keeps counting after an update ([a8c0f48](https://github.com/blacksrc/herdr-cockpit/commit/a8c0f48bdeb4a3a4dd63f2766b73c82a66ad02aa))
+* long hover texts show in lines instead of running off the screen ([323c11b](https://github.com/blacksrc/herdr-cockpit/commit/323c11b831082d02e940bacb2b6a4f67dbe56cd7))
+
 ## [0.11.0](https://github.com/blacksrc/herdr-cockpit/compare/v0.10.0...v0.11.0) (2026-12-29)
 
 
