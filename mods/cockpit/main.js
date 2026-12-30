@@ -20908,6 +20908,13 @@ function parseSaved(text) {
 	const out = {};
 	const checkedAt = num(v.checkedAt);
 	if (checkedAt !== void 0) out.checkedAt = checkedAt;
+	const n = isObj(v.found) ? v.found : null;
+	const nVersion = str(n?.version);
+	if (nVersion !== void 0) out.found = {
+		version: nVersion,
+		url: str(n?.url) ?? "",
+		summary: str(n?.summary) ?? ""
+	};
 	const f = isObj(v.failed) ? v.failed : null;
 	const fVersion = str(f?.version);
 	const fAt = num(f?.at);
@@ -21138,9 +21145,12 @@ var Updater = class {
 		const u = this.saved.updated;
 		const fresh = u !== void 0 && u.to === version;
 		const failed = this.saved.failed && version !== null && isNewer(this.saved.failed.version, version) ? this.saved.failed : null;
+		const found = this.saved.found;
+		const latest = found && version !== null && isNewer(found.version, version) ? found : null;
 		this.set({
 			version,
-			status: fresh ? "updated" : failed ? "failed" : "current",
+			latest,
+			status: fresh ? "updated" : failed ? "failed" : latest ? "available" : "current",
 			updatedFrom: fresh ? u.from : null,
 			notesUrl: fresh ? u.url : null,
 			error: !fresh && failed ? failed.why : null,
@@ -21224,7 +21234,8 @@ var Updater = class {
 		const answer = await this.getJson(LATEST_URL);
 		if (answer === null) {
 			this.retryAt = Date.now() + RETRY_CHECK_MS;
-			this.set({
+			if (this.info.latest && !manual) this.set({ status: "available" });
+			else this.set({
 				status: "unreachable",
 				error: "couldn't reach GitHub"
 			});
@@ -21232,12 +21243,19 @@ var Updater = class {
 		}
 		this.againDelay = CHECK_AGAIN_MS;
 		const checkedAt = Date.now();
-		await this.change((s) => {
-			s.checkedAt = checkedAt;
-		});
 		const current = this.info.version;
 		const release = answer === "missing" ? null : parseRelease(answer);
-		if (!release || current === null || !isNewer(release.version, current)) {
+		const newer = release !== null && current !== null && isNewer(release.version, current);
+		await this.change((s) => {
+			s.checkedAt = checkedAt;
+			if (newer) s.found = {
+				version: release.version,
+				url: release.url,
+				summary: release.summary
+			};
+			else delete s.found;
+		});
+		if (!newer) {
 			this.set({
 				status: answer === "missing" ? "none" : this.info.updatedFrom ? "updated" : "current",
 				checkedAt: this.saved.checkedAt,

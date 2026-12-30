@@ -47,13 +47,16 @@ export type UpdateStatus =
   | "failed"
   | "unreachable";
 
+/** What's worth keeping of a newer release, to show until it's installed. */
+type Found = Pick<Release, "version" | "url" | "summary">;
+
 /** What Settings shows about updates. */
 export interface UpdateInfo {
   /** This copy's version, from its mod.json. */
   version: string | null;
   status: UpdateStatus;
   /** The newest release, while it's newer than this copy. */
-  latest: Release | null;
+  latest: Found | null;
   /** When GitHub last answered, ms. */
   checkedAt: number | null;
   /** Why the last check or install didn't work. */
@@ -72,9 +75,11 @@ export interface UpdateOptions {
   auto: boolean;
 }
 
-/** update.json: when GitHub answered, a failed install, a swap under way, and what was just installed. */
+/** update.json: when GitHub answered, and with what, a failed install, a swap under way, and what was just installed. */
 interface Saved {
   checkedAt?: number;
+  /** A newer release that waits for a click: the next look at GitHub is a day away, and Herdr may start again before. */
+  found?: Found;
   failed?: { version: string; at: number; why: string };
   /** A swap under way, and how often a start has tried to finish it. */
   swapping?: { to: string; at: number; tries: number };
@@ -101,6 +106,10 @@ function parseSaved(text: string | null): Saved {
   const out: Saved = {};
   const checkedAt = num(v.checkedAt);
   if (checkedAt !== undefined) out.checkedAt = checkedAt;
+  const n = isObj(v.found) ? v.found : null;
+  const nVersion = str(n?.version);
+  if (nVersion !== undefined)
+    out.found = { version: nVersion, url: str(n?.url) ?? "", summary: str(n?.summary) ?? "" };
   const f = isObj(v.failed) ? v.failed : null;
   const fVersion = str(f?.version);
   const fAt = num(f?.at);
@@ -352,9 +361,12 @@ class Updater {
       this.saved.failed && version !== null && isNewer(this.saved.failed.version, version)
         ? this.saved.failed
         : null;
+    const found = this.saved.found;
+    const latest = found && version !== null && isNewer(found.version, version) ? found : null;
     this.set({
       version,
-      status: fresh ? "updated" : failed ? "failed" : "current",
+      latest,
+      status: fresh ? "updated" : failed ? "failed" : latest ? "available" : "current",
       updatedFrom: fresh ? u.from : null,
       notesUrl: fresh ? u.url : null,
       error: !fresh && failed ? failed.why : null,
@@ -431,18 +443,23 @@ class Updater {
     const answer = await this.getJson(LATEST_URL);
     if (answer === null) {
       this.retryAt = Date.now() + RETRY_CHECK_MS;
-      this.set({ status: "unreachable", error: "couldn't reach GitHub" });
+      // One found before still waits.
+      if (this.info.latest && !manual) this.set({ status: "available" });
+      else this.set({ status: "unreachable", error: "couldn't reach GitHub" });
       return;
     }
     this.againDelay = CHECK_AGAIN_MS;
     const checkedAt = Date.now();
-    await this.change((s) => {
-      s.checkedAt = checkedAt;
-    });
     const current = this.info.version;
     // GitHub answers 404 until the first release is out.
     const release = answer === "missing" ? null : parseRelease(answer);
-    if (!release || current === null || !isNewer(release.version, current)) {
+    const newer = release !== null && current !== null && isNewer(release.version, current);
+    await this.change((s) => {
+      s.checkedAt = checkedAt;
+      if (newer) s.found = { version: release.version, url: release.url, summary: release.summary };
+      else delete s.found;
+    });
+    if (!newer) {
       this.set({
         status: answer === "missing" ? "none" : this.info.updatedFrom ? "updated" : "current",
         checkedAt: this.saved.checkedAt,
