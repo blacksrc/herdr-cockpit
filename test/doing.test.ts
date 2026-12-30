@@ -11,6 +11,9 @@ function entry(...content: unknown[]): Record<string, unknown> {
 const tool = (name: string, input: Record<string, unknown> = {}) =>
   entry({ type: "tool_use", id: "toolu_1", name, input });
 
+/** What a command with this description shows. */
+const running = (description: string) => actionOf(tool("Bash", { description }), T)?.text;
+
 describe("actionOf", () => {
   it.each([
     ["Edit", { file_path: "/work/app/src/host/hub.ts" }, "editing hub.ts", "editing a file"],
@@ -53,11 +56,10 @@ describe("actionOf", () => {
   });
 
   it("keeps the capitals of a name it starts with", () => {
-    const text = (description: string) => actionOf(tool("Bash", { description }), T)?.text;
-    expect(text("SSH into the server")).toBe("SSH into the server");
-    expect(text("GitHub release notes")).toBe("GitHub release notes");
-    expect(text("Check GitHub")).toBe("check GitHub");
-    expect(text("A quick look")).toBe("a quick look");
+    expect(running("SSH into the server")).toBe("SSH into the server");
+    expect(running("GitHub release notes")).toBe("GitHub release notes");
+    expect(running("Check GitHub")).toBe("check GitHub");
+    expect(running("A quick look")).toBe("a quick look");
   });
 
   it("never cuts an emoji in half", () => {
