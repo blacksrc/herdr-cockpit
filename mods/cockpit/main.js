@@ -17733,6 +17733,7 @@ var DailyUse = class {
 		const since = now - Math.min(h.listedAt, b.listedAt) + LIST_SLACK_SEC;
 		const minutes = Math.min(32 * 1440, Math.ceil(since / 60));
 		const listing = await exec("find", [
+			"-H",
 			`${claudeDir}/projects`,
 			"-type",
 			"f",
@@ -18531,6 +18532,7 @@ var Hub = class {
 	async discover() {
 		const minutes = String(Math.max(this.config.pace.windowMin, FIVE_HOURS$1 / 60) + 5);
 		const r = await exec("find", [
+			"-H",
 			`${this.claudeDir()}/projects`,
 			"-type",
 			"f",

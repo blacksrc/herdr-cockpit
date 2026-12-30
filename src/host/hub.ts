@@ -788,7 +788,17 @@ class Hub {
     const minutes = String(Math.max(this.config.pace.windowMin, FIVE_HOURS / 60) + 5);
     const r = await exec(
       "find",
-      [`${this.claudeDir()}/projects`, "-type", "f", "-name", "*.jsonl", "-mmin", `-${minutes}`],
+      // -H: the folder may be a link to where they really are.
+      [
+        "-H",
+        `${this.claudeDir()}/projects`,
+        "-type",
+        "f",
+        "-name",
+        "*.jsonl",
+        "-mmin",
+        `-${minutes}`,
+      ],
       { timeout: 20_000 },
     ).catch(() => null);
     const found = new Set((r?.stdout ?? "").split("\n").filter((l) => l.startsWith("/")));

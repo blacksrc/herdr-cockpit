@@ -168,7 +168,8 @@ export class DailyUse {
     const minutes = Math.min(SCAN_DAYS * 1440, Math.ceil(since / 60));
     const listing = await exec(
       "find",
-      [`${claudeDir}/projects`, "-type", "f", "-name", "*.jsonl", "-mmin", `-${minutes}`],
+      // -H: the folder may be a link to where they really are.
+      ["-H", `${claudeDir}/projects`, "-type", "f", "-name", "*.jsonl", "-mmin", `-${minutes}`],
       { timeout: 30_000 },
     ).catch(() => null);
     if (listing === null) {
