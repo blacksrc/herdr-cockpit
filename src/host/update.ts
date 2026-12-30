@@ -250,16 +250,23 @@ class Updater {
         end();
       });
     };
+    /** A swap cut short is looked at again, like one that another copy is busy with. */
+    const swapLater = () => {
+      if (this.saved.swapping && this.swapAt === 0) this.swapAt = Date.now() + SWAP_WAIT_MS;
+    };
     const now = Date.now();
     if (!this.started) {
       if (this.startedAt === 0) this.startedAt = now;
       if (now < this.startAgainAt) return;
-      run(() => this.start(modName));
+      // Marked when it's done, not before: one cut short is made again.
+      run(async () => {
+        this.started = await this.start(modName).catch(() => true);
+      });
       return;
     }
     if (this.swapAt > 0 && now >= this.swapAt) {
       this.swapAt = 0;
-      run(() => this.finishSwap(modName));
+      run(() => this.finishSwap(modName), swapLater);
       return;
     }
     if (this.saved.swapping) return;
@@ -282,6 +289,7 @@ class Updater {
       },
       () => {
         if (finished) return;
+        swapLater();
         // Cut short (its copy closed, a layout switch say) or it failed
         // unexpectedly: look again later, longer each time.
         if (!this.saved.swapping) {
@@ -294,23 +302,25 @@ class Updater {
     );
   }
 
-  /** This copy's version, whether it's a developer's, and a word about an update just installed. */
-  private async start(modName: string): Promise<void> {
+  /**
+   * This copy's version, whether it's a developer's, and a word about an update
+   * just installed. False when it couldn't read them yet and should be asked again.
+   */
+  private async start(modName: string): Promise<boolean> {
     const dir = paths().modDir;
     // Its own mod.json is always there: when it can't be read, nothing read
     // now can be trusted (it happens for a moment after a reload), so try again.
     if ((await this.ownVersion()) === null && this.startTries < 5) {
       this.startTries++;
       this.startAgainAt = Date.now() + 3000;
-      return;
+      return false;
     }
     const text = await readTextFile(this.file()).catch(() => null);
     if (text === null && this.startTries < 5 && (await fs.exists(this.file()).catch(() => false))) {
       this.startTries++;
       this.startAgainAt = Date.now() + 3000;
-      return;
+      return false;
     }
-    this.started = true;
     const dev = await exec("sh", ["-c", `if ${DEV_COPY_TEST}; then echo dev; fi`, "sh", dir], {
       timeout: 5000,
     })
@@ -323,11 +333,8 @@ class Updater {
       checkedAt: this.saved.checkedAt ?? null,
       status: "current",
     };
-    if (this.saved.swapping) {
-      await this.finishSwap(modName);
-      return;
-    }
-    await this.settle(modName);
+    await (this.saved.swapping ? this.finishSwap(modName) : this.settle(modName));
+    return true;
   }
 
   /** This copy's version, from its mod.json; null when it can't be read. */
@@ -371,36 +378,47 @@ class Updater {
    * Finishes a swap that was cut short or that another copy is busy with. A
    * failed swap puts the old files back, which reloads the mod, possibly before
    * the failure is noted: tries are counted first, so that can't go on forever.
+   * Every reload of the update itself comes by here too, so one that finds
+   * nothing left to do is no try.
    */
   private async finishSwap(modName: string): Promise<void> {
     const swapping = this.saved.swapping;
     if (!swapping) return;
-    if (swapping.tries >= MAX_SWAP_TRIES) {
-      await this.fail(swapping.to, "its files couldn't be moved in");
-      return;
-    }
-    await this.change((s) => {
-      if (s.swapping) s.swapping.tries++;
-    });
-    this.set({ status: "installing", latest: null });
-    const r = await exec("sh", ["-c", SWAP_SCRIPT, "sh", paths().modDir, this.work()], {
-      timeout: 120_000,
-    }).catch(() => null);
-    if (r?.code === SWAP_BUSY) {
-      this.swapAt = Date.now() + SWAP_WAIT_MS;
-      return;
-    }
-    if (!r || r.code !== 0) {
-      await this.fail(
-        swapping.to,
-        INSTALL_ERRORS[r?.code ?? -1] ?? "its files couldn't be moved in",
-      );
-      return;
+    if (await this.filesLeft()) {
+      if (swapping.tries >= MAX_SWAP_TRIES) {
+        await this.fail(swapping.to, "its files couldn't be moved in");
+        return;
+      }
+      await this.change((s) => {
+        if (s.swapping) s.swapping.tries++;
+      });
+      this.set({ status: "installing", latest: null });
+      const r = await exec("sh", ["-c", SWAP_SCRIPT, "sh", paths().modDir, this.work()], {
+        timeout: 120_000,
+      }).catch(() => null);
+      if (r?.code === SWAP_BUSY) {
+        this.swapAt = Date.now() + SWAP_WAIT_MS;
+        return;
+      }
+      if (!r || r.code !== 0) {
+        await this.fail(
+          swapping.to,
+          INSTALL_ERRORS[r?.code ?? -1] ?? "its files couldn't be moved in",
+        );
+        return;
+      }
     }
     await this.change((s) => {
       delete s.swapping;
     });
     await this.settle(modName);
+  }
+
+  /** Whether an update still has files to move in: the script takes their folder away last. */
+  private async filesLeft(): Promise<boolean> {
+    return exec("sh", ["-c", '[ -d "$1" ]', "sh", `${this.work()}/new`], { timeout: 5000 })
+      .then((r) => r.code === 0)
+      .catch(() => true);
   }
 
   /**

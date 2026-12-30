@@ -467,15 +467,15 @@ your use went, and settings for every item.
   pre-release, a plain `vX.Y.Z` tag, both files on this repository's download path) is
   downloaded to `data/cockpit/update/`, checked against `SHA256SUMS`, unpacked with fresh
   file times (`tar -m`), checked to be Cockpit at that version, and checked with `herdr-app
-  check`. Then it's moved in file by file (renames, `main.js` last, then touched), after the
-  old folder is copied to `update/previous`; a move that fails puts the old files back. Files
-  the release doesn't have (Herdr's `gpui-kit.d.ts`, say) stay. A swap cut short is finished
-  at the next start (`update.json` says one is under way; a lock in `update/swap.lock`, stale
-  after 2 minutes, keeps two from running at once). The reload then shows a Herdr note
-  "Cockpit updated to 0.2.0" with the notes' first line; clicking it opens the release page.
-  A version that failed isn't tried again by itself for 6 hours. A copy that's a link, a git
-  checkout or the `mods/cockpit` folder of Cockpit's own repository never replaces itself
-  (it still says when a version is out).
+  check`. Then the files that changed are moved in one by one (renames, `main.js` last, then
+  touched), after the old folder is copied to `update/previous`; a move that fails puts the
+  old files back. Files the release doesn't have (Herdr's `gpui-kit.d.ts`, say) stay. A swap
+  cut short is finished at the next start (`update.json` says one is under way; a lock in
+  `update/swap.lock`, stale after 2 minutes, keeps two from running at once). The reload
+  then shows a Herdr note "Cockpit updated to 0.2.0" with the notes' first line; clicking it
+  opens the release page. A version that failed isn't tried again by itself for 6 hours. A
+  copy that's a link, a git checkout or the `mods/cockpit` folder of Cockpit's own
+  repository never replaces itself (it still says when a version is out).
 - Settings' card says "Cockpit 0.2.0" and "Up to date · checked 14:02", "0.3.0 is out: …",
   "Installing 0.3.0…", "Updated from 0.1.0", "Couldn't update to 0.3.0: …" (red, Try
   again), "No releases yet" or "Couldn't reach GitHub"; Check now, Update now and What's new
@@ -596,6 +596,11 @@ your use went, and settings for every item.
   calls, even a detached task's (`owner: null`): the promise never settles and `finally`
   never runs. Any busy mark set around such work must also be cleared when the copy
   closes (`src/host/jobs.ts`), or that work never runs again.
+- When files change again while a reload is under way (an update, a `git pull`), Herdr
+  starts every copy once more from the same code, without closing the ones it had just
+  started: their timers and calls simply stop, and whatever they held in the module stays
+  held. So each copy says every second that it's there, and one that misses three ticks of
+  another is treated as closed (`src/core/copies.ts`).
 - curl's `-w` reads its format from a file when the value starts with "@": start it with
   "\n".
 - Herdr reloads a mod when one of its files gets a new modification time: a rename that

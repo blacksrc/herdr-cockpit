@@ -319,6 +319,8 @@ class Hub {
   }
 
   detach(view: HubView): void {
+    // A poll cut short has read half of it at most: the next owner starts over at once.
+    if (this.owner === view && this.polling) this.lookAgain();
     this.jobs.release(view);
     if (this.owner === view) {
       this.owner = null;
@@ -549,12 +551,16 @@ class Hub {
   private useConfig(next: CockpitConfig): void {
     const moved = next.claude.configDir !== this.config.claude.configDir;
     this.config = next;
-    if (moved) {
-      this.lastDiscover = 0;
-      this.lastConnectCheck = 0;
-      this.lastCatalog = 0;
-      this.lastPoll = 0;
-    }
+    if (moved) this.lookAgain();
+  }
+
+  /** The next poll comes at once, and looks for everything again. */
+  private lookAgain(): void {
+    this.lastDiscover = 0;
+    this.lastConnectCheck = 0;
+    this.lastCatalog = 0;
+    this.lastStatusCheck = 0;
+    this.lastPoll = 0;
   }
 
   private async loadConfig(): Promise<void> {

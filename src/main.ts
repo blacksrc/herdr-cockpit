@@ -32,6 +32,7 @@ import {
   until,
   type SetupResult,
 } from "./host/setup.ts";
+import { Copies } from "./core/copies.ts";
 import type { LightAction } from "./core/model.ts";
 import { net } from "./host/net.ts";
 import { updater } from "./host/update.ts";
@@ -163,6 +164,8 @@ const side: {
   /** It couldn't be added to the layout: windows it is, until Settings says otherwise. */
   failed: boolean;
 } = { copy: null, page: null, by: null, leaving: false, failed: false };
+/** The copies that are running, to find one that a reload has stopped. */
+const copies = new Copies<Cockpit>();
 /** When the panel's window last moved back into its place. */
 let refitAt = 0;
 /** Windows another has taken over from, and since when: they close once that one shows. */
@@ -177,9 +180,11 @@ let logMemo: { book: Logbook | null; key: string; model: LogbookModel } | null =
 /** Reads what the panel showed last, once per start; meanwhile tidies what the old way left. */
 function readUi(cx: AsyncContext): void {
   if (uiRead) return;
-  uiRead = true;
   cx.spawn(async (cx) => {
     const ui = await loadUi();
+    // Another copy may have been faster. Not marked before: this one can be cut short.
+    if (uiRead) return;
+    uiRead = true;
     ({ panelTab: lastPage, glideSpan, surprises } = ui);
     logAsk = { ...logAsk, span: ui.logSpan, by: ui.logBy, whole: ui.logWhole };
     cx.notify();
@@ -377,9 +382,7 @@ export default class Cockpit extends View implements HubView {
     // One that opened unseen only gets measured, and is gone a moment later.
     if (checking() || this.unseen) return;
     if (this.inWindow) this.keys = cx.focus_handle();
-    if (this.atSide) side.copy = this;
     readUi(cx);
-    if (this.role === "strip") hub.strips.add(this);
 
     cx.spawn(async (cx) => {
       for (;;) {
@@ -417,6 +420,9 @@ export default class Cockpit extends View implements HubView {
       }
     });
     const tick = (cx: AsyncContext) => {
+      if (this.atSide) side.copy = this;
+      if (this.role === "strip") hub.strips.add(this);
+      for (const gone of copies.tick(this)) gone.release();
       hub.tick(this, cx);
       const n = hub.config.net;
       net.tick(this, cx, { ping: n.ping, light: n.light });
@@ -437,16 +443,22 @@ export default class Cockpit extends View implements HubView {
   }
 
   override close(): void {
+    this.release();
+    if (this.overlay === null || this.left) return;
+    // Closed, not handed over to another window: what Settings said last is old news.
+    hub.clearMessage();
+    panel = null;
+  }
+
+  /** Hands on what this copy does for all of them: it closes, or a reload has stopped it. */
+  private release(): void {
+    copies.leave(this);
     hub.strips.delete(this);
     hub.detach(this);
     net.detach(this);
     updater.detach(this);
     detachUi(this);
     if (side.copy === this) side.copy = null;
-    if (this.overlay === null || this.left) return;
-    // Closed, not handed over to another window: what Settings said last is old news.
-    hub.clearMessage();
-    panel = null;
   }
 
   /** The page this copy shows. */

@@ -249,6 +249,28 @@ describe("the swap script", () => {
     expect(existsSync(join(work, "swap.lock"))).toBe(false);
   });
 
+  it("leaves a file alone that hasn't changed, so Herdr reloads less often", () => {
+    for (const dir of [mod, join(root, "release/cockpit")])
+      write(join(dir, "looks/tide.svg"), "<svg>tide</svg>");
+    tarball = pack(join(root, "release/cockpit"));
+    unpack();
+    expect(swap().status).toBe(0);
+    expect(statSync(join(mod, "looks/tide.svg")).mtimeMs).toBe(OLD.getTime());
+    expect(read("icons/gauge.svg")).toBe("<svg>new</svg>");
+    expect(existsSync(join(work, "new"))).toBe(false);
+  });
+
+  it("moves them all in where files can't be compared", () => {
+    write(join(root, "bin/cmp"), "#!/bin/sh\nexit 127\n", 0o755);
+    for (const dir of [mod, join(root, "release/cockpit")])
+      write(join(dir, "looks/tide.svg"), "<svg>tide</svg>");
+    tarball = pack(join(root, "release/cockpit"));
+    unpack();
+    expect(swap().status).toBe(0);
+    expect(statSync(join(mod, "looks/tide.svg")).mtimeMs).toBeGreaterThan(Date.now() - 60_000);
+    expect(read("main.js")).toBe("// new\n");
+  });
+
   it("changes nothing when Herdr's check fails", () => {
     unpack();
     expect(swap(1).status).toBe(14);

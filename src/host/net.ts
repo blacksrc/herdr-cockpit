@@ -123,6 +123,8 @@ class NetHub {
   }
 
   detach(view: object): void {
+    // Cut short, they have found nothing: the next owner looks again at once.
+    if (this.owner === view && (this.gathering || this.checking)) this.refresh();
     this.jobs.release(view);
     if (this.owner === view) this.owner = null;
   }

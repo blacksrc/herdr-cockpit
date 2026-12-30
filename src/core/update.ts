@@ -9,9 +9,10 @@
 //
 // Herdr reloads a mod when one of its files gets a new modification time
 // (renaming in a file that keeps its old time doesn't count), so files are
-// unpacked with fresh times and main.js is touched at the end. A program the
-// mod started keeps running through a reload, so the swap finishes; if it's
-// cut short anyway (the computer turns off), the next start finishes it.
+// unpacked with fresh times and main.js is touched at the end. Files that are
+// the same as before stay, for fewer reloads. A program the mod started keeps
+// running through a reload, so the swap finishes; if it's cut short anyway (the
+// computer turns off), the next start finishes it.
 //
 // Releases come from release-please (.github/workflows/release.yml); each
 // carries cockpit.tar.gz (the mods/cockpit folder) and SHA256SUMS.
@@ -219,6 +220,7 @@ restore() { cp -Rp "$work/previous/." "$mod/"; touch "$mod/main.js"; exit 15; }
 cd "$new" || exit 15
 find . -type f ! -path ./main.js >"$work/files" || exit 15
 while IFS= read -r f; do
+  cmp -s "$f" "$mod/$f" && continue
   mkdir -p "$mod/\${f%/*}" && mv -f "$f" "$mod/$f" || restore
 done <"$work/files"
 chmod 755 "$mod/bin/cockpit-tap" 2>/dev/null

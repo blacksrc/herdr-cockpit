@@ -18051,6 +18051,7 @@ var Hub = class {
 		for (const wake of waiting) wake();
 	}
 	detach(view) {
+		if (this.owner === view && this.polling) this.lookAgain();
 		this.jobs.release(view);
 		if (this.owner === view) {
 			this.owner = null;
@@ -18228,12 +18229,15 @@ var Hub = class {
 	useConfig(next) {
 		const moved = next.claude.configDir !== this.config.claude.configDir;
 		this.config = next;
-		if (moved) {
-			this.lastDiscover = 0;
-			this.lastConnectCheck = 0;
-			this.lastCatalog = 0;
-			this.lastPoll = 0;
-		}
+		if (moved) this.lookAgain();
+	}
+	/** The next poll comes at once, and looks for everything again. */
+	lookAgain() {
+		this.lastDiscover = 0;
+		this.lastConnectCheck = 0;
+		this.lastCatalog = 0;
+		this.lastStatusCheck = 0;
+		this.lastPoll = 0;
 	}
 	async loadConfig() {
 		const text = await readTextFile(paths().configFile).catch(() => null);
@@ -19687,6 +19691,35 @@ async function removeFromLayout(mod, cx) {
 	return take(change, mod, gone, "Cockpit is out of the layout. The panel still opens from the palette.", cx);
 }
 
+// src/core/copies.ts
+/** Another copy has ticked this often since it last did: it has stopped. */
+const SILENT_TICKS = 3;
+var Copies = class {
+	/** For each copy, how often each other one has ticked since it last did. */
+	silent = /* @__PURE__ */ new Map();
+	/**
+	* `copy` is running, as it says every second. Returns the copies that have
+	* stopped, once each. Counted in ticks, not in time: after the computer
+	* slept, or while Herdr was busy, they're all late together.
+	*/
+	tick(copy) {
+		this.silent.set(copy, /* @__PURE__ */ new Map());
+		const gone = [];
+		for (const [other, since] of this.silent) {
+			if (other === copy) continue;
+			const ticks = (since.get(copy) ?? 0) + 1;
+			since.set(copy, ticks);
+			if (ticks >= SILENT_TICKS) gone.push(other);
+		}
+		for (const other of gone) this.silent.delete(other);
+		return gone;
+	}
+	/** `copy` has closed. */
+	leave(copy) {
+		this.silent.delete(copy);
+	}
+};
+
 // src/core/net.ts
 const NO_CONNECTION = {
 	device: null,
@@ -20167,6 +20200,7 @@ var NetHub = class {
 		for (const wake of waiting) wake();
 	}
 	detach(view) {
+		if (this.owner === view && (this.gathering || this.checking)) this.refresh();
 		this.jobs.release(view);
 		if (this.owner === view) this.owner = null;
 	}
@@ -20732,6 +20766,7 @@ restore() { cp -Rp "$work/previous/." "$mod/"; touch "$mod/main.js"; exit 15; }
 cd "$new" || exit 15
 find . -type f ! -path ./main.js >"$work/files" || exit 15
 while IFS= read -r f; do
+  cmp -s "$f" "$mod/$f" && continue
   mkdir -p "$mod/\${f%/*}" && mv -f "$f" "$mod/$f" || restore
 done <"$work/files"
 chmod 755 "$mod/bin/cockpit-tap" 2>/dev/null
@@ -20907,16 +20942,22 @@ var Updater = class {
 				end();
 			});
 		};
+		/** A swap cut short is looked at again, like one that another copy is busy with. */
+		const swapLater = () => {
+			if (this.saved.swapping && this.swapAt === 0) this.swapAt = Date.now() + SWAP_WAIT_MS;
+		};
 		const now = Date.now();
 		if (!this.started) {
 			if (this.startedAt === 0) this.startedAt = now;
 			if (now < this.startAgainAt) return;
-			run(() => this.start(modName));
+			run(async () => {
+				this.started = await this.start(modName).catch(() => true);
+			});
 			return;
 		}
 		if (this.swapAt > 0 && now >= this.swapAt) {
 			this.swapAt = 0;
-			run(() => this.finishSwap(modName));
+			run(() => this.finishSwap(modName), swapLater);
 			return;
 		}
 		if (this.saved.swapping) return;
@@ -20933,6 +20974,7 @@ var Updater = class {
 			finished = true;
 		}, () => {
 			if (finished) return;
+			swapLater();
 			if (!this.saved.swapping) {
 				this.againAt = Date.now() + this.againDelay;
 				this.againDelay = Math.min(this.againDelay * 4, RETRY_CHECK_MS);
@@ -20940,21 +20982,23 @@ var Updater = class {
 			if (this.info.status === "checking" || this.info.status === "installing") this.set({ status: this.info.version ? "current" : "starting" });
 		});
 	}
-	/** This copy's version, whether it's a developer's, and a word about an update just installed. */
+	/**
+	* This copy's version, whether it's a developer's, and a word about an update
+	* just installed. False when it couldn't read them yet and should be asked again.
+	*/
 	async start(modName) {
 		const dir = paths().modDir;
 		if (await this.ownVersion() === null && this.startTries < 5) {
 			this.startTries++;
 			this.startAgainAt = Date.now() + 3e3;
-			return;
+			return false;
 		}
 		const text = await readTextFile(this.file()).catch(() => null);
 		if (text === null && this.startTries < 5 && await fs.exists(this.file()).catch(() => false)) {
 			this.startTries++;
 			this.startAgainAt = Date.now() + 3e3;
-			return;
+			return false;
 		}
-		this.started = true;
 		const dev = await exec("sh", [
 			"-c",
 			`if ${DEV_COPY_TEST}; then echo dev; fi`,
@@ -20968,11 +21012,8 @@ var Updater = class {
 			checkedAt: this.saved.checkedAt ?? null,
 			status: "current"
 		};
-		if (this.saved.swapping) {
-			await this.finishSwap(modName);
-			return;
-		}
-		await this.settle(modName);
+		await (this.saved.swapping ? this.finishSwap(modName) : this.settle(modName));
+		return true;
 	}
 	/** This copy's version, from its mod.json; null when it can't be read. */
 	async ownVersion() {
@@ -21009,40 +21050,53 @@ var Updater = class {
 	* Finishes a swap that was cut short or that another copy is busy with. A
 	* failed swap puts the old files back, which reloads the mod, possibly before
 	* the failure is noted: tries are counted first, so that can't go on forever.
+	* Every reload of the update itself comes by here too, so one that finds
+	* nothing left to do is no try.
 	*/
 	async finishSwap(modName) {
 		const swapping = this.saved.swapping;
 		if (!swapping) return;
-		if (swapping.tries >= 3) {
-			await this.fail(swapping.to, "its files couldn't be moved in");
-			return;
-		}
-		await this.change((s) => {
-			if (s.swapping) s.swapping.tries++;
-		});
-		this.set({
-			status: "installing",
-			latest: null
-		});
-		const r = await exec("sh", [
-			"-c",
-			SWAP_SCRIPT,
-			"sh",
-			paths().modDir,
-			this.work()
-		], { timeout: 12e4 }).catch(() => null);
-		if (r?.code === 17) {
-			this.swapAt = Date.now() + SWAP_WAIT_MS;
-			return;
-		}
-		if (!r || r.code !== 0) {
-			await this.fail(swapping.to, INSTALL_ERRORS[r?.code ?? -1] ?? "its files couldn't be moved in");
-			return;
+		if (await this.filesLeft()) {
+			if (swapping.tries >= 3) {
+				await this.fail(swapping.to, "its files couldn't be moved in");
+				return;
+			}
+			await this.change((s) => {
+				if (s.swapping) s.swapping.tries++;
+			});
+			this.set({
+				status: "installing",
+				latest: null
+			});
+			const r = await exec("sh", [
+				"-c",
+				SWAP_SCRIPT,
+				"sh",
+				paths().modDir,
+				this.work()
+			], { timeout: 12e4 }).catch(() => null);
+			if (r?.code === 17) {
+				this.swapAt = Date.now() + SWAP_WAIT_MS;
+				return;
+			}
+			if (!r || r.code !== 0) {
+				await this.fail(swapping.to, INSTALL_ERRORS[r?.code ?? -1] ?? "its files couldn't be moved in");
+				return;
+			}
 		}
 		await this.change((s) => {
 			delete s.swapping;
 		});
 		await this.settle(modName);
+	}
+	/** Whether an update still has files to move in: the script takes their folder away last. */
+	async filesLeft() {
+		return exec("sh", [
+			"-c",
+			"[ -d \"$1\" ]",
+			"sh",
+			`${this.work()}/new`
+		], { timeout: 5e3 }).then((r) => r.code === 0).catch(() => true);
 	}
 	/**
 	* Asks GitHub for the newest release; installs it when it's newer and
@@ -26609,6 +26663,8 @@ const side = {
 	leaving: false,
 	failed: false
 };
+/** The copies that are running, to find one that a reload has stopped. */
+const copies = new Copies();
 /** When the panel's window last moved back into its place. */
 let refitAt = 0;
 /** Windows another has taken over from, and since when: they close once that one shows. */
@@ -26622,9 +26678,10 @@ let logMemo = null;
 /** Reads what the panel showed last, once per start; meanwhile tidies what the old way left. */
 function readUi(cx) {
 	if (uiRead) return;
-	uiRead = true;
 	cx.spawn(async (cx) => {
 		const ui = await loadUi();
+		if (uiRead) return;
+		uiRead = true;
 		({panelTab: lastPage, glideSpan, surprises} = ui);
 		logAsk = {
 			...logAsk,
@@ -26814,9 +26871,7 @@ var Cockpit = class extends View {
 		}
 		if (checking() || this.unseen) return;
 		if (this.inWindow) this.keys = cx.focus_handle();
-		if (this.atSide) side.copy = this;
 		readUi(cx);
-		if (this.role === "strip") hub.strips.add(this);
 		cx.spawn(async (cx) => {
 			for (;;) {
 				await hub.changed();
@@ -26844,6 +26899,9 @@ var Cockpit = class extends View {
 			}
 		});
 		const tick = (cx) => {
+			if (this.atSide) side.copy = this;
+			if (this.role === "strip") hub.strips.add(this);
+			for (const gone of copies.tick(this)) gone.release();
 			hub.tick(this, cx);
 			const n = hub.config.net;
 			net.tick(this, cx, {
@@ -26867,15 +26925,20 @@ var Cockpit = class extends View {
 		cx.timer.every(this.role === "strip" ? 3e4 : 5e3, (cx) => cx.notify());
 	}
 	close() {
+		this.release();
+		if (this.overlay === null || this.left) return;
+		hub.clearMessage();
+		panel = null;
+	}
+	/** Hands on what this copy does for all of them: it closes, or a reload has stopped it. */
+	release() {
+		copies.leave(this);
 		hub.strips.delete(this);
 		hub.detach(this);
 		net.detach(this);
 		updater.detach(this);
 		detachUi(this);
 		if (side.copy === this) side.copy = null;
-		if (this.overlay === null || this.left) return;
-		hub.clearMessage();
-		panel = null;
 	}
 	/** The page this copy shows. */
 	get page() {
