@@ -230,12 +230,13 @@ your use went, and settings for every item.
     "finished 4m ago", "idle for 25m" otherwise, and a stop at a limit ("resumes 16:40")
     first. Privacy mode leaves out names ("editing a file"). Off: 28px one-line rows;
   - a footer with a divider above: every enabled light as a pill, lit ones tinted;
-  - the menu, on every page and always in the same place: "Claude | Network | Dates | CO₂ |
-    Logbook", five equal cells, then Settings behind a divider: a gear in a cell of 52px,
-    with its name in a tooltip and an amber dot at its corner while an update waits. All are
-    40px high along the bottom edge, on the window's chrome color (the column's own at the
-    side). The open page's is in the accent with a 2px line on its top edge. The page used
-    last (never Settings) is kept in `data/cockpit/ui.json`.
+  - the menu, on every page and always in the same place: "Claude | Logbook | CO₂ |
+    Network | Dates", five equal cells, what's about Claude first; then Settings behind a
+    divider: a gear in a cell of 52px, with its name in a tooltip and an amber dot at its
+    corner while an update waits. All are 40px high along the bottom edge, on the window's
+    chrome color (the column's own at the side). The open page's is in the accent with a 2px
+    line on its top edge. The page used last (never Settings) is kept in
+    `data/cockpit/ui.json`.
 - **Network page** (nothing in it is about Claude), top to bottom:
   - the verdict with a colored dot: "Online · 18 ms to the internet", "No internet",
     "Offline · no network", "A sign-in page is in the way", "Online, but DNS isn't

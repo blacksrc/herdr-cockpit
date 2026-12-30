@@ -2,9 +2,13 @@
 
 import { SETTINGS_GROUPS, type SettingsGroup } from "./config.ts";
 
-export const MENU = ["claude", "network", "dates", "co2", "logbook", "settings"] as const;
+/**
+ * The menu's order: first what's about Claude (your use now, where it went and
+ * what it puts out), then what's around you (the network and the calendars'
+ * dates), and Settings at the end.
+ */
+export const MENU = ["claude", "logbook", "co2", "network", "dates", "settings"] as const;
 
-/** Claude's instruments, the network tool, the calendars' dates, the CO₂ estimate, where your use went, and Settings. */
 export type MenuPage = (typeof MENU)[number];
 
 /** Every page: "settings" is the list of its groups, "settings/speed" one of them. */
@@ -15,10 +19,10 @@ export type HomePage = Exclude<MenuPage, "settings">;
 
 export const PAGE_NAMES: Readonly<Record<MenuPage, string>> = {
   claude: "Claude",
+  logbook: "Logbook",
+  co2: "CO₂",
   network: "Network",
   dates: "Dates",
-  co2: "CO₂",
-  logbook: "Logbook",
   settings: "Settings",
 };
 

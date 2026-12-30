@@ -21864,20 +21864,25 @@ function logbookModel(b, ask, around) {
 }
 
 // src/core/pages.ts
+/**
+* The menu's order: first what's about Claude (your use now, where it went and
+* what it puts out), then what's around you (the network and the calendars'
+* dates), and Settings at the end.
+*/
 const MENU = [
 	"claude",
+	"logbook",
+	"co2",
 	"network",
 	"dates",
-	"co2",
-	"logbook",
 	"settings"
 ];
 const PAGE_NAMES = {
 	claude: "Claude",
+	logbook: "Logbook",
+	co2: "CO₂",
 	network: "Network",
 	dates: "Dates",
-	co2: "CO₂",
-	logbook: "Logbook",
 	settings: "Settings"
 };
 function isPage(v) {

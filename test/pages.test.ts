@@ -14,13 +14,13 @@ import {
 const GROUP_PAGES: readonly Page[] = SETTINGS_GROUPS.map((g) => `settings/${g.id}` as const);
 
 describe("pages", () => {
-  it("names every page in the menu, Settings last", () => {
+  it("names every page in the menu: Claude's first, then the others, Settings last", () => {
     expect(MENU.map((p) => PAGE_NAMES[p])).toEqual([
       "Claude",
+      "Logbook",
+      "CO₂",
       "Network",
       "Dates",
-      "CO₂",
-      "Logbook",
       "Settings",
     ]);
   });

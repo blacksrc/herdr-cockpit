@@ -61,23 +61,23 @@ General → Cockpit opens.
   14 days, and each agent's context, prompt cache, share of the limit and what it's doing.
   Click an agent to jump to it, or the model or effort at the top to change them: every
   version your account can use is there.
-- **Network:** whether you're online and where it breaks if not, a speed test, a ping chart
-  and your connection's details. Nothing about Claude.
-- **Dates:** the next birthdays of writers, artists and thinkers, culture days and days
-  off, and your own. See [Dates](#dates).
-- **CO₂:** about how much your Claude Code use puts out. See [CO₂](#co).
 - **Logbook:** your last four months or the whole year as a calendar, the more a day used
   the brighter; then where your use went, by project and by conversation, and the habit
   whose change would save you the most. Click a day to see only that one, a project for its
   days and conversations, and a conversation to go to it, or to copy the command that opens
   it again.
+- **CO₂:** about how much your Claude Code use puts out. See [CO₂](#co).
+- **Network:** whether you're online and where it breaks if not, a speed test, a ping chart
+  and your connection's details. Nothing about Claude.
+- **Dates:** the next birthdays of writers, artists and thinkers, culture days and days
+  off, and your own. See [Dates](#dates).
 - **Settings** (the gear): every item on or off. Hover over one for what it does.
 
 <p>
+  <img src="logbook.png" width="24%" align="top" alt="Cockpit's Logbook page: the last twelve months as calendars with the busier days brighter, each project's part of the last 30 days, and what would save the most (sample data)">
+  <img src="co2.png" width="24%" align="top" alt="Cockpit's CO₂ page: about 251 g today, a bar for each of the last 14 days, the month so far, today's electricity and water, and each agent's part of it (sample data)">
   <img src="network.png" width="24%" align="top" alt="Cockpit's Network page: online with 18 ms to the internet, a speed test, a ping chart of the router and the internet, and the connection's details (sample data)">
   <img src="dates.png" width="24%" align="top" alt="Cockpit's Dates page on 23 March: a lane for each calendar and for your own dates over the next four weeks, then the next eight dates, from Akira Kurosawa's birthday to World Theatre Day (sample data)">
-  <img src="co2.png" width="24%" align="top" alt="Cockpit's CO₂ page: about 251 g today, a bar for each of the last 14 days, the month so far, today's electricity and water, and each agent's part of it (sample data)">
-  <img src="logbook.png" width="24%" align="top" alt="Cockpit's Logbook page: the last twelve months as calendars with the busier days brighter, each project's part of the last 30 days, and what would save the most (sample data)">
 </p>
 
 The speed bar on Claude's page moves with your speed, in one of sixteen looks. A click on it
