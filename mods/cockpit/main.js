@@ -17785,7 +17785,8 @@ var DailyUse = class {
 			bookIds.saved();
 			this.logbook = b;
 		}
-		this.wait(whole && daysSaved && bookSaved ? EVERY_MS : SCAN_GAP_MS);
+		if (!daysSaved || !bookSaved) this.wait(RETRY_MS);
+		else this.wait(whole ? EVERY_MS : SCAN_GAP_MS);
 	}
 	/** False when another window wrote the file since it was read as `was`: this pass counts again from what it saved. */
 	async save(name, text, was) {
@@ -17808,7 +17809,7 @@ var DailyUse = class {
 			const furthest = Math.max(...marks);
 			const cap = Math.min(READ_CAP$1, budget - read);
 			if (cap <= 0) return read;
-			const r = await exec("sh", [
+			const args = [
 				"-c",
 				COUNT_SCRIPT,
 				"sh",
@@ -17816,7 +17817,9 @@ var DailyUse = class {
 				String(at),
 				String(cap),
 				String(furthest > at ? furthest : 0)
-			], { timeout: 3e4 }).catch(() => null);
+			];
+			const run = () => exec("sh", args, { timeout: 3e4 }).catch(() => null);
+			const r = await run() ?? await run();
 			if (!r || r.code !== 0) return read;
 			const chunk = parseTailOutput(r.stdout);
 			if (!chunk) return read;

@@ -221,7 +221,9 @@ export class DailyUse {
       bookIds.saved();
       this.logbook = b;
     }
-    this.wait(whole && daysSaved && bookSaved ? EVERY_MS : SCAN_GAP_MS);
+    // What couldn't be saved (a full disk, say) is read again: not over and over at once.
+    if (!daysSaved || !bookSaved) this.wait(RETRY_MS);
+    else this.wait(whole ? EVERY_MS : SCAN_GAP_MS);
   }
 
   /** False when another window wrote the file since it was read as `was`: this pass counts again from what it saved. */
@@ -249,7 +251,9 @@ export class DailyUse {
       // One that's behind (the logbook is new, or couldn't be saved) first catches up by itself.
       const end = furthest > at ? furthest : 0;
       const args = ["-c", COUNT_SCRIPT, "sh", path, String(at), String(cap), String(end)];
-      const r = await exec("sh", args, { timeout: 30_000 }).catch(() => null);
+      const run = () => exec("sh", args, { timeout: 30_000 }).catch(() => null);
+      // Once more when it was cut off: the computer went to sleep meanwhile, say.
+      const r = (await run()) ?? (await run());
       if (!r || r.code !== 0) return read;
       const chunk = parseTailOutput(r.stdout);
       if (!chunk) return read;
