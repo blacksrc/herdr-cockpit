@@ -7,6 +7,7 @@ import {
   parseLinux,
   parseMac,
   parsePing,
+  pingRefused,
   parseProbe,
   parseTrace,
   splitSections,
@@ -188,6 +189,28 @@ describe("parseMac", () => {
 
   it("leaves a name macOS hides unknown", () => {
     expect(parseMac(mac.replace("SSID : Home Net", "SSID : <redacted>")).ssid).toBeNull();
+  });
+});
+
+describe("pingRefused", () => {
+  it("counts a ping without an answer, or without a way there, as lost", () => {
+    expect(pingRefused(0, "", false)).toBe(false);
+    expect(pingRefused(1, "", false)).toBe(false);
+    expect(pingRefused(2, "", true)).toBe(false);
+    // Offline: iputils, busybox, macOS.
+    expect(pingRefused(2, "ping: connect: Network is unreachable\n", false)).toBe(false);
+    expect(pingRefused(1, "ping: sendto: Network unreachable\n", false)).toBe(false);
+    expect(pingRefused(2, "ping: sendto: No route to host\n", true)).toBe(false);
+    expect(pingRefused(68, "ping: sendto: Network is down\n", true)).toBe(false);
+  });
+
+  it("tells a ping that's missing, not allowed or another program's", () => {
+    expect(pingRefused(127, "env: 'ping': No such file or directory\n", false)).toBe(true);
+    expect(pingRefused(1, "ping: permission denied (are you root?)\n", false)).toBe(true);
+    expect(
+      pingRefused(2, "ping: socktype: SOCK_RAW\nping: socket: Operation not permitted\n", false),
+    ).toBe(true);
+    expect(pingRefused(2, "ping: invalid option -- 'W'\n", false)).toBe(true);
   });
 });
 

@@ -16,6 +16,7 @@ import {
   parseLinux,
   parseMac,
   parsePing,
+  pingRefused,
   parseProbe,
   parseTrace,
   PING_HOST,
@@ -92,6 +93,8 @@ class NetHub {
   readonly ping = new PingSeries();
   /** This system won't let Cockpit ping (no ping, or not allowed): the chart says so. */
   pingUnavailable = false;
+  /** It's tried again from this time (ms). */
+  private pingAgainAt = 0;
   /** Whether curl is installed (null until looked); without it probes use fetch, and there's no speed test. */
   private hasCurl: boolean | null = null;
 
@@ -153,6 +156,7 @@ class NetHub {
   refresh(): void {
     this.lastGather = 0;
     this.lastCheck = 0;
+    this.pingAgainAt = 0;
   }
 
   /** The NET light, when it's on and lit. */
@@ -227,7 +231,8 @@ class NetHub {
       );
     }
 
-    if (open && opts.ping && !this.pinging && !this.testing && !this.pingUnavailable) {
+    const mayPing = !this.pingUnavailable || now >= this.pingAgainAt;
+    if (open && opts.ping && !this.pinging && !this.testing && mayPing) {
       this.pinging = true;
       const last = this.ping.samples.at(-1);
       if (last && now - last.t > STALE_PING_MS) this.ping.clear();
@@ -297,16 +302,12 @@ class NetHub {
     }
   }
 
-  private async pingHost(host: string): Promise<number | null> {
+  /** A ping's round trip in ms, null when it's lost, "refused" when this system won't let Cockpit ping. */
+  private async pingHost(host: string): Promise<number | null | "refused"> {
     const mac = platform() === "macos";
-    const args = mac ? ["-n", "-c", "1", "-t", "1", host] : ["-n", "-c", "1", "-W", "1", host];
-    const r = await exec("ping", args, { timeout: 3000 }).catch(() => "missing" as const);
-    if (r === "missing") {
-      this.pingUnavailable = true;
-      return null;
-    }
-    // No answer is 1 on Linux and 2 on macOS; anything else is ping failing to run.
-    if (r.code !== 0 && r.code !== (mac ? 2 : 1)) this.pingUnavailable = true;
+    const args = ["-n", "-c", "1", mac ? "-t" : "-W", "1", host];
+    const r = await exec("ping", args, { timeout: 3000 }).catch(() => null);
+    if (r === null || pingRefused(r.code, r.stderr, mac)) return "refused";
     return parsePing(r.stdout);
   }
 
@@ -368,12 +369,13 @@ class NetHub {
       return;
     }
     const router = c.gateway && /^\d+\.\d+\.\d+\.\d+$/.test(c.gateway) ? c.gateway : null;
-    const [routerMs, dns, v4, v6] = await Promise.all([
+    const [ping, dns, v4, v6] = await Promise.all([
       router ? this.pingHost(router) : Promise.resolve(null),
       this.resolves(DNS_NAME),
       this.probe(TRACE_URL, cx),
       c.ipv6 ? this.probe(TRACE6_URL, cx, true) : Promise.resolve(null),
     ]);
+    const routerMs = ping === "refused" ? null : ping;
     const trace = v4 && v4.code === 200 ? parseTrace(v4.body) : null;
     const internet = trace !== null;
     let portal = false;
@@ -422,7 +424,9 @@ class NetHub {
       router ? this.pingHost(router) : Promise.resolve(undefined),
       this.pingHost(PING_HOST),
     ]);
-    this.ping.add({ t, router: r, internet: i });
+    this.pingUnavailable = i === "refused";
+    if (i === "refused") this.pingAgainAt = Date.now() + CHECK_MS;
+    else this.ping.add({ t, router: r === "refused" ? null : r, internet: i });
     this.publish();
   }
 

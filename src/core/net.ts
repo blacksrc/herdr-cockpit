@@ -462,6 +462,17 @@ export function parsePing(text: string): number | null {
   return m?.[1] ? Number.parseFloat(m[1]) : null;
 }
 
+/**
+ * Whether this system won't let Cockpit ping: there's no ping, or it isn't
+ * allowed. Without a way to the host it fails too, but that's a lost ping.
+ */
+export function pingRefused(code: number, stderr: string, mac: boolean): boolean {
+  if (/permission denied|not permitted|privilege/i.test(stderr)) return true;
+  // No answer is 1 on Linux and 2 on macOS.
+  if (code === 0 || code === (mac ? 2 : 1)) return false;
+  return !/unreachable|no route|is down|assign requested address/i.test(stderr);
+}
+
 /** The curl `-w` line the probes end with: "@@ <code> <connect> <tls> <total>", seconds. */
 export function parseProbe(
   text: string,
