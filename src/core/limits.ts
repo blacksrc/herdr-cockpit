@@ -9,10 +9,8 @@
 // (`known`, saved across restarts): a known window past its reset shows as a
 // fresh one, rather than vanishing just as it starts over.
 
+import { SAME_WINDOW_SEC } from "./pace.ts";
 import type { LimitWindow, SpendWindow, TapReading } from "./tap.ts";
-
-/** Two reset times this close apart are the same window. */
-const SAME_WINDOW_SEC = 120;
 
 export interface Seen<W extends LimitWindow> {
   window: W;

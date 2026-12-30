@@ -16,7 +16,8 @@ went, and settings for every item.
 2. Tell the person: Cockpit runs `sh`, `tail`, `awk`, `wc`, `find`, `mkdir` and `hc` (to
    type `/model` or `/effort` into an agent when they pick one, and "continue" into one a
    limit stopped, after a look at its screen: Settings → Warning lights → Resume at reset
-   switches that off); reads `~/.claude/projects/**/*.jsonl`, `~/.claude/settings.json`
+   switches that off; Soft landing beside it, off at first, asks agents to finish before a
+   limit); reads `~/.claude/projects/**/*.jsonl`, `~/.claude/settings.json`
    and Claude Code's list of models in `~/.claude/cache/model-catalog`; edits
    `~/.claude/settings.json` only when they connect it. Its Network page runs `ip`,
    `nmcli`, `iw`, `resolvectl` (Linux) or `route`, `ifconfig`, `networksetup`, `ipconfig`,
@@ -335,7 +336,7 @@ went, and settings for every item.
   - Agents: the agent list, its columns and order, whose context shows, amber and red for it,
     and Hide names (the Logbook's too);
   - Warning lights: in either place, which lights, and what sets off RUNAWAY, WAIT and
-    STATUS, with Resume at reset;
+    STATUS, with Resume at reset and Soft landing (off by default; with 3, 5 or 10% left);
   - Network: NET light, Ping chart and Hide external IP (off by default);
   - Dates: Calendars (Persian, Swedish and UK, each off until picked), Kinds of date (Days
     off, Flag and national days, Traditions and food days (off by default), People's days),
@@ -373,7 +374,8 @@ went, and settings for every item.
   minutes while Claude Code is connected. RUNAWAY lights when one agent's own speed,
   averaged over 15 minutes of non-stop work (it never waited for you), beats the speed limit
   (20k a minute until it's learned). WAIT lights when an agent has waited for you for 2
-  minutes. HOLD lights when a usage limit stopped an agent (its row says "resumes 16:40").
+  minutes. HOLD lights when a usage limit stopped an agent (its row says "resumes 16:40") or
+  it landed before one ("landed, resumes 16:40").
   STATUS (off by default) lights when status.claude.com reports Claude Code or the
   Claude API degraded (amber) or down (red); it's read every 5 minutes.
 - Resume at reset (on by default): Claude Code writes a limit's refusal into the transcript
@@ -383,8 +385,25 @@ went, and settings for every item.
   into it with `hc send`: only within 30 minutes of the reset, never while the agent is
   blocked or working, never when `hc read` shows a menu near the bottom of its screen
   ("❯ 1." — Enter would pick an option such as "Switch to usage credits"), at most twice
-  (3 minutes apart). A blocked agent's row says "held till 16:40". While a limit is 95% used or an agent waits,
-  Cockpit keeps reading every 30 s even with Herdr's window hidden.
+  (3 minutes apart). A blocked agent's row says "held till 16:40". While a limit is 95% used
+  (or low enough to land) or an agent waits, Cockpit keeps reading every 30 s even with
+  Herdr's window hidden.
+- Soft landing (off by default): once at most 5% of the 5-hour limit is left (3 and 10% to
+  choose), or 1% of the weekly one, and at the pace PACE goes by it runs dry before its
+  reset, Cockpit types this into each agent at work with `hc send --if working` (Claude Code
+  hands it over between two steps): "Automatic message from Cockpit: 95% of the 5-hour limit
+  is used. It resets at 16:40. Finish the step you are on, leave the files in a working state
+  and start nothing new. Then stop with a short note: what is done, and what comes next."
+  Once per session and limit; only after 2 minutes of work, so a small job isn't
+  interrupted; never while it's blocked; and only into agents whose own reading has that
+  reset, so not into another account's or an API key's. Its row says "landing"; quiet for 5
+  seconds, it has landed. A minute after the reset, with Resume at reset on, Cockpit types
+  "Automatic message from Cockpit: the 5-hour limit has reset, so you can go on with your
+  work. If nothing is left to do, say so and stop.", also into one still at work by the first
+  message, and instead of "continue" into one the limit stopped after all; but not when
+  someone talked to the agent since it landed. `landings.json` in Cockpit's data folder
+  (mode 600; sessions and times) holds who was asked, written before anything is typed: a
+  restart or a second Herdr window never asks twice.
 - Agent status dots: working amber, blocked red, done blue, idle a hollow ring.
 - Fills glide (native width transitions, and springs for what follows the speed and for the
   speed limit's arrow), as fast as the Bar animation setting says; nothing animates on a

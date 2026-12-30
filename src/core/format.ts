@@ -95,7 +95,7 @@ export function formatDate(epochSec: number): string {
   return `${formatWeekday(epochSec)} ${d.getDate()} ${MONTHS[d.getMonth()] ?? ""}`;
 }
 
-function sameLocalDay(a: number, b: number): boolean {
+export function sameLocalDay(a: number, b: number): boolean {
   const x = new Date(a * 1000);
   const y = new Date(b * 1000);
   return (

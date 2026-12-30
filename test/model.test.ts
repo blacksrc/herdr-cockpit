@@ -489,6 +489,7 @@ describe("HOLD and Resume at reset", () => {
     expect(m.agents[0]?.hold).toEqual({
       until: hit.resetsAt,
       limit: "5-hour",
+      landed: false,
       label: "resumes 13:40",
     });
   });
@@ -531,6 +532,69 @@ describe("HOLD and Resume at reset", () => {
     const passed = buildModel(input({ now: NOW + 101 * 60, agents: [held()] }));
     expect(passed.agents[0]?.hold?.label).toBe("resuming");
     expect(passed.lights.find((l) => l.id === "hold")?.detail).toContain("which has reset");
+  });
+});
+
+const holdLight = (m: ReturnType<typeof buildModel>) => m.lights.find((l) => l.id === "hold");
+
+describe("Soft landing", () => {
+  // NOW is 12:00 UTC; the 5-hour limit resets at 13:40.
+  const low = { resetsAt: NOW + 100 * 60, kind: "five_hour" };
+  const landing = (over: Partial<AgentLite> = {}, landed = true) =>
+    agent({ status: "done", focused: false, landing: { ...low, landed }, ...over });
+
+  it("shows an agent asked to finish as landing, without a light", () => {
+    const m = buildModel(input({ agents: [landing({ status: "working" }, false)] }));
+    expect(m.agents[0]).toMatchObject({
+      landing: true,
+      hold: null,
+      doing: { text: "landing", level: "warn" },
+    });
+    expect(holdLight(m)?.on).toBe(false);
+  });
+
+  it("lets a question to you come first", () => {
+    const m = buildModel(input({ agents: [landing({ status: "blocked" }, false)] }));
+    expect(m.agents[0]).toMatchObject({ landing: false, doing: { text: "waiting for you" } });
+  });
+
+  it("shows a landed one with when it goes on, and lights HOLD", () => {
+    const m = buildModel(input({ agents: [landing()] }));
+    expect(m.agents[0]).toMatchObject({
+      landing: false,
+      hold: { until: low.resetsAt, limit: "5-hour", landed: true, label: "landed, resumes 13:40" },
+      doing: { text: "landed, resumes 13:40", level: "warn" },
+    });
+    expect(holdLight(m)).toMatchObject({
+      on: true,
+      value: "13:40",
+      detail:
+        "api-refactor landed before the 5-hour limit, which resets at 13:40. Cockpit tells it to go on then.",
+      action: { kind: "focus", pane: "p1" },
+    });
+    const past = buildModel(input({ now: NOW + 101 * 60, agents: [landing()] }));
+    expect(past.agents[0]?.hold?.label).toBe("resuming");
+  });
+
+  it("only says when the limit resets with Resume at reset off", () => {
+    const off = withValue(DEFAULT_CONFIG, "resume.auto", false);
+    const m = buildModel(input({ agents: [landing()] }, off));
+    expect(m.agents[0]?.hold?.label).toBe("landed, resets 13:40");
+    expect(holdLight(m)?.detail).toContain("Resume at reset is off.");
+  });
+
+  it("tells one that landed from one the limit stopped", () => {
+    const stopped = agent({ address: "t2", pane: "p2", name: "docs", status: "done", hold: low });
+    const m = buildModel(input({ agents: [landing(), stopped] }));
+    expect(holdLight(m)?.detail).toBe(
+      "api-refactor landed before the 5-hour limit, which resets at 13:40. " +
+        "docs stopped at the 5-hour limit, which resets at 13:40. " +
+        'If one hasn\'t carried on by itself 5 minutes after, Cockpit types "continue" into it. ' +
+        "Cockpit tells the one that landed to go on then.",
+    );
+    // Stopped half-way through its landing: that's a stop.
+    const both = buildModel(input({ agents: [landing({ hold: low }, false)] }));
+    expect(both.agents[0]).toMatchObject({ landing: false, hold: { label: "resumes 13:40" } });
   });
 });
 

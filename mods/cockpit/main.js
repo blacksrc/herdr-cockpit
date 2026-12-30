@@ -117,11 +117,11 @@ function byVersion(a, b) {
 	const [b1 = 0, b2 = 0] = b.split(".").map(Number);
 	return b1 - a1 || b2 - a2;
 }
-function isObj$12(v) {
+function isObj$14(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 function obj$1(v) {
-	return isObj$12(v) ? v : null;
+	return isObj$14(v) ? v : null;
 }
 /** A name in the catalog's folder that is an account's: <account>-<hash>-cc.json. */
 function isCatalogFile(name) {
@@ -1146,7 +1146,7 @@ function niceCeil(x) {
 // src/core/doing.ts
 /** Longest a phrase's own words get, before an ellipsis. */
 const MAX_WORDS = 60;
-function isObj$11(v) {
+function isObj$13(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 /** One line of text, at most MAX_WORDS characters; null when empty. */
@@ -1250,13 +1250,13 @@ function toolAction(name, input) {
 /** The action a transcript entry's last content block starts, or null. */
 function actionOf(o, t) {
 	if (o.isApiErrorMessage === true) return null;
-	const message = isObj$11(o.message) ? o.message : null;
+	const message = isObj$13(o.message) ? o.message : null;
 	const blocks = message && Array.isArray(message.content) ? message.content : [];
 	for (const block of blocks.toReversed()) {
-		if (!isObj$11(block)) continue;
+		if (!isObj$13(block)) continue;
 		if (block.type === "tool_use" && typeof block.name === "string") return {
 			t,
-			...toolAction(block.name, isObj$11(block.input) ? block.input : {})
+			...toolAction(block.name, isObj$13(block.input) ? block.input : {})
 		};
 		if (block.type === "text") return {
 			t,
@@ -1290,7 +1290,7 @@ const RESUME_WITHIN_SEC = 1800;
 /** Another try this long after one that didn't take (too early, or hc failed). */
 const RETRY_SEC = 180;
 const MAX_TRIES$1 = 2;
-function isObj$10(v) {
+function isObj$12(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 /** Unix seconds from seconds or milliseconds. */
@@ -1305,9 +1305,9 @@ function text$2(v) {
 function limitHit(o) {
 	if (o.type !== "assistant") return null;
 	if (o.apiError === "usage_limit_reached") {
-		const params = isObj$10(o.apiErrorParams) ? o.apiErrorParams : {};
-		const info = isObj$10(params.rate_limit_info) ? params.rate_limit_info : {};
-		const quota = isObj$10(o.quotaLimits) ? o.quotaLimits : {};
+		const params = isObj$12(o.apiErrorParams) ? o.apiErrorParams : {};
+		const info = isObj$12(params.rate_limit_info) ? params.rate_limit_info : {};
+		const quota = isObj$12(o.quotaLimits) ? o.quotaLimits : {};
 		const resetsAt = seconds(info.resetsAt) ?? seconds(quota.resetsAt);
 		if (resetsAt === null) return null;
 		return {
@@ -1316,10 +1316,10 @@ function limitHit(o) {
 		};
 	}
 	if (o.isApiErrorMessage !== true) return null;
-	const message = isObj$10(o.message) ? o.message : {};
+	const message = isObj$12(o.message) ? o.message : {};
 	const parts = Array.isArray(message.content) ? message.content : [];
 	for (const part of parts) {
-		if (!isObj$10(part) || typeof part.text !== "string") continue;
+		if (!isObj$12(part) || typeof part.text !== "string") continue;
 		const old = /usage limit reached\|(\d{9,13})/i.exec(part.text);
 		const resetsAt = old ? seconds(Number(old[1])) : null;
 		if (resetsAt !== null) return {
@@ -1422,7 +1422,7 @@ function nextOffset(chunk, cap) {
 function n(v) {
 	return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0;
 }
-function isObj$9(v) {
+function isObj$11(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 function parseAssistantLine(line) {
@@ -1432,7 +1432,7 @@ function parseAssistantLine(line) {
 	} catch {
 		return null;
 	}
-	if (!isObj$9(o) || o.type !== "assistant") return null;
+	if (!isObj$11(o) || o.type !== "assistant") return null;
 	const t = typeof o.timestamp === "string" ? Date.parse(o.timestamp) : NaN;
 	const main = Number.isFinite(t) && o.isSidechain !== true;
 	const turn = main ? {
@@ -1447,7 +1447,7 @@ function parseAssistantLine(line) {
 }
 function usageOf(o, t) {
 	const m = o.message;
-	if (!isObj$9(m) || !isObj$9(m.usage)) return null;
+	if (!isObj$11(m) || !isObj$11(m.usage)) return null;
 	const u = m.usage;
 	if (!Number.isFinite(t)) return null;
 	const id = typeof m.id === "string" ? m.id : typeof o.requestId === "string" ? o.requestId : typeof o.uuid === "string" ? o.uuid : null;
@@ -1656,7 +1656,7 @@ function parseFound(lines) {
 		if (typeof dir === "string") found.dirs.push(dir);
 	} else if (line.startsWith("#TITLE ")) {
 		const o = parsed$1(line.slice(7));
-		if (!isObj$8(o)) continue;
+		if (!isObj$10(o)) continue;
 		if (typeof o.aiTitle === "string") found.title = o.aiTitle;
 		if (typeof o.customTitle === "string") found.named = o.customTitle;
 	} else {
@@ -1733,29 +1733,29 @@ function pruneMarks(marks, now) {
 	for (const [key] of first) delete marks[key];
 	return true;
 }
-function isObj$8(v) {
+function isObj$10(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 /** A number of something: zero for anything else. */
-function num$4(v) {
+function num$5(v) {
 	return typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 0;
 }
 /** An object's entries that are objects themselves. */
 function entries(v) {
-	return isObj$8(v) ? Object.entries(v).filter((e) => isObj$8(e[1])) : [];
+	return isObj$10(v) ? Object.entries(v).filter((e) => isObj$10(e[1])) : [];
 }
 function marksOf(v) {
 	const marks = {};
 	for (const [key, m] of entries(v)) {
 		const last = Array.isArray(m.last) ? m.last.filter((x) => typeof x === "string").slice(-4).map(shortId) : [];
 		marks[key] = {
-			at: num$4(m.at),
+			at: num$5(m.at),
 			last,
-			from: num$4(m.from),
-			grew: num$4(m.grew),
+			from: num$5(m.from),
+			grew: num$5(m.grew),
 			...typeof m.t === "number" ? {
-				t: num$4(m.t),
-				context: num$4(m.context)
+				t: num$5(m.t),
+				context: num$5(m.context)
 			} : {}
 		};
 	}
@@ -1939,18 +1939,18 @@ function serializeHistory(h) {
 }
 function countsOf(v) {
 	return {
-		input: num$4(v.input),
-		cacheCreate: num$4(v.cacheCreate),
-		cacheRead: num$4(v.cacheRead),
-		output: num$4(v.output)
+		input: num$5(v.input),
+		cacheCreate: num$5(v.cacheCreate),
+		cacheRead: num$5(v.cacheRead),
+		output: num$5(v.output)
 	};
 }
 function useOf(v) {
-	if (!isObj$8(v)) return noUse();
+	if (!isObj$10(v)) return noUse();
 	const use = countsOf(v);
 	for (const size of SMALLER) {
 		const part = v[size];
-		if (isObj$8(part)) use[size] = countsOf(part);
+		if (isObj$10(part)) use[size] = countsOf(part);
 	}
 	return use;
 }
@@ -1972,7 +1972,7 @@ function parseHistory(text) {
 	} catch {
 		return null;
 	}
-	if (!isObj$8(o) || typeof o.since !== "number") return null;
+	if (!isObj$10(o) || typeof o.since !== "number") return null;
 	if (o.version !== 1 && o.version !== 2) return null;
 	const old = o.version === 1;
 	const h = emptyHistory(o.since);
@@ -1989,18 +1989,18 @@ function parseHistory(text) {
 	}
 	for (const [key, v] of dayEntries(old ? o.days : o.before)) (h.before ??= {})[key] = countsOf(v);
 	for (const [sid, v] of entries(o.costs)) h.costs[sid] = {
-		usd: num$4(v.usd),
-		at: num$4(v.at)
+		usd: num$5(v.usd),
+		at: num$5(v.at)
 	};
 	if (old) return h;
 	h.older = useOf(o.older);
 	if (typeof o.first === "string" && DAY_KEY.test(o.first)) h.first = o.first;
-	if (isObj$8(o.sessions) && typeof o.sessions.day === "string") h.sessions = {
+	if (isObj$10(o.sessions) && typeof o.sessions.day === "string") h.sessions = {
 		day: o.sessions.day,
 		use: Object.fromEntries(entries(o.sessions.use).map(([sid, v]) => [sid, useOf(v)]))
 	};
 	h.files = marksOf(o.files);
-	h.listedAt = num$4(o.listedAt);
+	h.listedAt = num$5(o.listedAt);
 	h.scanned = o.scanned === true;
 	return h;
 }
@@ -2254,12 +2254,35 @@ const FIVE_HOURS$1 = 18e3;
 const SEVEN_DAYS$1 = 604800;
 /** Too early to tell during the first 5% of a window. */
 const MIN_ELAPSED_SHARE = .05;
-const SAME_WINDOW_SEC$1 = 120;
+/** Two reset times this close apart are the same window's. */
+const SAME_WINDOW_SEC = 120;
 function averagePace(usedPct, resetsAt, windowSec, now) {
 	if (resetsAt === null || resetsAt <= now) return null;
 	const elapsed = now - (resetsAt - windowSec);
 	if (elapsed < windowSec * MIN_ELAPSED_SHARE || elapsed > windowSec) return null;
 	const pctPerMin = usedPct / (elapsed / 60);
+	if (usedPct >= 100) return {
+		pctPerMin,
+		dryAt: now,
+		alarm: true
+	};
+	if (pctPerMin <= 0) return {
+		pctPerMin: 0,
+		dryAt: null,
+		alarm: false
+	};
+	const dryAt = now + (100 - usedPct) / pctPerMin * 60;
+	return {
+		pctPerMin,
+		dryAt,
+		alarm: dryAt < resetsAt
+	};
+}
+/** The 5-hour pace from the last 30 minutes of tokens (`perMin`), when the cost of a point is known. */
+function recentPace(usedPct, resetsAt, tokensPerPct, perMin, now) {
+	if (resetsAt === null || resetsAt <= now) return null;
+	if (tokensPerPct === null || tokensPerPct <= 0 || perMin === null) return null;
+	const pctPerMin = perMin / tokensPerPct;
 	if (usedPct >= 100) return {
 		pctPerMin,
 		dryAt: now,
@@ -2286,7 +2309,7 @@ var LimitHistory = class {
 	}
 	add(s) {
 		const last = this.samples[this.samples.length - 1];
-		if (last && Math.abs(last.resetsAt - s.resetsAt) <= SAME_WINDOW_SEC$1 && last.usedPct === s.usedPct) return;
+		if (last && Math.abs(last.resetsAt - s.resetsAt) <= 120 && last.usedPct === s.usedPct) return;
 		let i = this.samples.length;
 		while (i > 0 && (this.samples[i - 1]?.t ?? 0) > s.t) i--;
 		this.samples.splice(i, 0, s);
@@ -2299,7 +2322,7 @@ var LimitHistory = class {
 	recent(now, windowSec) {
 		const latest = this.samples[this.samples.length - 1];
 		if (!latest) return [];
-		return this.samples.filter((s) => s.t >= now - windowSec && Math.abs(s.resetsAt - latest.resetsAt) <= SAME_WINDOW_SEC$1);
+		return this.samples.filter((s) => s.t >= now - windowSec && Math.abs(s.resetsAt - latest.resetsAt) <= 120);
 	}
 	get size() {
 		return this.samples.length;
@@ -3342,7 +3365,7 @@ const FIELDS = [
 	bool("lights.stale", true, "STALE", "A working agent hasn't reported to Cockpit for 10 minutes. A project's own statusLine setting can bypass Cockpit's tap."),
 	bool("lights.runaway", true, "RUNAWAY", "One agent, by itself, has burned faster than the speed limit (or the rate set below) for a stretch of non-stop work, without once stopping to wait for you. Click it to jump to that agent."),
 	bool("lights.wait", true, "WAIT", "An agent has been waiting for you (a question or a permission) for longer than the time set below. Click it to jump to that agent."),
-	bool("lights.hold", true, "HOLD", "A usage limit stopped an agent, and it waits for the limit to reset. With Resume at reset on, Cockpit types \"continue\" into it if it hasn't carried on by itself 5 minutes after. Click it to jump to that agent."),
+	bool("lights.hold", true, "HOLD", "A usage limit stopped an agent, or it landed before one (Soft landing, below), and it waits for the limit to reset. With Resume at reset on, it goes on by itself after that. Click it to jump to that agent."),
 	bool("lights.status", false, "STATUS", "Claude's status page reports a problem. Cockpit reads status.claude.com every 5 minutes for this, and sends nothing about you. Off until you turn it on. Click the light to open the page.", "Reads status.claude.com every 5 minutes"),
 	choice("runaway.over", "limit", "Runaway above", "How fast one agent must burn to count as a runaway: faster than the speed limit (20k tokens per minute until the limit is learned), or a fixed rate.", [
 		["limit", "Speed limit"],
@@ -3361,6 +3384,12 @@ const FIELDS = [
 		[5, "5 min"]
 	]),
 	bool("resume.auto", true, "Resume at reset", "When a usage limit stops an agent, its work goes on without you after the reset. Newer Claude Code carries on by itself; if an agent hasn't 5 minutes after the reset, Cockpit types \"continue\" into it. Only agents the limit stopped, only within half an hour of the reset, and never one that's asking you something or showing a menu. Type into it yourself any time.", "Types \"continue\" when the limit resets"),
+	bool("landing.auto", false, "Soft landing", "Shortly before a limit runs dry, Cockpit types a message into each agent at work: finish the step you're on, leave the files working, and stop with a note on what comes next. So the limit stops nothing half-way. Each agent is asked once, never while it's asking you something, and only when the limit won't last until its reset. With Resume at reset on, Cockpit tells it to go on after the reset, unless you talked to it since. For the weekly limit it asks when 1% is left. Off until you turn it on.", "Asks agents to finish before a limit"),
+	numbers$2("landing.left", 5, [1, 50], "Land with this much left", "How much of the 5-hour limit is left when Soft landing asks agents to finish. Several agents at once, or big steps, need more room.", [
+		[3, "3%"],
+		[5, "5%"],
+		[10, "10%"]
+	]),
 	choice("status.watch", "claude", "Status watches", "Which parts of the status page light STATUS: only Claude Code and the Claude API it runs on, or anything on the page (claude.ai, the console, cloud platforms…).", [["claude", "Claude Code + API"], ["all", "Everything"]]),
 	{
 		path: "speed.style",
@@ -3650,6 +3679,8 @@ const SETTINGS_GROUPS = [
 					"runaway.minutes",
 					"wait.minutes",
 					"resume.auto",
+					"landing.auto",
+					"landing.left",
 					"status.watch"
 				]
 			}
@@ -4043,7 +4074,7 @@ function parseTapCommand(cmd) {
 		parsed: false
 	};
 }
-function isObj$7(v) {
+function isObj$9(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 function errorMessage(e) {
@@ -4064,7 +4095,7 @@ function readSettings(text) {
 			message: `settings.json isn't valid JSON (${errorMessage(e)}). Fix it first; Cockpit won't overwrite it.`
 		};
 	}
-	if (!isObj$7(root)) return {
+	if (!isObj$9(root)) return {
 		ok: false,
 		reason: "not-object",
 		message: "settings.json doesn't hold a JSON object."
@@ -4096,7 +4127,7 @@ function planConnect(text, pathExpr) {
 			after
 		};
 	}
-	if (!isObj$7(existing)) return {
+	if (!isObj$9(existing)) return {
 		ok: false,
 		reason: "unsupported",
 		message: "statusLine in settings.json isn't an object."
@@ -4132,9 +4163,9 @@ function planDisconnect(text) {
 	if (!read.ok) return read;
 	const root = read.root;
 	const line = root.statusLine;
-	const command = isObj$7(line) && typeof line.command === "string" ? line.command : null;
+	const command = isObj$9(line) && typeof line.command === "string" ? line.command : null;
 	const parsed = command === null ? { tap: false } : parseTapCommand(command);
-	if (!isObj$7(line) || command === null || !parsed.tap) return {
+	if (!isObj$9(line) || command === null || !parsed.tap) return {
 		ok: false,
 		reason: "not-connected",
 		message: "Claude Code isn't connected to Cockpit."
@@ -4169,7 +4200,7 @@ function isConnected(text) {
 	const read = readSettings(text);
 	if (!read.ok) return false;
 	const line = read.root.statusLine;
-	return isObj$7(line) && typeof line.command === "string" && parseTapCommand(line.command).tap;
+	return isObj$9(line) && typeof line.command === "string" && parseTapCommand(line.command).tap;
 }
 /** Expands a leading ~ to the home folder. */
 function expandHome(path, home) {
@@ -4179,8 +4210,6 @@ function expandHome(path, home) {
 }
 
 // src/core/limits.ts
-/** Two reset times this close apart are the same window. */
-const SAME_WINDOW_SEC = 120;
 const NO_LIMITS = {
 	fiveHour: null,
 	sevenDay: null,
@@ -4200,11 +4229,11 @@ function pickNewest(candidates) {
 		}
 		const a = w.resetsAt;
 		const b = best.window.resetsAt;
-		if (a !== null && (b === null || a > b + SAME_WINDOW_SEC)) best = {
+		if (a !== null && (b === null || a > b + 120)) best = {
 			window: w,
 			firstSeen: c.at
 		};
-		else if (b !== null && (a === null || a < b - SAME_WINDOW_SEC)) {} else if (w.usedPct > best.window.usedPct) best = {
+		else if (b !== null && (a === null || a < b - 120)) {} else if (w.usedPct > best.window.usedPct) best = {
 			window: w,
 			firstSeen: c.at
 		};
@@ -4285,20 +4314,20 @@ function limitsAt(known, now) {
 		spend: windowAt(known.spend, now)
 	};
 }
-function isObj$6(v) {
+function isObj$8(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
-function num$3(v) {
+function num$4(v) {
 	return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 function numOrNull(v) {
-	return v === null ? null : num$3(v) ?? void 0;
+	return v === null ? null : num$4(v) ?? void 0;
 }
 function parseSeen(v) {
-	if (!isObj$6(v) || !isObj$6(v.window)) return null;
-	const usedPct = num$3(v.window.usedPct);
+	if (!isObj$8(v) || !isObj$8(v.window)) return null;
+	const usedPct = num$4(v.window.usedPct);
 	const resetsAt = numOrNull(v.window.resetsAt);
-	const firstSeen = num$3(v.firstSeen);
+	const firstSeen = num$4(v.firstSeen);
 	if (usedPct === null || resetsAt === void 0 || firstSeen === null) return null;
 	return {
 		window: {
@@ -4310,14 +4339,14 @@ function parseSeen(v) {
 }
 function parseSpend(v) {
 	const seen = parseSeen(v);
-	if (!seen || !isObj$6(v) || !isObj$6(v.window)) return null;
+	if (!seen || !isObj$8(v) || !isObj$8(v.window)) return null;
 	const w = v.window;
 	const period = typeof w.period === "string" ? w.period : null;
 	return {
 		window: {
 			...seen.window,
-			usedUsd: num$3(w.usedUsd),
-			limitUsd: num$3(w.limitUsd),
+			usedUsd: num$4(w.usedUsd),
+			limitUsd: num$4(w.limitUsd),
 			period
 		},
 		firstSeen: seen.firstSeen
@@ -4332,7 +4361,7 @@ function parseKnownLimits(text) {
 	} catch {
 		return NO_LIMITS;
 	}
-	if (!isObj$6(root) || root.v !== 1) return NO_LIMITS;
+	if (!isObj$8(root) || root.v !== 1) return NO_LIMITS;
 	return {
 		fiveHour: parseSeen(root.fiveHour),
 		sevenDay: parseSeen(root.sevenDay),
@@ -4437,7 +4466,7 @@ const SAME_RESET_SEC = 120;
 const MIN_WINDOWS = 3;
 const COST_MIN_PCT = 5;
 const STEP_MIN = 5;
-function isObj$5(v) {
+function isObj$7(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 function finite(v) {
@@ -4543,7 +4572,7 @@ const USED_KEYS = [
 	"output"
 ];
 function isUsed(v) {
-	return isObj$5(v) && USED_KEYS.every((k) => finite(v[k]) && v[k] >= 0);
+	return isObj$7(v) && USED_KEYS.every((k) => finite(v[k]) && v[k] >= 0);
 }
 /** The windows in windows.json (or weeks.json); anything unreadable is left out. */
 function parseWindows(text, shape = FIVE_HOUR_SHAPE) {
@@ -4554,10 +4583,10 @@ function parseWindows(text, shape = FIVE_HOUR_SHAPE) {
 	} catch {
 		return [];
 	}
-	if (!isObj$5(o) || !Array.isArray(o.windows)) return [];
+	if (!isObj$7(o) || !Array.isArray(o.windows)) return [];
 	const out = [];
 	for (const w of o.windows) {
-		if (!isObj$5(w) || !finite(w.resetsAt) || !Array.isArray(w.samples)) continue;
+		if (!isObj$7(w) || !finite(w.resetsAt) || !Array.isArray(w.samples)) continue;
 		const samples = w.samples.filter((s) => Array.isArray(s) && s.length === 2 && finite(s[0]) && finite(s[1]));
 		out.push({
 			resetsAt: w.resetsAt,
@@ -4737,11 +4766,11 @@ function scaleTicks(scaleMax) {
 // src/core/status.ts
 const STATUS_PAGE = "https://status.claude.com";
 const STATUS_SUMMARY = `${STATUS_PAGE}/api/v2/summary.json`;
-function isObj$4(v) {
+function isObj$6(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 function list$1(v) {
-	return Array.isArray(v) ? v.filter(isObj$4) : [];
+	return Array.isArray(v) ? v.filter(isObj$6) : [];
 }
 function text(v) {
 	return typeof v === "string" ? v : "";
@@ -4777,7 +4806,7 @@ function worse(a, b) {
 * page. Null when the answer isn't a status page summary.
 */
 function parseStatusSummary(json, watch) {
-	if (!isObj$4(json) || !isObj$4(json.status) || !Array.isArray(json.components)) return null;
+	if (!isObj$6(json) || !isObj$6(json.status) || !Array.isArray(json.components)) return null;
 	const watched = (name) => watch === "all" || isClaudeCodeComponent(name);
 	let level = "none";
 	const problems = [];
@@ -4959,30 +4988,6 @@ function rangeModel(usedPct, resetsAt, input) {
 		level: sec < 1800 ? "crit" : short ? "warn" : "ok"
 	};
 }
-/** The 5-hour pace from the last 30 minutes of tokens, when the cost of a point is known. */
-function recentPace(usedPct, resetsAt, input) {
-	const k = input.speed.tokensPerPct;
-	const perMin = input.speed.recentPerMin ?? null;
-	const now = input.now;
-	if (resetsAt === null || resetsAt <= now || k === null || k <= 0 || perMin === null) return null;
-	const pctPerMin = perMin / k;
-	if (usedPct >= 100) return {
-		pctPerMin,
-		dryAt: now,
-		alarm: true
-	};
-	if (pctPerMin <= 0) return {
-		pctPerMin: 0,
-		dryAt: null,
-		alarm: false
-	};
-	const dryAt = now + (100 - usedPct) / pctPerMin * 60;
-	return {
-		pctPerMin,
-		dryAt,
-		alarm: dryAt < resetsAt
-	};
-}
 function fuel$1(id, input) {
 	const seen = input.limits[id];
 	if (!seen) return null;
@@ -4994,7 +4999,7 @@ function fuel$1(id, input) {
 	const left = 100 - used;
 	const shown = config.fuel.show === "left" ? left : used;
 	const level = left < config.fuel.critBelow ? "crit" : left < config.fuel.warnBelow ? "warn" : "ok";
-	const pace = (id === "fiveHour" && config.fuel.paceFrom === "recent" ? recentPace(used, w.resetsAt, input) : null) ?? averagePace(used, w.resetsAt, windowSec, now);
+	const pace = (id === "fiveHour" && config.fuel.paceFrom === "recent" ? recentPace(used, w.resetsAt, input.speed.tokensPerPct, input.speed.recentPerMin ?? null, now) : null) ?? averagePace(used, w.resetsAt, windowSec, now);
 	const range = id === "fiveHour" ? rangeModel(used, w.resetsAt, input) : null;
 	const spare = isSpare(id, left, w.resetsAt, range, input);
 	let note = null;
@@ -5288,14 +5293,15 @@ function lights(input, tapeModel, five, seven, context, rows) {
 			const time = formatClock(t, clock);
 			return `which resets ${day === time ? `at ${time}` : /^\d+d$/.test(day) ? `in ${day}` : `${day} ${time}`}`;
 		};
-		const typed = held.filter((r) => r.status !== "blocked").length;
-		const then = !config.resume.auto ? " Resume at reset is off." : typed === 0 ? ` Cockpit doesn't type into ${held.length === 1 ? "an agent" : "agents"} asking you something.` : ` If ${held.length === 1 ? "it hasn't" : "one hasn't"} carried on by itself ${300 / 60} minutes after, Cockpit types "continue" into it.`;
+		const landed = held.filter((r) => r.hold.landed).length;
+		const goOn = [held.filter((r) => !r.hold.landed && r.status !== "blocked").length > 0 ? ` If ${held.length === 1 ? "it hasn't" : "one hasn't"} carried on by itself ${300 / 60} minutes after, Cockpit types "continue" into it.` : "", landed > 0 ? ` Cockpit tells ${held.length === 1 ? "it" : landed === 1 ? "the one that landed" : "those that landed"} to go on then.` : ""].join("");
+		const then = !config.resume.auto ? " Resume at reset is off." : goOn !== "" ? goOn : ` Cockpit doesn't type into ${held.length === 1 ? "an agent" : "agents"} asking you something.`;
 		out.push({
 			id: "hold",
 			label: "HOLD",
 			on: first !== void 0,
 			level: "warn",
-			detail: first ? held.map((r) => `${r.name} stopped at the ${r.hold.limit} limit, ${resets(r.hold.until)}.`).join(" ") + then : "No agent is stopped at a usage limit.",
+			detail: first ? held.map((r) => `${r.name} ${r.hold.landed ? "landed before" : "stopped at"} the ${r.hold.limit} limit, ${resets(r.hold.until)}.`).join(" ") + then : "No agent is stopped at a usage limit.",
 			...first ? {
 				value: formatMoment(first.hold.until, now, clock),
 				action: {
@@ -5436,6 +5442,10 @@ function doingOf(a, hold, config, now) {
 		text: hold.label,
 		level: "warn"
 	};
+	if (isLanding(a)) return {
+		text: "landing",
+		level: "warn"
+	};
 	const act = a.action ?? null;
 	const what = act ? config.display.privacy ? act.plain : act.text : null;
 	const since = act ? Math.max(0, now - act.t) : 0;
@@ -5464,15 +5474,24 @@ function doingOf(a, hold, config, now) {
 		};
 	}
 }
-/** An agent's stop at a usage limit, worded for its row. */
-function holdOf(hit, status, config, now) {
+/** Asked to land, and at work on its last step. */
+function isLanding(a) {
+	return a.landing?.landed === false && !a.hold && a.status === "working";
+}
+/** An agent's stop at a usage limit, or its landing before one, worded for its row. */
+function holdOf(a, config, now) {
+	const landed = !a.hold && a.landing?.landed === true;
+	const hit = landed ? a.landing : a.hold;
 	if (!hit) return null;
-	const auto = config.resume.auto && status !== "blocked";
+	const auto = config.resume.auto && a.status !== "blocked";
 	const at = formatMoment(hit.resetsAt, now, config.display.clock);
+	const past = hit.resetsAt <= now;
+	const then = auto ? `resumes ${at}` : landed ? `resets ${at}` : `held till ${at}`;
 	return {
 		until: hit.resetsAt,
 		limit: limitName(hit.kind),
-		label: hit.resetsAt <= now ? auto ? "resuming" : "limit reset" : auto ? `resumes ${at}` : `held till ${at}`
+		landed,
+		label: past ? auto ? "resuming" : "limit reset" : landed ? `landed, ${then}` : then
 	};
 }
 /** The one instrument a smart strip shows: whichever matters most right now. */
@@ -5599,7 +5618,8 @@ function buildModel(input) {
 			ratePerMin: a.activity?.ratePerMin ?? null,
 			...shareOf(a.activity?.windowTokens ?? null, input, privacy ? `Agent ${i + 1}` : a.name),
 			shareTop: false,
-			hold: holdOf(a.hold, a.status, config, now),
+			hold: holdOf(a, config, now),
+			landing: isLanding(a),
 			doing: null
 		};
 	});
@@ -6831,6 +6851,204 @@ function demoNetwork(nowMs) {
 	};
 }
 
+// src/core/landing.ts
+/** Of the weekly limit, 1% is about as much work as 10% of the 5-hour one. */
+const WEEK_LEFT_PCT = 1;
+/** An agent that has just started gets this long before it's asked: a small job is done by then. */
+const FRESH_SEC = 120;
+/** Its turn counts as over once it has been quiet this long: a queued message can start the next one at once. */
+const SETTLE_SEC = 5;
+/** Work this long after it landed means someone talked to it; less is a flicker. */
+const STIR_SEC = 2;
+/** How long after the reset Cockpit tells it to go on. */
+const GO_ON_DELAY_SEC = 60;
+/**
+* The limit to land before now, if any: at most `left` percent of the 5-hour
+* one is left, or 1% of the weekly one, and it runs dry before its reset. The
+* weekly one first, since its reset is the one to wait for. `recent` is the
+* 5-hour pace to judge by when it isn't the window's average.
+*/
+function landBefore(limits, left, now, recent = null) {
+	const low = (kind, seen, most, windowSec) => {
+		if (!seen) return null;
+		const { usedPct, resetsAt } = seen.window;
+		if (resetsAt === null || resetsAt <= now) return null;
+		if (usedPct >= 100 || 100 - usedPct > most) return null;
+		const pace = (kind === "five_hour" ? recent : null) ?? averagePace(usedPct, resetsAt, windowSec, now);
+		return pace === null || pace.alarm ? {
+			kind,
+			usedPct,
+			resetsAt
+		} : null;
+	};
+	return low("seven_day", limits.sevenDay, 1, 604800) ?? low("five_hour", limits.fiveHour, left, 18e3);
+}
+/** Whether a session's own reading is of that limit: another account's agents have other limits. */
+function sharesLimit(reading, low) {
+	const own = low.kind === "five_hour" ? reading.fiveHour : reading.sevenDay;
+	return own?.resetsAt != null && sameReset(own.resetsAt, low.resetsAt);
+}
+function sameReset(a, b) {
+	return Math.abs(a - b) <= 120;
+}
+/** What Cockpit types into an agent to land it. */
+function landText(low, now, clock) {
+	const at = formatClock(low.resetsAt, clock);
+	const when = sameLocalDay(low.resetsAt, now) || low.resetsAt - now < 43200 ? `at ${at}` : `on ${formatDate(low.resetsAt)} at ${at}`;
+	return `Automatic message from Cockpit: ${formatPercent(Math.floor(low.usedPct))} of the ${limitName(low.kind)} limit is used. It resets ${when}. Finish the step you are on, leave the files in a working state and start nothing new. Then stop with a short note: what is done, and what comes next.`;
+}
+/** What it types after the reset. */
+function goOnText(kind) {
+	return `Automatic message from Cockpit: the ${limitName(kind)} limit has reset, so you can go on with your work. If nothing is left to do, say so and stop.`;
+}
+const change = (l, to) => ({
+	...l,
+	...to
+});
+/** The landing Cockpit still follows for a session: asked, and not over. */
+function landingOf(list, session) {
+	return list.find((l) => l.session === session && l.asked !== null && !l.over) ?? null;
+}
+/** Whether another try is allowed: a claim keeps two Herdr windows from typing at once. */
+function mayTry(l, now) {
+	return l.tries === 0 || l.tries < 2 && now - l.tried >= 180;
+}
+/**
+* Whether to ask an agent now that has worked for `workedSec` without a stop:
+* once per session and limit, and never while an earlier landing isn't over.
+*/
+function askDue(list, session, low, workedSec, now) {
+	if (workedSec < 120) return false;
+	return list.every((l) => l.session !== session || (sameReset(l.resetsAt, low.resetsAt) ? l.asked === null && mayTry(l, now) : l.over));
+}
+/** Notes a try to ask an agent, before typing; null when it isn't this window's turn any more. */
+function claimAsk(list, session, low, now) {
+	if (!askDue(list, session, low, 120, now)) return null;
+	const same = (l) => l.session === session && sameReset(l.resetsAt, low.resetsAt);
+	const { kind, resetsAt } = low;
+	const tries = (list.find(same)?.tries ?? 0) + 1;
+	return [...list.filter((l) => !same(l)), {
+		session,
+		kind,
+		resetsAt,
+		tried: now,
+		tries,
+		asked: null,
+		landed: null,
+		over: false
+	}];
+}
+/** The message is in. */
+function noteAsked(list, session, low, now) {
+	return list.map((l) => l.session === session && sameReset(l.resetsAt, low.resetsAt) ? change(l, {
+		asked: now,
+		tries: 0
+	}) : l);
+}
+/**
+* Follows the agents asked: one that ends its turn has landed, and one at work
+* again after that, before its reset, is somebody else's. Drops those whose
+* reset is long past. Null when nothing changed.
+*/
+function followLandings(list, look, now) {
+	const kept = list.filter((l) => now <= l.resetsAt + RESUME_WITHIN_SEC);
+	const next = kept.map((l) => {
+		const seen = l.asked === null || l.over ? null : look(l.session);
+		if (seen === null) return l;
+		if (seen.held) return l.landed === null ? l : change(l, { landed: null });
+		if (l.landed === null) return seen.quiet && seen.sec >= 5 ? change(l, { landed: Math.max(l.asked ?? 0, now - seen.sec) }) : l;
+		return !seen.quiet && seen.sec >= 2 ? change(l, { over: true }) : l;
+	});
+	return kept.length === list.length && next.every((l, i) => l === kept[i]) ? null : next;
+}
+/** Whether to tell an agent now that its limit has reset. */
+function goOnDue(l, now) {
+	if (l === null || l.asked === null || l.over) return false;
+	if (now < l.resetsAt + 60 || now > l.resetsAt + 1800) return false;
+	return mayTry(l, now);
+}
+/** Notes a try to tell an agent to go on, before typing; null when it isn't due any more. */
+function claimGoOn(list, session, now) {
+	const mine = landingOf(list, session);
+	if (!goOnDue(mine, now)) return null;
+	return list.map((l) => l === mine ? change(l, {
+		tried: now,
+		tries: l.tries + 1
+	}) : l);
+}
+/** Cockpit is done with a session's landing; null when it was already. */
+function endLanding(list, session) {
+	const mine = landingOf(list, session);
+	if (mine === null) return null;
+	return list.map((l) => l === mine ? change(l, { over: true }) : l);
+}
+function isObj$5(v) {
+	return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+function num$3(v) {
+	return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+function parseLanding(v) {
+	if (!isObj$5(v) || typeof v.session !== "string" || v.session === "") return null;
+	if (v.kind !== "five_hour" && v.kind !== "seven_day") return null;
+	const resetsAt = num$3(v.resetsAt);
+	const tried = num$3(v.tried);
+	if (resetsAt === null || tried === null) return null;
+	return {
+		session: v.session,
+		kind: v.kind,
+		resetsAt,
+		tried,
+		tries: num$3(v.tries) ?? 0,
+		asked: num$3(v.asked),
+		landed: num$3(v.landed),
+		over: v.over === true
+	};
+}
+/** Reads landings.json; what can't be read is left out. */
+function parseLandings(text) {
+	let root;
+	try {
+		root = JSON.parse(text ?? "");
+	} catch {
+		return [];
+	}
+	if (!isObj$5(root) || root.v !== 1 || !Array.isArray(root.landings)) return [];
+	return root.landings.map(parseLanding).filter((l) => l !== null);
+}
+function serializeLandings(list) {
+	return `${JSON.stringify({
+		v: 1,
+		landings: list
+	}, null, 2)}\n`;
+}
+
+// src/core/hc.ts
+function isObj$4(v) {
+	return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+/** Why `hc` didn't do it; null when it did. */
+function refusalOf({ code, stdout, stderr }) {
+	if (code === 0) return null;
+	const said = stderr.trim() || stdout.trim();
+	try {
+		const answer = JSON.parse(said);
+		const error = isObj$4(answer) ? answer.error : null;
+		if (isObj$4(error) && typeof error.message === "string" && error.message !== "") return {
+			kind: typeof error.kind === "string" ? error.kind : null,
+			why: error.message
+		};
+	} catch {}
+	return {
+		kind: null,
+		why: said || `hc exited with ${code}`
+	};
+}
+/** Whether nothing was typed because the agent had just stopped working, or asks its person something. */
+function justStopped(r) {
+	return r.kind === "status_mismatch" || r.kind === "blocked";
+}
+
 // src/core/names.ts
 /** A title without the status glyphs agents put in front ("✳ Fix login" → "Fix login"). */
 function cleanTitle(title) {
@@ -7246,9 +7464,9 @@ function serializeLogbook(b) {
 		conversations
 	})}\n`;
 }
-const numbers$1 = (v) => Array.isArray(v) ? v.map(num$4) : [];
+const numbers$1 = (v) => Array.isArray(v) ? v.map(num$5) : [];
 /** An object's parts by date. */
-const dated = (v) => Object.entries(isObj$8(v) ? v : {}).filter(([day]) => DAY_KEY.test(day));
+const dated = (v) => Object.entries(isObj$10(v) ? v : {}).filter(([day]) => DAY_KEY.test(day));
 /** What logbook.json holds; null when it's missing or unreadable (counting starts over). */
 function parseLogbook(text) {
 	let o;
@@ -7257,14 +7475,14 @@ function parseLogbook(text) {
 	} catch {
 		return null;
 	}
-	if (!isObj$8(o) || o.version !== 1) return null;
+	if (!isObj$10(o) || o.version !== 1) return null;
 	const b = emptyLogbook();
 	for (const [folder, p] of entries(o.projects)) if (typeof p.id === "string") b.projects[folder] = {
 		id: p.id,
 		dir: typeof p.dir === "string" ? p.dir : null
 	};
 	for (const [day, use] of dated(o.days)) {
-		const parts = Object.entries(isObj$8(use) ? use : {}).map(([id, v]) => {
+		const parts = Object.entries(isObj$10(use) ? use : {}).map(([id, v]) => {
 			const [weight = 0, tokens = 0] = numbers$1(v);
 			return [id, [weight, tokens]];
 		});
@@ -7276,7 +7494,7 @@ function parseLogbook(text) {
 			project: c.project,
 			title: typeof c.title === "string" ? c.title : null,
 			named: c.named === true,
-			at: num$4(c.at),
+			at: num$5(c.at),
 			days: Object.fromEntries(dated(c.days).map(([day, v]) => {
 				const [all = 0, big = 0, long = 0, cold = 0, breaks = 0] = numbers$1(v);
 				return [day, {
@@ -7290,9 +7508,24 @@ function parseLogbook(text) {
 		};
 	}
 	b.files = marksOf(o.files);
-	b.listedAt = num$4(o.listedAt);
+	b.listedAt = num$5(o.listedAt);
 	b.scanned = o.scanned === true;
 	return b;
+}
+
+// src/host/private-file.ts
+/**
+* Makes a file only its owner can read (600), since it says what they worked
+* on: empty, and a rewrite keeps its mode. What it holds then, for writing it
+* safely; null when there is one already.
+*/
+async function createPrivate(file) {
+	return (await exec("sh", [
+		"-c",
+		"umask 077 && set -C && : > \"$1\"",
+		"sh",
+		file
+	]).catch(() => null))?.code === 0 ? "" : null;
 }
 
 // src/host/daily.ts
@@ -7449,25 +7682,11 @@ var DailyUse = class {
 		if (text === was) return true;
 		try {
 			await fs.mkdir(paths().configDir, { recursive: true });
-			await writeTextFile(this.file(name), text, was ?? await this.create(name));
+			await writeTextFile(this.file(name), text, was ?? await createPrivate(this.file(name)));
 			return true;
 		} catch {
 			return false;
 		}
-	}
-	/**
-	* Makes a file only its owner can read (600), since it says what they worked
-	* on: empty, and a rewrite keeps its mode. What it holds then; null when
-	* there is one already.
-	*/
-	async create(name) {
-		const args = [
-			"-c",
-			"umask 077 && set -C && : > \"$1\"",
-			"sh",
-			this.file(name)
-		];
-		return (await exec("sh", args).catch(() => null))?.code === 0 ? "" : null;
 	}
 	/** Counts one transcript, up to `budget` bytes, for each tally from where that one stopped; the bytes read. */
 	async readFile(tallies, path, budget) {
@@ -7539,6 +7758,43 @@ var Jobs = class {
 		if (job.ended) return;
 		job.ended = true;
 		job.end();
+	}
+};
+
+// src/host/landings.ts
+/** How often to look again when another window wrote the file first. */
+const TRIES = 3;
+var Landings = class {
+	/** What the file held when last read or written. */
+	list = [];
+	file() {
+		return `${paths().configDir}/landings.json`;
+	}
+	read() {
+		return readTextFile(this.file()).catch(() => null);
+	}
+	async load() {
+		this.list = parseLandings(await this.read());
+	}
+	/** False when `edit` had nothing to change any more, or it couldn't be saved. */
+	async change(edit) {
+		for (let i = 0; i < TRIES; i++) {
+			const was = await this.read();
+			const now = parseLandings(was);
+			const next = edit(now);
+			if (next === null) {
+				this.list = now;
+				return false;
+			}
+			try {
+				await fs.mkdir(paths().configDir, { recursive: true });
+				const expected = was ?? await createPrivate(this.file());
+				await writeTextFile(this.file(), serializeLandings(next), expected);
+				this.list = next;
+				return true;
+			} catch {}
+		}
+		return false;
 	}
 };
 
@@ -7695,6 +7951,9 @@ var Hub = class {
 	/** Per session and reset: how often Cockpit typed "continue" into it, and when last. */
 	resumeTries = /* @__PURE__ */ new Map();
 	resuming = false;
+	/** The agents asked to land before a limit (landings.json). */
+	landings = new Landings();
+	landing = false;
 	/** The status page's last summary, and whether the last read failed. */
 	serviceRaw = null;
 	serviceError = false;
@@ -7807,6 +8066,7 @@ var Hub = class {
 		this.trackAgents(now);
 		if (this.anyWorking() || (this.speedPerMin ?? 0) > 0) this.lastStir = now;
 		this.resumeHeld(view, cx);
+		this.land(view, cx);
 		const hidden = window$1()?.visible === false;
 		if (hidden && !this.mayHold(now / 1e3)) return;
 		if (!hidden && this.daily.due(now)) {
@@ -7893,6 +8153,7 @@ var Hub = class {
 		cx.spawn(async (cx) => {
 			await this.loadConfig();
 			await this.loadOwnDates(cx);
+			await this.landings.load();
 			for (;;) {
 				try {
 					await fs.mkdir(p.configDir, { recursive: true });
@@ -7902,6 +8163,7 @@ var Hub = class {
 				}
 				await this.loadConfig();
 				await this.loadOwnDates(cx);
+				await this.landings.load();
 			}
 		});
 		cx.spawn(async (cx) => {
@@ -8370,19 +8632,29 @@ var Hub = class {
 			return;
 		}
 		this.say(`Typing ${text} into ${who}…`);
-		const r = await exec("hc", [
+		const failed = await this.send(terminal, text);
+		const then = text.startsWith("/model ") ? " If it asks to confirm, answer there." : "";
+		if (failed === null) this.say(`Typed ${text} into ${who}.${then}`);
+		else this.say(`Couldn't type into ${who}: ${failed.why}`, true);
+	}
+	/** Types into a terminal with `hc send`; null when that worked, or why it didn't. */
+	async send(terminal, text, onlyIf) {
+		const args = [
 			"send",
+			...onlyIf ? ["--if", onlyIf] : [],
 			terminal,
 			text
-		], { timeout: 2e4 }).catch((e) => ({
+		];
+		const ran = await exec("hc", args, { timeout: 2e4 }).catch((e) => ({
 			code: -1,
 			stdout: "",
 			stderr: errorText(e)
 		}));
-		const why = r.stderr.trim() || r.stdout.trim() || `hc exited with ${r.code}`;
-		const then = text.startsWith("/model ") ? " If it asks to confirm, answer there." : "";
-		if (r.code === 0) this.say(`Typed ${text} into ${who}.${then}`);
-		else this.say(`Couldn't type into ${who}: ${why}`, true);
+		return refusalOf(ran);
+	}
+	/** An agent's name as its row shows it. */
+	nameOf(address) {
+		return this.model().agents.find((r) => r.address === address)?.name ?? "an agent";
 	}
 	/** The latest reading of each terminal's session. */
 	latestByTerminal() {
@@ -8409,11 +8681,24 @@ var Hub = class {
 		const action = session ? this.lastActions.get(session) ?? null : null;
 		return turnAction(action, status, this.turns.get(address));
 	}
-	/** Whether an agent waits at a limit, or one is nearly used up (an agent may stop at it). */
+	/** The landing the agent in a terminal was asked for, until its limit resets (or it's told to go on). */
+	landingAt(address, latest, now) {
+		const session = latest.get(address)?.sessionId;
+		const asked = session ? landingOf(this.landings.list, session) : null;
+		if (!asked || now > asked.resetsAt && !this.config.resume.auto) return null;
+		return {
+			kind: asked.kind,
+			resetsAt: asked.resetsAt,
+			landed: asked.landed !== null
+		};
+	}
+	/** Whether an agent waits at a limit, or one is nearly used up: one may stop at it, or be asked to land. */
 	mayHold(now) {
-		if (!this.config.resume.auto) return false;
+		const { resume, landing } = this.config;
+		if (!resume.auto && !landing.auto) return false;
+		const from = landing.auto ? Math.min(NEAR_LIMIT_PCT, 100 - landing.left) : NEAR_LIMIT_PCT;
 		const limits = limitsAt(this.known, now);
-		return [limits.fiveHour, limits.sevenDay].some((l) => l !== null && l.window.usedPct >= NEAR_LIMIT_PCT) || [...this.lastTurns.values()].some((t) => heldAt(t, false, now) !== null);
+		return [limits.fiveHour, limits.sevenDay].some((l) => l !== null && l.window.usedPct >= from) || [...this.lastTurns.values()].some((t) => heldAt(t, false, now) !== null);
 	}
 	/** Forgets old turns: a limit's once its reset is long past, others after a few hours. */
 	pruneTurns(now) {
@@ -8443,43 +8728,127 @@ var Hub = class {
 				at: now
 			});
 			this.resuming = true;
-			const who = this.model().agents.find((r) => r.address === a.address)?.name ?? "an agent";
-			this.job(view, cx, () => this.resume(a.address, who, hit), () => {
+			const who = this.nameOf(a.address);
+			this.job(view, cx, async () => {
+				const asked = landingOf(this.landings.list, session) !== null;
+				const text = asked ? goOnText(hit.kind) : RESUME_TEXT;
+				if (await this.resume(a.address, who, hit.kind, text) && asked) await this.landings.change((l) => endLanding(l, session));
+			}, () => {
 				this.resuming = false;
 			});
 			return;
 		}
 	}
 	/**
-	* Types "continue" into an agent whose limit has reset, checking first that
-	* it still waits at its prompt: not working, not asking you something, and
-	* no menu on its screen, where Enter would pick an option.
+	* Types "continue" (or `text`) into an agent whose limit has reset, checking
+	* first that it still waits at its prompt: not working, not asking you
+	* something, and no menu on its screen, where Enter would pick an option.
+	* Whether it did.
 	*/
-	async resume(terminal, who, hit) {
+	async resume(terminal, who, kind, text) {
 		const waits = () => {
 			const agent = agents$2().find((a) => isClaude(a) && a.address === terminal);
 			return agent !== void 0 && agent.status !== "working" && agent.status !== "blocked";
 		};
-		if (!waits()) return;
+		if (!waits()) return false;
 		const screen = await exec("hc", ["read", terminal], { timeout: 1e4 }).catch(() => null);
 		if (!screen || screen.code !== 0 || menuShowing(screen.stdout)) {
 			const why = screen?.code === 0 ? "it shows a menu. Pick an option there yourself." : "couldn't read its screen.";
 			this.say(`Didn't resume ${who}: ${why}`, true);
+			return false;
+		}
+		if (!waits()) return false;
+		const refused = await this.send(terminal, text);
+		const did = text === "continue" ? `Typed ${RESUME_TEXT} into ${who}` : `Told ${who} to go on`;
+		if (refused === null) this.say(`${did}: its ${limitName(kind)} limit reset.`);
+		else this.say(`Couldn't resume ${who}: ${refused.why}`, true);
+		return refused === null;
+	}
+	/** The limit agents should land before now, judged by the pace the panel shows; null when none is that low. */
+	lowLimit(now) {
+		const limits = limitsAt(this.known, now);
+		const five = limits.fiveHour?.window;
+		const recent = five && this.config.fuel.paceFrom === "recent" ? recentPace(five.usedPct, five.resetsAt, this.tokensPerPct, this.recentPerMin, now) : null;
+		return landBefore(limits, this.config.landing.left, now, recent);
+	}
+	/** For how many seconds Cockpit has seen an agent at work, or else done or idle. */
+	seenFor(a, nowMs) {
+		return (nowMs - ((a.status === "working" ? this.working.get(a.address)?.since : this.turns.get(a.address)?.quietFrom) ?? nowMs)) / 1e3;
+	}
+	/**
+	* Soft landing (see core/landing.ts), one step per tick: follows the agents
+	* it asked, tells them to go on after the reset, and asks the next one at
+	* work to land while a limit is about to run dry.
+	*/
+	land(view, cx) {
+		if (this.landing || this.demo) return;
+		if (!this.config.landing.auto && this.landings.list.length === 0) return;
+		const nowMs = Date.now();
+		const now = nowMs / 1e3;
+		const latest = this.latestByTerminal();
+		const seats = agents$2().filter(isClaude).map((agent) => ({
+			agent,
+			reading: latest.get(agent.address)
+		}));
+		const look = (session) => {
+			const agent = seats.find((s) => s.reading?.sessionId === session)?.agent;
+			if (!agent) return null;
+			return {
+				quiet: agent.status === "done" || agent.status === "idle",
+				sec: this.seenFor(agent, nowMs),
+				held: this.holdOf(agent.address, agent.status, latest, now) !== null
+			};
+		};
+		const step = (body) => {
+			this.landing = true;
+			this.job(view, cx, body, () => {
+				this.landing = false;
+				this.publish();
+			});
+		};
+		if (followLandings(this.landings.list, look, now) !== null) {
+			step(async () => {
+				await this.landings.change((l) => followLandings(l, look, now));
+			});
 			return;
 		}
-		if (!waits()) return;
-		const r = await exec("hc", [
-			"send",
-			terminal,
-			RESUME_TEXT
-		], { timeout: 2e4 }).catch((e) => ({
-			code: -1,
-			stdout: "",
-			stderr: errorText(e)
-		}));
-		const why = r.stderr.trim() || r.stdout.trim() || `hc exited with ${r.code}`;
-		if (r.code === 0) this.say(`Typed ${RESUME_TEXT} into ${who}: its ${limitName(hit.kind)} limit reset.`);
-		else this.say(`Couldn't resume ${who}: ${why}`, true);
+		const low = this.config.landing.auto ? this.lowLimit(now) : null;
+		for (const { agent, reading } of seats) {
+			if (!reading || agent.status === "blocked") continue;
+			const { address, status } = agent;
+			const session = reading.sessionId;
+			const asked = landingOf(this.landings.list, session);
+			if (this.config.resume.auto && goOnDue(asked, now)) {
+				if (this.holdOf(address, status, latest, now) !== null) continue;
+				step(() => this.tellToGoOn(address, session, asked?.kind ?? null, status === "working"));
+				return;
+			}
+			if (low === null || status !== "working" || !sharesLimit(reading, low)) continue;
+			if (!askDue(this.landings.list, session, low, this.seenFor(agent, nowMs), now)) continue;
+			step(() => this.askToLand(address, session, low));
+			return;
+		}
+	}
+	/** Asks an agent at work to finish its step and stop. */
+	async askToLand(terminal, session, low) {
+		const now = Date.now() / 1e3;
+		if (!await this.landings.change((l) => claimAsk(l, session, low, now))) return;
+		const who = this.nameOf(terminal);
+		const text = landText(low, now, this.config.display.clock);
+		const refused = await this.send(terminal, text, "working");
+		if (refused !== null) {
+			if (!justStopped(refused)) this.say(`Couldn't ask ${who} to land: ${refused.why}`, true);
+			return;
+		}
+		await this.landings.change((l) => noteAsked(l, session, low, Date.now() / 1e3));
+		this.say(`Asked ${who} to finish its step: the ${limitName(low.kind)} limit is nearly used up.`);
+	}
+	/** Tells an agent that landed, or still works by that message, that its limit has reset. */
+	async tellToGoOn(terminal, session, kind, working) {
+		if (!await this.landings.change((l) => claimGoOn(l, session, Date.now() / 1e3))) return;
+		const who = this.nameOf(terminal);
+		const text = goOnText(kind);
+		if (working ? await this.send(terminal, text, "working") === null : await this.resume(terminal, who, kind, text)) await this.landings.change((l) => endLanding(l, session));
 	}
 	/** Opens a web page in the default browser, without waiting for it. */
 	async openUrl(url) {
@@ -8712,10 +9081,12 @@ var Hub = class {
 				kind: t.limit?.kind
 			})),
 			resumeTries: this.resumeTries.size,
+			landings: this.landings.list.map((l) => Object.assign({}, l, { session: l.session.slice(0, 8) })),
 			lastPollAgoSec: Math.round((Date.now() - this.lastPoll) / 1e3),
 			busy: {
 				polling: this.polling,
 				resuming: this.resuming,
+				landing: this.landing,
 				statusChecking: this.statusChecking,
 				connect: this.connect.busy
 			},
@@ -8807,6 +9178,7 @@ var Hub = class {
 			space: a.space_name,
 			focused: a.focused,
 			hold: this.holdOf(a.address, a.status, latest, now),
+			landing: this.landingAt(a.address, latest, now),
 			action: this.actionOf(a.address, a.status, latest)
 		}));
 		return buildModel({
@@ -15501,9 +15873,9 @@ function agentRow(r, cols, connected, p, a) {
 		r.space,
 		r.name,
 		r.model,
-		r.hold ? `stopped at the ${r.hold.limit} limit: ${r.hold.label}` : null
+		r.hold ? `${r.hold.landed ? "landed before" : "stopped at"} the ${r.hold.limit} limit: ${r.hold.label.replace("landed, ", "")}` : r.landing ? "asked to finish its step before the limit" : null
 	].filter(Boolean).join(" · ");
-	return control(h_flex().id(`agent-${r.address}`).flex_none().h(doing ? SIZE.row2 : SIZE.row).px(SPACE.md).gap(SPACE.md).items_center().rounded(RADIUS.lg).when(r.focused, (el) => el.bg(p.selected)).hover((s) => s.bg(p.hover)).tooltip(connected || r.reporting ? tip : `${tip} · not reporting yet`).child(statusDot(r.status, p)).child(doing ? v_flex().flex_1().min_w(0).child(name).child(div$1().min_w(0).truncate().text_size(TEXT.meta).text_color(doing.level === "idle" ? p.muted : levelColor(p, doing.level)).child(doing.text)) : name.flex_1()).when(!doing && r.hold !== null, (el) => el.child(div$1().flex_none().text_size(TEXT.meta).text_color(p.warn).child(r.hold?.label ?? ""))).children(cols.map((c) => c.cell(r))), () => a.focusAgent(r.pane));
+	return control(h_flex().id(`agent-${r.address}`).flex_none().h(doing ? SIZE.row2 : SIZE.row).px(SPACE.md).gap(SPACE.md).items_center().rounded(RADIUS.lg).when(r.focused, (el) => el.bg(p.selected)).hover((s) => s.bg(p.hover)).tooltip(connected || r.reporting ? tip : `${tip} · not reporting yet`).child(statusDot(r.status, p)).child(doing ? v_flex().flex_1().min_w(0).child(name).child(div$1().min_w(0).truncate().text_size(TEXT.meta).text_color(doing.level === "idle" ? p.muted : levelColor(p, doing.level)).child(doing.text)) : name.flex_1()).when(!doing && (r.hold !== null || r.landing), (el) => el.child(div$1().flex_none().text_size(TEXT.meta).text_color(p.warn).child(r.hold?.label ?? "landing"))).children(cols.map((c) => c.cell(r))), () => a.focusAgent(r.pane));
 }
 function agents(m, cfg, p, most, a) {
 	const rows = m.agents;

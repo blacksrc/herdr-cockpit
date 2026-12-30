@@ -40,6 +40,7 @@ import {
 import { BoundedSet } from "../core/speed.ts";
 import { nextOffset, parseTailOutput } from "../core/transcript.ts";
 import { paths } from "./env.ts";
+import { createPrivate } from "./private-file.ts";
 
 const READ_CAP = 4 * 1024 * 1024;
 /** Read in one pass at most: the first scan takes several, a moment apart. */
@@ -217,22 +218,11 @@ export class DailyUse {
     if (text === was) return true;
     try {
       await fs.mkdir(paths().configDir, { recursive: true });
-      await writeTextFile(this.file(name), text, was ?? (await this.create(name)));
+      await writeTextFile(this.file(name), text, was ?? (await createPrivate(this.file(name))));
       return true;
     } catch {
       return false;
     }
-  }
-
-  /**
-   * Makes a file only its owner can read (600), since it says what they worked
-   * on: empty, and a rewrite keeps its mode. What it holds then; null when
-   * there is one already.
-   */
-  private async create(name: "days" | "logbook"): Promise<string | null> {
-    const args = ["-c", 'umask 077 && set -C && : > "$1"', "sh", this.file(name)];
-    const made = await exec("sh", args).catch(() => null);
-    return made?.code === 0 ? "" : null;
   }
 
   /** Counts one transcript, up to `budget` bytes, for each tally from where that one stopped; the bytes read. */

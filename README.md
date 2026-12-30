@@ -45,7 +45,7 @@ everything else.
   | CTX, CACHE    | The agent's context is nearly full, or its prompt cache is about to expire        |
   | WAIT          | An agent has been waiting for you                                                 |
   | FAST, RUNAWAY | An agent is in fast mode, or alone burns faster than the limit without a break    |
-  | HOLD          | A limit stopped an agent                                                          |
+  | HOLD          | A limit stopped an agent, or it landed before one                                 |
   | STALE         | A working agent has stopped reporting to Cockpit                                  |
   | NET, STATUS   | No internet, or trouble on Claude's status page (both off until you turn them on) |
 
@@ -88,6 +88,10 @@ gives you another one every day.
 - **Fuel saver:** when a limit would run dry before its reset, a line under the gauges
   offers one step down for the agent using the most: the next model (Opus to Sonnet, say)
   or less effort. Nothing changes until you click.
+- **Soft landing** (off until you turn it on in Settings → Warning lights): when 5% of the
+  5-hour limit is left and it won't last until the reset, Cockpit asks each agent at work to
+  finish its step, leave the files working and stop with a note on what comes next. Nothing
+  is cut off half-way, and after the reset it tells them to go on.
 - **Resume at reset:** when a limit stopped an agent and it hasn't carried on by itself 5
   minutes after the reset, Cockpit looks at its screen and, unless it's asking you
   something, types "continue" into it. Settings → Warning lights switches this off.

@@ -1215,7 +1215,11 @@ function agentRow(
     r.space,
     r.name,
     r.model,
-    r.hold ? `stopped at the ${r.hold.limit} limit: ${r.hold.label}` : null,
+    r.hold
+      ? `${r.hold.landed ? "landed before" : "stopped at"} the ${r.hold.limit} limit: ${r.hold.label.replace("landed, ", "")}`
+      : r.landing
+        ? "asked to finish its step before the limit"
+        : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -1250,13 +1254,13 @@ function agentRow(
           : name.flex_1(),
       )
       // Without the second line, a stop at a usage limit says when it goes on here.
-      .when(!doing && r.hold !== null, (el) =>
+      .when(!doing && (r.hold !== null || r.landing), (el) =>
         el.child(
           div()
             .flex_none()
             .text_size(TEXT.meta)
             .text_color(p.warn)
-            .child(r.hold?.label ?? ""),
+            .child(r.hold?.label ?? "landing"),
         ),
       )
       .children(cols.map((c) => c.cell(r))),

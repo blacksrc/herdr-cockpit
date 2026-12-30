@@ -11,7 +11,8 @@ export const SEVEN_DAYS = 7 * 86_400;
 
 /** Too early to tell during the first 5% of a window. */
 const MIN_ELAPSED_SHARE = 0.05;
-const SAME_WINDOW_SEC = 120;
+/** Two reset times this close apart are the same window's. */
+export const SAME_WINDOW_SEC = 120;
 
 export interface PaceInfo {
   /** Percentage points per minute, averaged since the window opened. */
@@ -32,6 +33,23 @@ export function averagePace(
   const elapsed = now - (resetsAt - windowSec);
   if (elapsed < windowSec * MIN_ELAPSED_SHARE || elapsed > windowSec) return null;
   const pctPerMin = usedPct / (elapsed / 60);
+  if (usedPct >= 100) return { pctPerMin, dryAt: now, alarm: true };
+  if (pctPerMin <= 0) return { pctPerMin: 0, dryAt: null, alarm: false };
+  const dryAt = now + ((100 - usedPct) / pctPerMin) * 60;
+  return { pctPerMin, dryAt, alarm: dryAt < resetsAt };
+}
+
+/** The 5-hour pace from the last 30 minutes of tokens (`perMin`), when the cost of a point is known. */
+export function recentPace(
+  usedPct: number,
+  resetsAt: number | null,
+  tokensPerPct: number | null,
+  perMin: number | null,
+  now: number,
+): PaceInfo | null {
+  if (resetsAt === null || resetsAt <= now) return null;
+  if (tokensPerPct === null || tokensPerPct <= 0 || perMin === null) return null;
+  const pctPerMin = perMin / tokensPerPct;
   if (usedPct >= 100) return { pctPerMin, dryAt: now, alarm: true };
   if (pctPerMin <= 0) return { pctPerMin: 0, dryAt: null, alarm: false };
   const dryAt = now + ((100 - usedPct) / pctPerMin) * 60;

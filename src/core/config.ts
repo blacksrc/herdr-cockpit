@@ -74,6 +74,7 @@ export interface CockpitConfig {
   runaway: { over: RunawayOver; minutes: number };
   wait: { minutes: number };
   resume: { auto: boolean };
+  landing: { auto: boolean; left: number };
   status: { watch: StatusWatch };
   speed: {
     style: SpeedChoice;
@@ -435,7 +436,7 @@ export const FIELDS: readonly Field[] = [
     "lights.hold",
     true,
     "HOLD",
-    'A usage limit stopped an agent, and it waits for the limit to reset. With Resume at reset on, Cockpit types "continue" into it if it hasn\'t carried on by itself 5 minutes after. Click it to jump to that agent.',
+    "A usage limit stopped an agent, or it landed before one (Soft landing, below), and it waits for the limit to reset. With Resume at reset on, it goes on by itself after that. Click it to jump to that agent.",
   ),
   bool(
     "lights.status",
@@ -487,6 +488,25 @@ export const FIELDS: readonly Field[] = [
     "Resume at reset",
     "When a usage limit stops an agent, its work goes on without you after the reset. Newer Claude Code carries on by itself; if an agent hasn't 5 minutes after the reset, Cockpit types \"continue\" into it. Only agents the limit stopped, only within half an hour of the reset, and never one that's asking you something or showing a menu. Type into it yourself any time.",
     'Types "continue" when the limit resets',
+  ),
+  bool(
+    "landing.auto",
+    false,
+    "Soft landing",
+    "Shortly before a limit runs dry, Cockpit types a message into each agent at work: finish the step you're on, leave the files working, and stop with a note on what comes next. So the limit stops nothing half-way. Each agent is asked once, never while it's asking you something, and only when the limit won't last until its reset. With Resume at reset on, Cockpit tells it to go on after the reset, unless you talked to it since. For the weekly limit it asks when 1% is left. Off until you turn it on.",
+    "Asks agents to finish before a limit",
+  ),
+  numbers(
+    "landing.left",
+    5,
+    [1, 50],
+    "Land with this much left",
+    "How much of the 5-hour limit is left when Soft landing asks agents to finish. Several agents at once, or big steps, need more room.",
+    [
+      [3, "3%"],
+      [5, "5%"],
+      [10, "10%"],
+    ],
   ),
   choice(
     "status.watch",
@@ -995,6 +1015,8 @@ export const SETTINGS_GROUPS: ReadonlyArray<{
           "runaway.minutes",
           "wait.minutes",
           "resume.auto",
+          "landing.auto",
+          "landing.left",
           "status.watch",
         ],
       },

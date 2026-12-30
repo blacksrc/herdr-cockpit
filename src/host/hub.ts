@@ -74,6 +74,23 @@ import {
   type LastTurn,
   type LimitHit,
 } from "../core/hold.ts";
+import {
+  askDue,
+  claimAsk,
+  claimGoOn,
+  endLanding,
+  followLandings,
+  goOnDue,
+  goOnText,
+  landBefore,
+  landingOf,
+  landText,
+  noteAsked,
+  sharesLimit,
+  type Look,
+  type LowLimit,
+} from "../core/landing.ts";
+import { justStopped, refusalOf, type Refusal } from "../core/hc.ts";
 import { agentName } from "../core/names.ts";
 import {
   FIVE_HOURS,
@@ -81,6 +98,7 @@ import {
   movedInWindow,
   movedLately,
   pointCost,
+  recentPace,
   speedLimit,
 } from "../core/pace.ts";
 import { RECENT_MS, type FinishedRequest } from "../core/scenes.ts";
@@ -102,6 +120,7 @@ import {
 import { DailyUse } from "./daily.ts";
 import { paths } from "./env.ts";
 import { Jobs } from "./jobs.ts";
+import { Landings } from "./landings.ts";
 import { WindowFile } from "./window-file.ts";
 
 /** Bytes read from one transcript per pass; exec's output limit is 8 MiB. */
@@ -225,6 +244,9 @@ class Hub {
   /** Per session and reset: how often Cockpit typed "continue" into it, and when last. */
   private readonly resumeTries = new Map<string, { count: number; at: number }>();
   private resuming = false;
+  /** The agents asked to land before a limit (landings.json). */
+  private readonly landings = new Landings();
+  private landing = false;
   /** The status page's last summary, and whether the last read failed. */
   private serviceRaw: unknown = null;
   private serviceError = false;
@@ -351,8 +373,9 @@ class Hub {
     this.trackAgents(now);
     if (this.anyWorking() || (this.speedPerMin ?? 0) > 0) this.lastStir = now;
     this.resumeHeld(view, cx);
+    this.land(view, cx);
     // Hidden, Cockpit reads only while an agent may be stopping at a limit
-    // (to type "continue" into it when it resets).
+    // (to land it before, or type "continue" into it when it resets).
     const hidden = herdrWindow()?.visible === false;
     if (hidden && !this.mayHold(now / 1000)) return;
     // Daily use reads only what's new since its last look, so it can wait while hidden.
@@ -471,6 +494,7 @@ class Hub {
     cx.spawn(async (cx) => {
       await this.loadConfig();
       await this.loadOwnDates(cx);
+      await this.landings.load();
       for (;;) {
         try {
           await fs.mkdir(p.configDir, { recursive: true });
@@ -480,6 +504,7 @@ class Hub {
         }
         await this.loadConfig();
         await this.loadOwnDates(cx);
+        await this.landings.load();
       }
     });
     cx.spawn(async (cx) => {
@@ -1048,14 +1073,27 @@ class Hub {
     }
     // hc waits some seconds for a turn to begin, and these commands begin none.
     this.say(`Typing ${text} into ${who}…`);
-    const r = await exec("hc", ["send", terminal, text], { timeout: 20_000 }).catch(
-      (e: unknown) => ({ code: -1, stdout: "", stderr: errorText(e) }),
-    );
-    const why = r.stderr.trim() || r.stdout.trim() || `hc exited with ${r.code}`;
+    const failed = await this.send(terminal, text);
     // Claude Code asks first while the conversation is still in the old model's prompt cache.
     const then = text.startsWith("/model ") ? " If it asks to confirm, answer there." : "";
-    if (r.code === 0) this.say(`Typed ${text} into ${who}.${then}`);
-    else this.say(`Couldn't type into ${who}: ${why}`, true);
+    if (failed === null) this.say(`Typed ${text} into ${who}.${then}`);
+    else this.say(`Couldn't type into ${who}: ${failed.why}`, true);
+  }
+
+  /** Types into a terminal with `hc send`; null when that worked, or why it didn't. */
+  private async send(terminal: string, text: string, onlyIf?: "working"): Promise<Refusal | null> {
+    const args = ["send", ...(onlyIf ? ["--if", onlyIf] : []), terminal, text];
+    const ran = await exec("hc", args, { timeout: 20_000 }).catch((e: unknown) => ({
+      code: -1,
+      stdout: "",
+      stderr: errorText(e),
+    }));
+    return refusalOf(ran);
+  }
+
+  /** An agent's name as its row shows it. */
+  private nameOf(address: string): string {
+    return this.model().agents.find((r) => r.address === address)?.name ?? "an agent";
   }
 
   /** The latest reading of each terminal's session. */
@@ -1095,12 +1133,26 @@ class Hub {
     return turnAction(action, status, this.turns.get(address));
   }
 
-  /** Whether an agent waits at a limit, or one is nearly used up (an agent may stop at it). */
+  /** The landing the agent in a terminal was asked for, until its limit resets (or it's told to go on). */
+  private landingAt(
+    address: string,
+    latest: ReadonlyMap<string, TapReading>,
+    now: number,
+  ): AgentLite["landing"] {
+    const session = latest.get(address)?.sessionId;
+    const asked = session ? landingOf(this.landings.list, session) : null;
+    if (!asked || (now > asked.resetsAt && !this.config.resume.auto)) return null;
+    return { kind: asked.kind, resetsAt: asked.resetsAt, landed: asked.landed !== null };
+  }
+
+  /** Whether an agent waits at a limit, or one is nearly used up: one may stop at it, or be asked to land. */
   private mayHold(now: number): boolean {
-    if (!this.config.resume.auto) return false;
+    const { resume, landing } = this.config;
+    if (!resume.auto && !landing.auto) return false;
+    const from = landing.auto ? Math.min(NEAR_LIMIT_PCT, 100 - landing.left) : NEAR_LIMIT_PCT;
     const limits = limitsAt(this.known, now);
     const near = [limits.fiveHour, limits.sevenDay].some(
-      (l) => l !== null && l.window.usedPct >= NEAR_LIMIT_PCT,
+      (l) => l !== null && l.window.usedPct >= from,
     );
     return near || [...this.lastTurns.values()].some((t) => heldAt(t, false, now) !== null);
   }
@@ -1140,11 +1192,17 @@ class Hub {
       if (!resumeDue(hit, now, tries)) continue;
       this.resumeTries.set(key, { count: (tries?.count ?? 0) + 1, at: now });
       this.resuming = true;
-      const who = this.model().agents.find((r) => r.address === a.address)?.name ?? "an agent";
+      const who = this.nameOf(a.address);
       this.job(
         view,
         cx,
-        () => this.resume(a.address, who, hit),
+        async () => {
+          // One the limit stopped while it was landing still has that message to go by.
+          const asked = landingOf(this.landings.list, session) !== null;
+          const text = asked ? goOnText(hit.kind) : RESUME_TEXT;
+          if ((await this.resume(a.address, who, hit.kind, text)) && asked)
+            await this.landings.change((l) => endLanding(l, session));
+        },
         () => {
           this.resuming = false;
         },
@@ -1154,16 +1212,22 @@ class Hub {
   }
 
   /**
-   * Types "continue" into an agent whose limit has reset, checking first that
-   * it still waits at its prompt: not working, not asking you something, and
-   * no menu on its screen, where Enter would pick an option.
+   * Types "continue" (or `text`) into an agent whose limit has reset, checking
+   * first that it still waits at its prompt: not working, not asking you
+   * something, and no menu on its screen, where Enter would pick an option.
+   * Whether it did.
    */
-  private async resume(terminal: string, who: string, hit: LimitHit): Promise<void> {
+  private async resume(
+    terminal: string,
+    who: string,
+    kind: string | null,
+    text: string,
+  ): Promise<boolean> {
     const waits = () => {
       const agent = agents().find((a) => isClaude(a) && a.address === terminal);
       return agent !== undefined && agent.status !== "working" && agent.status !== "blocked";
     };
-    if (!waits()) return;
+    if (!waits()) return false;
     const screen = await exec("hc", ["read", terminal], { timeout: 10_000 }).catch(() => null);
     if (!screen || screen.code !== 0 || menuShowing(screen.stdout)) {
       const why =
@@ -1171,17 +1235,125 @@ class Hub {
           ? "it shows a menu. Pick an option there yourself."
           : "couldn't read its screen.";
       this.say(`Didn't resume ${who}: ${why}`, true);
-      return;
+      return false;
     }
     // It may have carried on while the screen was read.
-    if (!waits()) return;
-    const r = await exec("hc", ["send", terminal, RESUME_TEXT], { timeout: 20_000 }).catch(
-      (e: unknown) => ({ code: -1, stdout: "", stderr: errorText(e) }),
+    if (!waits()) return false;
+    const refused = await this.send(terminal, text);
+    const did = text === RESUME_TEXT ? `Typed ${RESUME_TEXT} into ${who}` : `Told ${who} to go on`;
+    if (refused === null) this.say(`${did}: its ${limitName(kind)} limit reset.`);
+    else this.say(`Couldn't resume ${who}: ${refused.why}`, true);
+    return refused === null;
+  }
+
+  /** The limit agents should land before now, judged by the pace the panel shows; null when none is that low. */
+  private lowLimit(now: number): LowLimit | null {
+    const limits = limitsAt(this.known, now);
+    const five = limits.fiveHour?.window;
+    const recent =
+      five && this.config.fuel.paceFrom === "recent"
+        ? recentPace(five.usedPct, five.resetsAt, this.tokensPerPct, this.recentPerMin, now)
+        : null;
+    return landBefore(limits, this.config.landing.left, now, recent);
+  }
+
+  /** For how many seconds Cockpit has seen an agent at work, or else done or idle. */
+  private seenFor(a: AgentInfo, nowMs: number): number {
+    const from =
+      a.status === "working"
+        ? this.working.get(a.address)?.since
+        : this.turns.get(a.address)?.quietFrom;
+    return (nowMs - (from ?? nowMs)) / 1000;
+  }
+
+  /**
+   * Soft landing (see core/landing.ts), one step per tick: follows the agents
+   * it asked, tells them to go on after the reset, and asks the next one at
+   * work to land while a limit is about to run dry.
+   */
+  private land(view: HubView, cx: AsyncContext): void {
+    if (this.landing || this.demo) return;
+    if (!this.config.landing.auto && this.landings.list.length === 0) return;
+    const nowMs = Date.now();
+    const now = nowMs / 1000;
+    const latest = this.latestByTerminal();
+    const seats = agents()
+      .filter(isClaude)
+      .map((agent) => ({ agent, reading: latest.get(agent.address) }));
+    const look = (session: string): Look | null => {
+      const agent = seats.find((s) => s.reading?.sessionId === session)?.agent;
+      if (!agent) return null;
+      return {
+        quiet: agent.status === "done" || agent.status === "idle",
+        sec: this.seenFor(agent, nowMs),
+        held: this.holdOf(agent.address, agent.status, latest, now) !== null,
+      };
+    };
+    const step = (body: () => Promise<void>) => {
+      this.landing = true;
+      this.job(view, cx, body, () => {
+        this.landing = false;
+        this.publish();
+      });
+    };
+    if (followLandings(this.landings.list, look, now) !== null) {
+      step(async () => {
+        await this.landings.change((l) => followLandings(l, look, now));
+      });
+      return;
+    }
+    const low = this.config.landing.auto ? this.lowLimit(now) : null;
+    for (const { agent, reading } of seats) {
+      if (!reading || agent.status === "blocked") continue;
+      const { address, status } = agent;
+      const session = reading.sessionId;
+      const asked = landingOf(this.landings.list, session);
+      if (this.config.resume.auto && goOnDue(asked, now)) {
+        // One the limit stopped is left to Resume at reset, which gives Claude Code time to carry on.
+        if (this.holdOf(address, status, latest, now) !== null) continue;
+        step(() => this.tellToGoOn(address, session, asked?.kind ?? null, status === "working"));
+        return;
+      }
+      if (low === null || status !== "working" || !sharesLimit(reading, low)) continue;
+      if (!askDue(this.landings.list, session, low, this.seenFor(agent, nowMs), now)) continue;
+      step(() => this.askToLand(address, session, low));
+      return;
+    }
+  }
+
+  /** Asks an agent at work to finish its step and stop. */
+  private async askToLand(terminal: string, session: string, low: LowLimit): Promise<void> {
+    const now = Date.now() / 1000;
+    if (!(await this.landings.change((l) => claimAsk(l, session, low, now)))) return;
+    const who = this.nameOf(terminal);
+    const text = landText(low, now, this.config.display.clock);
+    // Only while it works: at its prompt the message would start a turn of its own.
+    const refused = await this.send(terminal, text, "working");
+    if (refused !== null) {
+      // One that ended its turn at that moment has nothing to land.
+      if (!justStopped(refused)) this.say(`Couldn't ask ${who} to land: ${refused.why}`, true);
+      return;
+    }
+    await this.landings.change((l) => noteAsked(l, session, low, Date.now() / 1000));
+    this.say(
+      `Asked ${who} to finish its step: the ${limitName(low.kind)} limit is nearly used up.`,
     );
-    const why = r.stderr.trim() || r.stdout.trim() || `hc exited with ${r.code}`;
-    if (r.code === 0)
-      this.say(`Typed ${RESUME_TEXT} into ${who}: its ${limitName(hit.kind)} limit reset.`);
-    else this.say(`Couldn't resume ${who}: ${why}`, true);
+  }
+
+  /** Tells an agent that landed, or still works by that message, that its limit has reset. */
+  private async tellToGoOn(
+    terminal: string,
+    session: string,
+    kind: string | null,
+    working: boolean,
+  ): Promise<void> {
+    if (!(await this.landings.change((l) => claimGoOn(l, session, Date.now() / 1000)))) return;
+    const who = this.nameOf(terminal);
+    const text = goOnText(kind);
+    const told = working
+      ? (await this.send(terminal, text, "working")) === null
+      : await this.resume(terminal, who, kind, text);
+    if (told) await this.landings.change((l) => endLanding(l, session));
   }
 
   /** Opens a web page in the default browser, without waiting for it. */
@@ -1409,10 +1581,14 @@ class Hub {
           kind: t.limit?.kind,
         })),
       resumeTries: this.resumeTries.size,
+      landings: this.landings.list.map((l) =>
+        Object.assign({}, l, { session: l.session.slice(0, 8) }),
+      ),
       lastPollAgoSec: Math.round((Date.now() - this.lastPoll) / 1000),
       busy: {
         polling: this.polling,
         resuming: this.resuming,
+        landing: this.landing,
         statusChecking: this.statusChecking,
         connect: this.connect.busy,
       },
@@ -1518,6 +1694,7 @@ class Hub {
         space: a.space_name,
         focused: a.focused,
         hold: this.holdOf(a.address, a.status, latest, now),
+        landing: this.landingAt(a.address, latest, now),
         action: this.actionOf(a.address, a.status, latest),
       }));
     return buildModel({

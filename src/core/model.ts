@@ -53,6 +53,7 @@ import {
   averagePace,
   FIVE_HOURS,
   NEAR_LIMIT,
+  recentPace,
   SEVEN_DAYS,
   speedLimit,
   type PaceInfo,
@@ -110,6 +111,8 @@ export interface AgentLite {
   activity?: AgentActivity;
   /** The usage limit that stopped it, while it waits for the reset. */
   hold?: LimitHit | null;
+  /** The limit Cockpit asked it to land before (Soft landing), and whether it has. */
+  landing?: (LimitHit & { landed: boolean }) | null;
   /** Its latest action, from its transcript. */
   action?: Action | null;
 }
@@ -304,8 +307,10 @@ export interface AgentRow {
   shareDetail: string | null;
   /** It has the biggest share (of at least 1%). */
   shareTop: boolean;
-  /** Stopped at a usage limit until it resets. */
+  /** Stopped at a usage limit, or landed before one, until it resets. */
   hold: AgentHold | null;
+  /** Asked to land, and finishing its step. */
+  landing: boolean;
   /** The "now doing" line under its name; null with that setting off. */
   doing: Doing | null;
 }
@@ -321,7 +326,13 @@ export interface AgentHold {
   until: number;
   /** "5-hour", "weekly"… */
   limit: string;
-  /** For the agent's row: "resumes 16:40", or "held till 16:40" with Resume at reset off or while it asks you something. */
+  /** It stopped by itself before the limit: Cockpit asked it to land. */
+  landed: boolean;
+  /**
+   * For the agent's row: "resumes 16:40", or "held till 16:40" with Resume at
+   * reset off or while it asks you something; "landed, resumes 16:40", or
+   * "landed, resets 16:40".
+   */
   label: string;
 }
 
@@ -569,19 +580,6 @@ function rangeModel(
   };
 }
 
-/** The 5-hour pace from the last 30 minutes of tokens, when the cost of a point is known. */
-function recentPace(usedPct: number, resetsAt: number | null, input: ModelInput): PaceInfo | null {
-  const k = input.speed.tokensPerPct;
-  const perMin = input.speed.recentPerMin ?? null;
-  const now = input.now;
-  if (resetsAt === null || resetsAt <= now || k === null || k <= 0 || perMin === null) return null;
-  const pctPerMin = perMin / k;
-  if (usedPct >= 100) return { pctPerMin, dryAt: now, alarm: true };
-  if (pctPerMin <= 0) return { pctPerMin: 0, dryAt: null, alarm: false };
-  const dryAt = now + ((100 - usedPct) / pctPerMin) * 60;
-  return { pctPerMin, dryAt, alarm: dryAt < resetsAt };
-}
-
 function fuel(id: "fiveHour" | "sevenDay", input: ModelInput): FuelModel | null {
   const seen = input.limits[id];
   if (!seen) return null;
@@ -596,7 +594,13 @@ function fuel(id: "fiveHour" | "sevenDay", input: ModelInput): FuelModel | null 
     left < config.fuel.critBelow ? "crit" : left < config.fuel.warnBelow ? "warn" : "ok";
   const pace =
     (id === "fiveHour" && config.fuel.paceFrom === "recent"
-      ? recentPace(used, w.resetsAt, input)
+      ? recentPace(
+          used,
+          w.resetsAt,
+          input.speed.tokensPerPct,
+          input.speed.recentPerMin ?? null,
+          now,
+        )
       : null) ?? averagePace(used, w.resetsAt, windowSec, now);
   const range = id === "fiveHour" ? rangeModel(used, w.resetsAt, input) : null;
   const spare = isSpare(id, left, w.resetsAt, range, input);
@@ -974,12 +978,21 @@ function lights(
       const time = formatClock(t, clock);
       return `which resets ${day === time ? `at ${time}` : /^\d+d$/.test(day) ? `in ${day}` : `${day} ${time}`}`;
     };
-    const typed = held.filter((r) => r.status !== "blocked").length;
+    const landed = held.filter((r) => r.hold.landed).length;
+    const stopped = held.filter((r) => !r.hold.landed && r.status !== "blocked").length;
+    const goOn = [
+      stopped > 0
+        ? ` If ${held.length === 1 ? "it hasn't" : "one hasn't"} carried on by itself ${RESUME_DELAY_SEC / 60} minutes after, Cockpit types "continue" into it.`
+        : "",
+      landed > 0
+        ? ` Cockpit tells ${held.length === 1 ? "it" : landed === 1 ? "the one that landed" : "those that landed"} to go on then.`
+        : "",
+    ].join("");
     const then = !config.resume.auto
       ? " Resume at reset is off."
-      : typed === 0
-        ? ` Cockpit doesn't type into ${held.length === 1 ? "an agent" : "agents"} asking you something.`
-        : ` If ${held.length === 1 ? "it hasn't" : "one hasn't"} carried on by itself ${RESUME_DELAY_SEC / 60} minutes after, Cockpit types "continue" into it.`;
+      : goOn !== ""
+        ? goOn
+        : ` Cockpit doesn't type into ${held.length === 1 ? "an agent" : "agents"} asking you something.`;
     out.push({
       id: "hold",
       label: "HOLD",
@@ -987,7 +1000,10 @@ function lights(
       level: "warn",
       detail: first
         ? held
-            .map((r) => `${r.name} stopped at the ${r.hold.limit} limit, ${resets(r.hold.until)}.`)
+            .map(
+              (r) =>
+                `${r.name} ${r.hold.landed ? "landed before" : "stopped at"} the ${r.hold.limit} limit, ${resets(r.hold.until)}.`,
+            )
             .join(" ") + then
         : "No agent is stopped at a usage limit.",
       ...(first
@@ -1151,6 +1167,7 @@ function doingOf(
 ): Doing | null {
   if (!a) return null;
   if (hold) return { text: hold.label, level: "warn" };
+  if (isLanding(a)) return { text: "landing", level: "warn" };
   const act = a.action ?? null;
   const what = act ? (config.display.privacy ? act.plain : act.text) : null;
   const since = act ? Math.max(0, now - act.t) : 0;
@@ -1181,28 +1198,26 @@ function doingOf(
   }
 }
 
-/** An agent's stop at a usage limit, worded for its row. */
-function holdOf(
-  hit: LimitHit | null | undefined,
-  status: AgentStatus,
-  config: CockpitConfig,
-  now: number,
-): AgentHold | null {
+/** Asked to land, and at work on its last step. */
+function isLanding(a: AgentLite): boolean {
+  return a.landing?.landed === false && !a.hold && a.status === "working";
+}
+
+/** An agent's stop at a usage limit, or its landing before one, worded for its row. */
+function holdOf(a: AgentLite, config: CockpitConfig, now: number): AgentHold | null {
+  const landed = !a.hold && a.landing?.landed === true;
+  const hit = landed ? a.landing : a.hold;
   if (!hit) return null;
   // Cockpit never types into an agent that asks you something.
-  const auto = config.resume.auto && status !== "blocked";
+  const auto = config.resume.auto && a.status !== "blocked";
   const at = formatMoment(hit.resetsAt, now, config.display.clock);
+  const past = hit.resetsAt <= now;
+  const then = auto ? `resumes ${at}` : landed ? `resets ${at}` : `held till ${at}`;
   return {
     until: hit.resetsAt,
     limit: limitName(hit.kind),
-    label:
-      hit.resetsAt <= now
-        ? auto
-          ? "resuming"
-          : "limit reset"
-        : auto
-          ? `resumes ${at}`
-          : `held till ${at}`,
+    landed,
+    label: past ? (auto ? "resuming" : "limit reset") : landed ? `landed, ${then}` : then,
   };
 }
 
@@ -1347,7 +1362,8 @@ export function buildModel(input: ModelInput): Model {
       ratePerMin: a.activity?.ratePerMin ?? null,
       ...shareOf(a.activity?.windowTokens ?? null, input, privacy ? `Agent ${i + 1}` : a.name),
       shareTop: false,
-      hold: holdOf(a.hold, a.status, config, now),
+      hold: holdOf(a, config, now),
+      landing: isLanding(a),
       doing: null,
     };
   });
