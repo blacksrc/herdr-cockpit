@@ -20,9 +20,10 @@ export interface UiState {
   /** Named for the tabs the pages once were. */
   panelTab: HomePage;
   glideSpan: RememberedSpan;
-  /** The Logbook: how far back, and by what. */
+  /** The Logbook: how far back, by what, and whether its calendar shows the whole year. */
   logSpan: Span;
   logBy: By;
+  logWhole: boolean;
   /** How many days "Surprise me" is ahead: one more for every click that asked for the next one. */
   surprises: number;
 }
@@ -52,6 +53,7 @@ export function parseUi(text: string | null): UiState {
     glideSpan: spanOf(field("glideSpan")),
     logSpan: SPAN_CHOICES.find((c) => c.value === field("logSpan"))?.value ?? FIRST_ASK.span,
     logBy: BY_CHOICES.find((c) => c.value === field("logBy"))?.value ?? FIRST_ASK.by,
+    logWhole: field("logWhole") === true,
     surprises: countOf(field("surprises")),
   };
 }

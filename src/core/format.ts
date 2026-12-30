@@ -55,6 +55,11 @@ export function formatPercent(p: number): string {
   return Number.isFinite(p) ? `${Math.round(p)}%` : "–";
 }
 
+/** A part of something, 0–1, as "19%", or "<1%" for very little. */
+export function formatShare(share: number): string {
+  return share > 0 && share < 0.005 ? "<1%" : formatPercent(share * 100);
+}
+
 /** 42m, 2h12m, 3d4h. `spaced` puts a space between the parts: 2h 12m. */
 export function formatDuration(sec: number, spaced = false): string {
   if (!Number.isFinite(sec) || sec <= 0) return "0m";

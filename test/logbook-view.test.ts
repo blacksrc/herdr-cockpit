@@ -311,4 +311,42 @@ describe("the sample", () => {
     const today = view(b, { by: "conversations", span: "today" }, around);
     expect(today.rows.filter((r) => r.go?.kind === "focus").length).toBeGreaterThan(2);
   });
+
+  describe("with a day picked", () => {
+    it("shows that day alone", () => {
+      const v = view(TWO, { day: YESTERDAY });
+      expect([v.day, v.choice, v.tip]).toEqual(["Thu 26 Nov", true, null]);
+      expect(v.rows.map((r) => [r.name, r.label])).toEqual([
+        ["site", "67%"],
+        ["shop", "33%"],
+      ]);
+      expect(v.rows[0]?.tip).toBe("~/site: 3k new tokens. Click for its conversations.");
+      const talks = view(TWO, { day: YESTERDAY, by: "conversations" });
+      expect(talks.rows.map((r) => [r.name, r.label])).toEqual([
+        ["Untitled", "67%"],
+        ["Login", "33%"],
+      ]);
+      const inShop = view(TWO, { day: YESTERDAY, project: "/home/me/shop" });
+      expect(inShop.rows.map((r) => [r.name, r.label])).toEqual([["Login", "100%"]]);
+    });
+
+    it("has only projects for a day whose conversations are gone", () => {
+      const old = "2026-07-01";
+      const long = book({ ...TWO, days: { ...TWO.days, [old]: { "1": [1, 100] } } });
+      const v = view(long, { day: old, by: "conversations" });
+      expect([v.day, v.choice]).toEqual(["Wed 1 Jul", false]);
+      expect(v.rows.map((r) => [r.name, r.tip])).toEqual([
+        ["shop", "~/shop: 100 new tokens. Click for its days."],
+      ]);
+      const inShop = view(long, { day: old, project: "/home/me/shop" });
+      expect(inShop).toMatchObject({
+        rows: [],
+        empty: "Conversations are kept for a month. Older days show projects only.",
+      });
+    });
+
+    it("says so when nothing was used", () => {
+      expect(view(TWO, { day: "2026-11-25" }).empty).toBe("Nothing used on Wed 25 Nov.");
+    });
+  });
 });

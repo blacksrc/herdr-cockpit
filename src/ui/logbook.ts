@@ -1,6 +1,6 @@
-// The Logbook page: "Where it went", by project or by conversation, and the
-// habit whose change would save the most. What it says is worked out in
-// core/logbook-view.ts.
+// The Logbook page: the year, then "Where it went", by project or by
+// conversation, and the habit whose change would save the most. What it says
+// is worked out in core/logbook-view.ts.
 
 import { div, type Context, type NativeElement } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -14,9 +14,10 @@ import {
   type LogbookRow,
   type LogbookView,
 } from "../core/logbook-view.ts";
-import { bar, control, listOf, sectionTitle, segmented } from "./parts.ts";
+import { bar, control, icon, listOf, sectionTitle, segmented } from "./parts.ts";
 import { alpha, type Palette } from "./theme.ts";
 import { RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
+import { renderYear } from "./year.ts";
 
 /** A line's bar takes this much of the page's width; its share ("100%") stands beside it. */
 const BAR_SHARE = 0.34;
@@ -29,7 +30,38 @@ export interface LogbookActions {
   go(go: Go, cx: Context): void;
 }
 
-/** "Where it went", or the way back from one project; and how far back it looks. */
+/** How far back it looks, or the one day picked in the year: a click lets go of that. */
+function spans(v: LogbookView, ask: Ask, p: Palette, a: LogbookActions): NativeElement {
+  if (v.day === null) {
+    return segmented("log-span", SPAN_CHOICES, ask.span, p, (value, cx) => {
+      const span = SPAN_CHOICES.find((c) => c.value === value)?.value;
+      if (span) a.ask({ span, all: false }, cx);
+    });
+  }
+  const back = SPAN_CHOICES.find((c) => c.value === ask.span)?.label ?? "";
+  return control(
+    h_flex()
+      .id("log-day")
+      .flex_none()
+      .h(28)
+      .px(SPACE.lg)
+      .gap(SPACE.sm)
+      .items_center()
+      .rounded(RADIUS.md + 1)
+      .bg(p.raised)
+      .border_1()
+      .border_color(p.border)
+      .text_size(TEXT.meta + 0.5)
+      .font_medium()
+      .hover((s) => s.bg(p.hover))
+      .tooltip(`Back to "${back}"`)
+      .child(v.day)
+      .child(icon("close", 11, p.muted)),
+    (cx) => a.ask({ day: null, all: false }, cx),
+  );
+}
+
+/** "Where it went", or the way back from one project; and when it looks at. */
 function head(v: LogbookView, ask: Ask, p: Palette, a: LogbookActions): NativeElement {
   const title =
     v.project === null
@@ -54,12 +86,7 @@ function head(v: LogbookView, ask: Ask, p: Palette, a: LogbookActions): NativeEl
     .gap(SPACE.md)
     .items_center()
     .child(title)
-    .child(
-      segmented("log-span", SPAN_CHOICES, ask.span, p, (value, cx) => {
-        const span = SPAN_CHOICES.find((c) => c.value === value)?.value;
-        if (span) a.ask({ span, all: false }, cx);
-      }),
-    );
+    .child(spans(v, ask, p, a));
 }
 
 /** A project's line, or a conversation's with its second one. The last one has no bar: it shows the rest. */
@@ -202,13 +229,13 @@ export function renderLogbook(
       );
   }
   const v = m.view;
-  return v_flex()
-    .id("log-body")
-    .when(most === null, (el) => el.flex_none())
-    .when(most !== null, (el) => el.flex_initial().min_h(0))
+  // In a window the list of rows gives way on a short screen, and all around it.
+  const give = (el: NativeElement): NativeElement =>
+    most === null ? el.flex_none() : el.flex_initial().min_h(0);
+  const went = give(v_flex())
     .gap(SPACE.md)
     .child(head(v, ask, p, a))
-    .when(v.project === null, (el) =>
+    .when(v.choice, (el) =>
       el.child(
         h_flex().child(
           segmented("log-by", BY_CHOICES, ask.by, p, (value, cx) => {
@@ -227,4 +254,12 @@ export function renderLogbook(
           .child(advice(v.tip ?? { save: "", how: "" }, p)),
       ),
     );
+  return give(v_flex().id("log-body"))
+    .gap(20)
+    .child(
+      renderYear(v.year, v.wider ? ask.whole : null, width, p, (change, cx) =>
+        a.ask(change.day === undefined ? change : { ...change, all: false }, cx),
+      ),
+    )
+    .child(went);
 }

@@ -20,6 +20,7 @@ import {
   formatMoment,
   formatPercent,
   formatReset,
+  formatShare,
   formatTokens,
   formatWeekday,
   niceCeil,
@@ -1045,7 +1046,7 @@ function shareOf(
     return { share: null, shareLabel: "–", shareDetail: null };
   }
   const share = clamp(tokens / total, 0, 1);
-  const label = share > 0 && share < 0.005 ? "<1%" : formatPercent(share * 100);
+  const label = formatShare(share);
   const k = input.speed.tokensPerPct;
   const pts = k !== null && k > 0 ? tokens / k : null;
   const points =

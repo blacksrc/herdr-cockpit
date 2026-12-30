@@ -295,13 +295,24 @@ went, and settings for every item.
   - or only a sentence: "Reading the last month of Claude Code's transcripts, once. …" the
     first time, "There's nothing to count yet. …" without any.
 - **Logbook page** (how use is weighed is under "How it behaves"), top to bottom:
-  - "Where it went" and "Today | 7 days | 30 days" (the one used last is kept);
+  - "The last 4 months" and a button "Whole year" (then "The last 12 months" and "4 months";
+    the one used last is kept). Under it a small calendar for each month, four in a row: its
+    name, then weeks from Monday, a square for each day up to today, 8 to 16 px as the width
+    allows, 2 px apart. (A window under 780 px has no room for the whole year, nor the button.) One color, the theme's accent, in four steps by the square root of
+    the day's use against the biggest day of the twelve months; gray without use, and fainter
+    before the logbook began. Today has a thin ring. Its tooltip: "Mon 2 Nov: 1.2M new
+    tokens. shop-api 60%, website 30%, infra 8% and 1 more." A click on a day with use rings
+    it brightly, and the rest of the page shows that day alone;
+  - "Where it went" and "Today | 7 days | 30 days" (the one used last is kept), or with a day
+    picked "Tue 22 Dec ×" in their place, whose click goes back to them;
   - "Projects | Conversations", then a line each, the most first, with a bar against the
     first and its share of all use ("19%", "<1%"). The first 8 show, then "12 more" with
     their share: a click shows them all. A project is the folder Claude Code was started in,
     by its name ("work/app" where two have the same); a worktree, Claude Code's or Herdr's,
     counts with the project it was made from. A click on one shows only its conversations,
-    with "All projects › shop-api" in place of the title and the switch;
+    with "All projects › shop-api" in place of the title and the switch, and only its days
+    above ("shop-api, the last 4 months"). A day over a month old has only its projects:
+    "Conversations are kept for a month. Older days show projects only.";
   - a conversation has a second line: its project, then when it was last used ("today",
     "Tue 22 Dec") or, in amber, what made it dear: "71% over 200k tokens" (that part of it
     went to messages sent while it was that long; from 25%) or "went cold 4 times" (from 2).
@@ -678,8 +689,9 @@ went, and settings for every item.
   its Mine lane within a second, and one it can't read is named in Settings → Dates.
 - The CO₂ page's agents add up to today's number, and another power grid picked in Settings →
   CO₂ changes the past days with it.
-- The Logbook's conversations add up to its projects, a click on a project shows its
-  conversations, and a closed one's command opens it again in its folder.
+- The Logbook's conversations add up to its projects, a click on a project shows its days and
+  conversations, a click on a day shows that day alone, and a closed conversation's command
+  opens it again in its folder.
 - Connect shows the change, writes a backup, and the person's status line still prints the
   same. Disconnect puts back the original command, byte for byte.
 - A newer release installs within a minute of Herdr starting, the mod reloads by itself,

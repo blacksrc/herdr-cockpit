@@ -1020,6 +1020,10 @@ function formatTokens(n) {
 function formatPercent(p) {
 	return Number.isFinite(p) ? `${Math.round(p)}%` : "–";
 }
+/** A part of something, 0–1, as "19%", or "<1%" for very little. */
+function formatShare(share) {
+	return share > 0 && share < .005 ? "<1%" : formatPercent(share * 100);
+}
 /** 42m, 2h12m, 3d4h. `spaced` puts a space between the parts: 2h 12m. */
 function formatDuration(sec, spaced = false) {
 	if (!Number.isFinite(sec) || sec <= 0) return "0m";
@@ -1825,6 +1829,11 @@ function dayKey(t) {
 	const d = /* @__PURE__ */ new Date(t * 1e3);
 	return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 }
+/** The local midnight a date begins with ("2026-12-24"), unix seconds. */
+function dayStart(key) {
+	const [year = 1970, month = 1, date = 1] = key.split("-").map(Number);
+	return new Date(year, month - 1, date).getTime() / 1e3;
+}
 /** The local midnights of the last `count` days, oldest first, today's last (unix seconds). */
 function lastDays(now, count = 14) {
 	const d = /* @__PURE__ */ new Date(now * 1e3);
@@ -2502,12 +2511,12 @@ function surpriseOf(day) {
 	return (MOVING[day * STRIDE % MOVING.length] ?? BAR).id;
 }
 /** At the speed limit a picture is at 1; past it, it goes a little further. */
-const MOST = 1.25;
+const MOST$1 = 1.25;
 /** 0 to 1.25: the speed against the speed limit, or against the scale while there's no limit. */
 function energyOf(t) {
 	if (t.perMin === null || t.perMin <= 0) return 0;
-	if (t.limitPerMin === null) return clamp(t.fraction, 0, MOST);
-	return t.limitPerMin > 0 ? Math.min(MOST, t.perMin / t.limitPerMin) : MOST;
+	if (t.limitPerMin === null) return clamp(t.fraction, 0, MOST$1);
+	return t.limitPerMin > 0 ? Math.min(MOST$1, t.perMin / t.limitPerMin) : MOST$1;
 }
 const BRISK = .4;
 /** Fast and amber come together. */
@@ -5337,7 +5346,7 @@ function shareOf(tokens, input, name) {
 		shareDetail: null
 	};
 	const share = clamp(tokens / total, 0, 1);
-	const label = share > 0 && share < .005 ? "<1%" : formatPercent(share * 100);
+	const label = formatShare(share);
 	const k = input.speed.tokensPerPct;
 	const pts = k !== null && k > 0 ? tokens / k : null;
 	const points = pts === null ? "" : pts < .5 ? ", under a point of the limit" : `, about ${Math.round(pts)} ${Math.round(pts) === 1 ? "point" : "points"} of the limit`;
@@ -11205,51 +11214,7 @@ var Updater = class {
 };
 const updater = new Updater();
 
-// src/core/logbook-view.ts
-/** How far back "Where it went" looks, in days with today's. */
-const SPANS$1 = {
-	today: 1,
-	week: 7,
-	month: 30
-};
-const SPAN_CHOICES = [
-	{
-		value: "today",
-		label: "Today"
-	},
-	{
-		value: "week",
-		label: "7 days"
-	},
-	{
-		value: "month",
-		label: "30 days"
-	}
-];
-const BY_CHOICES = [{
-	value: "projects",
-	label: "Projects"
-}, {
-	value: "conversations",
-	label: "Conversations"
-}];
-const FIRST_ASK = {
-	span: "month",
-	by: "projects",
-	project: null,
-	all: false
-};
-const HOW_WEIGHED = "Tokens weigh what they cost on Claude's API: a big model's more than a small one's, those of an answer most, and those read again from the cache least. It's an estimate, since Anthropic doesn't say how it counts your limits.";
-/** Lines shown at first; with one more than that, all of them. */
-const MOST_ROWS = 8;
-/** A conversation gets a warning when this much of it was used while it was big, or it went cold this often. */
-const WARN_BIG = .25;
-const WARN_BREAKS = 2;
-/** What's worth a tip: that much of all use. */
-const TIP_LONG = .1;
-const TIP_COLD = .05;
-/** "19%", "<1%". */
-const percent = (share) => share > 0 && share < .005 ? "<1%" : formatPercent(share * 100);
+// src/core/logbook-folders.ts
 const lastPart = (dir) => dir.slice(dir.lastIndexOf("/") + 1);
 const HERDRS = "/.herdr/worktrees/";
 /**
@@ -11320,6 +11285,163 @@ function totalsOf(b, folders, days) {
 	}
 	return totals;
 }
+
+// src/core/logbook-year.ts
+/** Months shown at first, and all of them. */
+const SOME_MONTHS = 4;
+const ALL_MONTHS = 12;
+/** Steps of brightness for a day with some use; 0 has none. */
+const LEVELS = 4;
+/** Projects named in a day's tooltip. */
+const NAMED = 3;
+/** A day's step: by the square root, so one huge day doesn't darken all the others. */
+function levelOf(weight, most) {
+	if (weight <= 0 || most <= 0) return 0;
+	return Math.min(4, Math.max(1, Math.ceil(Math.sqrt(weight / most) * 4)));
+}
+const NOTHING$1 = {
+	weight: 0,
+	tokens: 0,
+	parts: []
+};
+/** A day's use, or only one project's part of it. */
+function usedOn(day, folders, project) {
+	const used = {
+		weight: 0,
+		tokens: 0,
+		parts: []
+	};
+	for (const [id, [weight, tokens]] of Object.entries(day)) {
+		const folder = folders.get(id);
+		if (!folder || project !== null && folder.key !== project.key) continue;
+		used.weight += weight;
+		used.tokens += tokens;
+		const same = used.parts.find((p) => p.folder.key === folder.key);
+		if (same) same.weight += weight;
+		else used.parts.push({
+			folder,
+			weight
+		});
+	}
+	return used;
+}
+/** What a day used: "1.2M new tokens. shop-api 60%, website 30%, infra 8% and 2 more." */
+function told({ weight, tokens, parts }, project) {
+	const inIt = project === null ? "" : ` in ${project.name}`;
+	if (parts.length === 0) return `nothing used${inIt}.`;
+	const all = `${formatTokens(tokens)} new tokens`;
+	if (project !== null) return `${all}${inIt}.`;
+	if (parts.length === 1) return `${all}, all in ${parts[0]?.folder.name ?? "?"}.`;
+	const named = parts.toSorted((a, b) => b.weight - a.weight).slice(0, NAMED).map((p) => `${p.folder.name} ${formatShare(weight > 0 ? p.weight / weight : 0)}`).join(", ");
+	const more = parts.length - NAMED;
+	return `${all}. ${named}${more > 0 ? ` and ${more} more` : ""}.`;
+}
+/**
+* The logbook's last months, for all projects or one of them. Its dates are
+* put together as text: a Date for each day is slow in Herdr.
+*/
+function yearView(b, folders, project, ask, now) {
+	const today = dayKey(now);
+	const d = /* @__PURE__ */ new Date(now * 1e3);
+	const monthAt = (back) => {
+		const start = new Date(d.getFullYear(), d.getMonth() - back, 1);
+		const [year, month] = [start.getFullYear(), start.getMonth()];
+		return {
+			key: `${year}-${pad2(month + 1)}`,
+			name: MONTHS[month] ?? "",
+			lead: (start.getDay() + 6) % 7,
+			count: new Date(year, month + 1, 0).getDate()
+		};
+	};
+	const from = `${monthAt(11).key}-01`;
+	const used = /* @__PURE__ */ new Map();
+	let most = 0;
+	let first = today;
+	for (const [key, day] of Object.entries(b.days)) {
+		if (key < first) first = key;
+		if (key < from || key > today) continue;
+		const its = usedOn(day, folders, project);
+		used.set(key, its);
+		most = Math.max(most, its.weight);
+	}
+	const shown = ask.whole ? 12 : 4;
+	const months = Array.from({ length: shown }, (_, i) => {
+		const { key: month, name, lead, count } = monthAt(shown - 1 - i);
+		const days = [];
+		for (let date = 1; date <= count; date++) {
+			const key = `${month}-${pad2(date)}`;
+			if (key > today) break;
+			const its = used.get(key) ?? NOTHING$1;
+			const known = key >= first;
+			const day = `${WEEKDAYS[(lead + date) % 7] ?? ""} ${date} ${name}`;
+			days.push({
+				key,
+				level: levelOf(its.weight, most),
+				known,
+				today: key === today,
+				picked: key === ask.day,
+				tip: `${day}${key === today ? ", today" : ""}: ${known ? told(its, project) : "before the logbook began."}`
+			});
+		}
+		return {
+			key: month,
+			name,
+			lead,
+			days
+		};
+	});
+	const span = `the last ${shown} months`;
+	return {
+		title: project === null ? `T${span.slice(1)}` : `${project.name}, ${span}`,
+		months
+	};
+}
+
+// src/core/logbook-view.ts
+/** How far back "Where it went" looks, in days with today's. */
+const SPANS$1 = {
+	today: 1,
+	week: 7,
+	month: 30
+};
+const SPAN_CHOICES = [
+	{
+		value: "today",
+		label: "Today"
+	},
+	{
+		value: "week",
+		label: "7 days"
+	},
+	{
+		value: "month",
+		label: "30 days"
+	}
+];
+const BY_CHOICES = [{
+	value: "projects",
+	label: "Projects"
+}, {
+	value: "conversations",
+	label: "Conversations"
+}];
+const FIRST_ASK = {
+	span: "month",
+	by: "projects",
+	project: null,
+	all: false,
+	day: null,
+	whole: false
+};
+const HOW_WEIGHED = "Tokens weigh what they cost on Claude's API: a big model's more than a small one's, those of an answer most, and those read again from the cache least. It's an estimate, since Anthropic doesn't say how it counts your limits.";
+/** Lines shown at first; with one more than that, all of them. */
+const MOST_ROWS = 8;
+/** A conversation gets a warning when this much of it was used while it was big, or it went cold this often. */
+const WARN_BIG = .25;
+const WARN_BREAKS = 2;
+/** What's worth a tip: that much of all use. */
+const TIP_LONG = .1;
+const TIP_COLD = .05;
 /**
 * The biggest lines first, up to MOST_ROWS and one for the rest of `total`.
 * With `hidden` they're called that and a number.
@@ -11332,7 +11454,7 @@ function rowsOf(lines, total, all, hidden) {
 	const rows = shown.map(({ weight, tip, ...line }, i) => {
 		const name = hidden === null ? line.name : `${hidden} ${i + 1}`;
 		const share = {
-			label: percent(weight / total),
+			label: formatShare(weight / total),
 			fraction: weight / top
 		};
 		return {
@@ -11349,7 +11471,7 @@ function rowsOf(lines, total, all, hidden) {
 		name: all ? "Show fewer" : `${used.length - MOST_ROWS} more`,
 		note: null,
 		warn: null,
-		label: all ? "" : percent(rest / total),
+		label: all ? "" : formatShare(rest / total),
 		fraction: 0,
 		tip: all ? "Show only the biggest" : "Show all of them",
 		go: {
@@ -11359,17 +11481,18 @@ function rowsOf(lines, total, all, hidden) {
 	};
 	return [...rows, more];
 }
-function projectLine({ folder, weight, tokens, days }, around) {
+function projectLine({ folder, weight, tokens, days }, around, oneDay, talks) {
 	const { dir, key } = folder;
 	const where = dir === null || around.privacy ? folder.name : dir.startsWith(`${around.home}/`) ? `~${dir.slice(around.home.length)}` : dir;
-	const used = `${formatTokens(tokens)} new tokens on ${days === 1 ? "one day" : `${days} days`}`;
+	const when = oneDay ? "" : ` on ${days === 1 ? "one day" : `${days} days`}`;
+	const used = `${formatTokens(tokens)} new tokens${when}`;
 	return {
 		id: key,
 		name: folder.name,
 		note: null,
 		warn: null,
 		weight,
-		tip: () => key === "0" ? `${used}, in projects too small to list.` : `${where}: ${used}. Click for its conversations.`,
+		tip: () => key === "0" ? `${used}, in projects too small to list.` : `${where}: ${used}. Click for its ${talks ? "conversations" : "days"}.`,
 		go: key === "0" ? null : {
 			kind: "project",
 			project: key
@@ -11391,8 +11514,8 @@ function warningOf(spent) {
 	};
 	if (big < WARN_BIG) return null;
 	return {
-		warn: `${percent(big)} over ${formatTokens(BIG)} tokens`,
-		why: `${percent(big)} of it went to messages sent when it was over ${formatTokens(BIG)} tokens long: each one reads all of that again.`
+		warn: `${formatShare(big)} over ${formatTokens(BIG)} tokens`,
+		why: `${formatShare(big)} of it went to messages sent when it was over ${formatTokens(BIG)} tokens long: each one reads all of that again.`
 	};
 }
 const quoted = (path) => `'${path.replaceAll("'", "'\\''")}'`;
@@ -11431,15 +11554,17 @@ function tipOf(sum, total) {
 	const long = sum.long / total;
 	const cold = sum.cold / total;
 	if (long >= TIP_LONG && long >= cold) return {
-		save: `Save up to ${percent(long)}`,
+		save: `Save up to ${formatShare(long)}`,
 		how: "Long conversations are read again for every message. Start a new one for a new task, or type /compact."
 	};
 	if (cold < TIP_COLD) return null;
 	return {
-		save: `Save up to ${percent(cold)}`,
+		save: `Save up to ${formatShare(cold)}`,
 		how: "After a long break the whole conversation is written to the cache again. Type /compact before one, or start a new conversation after it."
 	};
 }
+/** Said in place of a day's conversations once they're gone. */
+const LONG_AGO = "Conversations are kept for a month. Older days show projects only.";
 const NOTHING = {
 	today: "Nothing used today yet.",
 	week: "Nothing used in the last 7 days.",
@@ -11454,9 +11579,12 @@ function logbookModel(b, ask, around) {
 		state: "nothing",
 		view: null
 	};
+	const { tall = true } = around;
 	const folders = foldersOf(b, around);
 	const picked = [...folders.values()].find((f) => f.key === ask.project) ?? null;
-	const days = lastDays(around.now, SPANS$1[ask.span]).map(dayKey);
+	const day = ask.day === null ? null : formatDate(dayStart(ask.day));
+	const days = ask.day === null ? lastDays(around.now, SPANS$1[ask.span]).map(dayKey) : [ask.day];
+	const talks = ask.day === null || ask.day >= oldestKey(around.now);
 	const totals = totalsOf(b, folders, days);
 	const total = picked ? totals.get(picked.key)?.weight ?? 0 : [...totals.values()].reduce((sum, t) => sum + t.weight, 0);
 	const dirs = new Map(Object.values(b.projects).map((p) => [p.id, p.dir]));
@@ -11472,14 +11600,21 @@ function logbookModel(b, ask, around) {
 		const dir = dirs.get(c.project) ?? null;
 		lines.push(conversationLine(session, c, spent, folder, dir, picked !== null, around));
 	}
-	const rows = picked === null && ask.by === "projects" ? rowsOf([...totals.values()].map((t) => projectLine(t, around)), total, ask.all, null) : rowsOf(lines, total, ask.all, around.privacy ? "Conversation" : null);
+	const rows = picked === null && (ask.by === "projects" || !talks) ? rowsOf([...totals.values()].map((t) => projectLine(t, around, day !== null, talks)), total, ask.all, null) : rowsOf(lines, total, ask.all, around.privacy ? "Conversation" : null);
 	return {
 		state: "ready",
 		view: {
+			year: yearView(b, folders, picked, {
+				...ask,
+				whole: ask.whole && tall
+			}, around.now),
+			wider: tall,
 			project: picked?.name ?? null,
+			day,
+			choice: picked === null && talks,
 			rows,
-			empty: NOTHING[ask.span],
-			tip: ask.span === "today" || total <= 0 ? null : tipOf(sum, total)
+			empty: !talks ? LONG_AGO : day === null ? NOTHING[ask.span] : `Nothing used on ${day}.`,
+			tip: day !== null || ask.span === "today" || total <= 0 ? null : tipOf(sum, total)
 		}
 	};
 }
@@ -11580,6 +11715,7 @@ function parseUi(text) {
 		glideSpan: spanOf(field("glideSpan")),
 		logSpan: SPAN_CHOICES.find((c) => c.value === field("logSpan"))?.value ?? FIRST_ASK.span,
 		logBy: BY_CHOICES.find((c) => c.value === field("logBy"))?.value ?? FIRST_ASK.by,
+		logWhole: field("logWhole") === true,
 		surprises: countOf(field("surprises"))
 	};
 }
@@ -12067,6 +12203,26 @@ function control(el, onClick) {
 		onClick(cx);
 	});
 }
+/** Where a press on `controlAt` was; a click tells only that there was one. */
+let pressedAt = null;
+/** A control made of many small parts: its click tells where in it the press was, 0–1 both ways. */
+function controlAt(id, el, onClick) {
+	const onPress = pressed;
+	return el.id(id).on_mouse_down("left", (e, cx) => {
+		cx.stop_propagation();
+		onPress?.();
+		const { local_position: at, bounds } = e;
+		pressedAt = at && bounds ? {
+			id,
+			x: at.x / bounds.width,
+			y: at.y / bounds.height
+		} : null;
+	}).on_click((_e, cx) => {
+		cx.stop_propagation();
+		if (pressedAt?.id === id) onClick(pressedAt.x, pressedAt.y, cx);
+		pressedAt = null;
+	});
+}
 /** A square icon button, dim until hovered, as in Herdr's own lists. */
 function iconButton(id, name, tip, p, onClick) {
 	return control(h_flex().id(id).flex_none().size(SIZE.iconButton).items_center().justify_center().rounded(RADIUS.md).text_color(p.muted).hover((s) => s.bg(p.hover).text_color(p.foreground)).tooltip(tip).child(svg(`mods/cockpit/icons/${name}.svg`).size(SIZE.icon).flex_none()), onClick);
@@ -12112,13 +12268,13 @@ function bar(id, width, height, fraction, color, p) {
 	return div$1().id(id).relative().flex_none().w(width).h(height).rounded(height / 2).bg(p.input).child(glide$1(div$1().absolute().top(0).left(0).h(height).w(fillWidth(width, height, fraction)).rounded(height / 2).bg(color), "width", p));
 }
 /** Between two days' bars. */
-const DAY_GAP = 4;
+const DAY_GAP$1 = 4;
 /** A bar a day, today's brightest, with its date under it and its numbers on hover. */
 function dayBars(id, days, width, height, p) {
 	const n = Math.max(1, days.length);
-	const barW = Math.max(2, Math.floor((width - DAY_GAP * (n - 1)) / n));
-	const pad = Math.max(0, Math.floor((width - n * barW - (n - 1) * DAY_GAP) / 2));
-	const row = (h) => h_flex().w(width).h(h).pl(pad).gap(DAY_GAP);
+	const barW = Math.max(2, Math.floor((width - DAY_GAP$1 * (n - 1)) / n));
+	const pad = Math.max(0, Math.floor((width - n * barW - (n - 1) * DAY_GAP$1) / 2));
+	const row = (h) => h_flex().w(width).h(h).pl(pad).gap(DAY_GAP$1);
 	return v_flex().gap(SPACE.sm).child(row(height).id(`${id}-chart`).items_end().children(days.map((d, i) => v_flex().id(`${id}-bar-${i}`).flex_none().w(barW).h(height).justify_end().tooltip(d.tip).child(div$1().w(barW).h(d.fraction > 0 ? Math.max(2, Math.round(d.fraction * height)) : 1).rounded_t(2).bg(d.today ? p.accent : d.fraction > 0 ? alpha(p.accent, "73") : p.border))))).child(row(14).text_size(TEXT.micro).text_color(p.dim).children(days.map((d) => div$1().flex_none().w(barW).text_center().when(d.today, (el) => el.text_color(p.foreground).font_medium()).child(d.label))));
 }
 /** A warning light, lit or dark; a lit one with something to do is a button. */
@@ -12623,23 +12779,85 @@ function renderDates(v, width, p, a) {
 	return v_flex().id("dates-body").gap(20).child(chart(v, width, p)).child(list(v, p, a));
 }
 
+// src/ui/year.ts
+/** Months beside each other. */
+const IN_ROW = 4;
+/** Between two days, and at the least between two months, px. */
+const DAY_GAP = 2;
+/** The biggest a day gets, px, in a wide column. */
+const MOST = 16;
+/** One color, more of it for more use, so it reads the same on a dark theme and a light one. */
+function lookOf(width, p, onAsk) {
+	const room = width - 42 - 48;
+	return {
+		size: Math.min(MOST, Math.floor(room / 28)),
+		steps: [mix(p.popover, p.muted, .18), ...[
+			.3,
+			.52,
+			.76,
+			1
+		].map((t) => mix(p.popover, p.accent, t))],
+		unknown: mix(p.popover, p.muted, .08),
+		p,
+		onAsk
+	};
+}
+function day(d, { size, steps, unknown, p }) {
+	const square = div$1().id(`log-day-${d.key}`).size(size).rounded(3).bg((d.known ? steps[d.level] : null) ?? unknown).tooltip(d.tip);
+	const ringed = d.today || d.picked ? square.border_1().border_color(d.picked ? p.foreground : p.muted) : square;
+	return opens(d) ? ringed.cursor_pointer() : ringed;
+}
+/** Whether a click on a day does something: one without use has nothing more to show. */
+const opens = (d) => d.level > 0 || d.picked;
+/** A month: its name, and its days in weeks. The whole takes the clicks, since a handler for each day is slow. */
+function month(m, look) {
+	const { size, p, onAsk } = look;
+	const step = size + DAY_GAP;
+	const wide = 7 * step - DAY_GAP + 1;
+	const high = Math.ceil((m.lead + m.days.length) / 7) * step - DAY_GAP;
+	const days = m.days.map((d) => day(d, look));
+	if (m.lead > 0) days.unshift(div$1().w(m.lead * step - DAY_GAP).h(size));
+	const weeks = h_flex().flex_wrap().w(wide).h(high).gap(DAY_GAP).children(days);
+	return v_flex().flex_none().gap(SPACE.xs).child(div$1().text_size(TEXT.meta).text_color(p.dim).child(m.name)).child(controlAt(`log-month-${m.key}`, weeks, (x, y, cx) => {
+		const at = Math.floor(y * high / step) * 7 + Math.floor(x * wide / step) - m.lead;
+		const d = m.days[at];
+		if (d && opens(d)) onAsk({ day: d.picked ? null : d.key }, cx);
+	}));
+}
+/** The calendars under their title, with a button for all twelve months or only four; `whole` is null without that choice. */
+function renderYear(v, whole, width, p, onAsk) {
+	const look = lookOf(width, p, onAsk);
+	const rows = [];
+	for (let i = 0; i < v.months.length; i += IN_ROW) rows.push(v.months.slice(i, i + IN_ROW));
+	return v_flex().id("log-year").flex_none().gap(SPACE.md).child(h_flex().gap(SPACE.md).items_center().child(sectionTitle(v.title, p).flex_1().min_w(0).truncate()).when(whole !== null, (el) => el.child(button("log-whole", whole ? "4 months" : "Whole year", "quiet", p, (cx) => onAsk({ whole: !whole }, cx))))).children(rows.map((months) => h_flex().items_start().justify_between().children(months.map((m) => month(m, look)))));
+}
+
 // src/ui/logbook.ts
 /** A line's bar takes this much of the page's width; its share ("100%") stands beside it. */
 const BAR_SHARE = .34;
 const LABEL_W = 36;
-/** "Where it went", or the way back from one project; and how far back it looks. */
-function head(v, ask, p, a) {
-	const title = v.project === null ? sectionTitle("Where it went", p).id("log-title").flex_1().min_w(0).tooltip(HOW_WEIGHED) : h_flex().flex_1().min_w(0).gap(SPACE.xs).child(control(sectionTitle("All projects", p).id("log-back").flex_none().text_color(p.accent).hover((s) => s.opacity(.8)), (cx) => a.ask({
-		project: null,
-		all: false
-	}, cx))).child(sectionTitle(`› ${v.project}`, p).min_w(0).truncate());
-	return h_flex().flex_none().gap(SPACE.md).items_center().child(title).child(segmented("log-span", SPAN_CHOICES, ask.span, p, (value, cx) => {
+/** How far back it looks, or the one day picked in the year: a click lets go of that. */
+function spans(v, ask, p, a) {
+	if (v.day === null) return segmented("log-span", SPAN_CHOICES, ask.span, p, (value, cx) => {
 		const span = SPAN_CHOICES.find((c) => c.value === value)?.value;
 		if (span) a.ask({
 			span,
 			all: false
 		}, cx);
-	}));
+	});
+	const back = SPAN_CHOICES.find((c) => c.value === ask.span)?.label ?? "";
+	return control(h_flex().id("log-day").flex_none().h(28).px(SPACE.lg).gap(SPACE.sm).items_center().rounded(RADIUS.md + 1).bg(p.raised).border_1().border_color(p.border).text_size(TEXT.meta + .5).font_medium().hover((s) => s.bg(p.hover)).tooltip(`Back to "${back}"`).child(v.day).child(icon("close", 11, p.muted)), (cx) => a.ask({
+		day: null,
+		all: false
+	}, cx));
+}
+/** "Where it went", or the way back from one project; and when it looks at. */
+function head(v, ask, p, a) {
+	const title = v.project === null ? sectionTitle("Where it went", p).id("log-title").flex_1().min_w(0).tooltip(HOW_WEIGHED) : h_flex().flex_1().min_w(0).gap(SPACE.xs).child(control(sectionTitle("All projects", p).id("log-back").flex_none().text_color(p.accent).hover((s) => s.opacity(.8)), (cx) => a.ask({
+		project: null,
+		all: false
+	}, cx))).child(sectionTitle(`› ${v.project}`, p).min_w(0).truncate());
+	return h_flex().flex_none().gap(SPACE.md).items_center().child(title).child(spans(v, ask, p, a));
 }
 /** A project's line, or a conversation's with its second one. The last one has no bar: it shows the rest. */
 function line(r, width, p, a) {
@@ -12663,7 +12881,8 @@ function advice(tip, p) {
 function renderLogbook(m, ask, width, p, most, a) {
 	if (m.view === null) return div$1().id("log-empty").text_size(TEXT.body).text_color(p.muted).whitespace_normal().child(m.state === "counting" ? "Reading the last month of Claude Code's transcripts, once. That can take a few minutes; where your use went shows here when it's done." : "There's nothing in it yet. Once Claude Code has answered you, it shows here where your use went.");
 	const v = m.view;
-	return v_flex().id("log-body").when(most === null, (el) => el.flex_none()).when(most !== null, (el) => el.flex_initial().min_h(0)).gap(SPACE.md).child(head(v, ask, p, a)).when(v.project === null, (el) => el.child(h_flex().child(segmented("log-by", BY_CHOICES, ask.by, p, (value, cx) => {
+	const give = (el) => most === null ? el.flex_none() : el.flex_initial().min_h(0);
+	const went = give(v_flex()).gap(SPACE.md).child(head(v, ask, p, a)).when(v.choice, (el) => el.child(h_flex().child(segmented("log-by", BY_CHOICES, ask.by, p, (value, cx) => {
 		const by = BY_CHOICES.find((c) => c.value === value)?.value;
 		if (by) a.ask({
 			by,
@@ -12673,6 +12892,10 @@ function renderLogbook(m, ask, width, p, most, a) {
 		save: "",
 		how: ""
 	}, p))));
+	return give(v_flex().id("log-body")).gap(20).child(renderYear(v.year, v.wider ? ask.whole : null, width, p, (change, cx) => a.ask(change.day === void 0 ? change : {
+		...change,
+		all: false
+	}, cx))).child(went);
 }
 
 // src/core/looks.ts
@@ -16304,6 +16527,8 @@ const PANEL_MARGIN = {
 const BARS = SIZE.header + SIZE.menu;
 /** Herdr's own frame around a window, on each side. */
 const FRAME = 1;
+/** How tall a window must be for the Logbook's whole year, and some lines under it. */
+const WHOLE_YEAR_ROOM = 780;
 /** A window this far off its place opens again in it, once a second at most. */
 const REFIT_PX = 4;
 const REFIT_MS = 1e3;
@@ -16366,7 +16591,8 @@ function readUi(cx) {
 		logAsk = {
 			...logAsk,
 			span: ui.logSpan,
-			by: ui.logBy
+			by: ui.logBy,
+			whole: ui.logWhole
 		};
 		cx.notify();
 		await removeOldTabStores();
@@ -16433,11 +16659,16 @@ function closeWindow() {
 function jumpTo(pane) {
 	if (!hub.demo) run("pane.focus", { pane });
 }
-/** The Logbook shows all projects again the next time it opens. */
+/** Whether two asks have the switches ui.json keeps set the same way. */
+function sameSwitches(a, b) {
+	return a.span === b.span && a.by === b.by && a.whole === b.whole;
+}
+/** The Logbook shows all projects and no single day the next time it opens. */
 function leaveLogbook() {
 	logAsk = {
 		...logAsk,
 		project: null,
+		day: null,
 		all: false
 	};
 }
@@ -17136,10 +17367,12 @@ var Cockpit = class extends View {
 		const book = hub.demo ? demoLogbook(now) : hub.logbook;
 		const open = hub.demo ? DEMO_OPEN : hub.openSessions();
 		const { privacy } = cfg.display;
+		const tall = this.atSide || this.room() >= WHOLE_YEAR_ROOM;
 		const key = JSON.stringify([
 			logAsk,
 			dayKey(now),
 			privacy,
+			tall,
 			[...open]
 		]);
 		if (logMemo === null || logMemo.book !== book || logMemo.key !== key) {
@@ -17147,7 +17380,8 @@ var Cockpit = class extends View {
 				now,
 				home: paths().home,
 				privacy,
-				open
+				open,
+				tall
 			};
 			logMemo = {
 				book,
@@ -17156,13 +17390,16 @@ var Cockpit = class extends View {
 			};
 		}
 		const ask = (change, cx) => {
+			const was = logAsk;
 			logAsk = {
 				...logAsk,
 				...change
 			};
-			if (change.span || change.by) saveUi({
-				logSpan: logAsk.span,
-				logBy: logAsk.by
+			const { span, by, whole } = logAsk;
+			if (!sameSwitches(logAsk, was)) saveUi({
+				logSpan: span,
+				logBy: by,
+				logWhole: whole
 			});
 			cx.notify();
 		};

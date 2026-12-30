@@ -80,6 +80,31 @@ export function control(el: NativeElement, onClick: (cx: Context) => void): Nati
     });
 }
 
+/** Where a press on `controlAt` was; a click tells only that there was one. */
+let pressedAt: { id: string; x: number; y: number } | null = null;
+
+/** A control made of many small parts: its click tells where in it the press was, 0–1 both ways. */
+export function controlAt(
+  id: string,
+  el: NativeElement,
+  onClick: (x: number, y: number, cx: Context) => void,
+): NativeElement {
+  const onPress = pressed;
+  return el
+    .id(id)
+    .on_mouse_down("left", (e, cx) => {
+      cx.stop_propagation();
+      onPress?.();
+      const { local_position: at, bounds } = e;
+      pressedAt = at && bounds ? { id, x: at.x / bounds.width, y: at.y / bounds.height } : null;
+    })
+    .on_click((_e, cx) => {
+      cx.stop_propagation();
+      if (pressedAt?.id === id) onClick(pressedAt.x, pressedAt.y, cx);
+      pressedAt = null;
+    });
+}
+
 /** A square icon button, dim until hovered, as in Herdr's own lists. */
 export function iconButton(
   id: string,

@@ -131,6 +131,12 @@ export function dayKey(t: number): string {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 }
 
+/** The local midnight a date begins with ("2026-12-24"), unix seconds. */
+export function dayStart(key: string): number {
+  const [year = 1970, month = 1, date = 1] = key.split("-").map(Number);
+  return new Date(year, month - 1, date).getTime() / 1000;
+}
+
 /** The local midnights of the last `count` days, oldest first, today's last (unix seconds). */
 export function lastDays(now: number, count = HISTORY_DAYS): number[] {
   const d = new Date(now * 1000);

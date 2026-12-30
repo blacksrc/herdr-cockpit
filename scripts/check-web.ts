@@ -1,9 +1,9 @@
 // Opens the built web demo (web/out) in Chrome and clicks through it: every
-// page of the panel, at the side and in a window, every group of settings,
-// every look of the speed bar and every theme. Fails on any error, on anything
-// asked of another site, on a page that's wider than its window, and on a text
-// without a size: Herdr's own size for it doesn't follow its zoom. `CHROME`
-// names the browser, if it isn't one of the usual.
+// page of the panel, at the side and in a window, the Logbook's year, every
+// group of settings, every look of the speed bar and every theme. Fails on any
+// error, on anything asked of another site, on a page that's wider than its
+// window, and on a text without a size: Herdr's own size for it doesn't follow
+// its zoom. `CHROME` names the browser, if it isn't one of the usual.
 // Run by CI, and before the demo goes online: `node scripts/check-web.ts`.
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -194,6 +194,25 @@ async function click(id: string, then: () => string, to = place): Promise<void> 
   await until(`what a click on ${id} shows`, `${alone()} && ${then()}`);
   for (const said of await askList(sizeless())) problems.add(`"${said}" has no text size`);
 }
+/** A press in the middle of a part, for what looks at where it was pressed. */
+async function press(id: string): Promise<void> {
+  const middle = `(({ x, y, width, height }) => [x + width / 2, y + height / 2])(${part(id)}.getBoundingClientRect())`;
+  const [x, y] = (await askList(middle)).map(Number);
+  for (const type of ["mousePressed", "mouseReleased"])
+    await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+}
+/** In the Logbook: all twelve months, a day of them by itself, and a project. */
+async function lookBack(): Promise<void> {
+  await click("menu-logbook", () => titled("Logbook"));
+  const months = `document.querySelectorAll('${place} [data-id^="log-month-"]').length`;
+  await click("log-whole", () => `${months} === 12`);
+  const [day = "a day with use"] = await all("log-day-", '[data-tip*="new tokens"]');
+  await press(day);
+  await until(`the day that was pressed, ${day}`, `!!${part("log-day")}`);
+  await click("log-day", () => `!${part("log-day")}`);
+  const [project = "a project"] = await all("log-row-/");
+  await click(project, () => `!!${part("log-back")}`);
+}
 /** Goes through the menu, and returns its pages. */
 async function turnPages(): Promise<string[]> {
   const pages = await all("menu-");
@@ -224,6 +243,7 @@ async function check(): Promise<string> {
   const before = await askText(strip);
 
   const pages = await turnPages();
+  await lookBack();
   await click("menu-settings", () => titled("Settings"));
   const groups = await all("group-");
   for (const group of groups) {

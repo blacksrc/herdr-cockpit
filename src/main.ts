@@ -105,6 +105,8 @@ const PANEL_MARGIN = { right: 10, bottom: 40, top: 8 } as const;
 const BARS = SIZE.header + SIZE.menu;
 /** Herdr's own frame around a window, on each side. */
 const FRAME = 1;
+/** How tall a window must be for the Logbook's whole year, and some lines under it. */
+const WHOLE_YEAR_ROOM = 780;
 /** A window this far off its place opens again in it, once a second at most. */
 const REFIT_PX = 4;
 const REFIT_MS = 1000;
@@ -179,7 +181,7 @@ function readUi(cx: AsyncContext): void {
   cx.spawn(async (cx) => {
     const ui = await loadUi();
     ({ panelTab: lastPage, glideSpan, surprises } = ui);
-    logAsk = { ...logAsk, span: ui.logSpan, by: ui.logBy };
+    logAsk = { ...logAsk, span: ui.logSpan, by: ui.logBy, whole: ui.logWhole };
     cx.notify();
     await removeOldTabStores();
   });
@@ -259,9 +261,14 @@ function jumpTo(pane: string): void {
   if (!hub.demo) run("pane.focus", { pane });
 }
 
-/** The Logbook shows all projects again the next time it opens. */
+/** Whether two asks have the switches ui.json keeps set the same way. */
+function sameSwitches(a: Ask, b: Ask): boolean {
+  return a.span === b.span && a.by === b.by && a.whole === b.whole;
+}
+
+/** The Logbook shows all projects and no single day the next time it opens. */
 function leaveLogbook(): void {
-  logAsk = { ...logAsk, project: null, all: false };
+  logAsk = { ...logAsk, project: null, day: null, all: false };
 }
 
 /** Does the panel open in the column at the side? Else it's a window. */
@@ -1022,14 +1029,17 @@ export default class Cockpit extends View implements HubView {
     const book = hub.demo ? demoLogbook(now) : hub.logbook;
     const open = hub.demo ? DEMO_OPEN : hub.openSessions();
     const { privacy } = cfg.display;
-    const key = JSON.stringify([logAsk, dayKey(now), privacy, [...open]]);
+    const tall = this.atSide || this.room() >= WHOLE_YEAR_ROOM;
+    const key = JSON.stringify([logAsk, dayKey(now), privacy, tall, [...open]]);
     if (logMemo === null || logMemo.book !== book || logMemo.key !== key) {
-      const around = { now, home: paths().home, privacy, open };
+      const around = { now, home: paths().home, privacy, open, tall };
       logMemo = { book, key, model: logbookModel(book, logAsk, around) };
     }
     const ask = (change: Partial<Ask>, cx: Context) => {
+      const was = logAsk;
       logAsk = { ...logAsk, ...change };
-      if (change.span || change.by) saveUi({ logSpan: logAsk.span, logBy: logAsk.by });
+      const { span, by, whole } = logAsk;
+      if (!sameSwitches(logAsk, was)) saveUi({ logSpan: span, logBy: by, logWhole: whole });
       cx.notify();
     };
     const actions: LogbookActions = {

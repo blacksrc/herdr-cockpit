@@ -66,9 +66,11 @@ General → Cockpit opens.
 - **Dates:** the next days off, flag days and people's days, and your own. See
   [Dates](#dates).
 - **CO₂:** about how much your Claude Code use puts out. See [CO₂](#co).
-- **Logbook:** where your use went, by project and by conversation, and the habit whose
-  change would save you the most. Click a project for its conversations, and a conversation
-  to go to it, or to copy the command that opens it again.
+- **Logbook:** your last four months or the whole year as a calendar, the more a day used
+  the brighter; then where your use went, by project and by conversation, and the habit
+  whose change would save you the most. Click a day to see only that one, a project for its
+  days and conversations, and a conversation to go to it, or to copy the command that opens
+  it again.
 - **Settings:** every item on or off. Hover over one for what it does.
 
 <p>

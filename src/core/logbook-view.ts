@@ -1,12 +1,14 @@
-// The Logbook page: where your use went, by project and by conversation, and
-// the one habit whose change would save the most. All from logbook.json (see
-// logbook.ts), and as shares: Anthropic doesn't say how it counts a limit.
+// The Logbook page: the year (logbook-year.ts), then where your use went, by
+// project and by conversation, and the one habit whose change would save the
+// most. All from logbook.json (see logbook.ts), and as shares: Anthropic
+// doesn't say how it counts a limit.
 
-import { formatDate, formatPercent, formatTokens } from "./format.ts";
-import { dayKey, lastDays } from "./history.ts";
+import { formatDate, formatShare, formatTokens } from "./format.ts";
+import { dayKey, dayStart, lastDays, oldestKey } from "./history.ts";
+import { foldersOf, totalsOf, type Folder, type Total } from "./logbook-folders.ts";
+import { yearView, type YearAsk, type YearView } from "./logbook-year.ts";
 import {
   BIG,
-  folderOf,
   nothingSpent,
   OTHERS,
   spentOn,
@@ -30,17 +32,24 @@ export const BY_CHOICES: ReadonlyArray<{ value: By; label: string }> = [
   { value: "conversations", label: "Conversations" },
 ];
 
-/** What the page is asked for. */
-export interface Ask {
+/** What the page is asked for. A day that was clicked goes before the span. */
+export interface Ask extends YearAsk {
   span: Span;
   by: By;
-  /** A project that was clicked (its `Folder.key`): only its conversations show. */
+  /** A project that was clicked (its `Folder.key`): only its days and conversations show. */
   project: string | null;
   /** Every line, not only the first ones. */
   all: boolean;
 }
 
-export const FIRST_ASK: Ask = { span: "month", by: "projects", project: null, all: false };
+export const FIRST_ASK: Ask = {
+  span: "month",
+  by: "projects",
+  project: null,
+  all: false,
+  day: null,
+  whole: false,
+};
 
 /** What the page needs to know besides the logbook. */
 export interface Around {
@@ -50,6 +59,8 @@ export interface Around {
   privacy: boolean;
   /** The pane of each session open in Herdr. */
   open: ReadonlyMap<string, string>;
+  /** False for a window too low for the whole year with something under it: it shows four months. */
+  tall?: boolean;
 }
 
 /** What a click on a line does. */
@@ -75,8 +86,15 @@ export interface LogbookRow {
 }
 
 export interface LogbookView {
+  year: YearView;
+  /** Whether there's a choice between four months and the whole year. */
+  wider: boolean;
   /** The project it shows by itself; null for all of them. */
   project: string | null;
+  /** The day it shows by itself, "Tue 22 Dec"; null for the span asked for. */
+  day: string | null;
+  /** Whether there's a choice between projects and conversations. */
+  choice: boolean;
   rows: LogbookRow[];
   /** What to say without any. */
   empty: string;
@@ -100,95 +118,6 @@ const WARN_BREAKS = 2;
 /** What's worth a tip: that much of all use. */
 const TIP_LONG = 0.1;
 const TIP_COLD = 0.05;
-
-/** "19%", "<1%". */
-const percent = (share: number): string =>
-  share > 0 && share < 0.005 ? "<1%" : formatPercent(share * 100);
-
-// ---- projects ----------------------------------------------------------------------------
-
-/** One or more of the logbook's projects that belong together, by what they're called. */
-interface Folder {
-  key: string;
-  name: string;
-  /** Null when no transcript named it. */
-  dir: string | null;
-}
-
-const lastPart = (dir: string): string => dir.slice(dir.lastIndexOf("/") + 1);
-const HERDRS = "/.herdr/worktrees/";
-
-/**
- * The folder a project belongs to: a worktree goes with what it was made from.
- * Claude Code keeps its worktrees in there, Herdr in a folder with that name.
- */
-function rootOf(dir: string, dirs: readonly string[]): string {
-  const inside = dir.indexOf("/.claude/worktrees/");
-  if (inside > 0) return dir.slice(0, inside);
-  const at = dir.indexOf(HERDRS);
-  if (at < 0) return dir;
-  const repo = dir.slice(at + HERDRS.length).split("/")[0] ?? "";
-  const made = dirs.find((d) => !d.includes(HERDRS) && lastPart(d) === repo);
-  return made ?? `${dir.slice(0, at)}${HERDRS}${repo}`;
-}
-
-/** Each project id's folder. Two with the same name get their parent's in front. */
-function foldersOf(b: Logbook, { home, privacy }: Around): Map<string, Folder> {
-  const projects = Object.entries(b.projects);
-  const dirs = projects.flatMap(([, p]) => (p.dir === null ? [] : [p.dir]));
-  const roots = projects.map(([folder, p]) => ({
-    id: p.id,
-    dir: p.dir === null ? null : rootOf(p.dir, dirs),
-    // Without its path, what Claude Code made of it: "-home-me-shop".
-    key: p.dir === null ? folder : rootOf(p.dir, dirs),
-  }));
-  const keys = [...new Set(roots.map((r) => r.key))];
-  const inHome = folderOf(`${home}/`);
-  const nameOf = (key: string): string => {
-    if (key === home) return "~";
-    if (key.startsWith(inHome)) return key.slice(inHome.length);
-    const name = lastPart(key) || key;
-    const twin = keys.some((k) => k !== key && lastPart(k) === name);
-    return twin ? key.split("/").slice(-2).join("/") : name;
-  };
-  const folders = new Map<string, Folder>();
-  for (const { id, key, dir } of roots) {
-    const name = privacy ? `Project ${keys.indexOf(key) + 1}` : nameOf(key);
-    folders.set(id, { key, name, dir });
-  }
-  folders.set(OTHERS, { key: OTHERS, name: "Smaller projects", dir: null });
-  return folders;
-}
-
-interface Total {
-  folder: Folder;
-  weight: number;
-  tokens: number;
-  days: number;
-}
-
-/** What each folder used on these days. */
-function totalsOf(
-  b: Logbook,
-  folders: ReadonlyMap<string, Folder>,
-  days: readonly string[],
-): Map<string, Total> {
-  const totals = new Map<string, Total>();
-  for (const day of days) {
-    const seen = new Set<string>();
-    for (const [id, [weight, tokens]] of Object.entries(b.days[day] ?? {})) {
-      const folder = folders.get(id);
-      if (!folder) continue;
-      const total = totals.get(folder.key) ?? { folder, weight: 0, tokens: 0, days: 0 };
-      totals.set(folder.key, total);
-      total.weight += weight;
-      total.tokens += tokens;
-      if (!seen.has(folder.key)) total.days += 1;
-      seen.add(folder.key);
-    }
-  }
-  return totals;
-}
 
 // ---- lines --------------------------------------------------------------------------------
 
@@ -214,7 +143,7 @@ function rowsOf(
   const shown = many && !all ? used.slice(0, MOST_ROWS) : used;
   const rows = shown.map(({ weight, tip, ...line }, i) => {
     const name = hidden === null ? line.name : `${hidden} ${i + 1}`;
-    const share = { label: percent(weight / total), fraction: weight / top };
+    const share = { label: formatShare(weight / total), fraction: weight / top };
     return { ...line, ...share, name, tip: tip(name) };
   });
   if (!many) return rows;
@@ -224,7 +153,7 @@ function rowsOf(
     name: all ? "Show fewer" : `${used.length - MOST_ROWS} more`,
     note: null,
     warn: null,
-    label: all ? "" : percent(rest / total),
+    label: all ? "" : formatShare(rest / total),
     fraction: 0,
     tip: all ? "Show only the biggest" : "Show all of them",
     go: { kind: "all", all: !all },
@@ -232,7 +161,12 @@ function rowsOf(
   return [...rows, more];
 }
 
-function projectLine({ folder, weight, tokens, days }: Total, around: Around): Line {
+function projectLine(
+  { folder, weight, tokens, days }: Total,
+  around: Around,
+  oneDay: boolean,
+  talks: boolean,
+): Line {
   const { dir, key } = folder;
   const where =
     dir === null || around.privacy
@@ -240,7 +174,8 @@ function projectLine({ folder, weight, tokens, days }: Total, around: Around): L
       : dir.startsWith(`${around.home}/`)
         ? `~${dir.slice(around.home.length)}`
         : dir;
-  const used = `${formatTokens(tokens)} new tokens on ${days === 1 ? "one day" : `${days} days`}`;
+  const when = oneDay ? "" : ` on ${days === 1 ? "one day" : `${days} days`}`;
+  const used = `${formatTokens(tokens)} new tokens${when}`;
   return {
     id: key,
     name: folder.name,
@@ -250,7 +185,7 @@ function projectLine({ folder, weight, tokens, days }: Total, around: Around): L
     tip: () =>
       key === OTHERS
         ? `${used}, in projects too small to list.`
-        : `${where}: ${used}. Click for its conversations.`,
+        : `${where}: ${used}. Click for its ${talks ? "conversations" : "days"}.`,
     go: key === OTHERS ? null : { kind: "project", project: key },
   };
 }
@@ -274,8 +209,8 @@ function warningOf(spent: Spent): { warn: string; why: string } | null {
   }
   if (big < WARN_BIG) return null;
   return {
-    warn: `${percent(big)} over ${formatTokens(BIG)} tokens`,
-    why: `${percent(big)} of it went to messages sent when it was over ${formatTokens(BIG)} tokens long: each one reads all of that again.`,
+    warn: `${formatShare(big)} over ${formatTokens(BIG)} tokens`,
+    why: `${formatShare(big)} of it went to messages sent when it was over ${formatTokens(BIG)} tokens long: each one reads all of that again.`,
   };
 }
 
@@ -330,17 +265,19 @@ function tipOf(sum: Spent, total: number): LogbookView["tip"] {
   const cold = sum.cold / total;
   if (long >= TIP_LONG && long >= cold) {
     return {
-      save: `Save up to ${percent(long)}`,
+      save: `Save up to ${formatShare(long)}`,
       how: "Long conversations are read again for every message. Start a new one for a new task, or type /compact.",
     };
   }
   if (cold < TIP_COLD) return null;
   return {
-    save: `Save up to ${percent(cold)}`,
+    save: `Save up to ${formatShare(cold)}`,
     how: "After a long break the whole conversation is written to the cache again. Type /compact before one, or start a new conversation after it.",
   };
 }
 
+/** Said in place of a day's conversations once they're gone. */
+const LONG_AGO = "Conversations are kept for a month. Older days show projects only.";
 const NOTHING: Readonly<Record<Span, string>> = {
   today: "Nothing used today yet.",
   week: "Nothing used in the last 7 days.",
@@ -350,9 +287,13 @@ const NOTHING: Readonly<Record<Span, string>> = {
 export function logbookModel(b: Logbook | null, ask: Ask, around: Around): LogbookModel {
   if (b === null || !b.scanned) return { state: "counting", view: null };
   if (Object.keys(b.days).length === 0) return { state: "nothing", view: null };
+  const { tall = true } = around;
   const folders = foldersOf(b, around);
   const picked = [...folders.values()].find((f) => f.key === ask.project) ?? null;
-  const days = lastDays(around.now, SPANS[ask.span]).map(dayKey);
+  const day = ask.day === null ? null : formatDate(dayStart(ask.day));
+  const days = ask.day === null ? lastDays(around.now, SPANS[ask.span]).map(dayKey) : [ask.day];
+  // An older day's projects are still known, but not its conversations.
+  const talks = ask.day === null || ask.day >= oldestKey(around.now);
   const totals = totalsOf(b, folders, days);
   const total = picked
     ? (totals.get(picked.key)?.weight ?? 0)
@@ -372,10 +313,10 @@ export function logbookModel(b: Logbook | null, ask: Ask, around: Around): Logbo
     const dir = dirs.get(c.project) ?? null;
     lines.push(conversationLine(session, c, spent, folder, dir, picked !== null, around));
   }
-  const byProject = picked === null && ask.by === "projects";
+  const byProject = picked === null && (ask.by === "projects" || !talks);
   const rows = byProject
     ? rowsOf(
-        [...totals.values()].map((t) => projectLine(t, around)),
+        [...totals.values()].map((t) => projectLine(t, around, day !== null, talks)),
         total,
         ask.all,
         null,
@@ -384,10 +325,14 @@ export function logbookModel(b: Logbook | null, ask: Ask, around: Around): Logbo
   return {
     state: "ready",
     view: {
+      year: yearView(b, folders, picked, { ...ask, whole: ask.whole && tall }, around.now),
+      wider: tall,
       project: picked?.name ?? null,
+      day,
+      choice: picked === null && talks,
       rows,
-      empty: NOTHING[ask.span],
-      tip: ask.span === "today" || total <= 0 ? null : tipOf(sum, total),
+      empty: !talks ? LONG_AGO : day === null ? NOTHING[ask.span] : `Nothing used on ${day}.`,
+      tip: day !== null || ask.span === "today" || total <= 0 ? null : tipOf(sum, total),
     },
   };
 }
