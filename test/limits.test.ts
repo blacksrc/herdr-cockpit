@@ -166,32 +166,38 @@ describe("known limits", () => {
   });
 });
 
-describe("afterReply", () => {
-  const WEEK = RESET + 4 * 86_400;
-  /** A session's reading: its time on the API (ms) tells whether it had a reply. */
-  const said = (
-    sessionId: string,
-    at: number,
-    apiMs: number | null,
-    five: [number, number] | null,
-    seven: [number, number] | null = null,
-  ): TapReading => ({ ...reading(at, five, seven), sessionId, apiMs });
-  /** Feeds readings one by one, as Cockpit gets them, and gives the limits shown in the end. */
-  function play(readings: readonly TapReading[], start: AccountLimits = NO_LIMITS): AccountLimits {
-    const bySession = new Map<string, TapReading>();
-    let known = start;
-    for (const r of readings) {
-      const before = bySession.get(r.sessionId);
-      bySession.set(r.sessionId, r);
-      known = latestLimits(bySession.values(), afterReply(known, before, r, bySession.values()));
-    }
-    return known;
-  }
-  const shown = (known: AccountLimits) => [
-    known.fiveHour?.window.usedPct ?? null,
-    known.sevenDay?.window.usedPct ?? null,
-  ];
+const WEEK = RESET + 4 * 86_400;
 
+/** A session's reading: its time on the API (ms) tells whether it had a reply. */
+const said = (
+  sessionId: string,
+  at: number,
+  apiMs: number | null,
+  five: [number, number] | null,
+  seven: [number, number] | null = null,
+): TapReading => ({ ...reading(at, five, seven), sessionId, apiMs });
+/** Feeds readings one by one, as Cockpit gets them, and gives the limits shown in the end. */
+function play(readings: readonly TapReading[], start: AccountLimits = NO_LIMITS): AccountLimits {
+  const bySession = new Map<string, TapReading>();
+  let known = start;
+  for (const r of readings) {
+    const before = bySession.get(r.sessionId);
+    bySession.set(r.sessionId, r);
+    known = latestLimits(bySession.values(), afterReply(known, before, r, bySession.values()));
+  }
+  return known;
+}
+const shown = (known: AccountLimits) => [
+  known.fiveHour?.window.usedPct ?? null,
+  known.sevenDay?.window.usedPct ?? null,
+];
+
+const spent = (at: number, apiMs: number, usedPct: number, limitUsd: number): TapReading => ({
+  ...said("api", at, apiMs, null),
+  spend: { usedPct, resetsAt: WEEK, usedUsd: 40, limitUsd, period: "month" },
+});
+
+describe("afterReply", () => {
   const BEFORE = [
     said("idle", NOW - 900, 50_000, [62, RESET], [70, WEEK]),
     said("busy", NOW - 600, 90_000, [70, RESET], [80, WEEK]),
@@ -268,10 +274,6 @@ describe("afterReply", () => {
   });
 
   it("follows a spend limit that was raised", () => {
-    const spent = (at: number, apiMs: number, usedPct: number, limitUsd: number): TapReading => ({
-      ...said("api", at, apiMs, null),
-      spend: { usedPct, resetsAt: WEEK, usedUsd: 40, limitUsd, period: "month" },
-    });
     const known = play([spent(NOW - 600, 1000, 80, 50), spent(NOW, 9000, 40, 100)]);
     expect(known.spend?.window).toMatchObject({ usedPct: 40, limitUsd: 100 });
     const again = parseKnownLimits(serializeKnownLimits(known));
