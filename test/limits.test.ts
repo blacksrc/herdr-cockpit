@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  afterReply,
   latestLimits,
   limitsAt,
   mergeKnown,
@@ -162,5 +163,124 @@ describe("known limits", () => {
     const m = mergeKnown(a, b);
     expect(m.fiveHour?.window.usedPct).toBe(14);
     expect(m.sevenDay?.window.usedPct).toBe(30);
+  });
+});
+
+describe("afterReply", () => {
+  const WEEK = RESET + 4 * 86_400;
+  /** A session's reading: its time on the API (ms) tells whether it had a reply. */
+  const said = (
+    sessionId: string,
+    at: number,
+    apiMs: number | null,
+    five: [number, number] | null,
+    seven: [number, number] | null = null,
+  ): TapReading => ({ ...reading(at, five, seven), sessionId, apiMs });
+  /** Feeds readings one by one, as Cockpit gets them, and gives the limits shown in the end. */
+  function play(readings: readonly TapReading[], start: AccountLimits = NO_LIMITS): AccountLimits {
+    const bySession = new Map<string, TapReading>();
+    let known = start;
+    for (const r of readings) {
+      const before = bySession.get(r.sessionId);
+      bySession.set(r.sessionId, r);
+      known = latestLimits(bySession.values(), afterReply(known, before, r, bySession.values()));
+    }
+    return known;
+  }
+  const shown = (known: AccountLimits) => [
+    known.fiveHour?.window.usedPct ?? null,
+    known.sevenDay?.window.usedPct ?? null,
+  ];
+
+  const BEFORE = [
+    said("idle", NOW - 900, 50_000, [62, RESET], [70, WEEK]),
+    said("busy", NOW - 600, 90_000, [70, RESET], [80, WEEK]),
+  ];
+  /** The first reply after a bigger plan: 20 seconds long, with the same reset times. */
+  const UPGRADED = said("busy", NOW, 110_000, [14, RESET], [16, WEEK]);
+
+  it("follows a limit that fell, though an idle session still reports the old number", () => {
+    const known = play([
+      ...BEFORE,
+      UPGRADED,
+      said("idle", NOW + 60, 50_000, [62, RESET], [70, WEEK]),
+      said("busy", NOW + 90, 125_000, [15, RESET], [16.2, WEEK]),
+    ]);
+    expect(shown(known)).toEqual([15, 16.2]);
+  });
+
+  it("remembers what's outdated across a restart, and forgets it once it's passed", () => {
+    const saved = parseKnownLimits(serializeKnownLimits(play([...BEFORE, UPGRADED])));
+    const idle = said("idle", NOW + 60, 50_000, [62, RESET], [70, WEEK]);
+    expect(shown(latestLimits([idle, UPGRADED], saved))).toEqual([14, 16]);
+    const later = latestLimits([idle, said("busy", NOW + 9000, 1, [81, RESET], [82, WEEK])], saved);
+    expect(shown(later)).toEqual([81, 82]);
+    expect(later.fiveHour?.outdated).toBeUndefined();
+    const next = latestLimits([idle, said("busy", NOW + 9000, 1, [1, RESET + 18_000])], saved);
+    expect(next.fiveHour?.outdated).toBeUndefined();
+  });
+
+  it("follows a limit that fell while a new session had its first reply", () => {
+    const known = play([
+      ...BEFORE,
+      said("new", NOW - 30, 0, null),
+      said("new", NOW, 12_000, [14, RESET], [16, WEEK]),
+    ]);
+    expect(shown(known)).toEqual([14, 16]);
+  });
+
+  it("isn't fooled by a slow reply with numbers from its start", () => {
+    // Asked for 20 minutes ago, at 40%; others have brought it to 62% since.
+    const known = play([
+      said("slow", NOW - 1300, 10_000, [39, RESET]),
+      said("other", NOW - 60, 80_000, [62, RESET]),
+      said("slow", NOW, 1_210_000, [40, RESET]),
+    ]);
+    expect(shown(known)[0]).toBe(62);
+  });
+
+  it("isn't fooled by numbers without a reply, or by one session open twice", () => {
+    const idle = play([...BEFORE, said("busy", NOW, 90_000, [40, RESET], [50, WEEK])]);
+    expect(shown(idle)).toEqual([70, 80]);
+    const unknown = play([...BEFORE, said("busy", NOW, null, [40, RESET], [50, WEEK])]);
+    expect(shown(unknown)).toEqual([70, 80]);
+    const twice = play([...BEFORE, { ...UPGRADED, terminal: "another" }]);
+    expect(shown(twice)).toEqual([70, 80]);
+    // The first reading of a session: nobody knows how old its numbers are.
+    expect(shown(play([...BEFORE, said("cleared", NOW, 5000, [40, RESET])]))[0]).toBe(70);
+  });
+
+  it("ignores a small step down: replies come out of order", () => {
+    const known = play([...BEFORE, said("busy", NOW, 110_000, [68, RESET], [79, WEEK])]);
+    expect(shown(known)).toEqual([70, 80]);
+  });
+
+  it("follows a session to another account, not one that was always there", () => {
+    const earlier = RESET - 3600;
+    const moved = play([...BEFORE, said("busy", NOW, 110_000, [5, earlier])]);
+    expect(moved.fiveHour?.window).toEqual({ usedPct: 5, resetsAt: earlier });
+    const two = play([
+      said("theirs", NOW - 1200, 10_000, [30, earlier]),
+      ...BEFORE,
+      said("theirs", NOW, 40_000, [31, earlier]),
+    ]);
+    expect(two.fiveHour?.window).toEqual({ usedPct: 70, resetsAt: RESET });
+  });
+
+  it("follows a spend limit that was raised", () => {
+    const spent = (at: number, apiMs: number, usedPct: number, limitUsd: number): TapReading => ({
+      ...said("api", at, apiMs, null),
+      spend: { usedPct, resetsAt: WEEK, usedUsd: 40, limitUsd, period: "month" },
+    });
+    const known = play([spent(NOW - 600, 1000, 80, 50), spent(NOW, 9000, 40, 100)]);
+    expect(known.spend?.window).toMatchObject({ usedPct: 40, limitUsd: 100 });
+    const again = parseKnownLimits(serializeKnownLimits(known));
+    expect(latestLimits([spent(NOW + 9, 9000, 80, 50)], again).spend?.window.usedPct).toBe(40);
+  });
+
+  it("keeps what's outdated when two limits.json are merged", () => {
+    const fell = play([...BEFORE, UPGRADED]);
+    expect(shown(mergeKnown(play(BEFORE), fell))).toEqual([14, 16]);
+    expect(shown(mergeKnown(fell, play(BEFORE)))).toEqual([14, 16]);
   });
 });

@@ -37,6 +37,7 @@ import {
 } from "../core/connect.ts";
 import { pad2 } from "../core/format.ts";
 import {
+  afterReply,
   latestLimits,
   limitsAt,
   mergeKnown,
@@ -651,9 +652,10 @@ class Hub {
       if (text === null) missing = true;
       const reading = text === null ? null : parseTapFile(text);
       if (!reading) continue;
-      const known = this.readings.get(reading.sessionId);
-      if (known && known.at > reading.at) continue;
+      const before = this.readings.get(reading.sessionId);
+      if (before && before.at > reading.at) continue;
       this.readings.set(reading.sessionId, reading);
+      this.known = afterReply(this.known, before, reading, this.readings.values());
       this.daily.noteCost(reading.sessionId, reading.costUsd, reading.at);
       this.lastActivity = Math.max(this.lastActivity, reading.at * 1000);
       changed = true;
@@ -669,11 +671,9 @@ class Hub {
 
   /** Folds the readings into the known limits, saves them if they moved, and notes the 5-hour level. */
   private async updateKnown(): Promise<void> {
-    const next = latestLimits(this.readings.values(), this.known);
-    const moved = JSON.stringify(next) !== JSON.stringify(this.known);
-    this.known = next;
+    this.known = latestLimits(this.readings.values(), this.known);
     const nowSec = Date.now() / 1000;
-    const { fiveHour: five, sevenDay: week } = limitsAt(next, nowSec);
+    const { fiveHour: five, sevenDay: week } = limitsAt(this.known, nowSec);
     let rolled = false;
     if (five && five.window.resetsAt !== null) {
       const { usedPct, resetsAt } = five.window;
@@ -687,7 +687,7 @@ class Hub {
       week !== null &&
       week.window.resetsAt !== null &&
       this.weeks.record(week.window.resetsAt, nowSec, week.window.usedPct) === true;
-    if (moved) await this.saveKnown();
+    await this.saveKnown();
     await this.fives.save(rolled);
     await this.weeks.save(weekRolled);
   }

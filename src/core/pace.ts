@@ -88,13 +88,15 @@ export class LimitHistory {
     this.samples = this.samples.filter((s) => s.t >= cutoff);
   }
 
-  /** Samples from the last `windowSec` that belong to the latest window. */
+  /** Samples from the last `windowSec` that belong to the latest window, since the limit last fell in it. */
   recent(now: number, windowSec: number): LimitSample[] {
     const latest = this.samples[this.samples.length - 1];
     if (!latest) return [];
-    return this.samples.filter(
+    const same = this.samples.filter(
       (s) => s.t >= now - windowSec && Math.abs(s.resetsAt - latest.resetsAt) <= SAME_WINDOW_SEC,
     );
+    const fell = same.findLastIndex((s, i) => s.usedPct < (same[i - 1]?.usedPct ?? 0));
+    return same.slice(Math.max(0, fell));
   }
 
   get size(): number {

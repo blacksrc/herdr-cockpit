@@ -12901,11 +12901,13 @@ var LimitHistory = class {
 		const cutoff = now - this.keepSec;
 		this.samples = this.samples.filter((s) => s.t >= cutoff);
 	}
-	/** Samples from the last `windowSec` that belong to the latest window. */
+	/** Samples from the last `windowSec` that belong to the latest window, since the limit last fell in it. */
 	recent(now, windowSec) {
 		const latest = this.samples[this.samples.length - 1];
 		if (!latest) return [];
-		return this.samples.filter((s) => s.t >= now - windowSec && Math.abs(s.resetsAt - latest.resetsAt) <= 120);
+		const same = this.samples.filter((s) => s.t >= now - windowSec && Math.abs(s.resetsAt - latest.resetsAt) <= 120);
+		const fell = same.findLastIndex((s, i) => s.usedPct < (same[i - 1]?.usedPct ?? 0));
+		return same.slice(Math.max(0, fell));
 	}
 	get size() {
 		return this.samples.length;
@@ -14794,11 +14796,18 @@ const NO_LIMITS = {
 	sevenDay: null,
 	spend: null
 };
-/** The newest window among the candidates, as it was reported. */
-function pickNewest(candidates) {
+/** Whether a level would be taken for a newer one than the window `w`. */
+function beats([usedPct, resetsAt], w) {
+	if (resetsAt === null) return false;
+	if (w.resetsAt === null || resetsAt > w.resetsAt + 120) return true;
+	return resetsAt >= w.resetsAt - 120 && usedPct > w.usedPct;
+}
+/** The newest window among the candidates, as it was reported; `outdated` levels don't count. */
+function pickNewest(candidates, outdated = []) {
 	let best = null;
 	for (const c of candidates) {
 		const w = c.window;
+		if (outdated.some(([pct, resetsAt]) => pct === w.usedPct && resetsAt === w.resetsAt)) continue;
 		if (!best) {
 			best = {
 				window: w,
@@ -14818,7 +14827,13 @@ function pickNewest(candidates) {
 		};
 		else if (w.usedPct === best.window.usedPct) best.firstSeen = Math.min(best.firstSeen, c.at);
 	}
-	return best;
+	if (!best) return null;
+	const { window } = best;
+	const still = outdated.filter((level) => beats(level, window));
+	return still.length > 0 ? {
+		...best,
+		outdated: still
+	} : best;
 }
 /** What a window shows at `now`: once past its reset, nothing is used and the next reset is unknown. */
 function windowAt(seen, now) {
@@ -14866,16 +14881,58 @@ function latestLimits(readings, known = NO_LIMITS) {
 		});
 	}
 	return {
-		fiveHour: pickNewest(five),
-		sevenDay: pickNewest(seven),
-		spend: pickNewest(spend)
+		fiveHour: pickNewest(five, known.fiveHour?.outdated),
+		sevenDay: pickNewest(seven, known.sevenDay?.outdated),
+		spend: pickNewest(spend, known.spend?.outdated)
+	};
+}
+/** Points a limit must fall by to count: replies that come out of order differ a little too. */
+const FALL_PCT = 5;
+/** The window `after` a reply, when it tells that the usage fell; null when it doesn't. */
+function fallen(known, before, after, askedAt, at, others) {
+	if (!known || !after || known.firstSeen > askedAt) return null;
+	const [was, is] = [known.window.resetsAt, after.resetsAt];
+	if (was === null || is === null || is <= at) return null;
+	if (before?.usedPct === after.usedPct && before.resetsAt === is) return null;
+	if (is < was - 120) {
+		const had = before?.resetsAt ?? null;
+		if (had === null || Math.abs(had - was) > 120) return null;
+	} else if (known.window.usedPct - after.usedPct < FALL_PCT) return null;
+	const levels = [known.window, ...others.filter((w) => w !== null)].map((w) => [w.usedPct, w.resetsAt]);
+	return {
+		window: after,
+		firstSeen: at,
+		outdated: [...known.outdated ?? [], ...levels].filter((level) => beats(level, after)).filter((x, i, all) => all.findIndex((y) => y[0] === x[0] && y[1] === x[1]) === i)
+	};
+}
+/**
+* The known limits after a reading of a session, given the one `before` it.
+* When it had a reply in between (its time on the API grew) that says less
+* than what's known, the usage really fell, and what the other `readings`
+* still say is outdated. A slow reply can bring numbers from its start, so it
+* only counts when the known level was there before it was asked for.
+*/
+function afterReply(known, before, after, readings) {
+	if (!before || before.terminal !== after.terminal) return known;
+	if (before.apiMs === null || after.apiMs === null || after.apiMs <= before.apiMs) return known;
+	const askedAt = after.at - (after.apiMs - before.apiMs) / 1e3;
+	const others = [...readings].filter((r) => r.sessionId !== after.sessionId);
+	const five = others.map((r) => r.fiveHour);
+	const seven = others.map((r) => r.sevenDay);
+	const spend = others.map((r) => r.spend);
+	const { at } = after;
+	return {
+		fiveHour: fallen(known.fiveHour, before.fiveHour, after.fiveHour, askedAt, at, five) ?? known.fiveHour,
+		sevenDay: fallen(known.sevenDay, before.sevenDay, after.sevenDay, askedAt, at, seven) ?? known.sevenDay,
+		spend: fallen(known.spend, before.spend, after.spend, askedAt, at, spend) ?? known.spend
 	};
 }
 function newer(x, y) {
-	return pickNewest([x, y].filter((v) => v !== null).map((v) => ({
+	const both = [x, y].filter((v) => v !== null);
+	return pickNewest(both.map((v) => ({
 		window: v.window,
 		at: v.firstSeen
-	})));
+	})), both.flatMap((v) => v.outdated ?? []));
 }
 /** The newer of each window between two sets of known limits. */
 function mergeKnown(a, b) {
@@ -14902,18 +14959,28 @@ function num$4(v) {
 function numOrNull(v) {
 	return v === null ? null : num$4(v) ?? void 0;
 }
+function parseLevels(v) {
+	if (!Array.isArray(v)) return [];
+	return v.flatMap((level) => {
+		if (!Array.isArray(level)) return [];
+		const [usedPct, resetsAt] = [num$4(level[0]), numOrNull(level[1])];
+		return usedPct === null || resetsAt === void 0 ? [] : [[usedPct, resetsAt]];
+	});
+}
 function parseSeen(v) {
 	if (!isObj$8(v) || !isObj$8(v.window)) return null;
 	const usedPct = num$4(v.window.usedPct);
 	const resetsAt = numOrNull(v.window.resetsAt);
 	const firstSeen = num$4(v.firstSeen);
 	if (usedPct === null || resetsAt === void 0 || firstSeen === null) return null;
+	const outdated = parseLevels(v.outdated);
 	return {
 		window: {
 			usedPct,
 			resetsAt
 		},
-		firstSeen
+		firstSeen,
+		...outdated.length > 0 ? { outdated } : {}
 	};
 }
 function parseSpend(v) {
@@ -14922,13 +14989,13 @@ function parseSpend(v) {
 	const w = v.window;
 	const period = typeof w.period === "string" ? w.period : null;
 	return {
+		...seen,
 		window: {
 			...seen.window,
 			usedUsd: num$4(w.usedUsd),
 			limitUsd: num$4(w.limitUsd),
 			period
-		},
-		firstSeen: seen.firstSeen
+		}
 	};
 }
 /** Reads what limits.json saved; anything unreadable is simply not known. */
@@ -18332,9 +18399,10 @@ var Hub = class {
 			if (text === null) missing = true;
 			const reading = text === null ? null : parseTapFile(text);
 			if (!reading) continue;
-			const known = this.readings.get(reading.sessionId);
-			if (known && known.at > reading.at) continue;
+			const before = this.readings.get(reading.sessionId);
+			if (before && before.at > reading.at) continue;
 			this.readings.set(reading.sessionId, reading);
+			this.known = afterReply(this.known, before, reading, this.readings.values());
 			this.daily.noteCost(reading.sessionId, reading.costUsd, reading.at);
 			this.lastActivity = Math.max(this.lastActivity, reading.at * 1e3);
 			changed = true;
@@ -18349,11 +18417,9 @@ var Hub = class {
 	}
 	/** Folds the readings into the known limits, saves them if they moved, and notes the 5-hour level. */
 	async updateKnown() {
-		const next = latestLimits(this.readings.values(), this.known);
-		const moved = JSON.stringify(next) !== JSON.stringify(this.known);
-		this.known = next;
+		this.known = latestLimits(this.readings.values(), this.known);
 		const nowSec = Date.now() / 1e3;
-		const { fiveHour: five, sevenDay: week } = limitsAt(next, nowSec);
+		const { fiveHour: five, sevenDay: week } = limitsAt(this.known, nowSec);
 		let rolled = false;
 		if (five && five.window.resetsAt !== null) {
 			const { usedPct, resetsAt } = five.window;
@@ -18367,7 +18433,7 @@ var Hub = class {
 			if (rolled) this.usual = usualWindow(this.fives.windows, nowSec);
 		}
 		const weekRolled = week !== null && week.window.resetsAt !== null && this.weeks.record(week.window.resetsAt, nowSec, week.window.usedPct) === true;
-		if (moved) await this.saveKnown();
+		await this.saveKnown();
 		await this.fives.save(rolled);
 		await this.weeks.save(weekRolled);
 	}

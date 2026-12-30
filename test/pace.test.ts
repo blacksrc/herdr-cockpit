@@ -75,6 +75,13 @@ describe("LimitHistory", () => {
     expect(h.recent(NOW, 6 * 3600).map((s) => s.usedPct)).toEqual([4]);
   });
 
+  it("only returns samples since the limit last fell", () => {
+    const h = new LimitHistory();
+    const levels = [70, 80, 14, 15, 17];
+    levels.forEach((usedPct, i) => h.add({ t: NOW - 500 + i * 60, usedPct, resetsAt: NOW + 3600 }));
+    expect(h.recent(NOW, 3600).map((s) => s.usedPct)).toEqual([14, 15, 17]);
+  });
+
   it("forgets old samples", () => {
     const h = new LimitHistory(3600);
     h.add({ t: NOW - 7200, usedPct: 1, resetsAt: NOW + 3600 });
