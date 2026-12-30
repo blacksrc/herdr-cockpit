@@ -205,9 +205,9 @@ class Updater {
     this.publish();
   }
 
-  /** The notes of the version just installed, or of the newest one out. */
+  /** The notes of the newer version that's out, or else of the one just installed. */
   notesUrl(): string | null {
-    return this.info.notesUrl ?? this.info.latest?.url ?? null;
+    return this.info.latest?.url ?? this.info.notesUrl;
   }
 
   private set(patch: Partial<UpdateInfo>): void {
@@ -366,11 +366,12 @@ class Updater {
     this.set({
       version,
       latest,
-      status: fresh ? "updated" : failed ? "failed" : latest ? "available" : "current",
+      // What's still to do goes before what was done: this version may be an update itself.
+      status: failed ? "failed" : latest ? "available" : fresh ? "updated" : "current",
       updatedFrom: fresh ? u.from : null,
       notesUrl: fresh ? u.url : null,
-      error: !fresh && failed ? failed.why : null,
-      failedVersion: !fresh && failed ? failed.version : null,
+      error: failed ? failed.why : null,
+      failedVersion: failed ? failed.version : null,
     });
     if (u && fresh && !u.told) {
       notify({
