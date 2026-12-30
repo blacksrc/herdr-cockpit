@@ -750,7 +750,7 @@ function fileNote(info: SettingsInfo, p: Palette, a: SettingsActions): NativeEle
         .text_color(p.muted)
         .whitespace_normal()
         .child(
-          "A few settings are only in config.json: Claude Code's folder, and how Cockpit learns the speed limit. Edits there apply at once.",
+          "A few settings are only in config.json: Claude Code's folder, and how Cockpit learns the speed limit. Edits there apply at once. Reset keeps the old file as config.old.json.",
         ),
     )
     .child(mono(info.configFile, TEXT.meta, p.dim).truncate().tooltip(info.configFile))

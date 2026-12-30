@@ -4,6 +4,7 @@
 // line). Times, percentages and token counts only.
 
 import * as fs from "fs/promises";
+import type { AsyncContext } from "gpui-kit";
 import { readTextFile, writeTextFile } from "herdr";
 import {
   parseWindows,
@@ -14,6 +15,7 @@ import {
 } from "../core/ghost.ts";
 import type { TokenCounts } from "../core/transcript.ts";
 import { paths } from "./env.ts";
+import { readSure } from "./read.ts";
 
 /** Written at most this often while a window fills. */
 const SAVE_EVERY_MS = 5 * 60_000;
@@ -34,8 +36,8 @@ export class WindowFile {
     return `${paths().configDir}/${this.name}`;
   }
 
-  async load(): Promise<void> {
-    const text = await readTextFile(this.file()).catch(() => null);
+  async load(cx: AsyncContext): Promise<void> {
+    const text = await readSure(this.file(), cx);
     this.text = text;
     this.windows = parseWindows(text, this.shape);
   }

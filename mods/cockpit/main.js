@@ -17876,7 +17876,7 @@ var Jobs = class {
 
 // src/host/landings.ts
 /** How often to look again when another window wrote the file first. */
-const TRIES = 3;
+const TRIES$1 = 3;
 var Landings = class {
 	/** What the file held when last read or written. */
 	list = [];
@@ -17891,7 +17891,7 @@ var Landings = class {
 	}
 	/** False when `edit` had nothing to change any more, or it couldn't be saved. */
 	async change(edit) {
-		for (let i = 0; i < TRIES; i++) {
+		for (let i = 0; i < TRIES$1; i++) {
 			const was = await this.read();
 			const now = parseLandings(was);
 			const next = edit(now);
@@ -17911,6 +17911,18 @@ var Landings = class {
 	}
 };
 
+// src/host/read.ts
+const TRIES = 4;
+const WAIT_MS = 300;
+/** A file's text, or null when there's none (or it can't be read). */
+async function readSure(file, cx) {
+	for (let i = 1;; i++) {
+		const text = await readTextFile(file).catch(() => null);
+		if (text !== null || i === TRIES || !await fs.exists(file).catch(() => false)) return text;
+		await cx.sleep(WAIT_MS);
+	}
+}
+
 // src/host/window-file.ts
 /** Written at most this often while a window fills. */
 const SAVE_EVERY_MS = 3e5;
@@ -17929,8 +17941,8 @@ var WindowFile = class {
 	file() {
 		return `${paths().configDir}/${this.name}`;
 	}
-	async load() {
-		const text = await readTextFile(this.file()).catch(() => null);
+	async load(cx) {
+		const text = await readSure(this.file(), cx);
 		this.text = text;
 		this.windows = parseWindows(text, this.shape);
 	}
@@ -17972,6 +17984,8 @@ var WindowFile = class {
 // src/host/hub.ts
 /** Bytes read from one transcript per pass; exec's output limit is 8 MiB. */
 const READ_CAP = 4194304;
+/** Where the settings go that Reset, or a change of a file with mistakes, would lose. */
+const OLD_CONFIG = "config.old.json";
 /** The backfill reads this far past where the first read began, so the line split there isn't lost. */
 const OVERLAP = 65536;
 const MAX_BACKFILLS = 4;
@@ -18033,6 +18047,8 @@ var Hub = class {
 	/** dates.json as last read; undefined before the first read. */
 	ownDatesText = void 0;
 	configLoaded = false;
+	/** config.json had mistakes when it was read: saving a change would lose what they were. */
+	configFlawed = false;
 	readings = /* @__PURE__ */ new Map();
 	/** The newest of each limit window, kept past its reset and across restarts (limits.json). */
 	known = NO_LIMITS;
@@ -18266,8 +18282,8 @@ var Hub = class {
 	watch(view, cx) {
 		const p = paths();
 		cx.spawn(async (cx) => {
-			await this.loadConfig();
-			cx.spawn(() => this.checkConnected());
+			await this.loadConfig(cx);
+			cx.spawn((cx) => this.checkConnected(cx));
 			this.tick(view, cx);
 			await this.loadOwnDates(cx);
 			await this.landings.load();
@@ -18278,7 +18294,7 @@ var Hub = class {
 				} catch {
 					await cx.sleep(3e4);
 				}
-				await this.loadConfig();
+				await this.loadConfig(cx);
 				await this.loadOwnDates(cx);
 				await this.landings.load();
 			}
@@ -18291,9 +18307,9 @@ var Hub = class {
 				p.tapDir
 			]).catch(() => null);
 			await this.loadKnown();
-			await this.fives.load();
+			await this.fives.load(cx);
 			this.usual = usualWindow(this.fives.windows, Date.now() / 1e3);
-			await this.weeks.load();
+			await this.weeks.load(cx);
 			await this.daily.load();
 			await this.loadAllTaps();
 			for (;;) try {
@@ -18325,27 +18341,20 @@ var Hub = class {
 		this.lastStatusCheck = 0;
 		this.lastPoll = 0;
 	}
-	async loadConfig() {
-		const text = await readTextFile(paths().configFile).catch(() => null);
+	async loadConfig(cx) {
+		const text = await readSure(paths().configFile, cx);
 		if (this.configLoaded && text === this.configText) return;
 		this.configLoaded = true;
 		this.configText = text;
 		const { config, warnings } = parseConfigText(text);
 		this.useConfig(config);
 		this.warnings = warnings;
+		this.configFlawed = warnings.length > 0;
 		this.publish();
 	}
-	/**
-	* Reads dates.json again, when it has changed. Right after a reload a read
-	* can come back null once, so a file that seems to be gone is read twice.
-	*/
+	/** Reads dates.json again, when it has changed. */
 	async loadOwnDates(cx) {
-		const file = paths().datesFile;
-		let text = await readTextFile(file).catch(() => null);
-		if (text === null && this.ownDatesText !== null) {
-			await cx.sleep(1e3);
-			text = await readTextFile(file).catch(() => null);
-		}
+		const text = await readSure(paths().datesFile, cx);
 		if (text === this.ownDatesText) return;
 		this.ownDatesText = text;
 		this.ownDates = {
@@ -18497,7 +18506,7 @@ var Hub = class {
 				"-delete"
 			]).catch(() => null);
 		}
-		if (now - this.lastConnectCheck >= CONNECT_CHECK_MS) await this.checkConnected();
+		if (now - this.lastConnectCheck >= CONNECT_CHECK_MS) await this.checkConnected(cx);
 		if (now - this.lastCatalog >= CATALOG_MS) {
 			this.lastCatalog = now;
 			await this.readCatalog();
@@ -18992,15 +19001,32 @@ var Hub = class {
 		await this.saveConfig();
 	}
 	async resetConfig() {
+		if (serializeConfig(this.config) !== serializeConfig(DEFAULT_CONFIG)) await this.keepConfig();
 		this.useConfig(cloneConfig(DEFAULT_CONFIG));
-		this.warnings = [];
 		this.updateSpeed(Date.now());
 		this.publish();
 		await this.saveConfig();
 	}
+	/** Copies config.json, as last read, to config.old.json; false when it couldn't. */
+	async keepConfig() {
+		const file = `${paths().configDir}/${OLD_CONFIG}`;
+		const text = this.configText;
+		if (text === null) return false;
+		try {
+			const old = await readTextFile(file).catch(() => null);
+			if (old !== text) await writeTextFile(file, text, old);
+			return true;
+		} catch {
+			return false;
+		}
+	}
 	async saveConfig() {
 		const p = paths();
 		const text = serializeConfig(this.config);
+		const flawed = this.configFlawed;
+		this.configFlawed = false;
+		this.warnings = [];
+		if (flawed && await this.keepConfig()) this.warnings = [`Written anew with your change. The file with the mistakes is ${OLD_CONFIG}.`];
 		try {
 			await fs.mkdir(p.configDir, { recursive: true });
 			await writeTextFile(p.configFile, text, this.configText);
@@ -19012,9 +19038,9 @@ var Hub = class {
 				this.configText = text;
 			} catch (e) {
 				this.warnings = [`Couldn't save ${p.configFile}: ${errorText(e)}`];
-				this.publish();
 			}
 		}
+		this.publish();
 	}
 	settingsFile() {
 		return `${this.claudeDir()}/settings.json`;
@@ -19030,9 +19056,9 @@ var Hub = class {
 		]).catch(() => null);
 		return r && r.code === 0 && r.stdout.startsWith("/") ? r.stdout : file;
 	}
-	async checkConnected() {
+	async checkConnected(cx) {
 		this.lastConnectCheck = Date.now();
-		const text = await readTextFile(this.settingsFile()).catch(() => null);
+		const text = await readSure(this.settingsFile(), cx);
 		const now = isConnected(text);
 		if (now !== this.connected) {
 			this.connected = now;
@@ -26530,7 +26556,7 @@ function problems(warnings, p) {
 }
 /** General's foot: where the file is, what only it has, and Reset. */
 function fileNote(info, p, a) {
-	return v_flex().id("file-note").gap(SPACE.md).pt(SPACE.md).border_t(1).border_color(p.border).child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child("A few settings are only in config.json: Claude Code's folder, and how Cockpit learns the speed limit. Edits there apply at once.")).child(mono(info.configFile, TEXT.meta, p.dim).truncate().tooltip(info.configFile)).child(h_flex().child(button("reset", "Reset to defaults", "quiet", p, (cx) => a.reset(cx))));
+	return v_flex().id("file-note").gap(SPACE.md).pt(SPACE.md).border_t(1).border_color(p.border).child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child("A few settings are only in config.json: Claude Code's folder, and how Cockpit learns the speed limit. Edits there apply at once. Reset keeps the old file as config.old.json.")).child(mono(info.configFile, TEXT.meta, p.dim).truncate().tooltip(info.configFile)).child(h_flex().child(button("reset", "Reset to defaults", "quiet", p, (cx) => a.reset(cx))));
 }
 /** Settings' first page: its groups, each with a line on what's in it. */
 function groupList(info, p, a) {

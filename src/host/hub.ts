@@ -122,10 +122,13 @@ import { DailyUse } from "./daily.ts";
 import { paths } from "./env.ts";
 import { Jobs } from "./jobs.ts";
 import { Landings } from "./landings.ts";
+import { readSure } from "./read.ts";
 import { WindowFile } from "./window-file.ts";
 
 /** Bytes read from one transcript per pass; exec's output limit is 8 MiB. */
 const READ_CAP = 4 * 1024 * 1024;
+/** Where the settings go that Reset, or a change of a file with mistakes, would lose. */
+const OLD_CONFIG = "config.old.json";
 /**
  * A transcript seen for the first time: its newest READ_CAP bytes are read at
  * once, so the speed is right on the first pass; the rest, back to LOOK_BACK
@@ -214,6 +217,8 @@ class Hub {
   /** dates.json as last read; undefined before the first read. */
   private ownDatesText: string | null | undefined = undefined;
   private configLoaded = false;
+  /** config.json had mistakes when it was read: saving a change would lose what they were. */
+  private configFlawed = false;
   private readonly readings = new Map<string, TapReading>();
   /** The newest of each limit window, kept past its reset and across restarts (limits.json). */
   private known: AccountLimits = NO_LIMITS;
@@ -497,8 +502,8 @@ class Hub {
   private watch(view: HubView, cx: AsyncContext): void {
     const p = paths();
     cx.spawn(async (cx) => {
-      await this.loadConfig();
-      cx.spawn(() => this.checkConnected());
+      await this.loadConfig(cx);
+      cx.spawn((cx) => this.checkConnected(cx));
       // The first tick waited for the settings: here's the rest of it.
       this.tick(view, cx);
       await this.loadOwnDates(cx);
@@ -510,7 +515,7 @@ class Hub {
         } catch {
           await cx.sleep(30_000);
         }
-        await this.loadConfig();
+        await this.loadConfig(cx);
         await this.loadOwnDates(cx);
         await this.landings.load();
       }
@@ -524,9 +529,9 @@ class Hub {
         p.tapDir,
       ]).catch(() => null);
       await this.loadKnown();
-      await this.fives.load();
+      await this.fives.load(cx);
       this.usual = usualWindow(this.fives.windows, Date.now() / 1000);
-      await this.weeks.load();
+      await this.weeks.load(cx);
       await this.daily.load();
       await this.loadAllTaps();
       for (;;) {
@@ -568,28 +573,21 @@ class Hub {
     this.lastPoll = 0;
   }
 
-  private async loadConfig(): Promise<void> {
-    const text = await readTextFile(paths().configFile).catch(() => null);
+  private async loadConfig(cx: AsyncContext): Promise<void> {
+    const text = await readSure(paths().configFile, cx);
     if (this.configLoaded && text === this.configText) return;
     this.configLoaded = true;
     this.configText = text;
     const { config, warnings } = parseConfigText(text);
     this.useConfig(config);
     this.warnings = warnings;
+    this.configFlawed = warnings.length > 0;
     this.publish();
   }
 
-  /**
-   * Reads dates.json again, when it has changed. Right after a reload a read
-   * can come back null once, so a file that seems to be gone is read twice.
-   */
+  /** Reads dates.json again, when it has changed. */
   private async loadOwnDates(cx: AsyncContext): Promise<void> {
-    const file = paths().datesFile;
-    let text = await readTextFile(file).catch(() => null);
-    if (text === null && this.ownDatesText !== null) {
-      await cx.sleep(1000);
-      text = await readTextFile(file).catch(() => null);
-    }
+    const text = await readSure(paths().datesFile, cx);
     if (text === this.ownDatesText) return;
     this.ownDatesText = text;
     this.ownDates = {
@@ -761,7 +759,7 @@ class Hub {
         () => null,
       );
     }
-    if (now - this.lastConnectCheck >= CONNECT_CHECK_MS) await this.checkConnected();
+    if (now - this.lastConnectCheck >= CONNECT_CHECK_MS) await this.checkConnected(cx);
     if (now - this.lastCatalog >= CATALOG_MS) {
       this.lastCatalog = now;
       await this.readCatalog();
@@ -1391,16 +1389,38 @@ class Hub {
   }
 
   async resetConfig(): Promise<void> {
+    // A second click must not put the defaults over what the first one kept.
+    if (serializeConfig(this.config) !== serializeConfig(DEFAULT_CONFIG)) await this.keepConfig();
     this.useConfig(cloneConfig(DEFAULT_CONFIG));
-    this.warnings = [];
     this.updateSpeed(Date.now());
     this.publish();
     await this.saveConfig();
   }
 
+  /** Copies config.json, as last read, to config.old.json; false when it couldn't. */
+  private async keepConfig(): Promise<boolean> {
+    const file = `${paths().configDir}/${OLD_CONFIG}`;
+    const text = this.configText;
+    if (text === null) return false;
+    try {
+      const old = await readTextFile(file).catch(() => null);
+      if (old !== text) await writeTextFile(file, text, old);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   private async saveConfig(): Promise<void> {
     const p = paths();
     const text = serializeConfig(this.config);
+    const flawed = this.configFlawed;
+    this.configFlawed = false;
+    this.warnings = [];
+    if (flawed && (await this.keepConfig()))
+      this.warnings = [
+        `Written anew with your change. The file with the mistakes is ${OLD_CONFIG}.`,
+      ];
     try {
       await fs.mkdir(p.configDir, { recursive: true });
       await writeTextFile(p.configFile, text, this.configText);
@@ -1414,9 +1434,9 @@ class Hub {
         this.configText = text;
       } catch (e) {
         this.warnings = [`Couldn't save ${p.configFile}: ${errorText(e)}`];
-        this.publish();
       }
     }
+    this.publish();
   }
 
   // ---- connecting Claude Code ----------------------------------------------
@@ -1434,9 +1454,9 @@ class Hub {
     return r && r.code === 0 && r.stdout.startsWith("/") ? r.stdout : file;
   }
 
-  private async checkConnected(): Promise<void> {
+  private async checkConnected(cx: AsyncContext): Promise<void> {
     this.lastConnectCheck = Date.now();
-    const text = await readTextFile(this.settingsFile()).catch(() => null);
+    const text = await readSure(this.settingsFile(), cx);
     const now = isConnected(text);
     if (now !== this.connected) {
       this.connected = now;
