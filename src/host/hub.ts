@@ -369,8 +369,10 @@ class Hub {
     }
     if (!this.watching) {
       this.watching = true;
-      this.watch(cx);
+      this.watch(view, cx);
     }
+    // config.json says where Claude Code keeps its files, and what's switched off.
+    if (!this.configLoaded) return;
     const now = Date.now();
     this.trackAgents(now);
     if (this.anyWorking() || (this.speedPerMin ?? 0) > 0) this.lastStir = now;
@@ -491,10 +493,13 @@ class Hub {
 
   // ---- watching files ----------------------------------------------------
 
-  private watch(cx: AsyncContext): void {
+  private watch(view: HubView, cx: AsyncContext): void {
     const p = paths();
     cx.spawn(async (cx) => {
       await this.loadConfig();
+      cx.spawn(() => this.checkConnected());
+      // The first tick waited for the settings: here's the rest of it.
+      this.tick(view, cx);
       await this.loadOwnDates(cx);
       await this.landings.load();
       for (;;) {
@@ -537,9 +542,6 @@ class Hub {
           await this.loadAllTaps();
         }
       }
-    });
-    cx.spawn(async () => {
-      await this.checkConnected();
     });
   }
 

@@ -17601,6 +17601,8 @@ var DailyUse = class {
 	/** A pass is running (cleared by the job that runs it, however it stops). */
 	busy = false;
 	next = 0;
+	/** Asked for while a pass runs: another one follows at once. */
+	again = false;
 	lastPass = 0;
 	lookingAt = 0;
 	/** Against one message counted from two transcripts. */
@@ -17625,6 +17627,11 @@ var DailyUse = class {
 	/** The next pass comes at once: Claude Code's folder is another one now. */
 	soon() {
 		this.next = 0;
+		this.again = this.busy;
+	}
+	/** The next pass starts this long after the last one did, unless it's wanted at once. */
+	wait(ms) {
+		this.next = this.again ? 0 : this.lastPass + ms;
 	}
 	due(nowMs) {
 		if (this.busy) return false;
@@ -17651,6 +17658,7 @@ var DailyUse = class {
 		const startMs = Date.now();
 		const now = startMs / 1e3;
 		this.lastPass = startMs;
+		this.again = false;
 		const daysText = await this.read("days");
 		const bookText = await this.read("logbook");
 		const h = parseHistory(daysText) ?? emptyHistory(now);
@@ -17667,7 +17675,7 @@ var DailyUse = class {
 			`-${minutes}`
 		], { timeout: 3e4 }).catch(() => null);
 		if (listing === null) {
-			this.next = startMs + RETRY_MS;
+			this.wait(RETRY_MS);
 			return;
 		}
 		const from = (c) => Math.max(0, c.listedAt - LIST_SLACK_SEC);
@@ -17710,7 +17718,7 @@ var DailyUse = class {
 			bookIds.saved();
 			this.logbook = b;
 		}
-		this.next = startMs + (whole && daysSaved && bookSaved ? EVERY_MS : SCAN_GAP_MS);
+		this.wait(whole && daysSaved && bookSaved ? EVERY_MS : SCAN_GAP_MS);
 	}
 	/** False when another window wrote the file since it was read as `was`: this pass counts again from what it saved. */
 	async save(name, text, was) {
@@ -18096,8 +18104,9 @@ var Hub = class {
 		}
 		if (!this.watching) {
 			this.watching = true;
-			this.watch(cx);
+			this.watch(view, cx);
 		}
+		if (!this.configLoaded) return;
 		const now = Date.now();
 		this.trackAgents(now);
 		if (this.anyWorking() || (this.speedPerMin ?? 0) > 0) this.lastStir = now;
@@ -18184,10 +18193,12 @@ var Hub = class {
 			waitingSec: status === "blocked" && since !== void 0 ? (now - since) / 1e3 : 0
 		};
 	}
-	watch(cx) {
+	watch(view, cx) {
 		const p = paths();
 		cx.spawn(async (cx) => {
 			await this.loadConfig();
+			cx.spawn(() => this.checkConnected());
+			this.tick(view, cx);
 			await this.loadOwnDates(cx);
 			await this.landings.load();
 			for (;;) {
@@ -18222,9 +18233,6 @@ var Hub = class {
 				await cx.sleep(15e3);
 				await this.loadAllTaps();
 			}
-		});
-		cx.spawn(async () => {
-			await this.checkConnected();
 		});
 	}
 	/**

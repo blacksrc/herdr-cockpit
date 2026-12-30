@@ -94,6 +94,8 @@ export class DailyUse {
   /** A pass is running (cleared by the job that runs it, however it stops). */
   busy = false;
   private next = 0;
+  /** Asked for while a pass runs: another one follows at once. */
+  private again = false;
   private lastPass = 0;
   private lookingAt = 0;
   /** Against one message counted from two transcripts. */
@@ -123,6 +125,12 @@ export class DailyUse {
   /** The next pass comes at once: Claude Code's folder is another one now. */
   soon(): void {
     this.next = 0;
+    this.again = this.busy;
+  }
+
+  /** The next pass starts this long after the last one did, unless it's wanted at once. */
+  private wait(ms: number): void {
+    this.next = this.again ? 0 : this.lastPass + ms;
   }
 
   due(nowMs: number): boolean {
@@ -150,6 +158,7 @@ export class DailyUse {
     const startMs = Date.now();
     const now = startMs / 1000;
     this.lastPass = startMs;
+    this.again = false;
     const daysText = await this.read("days");
     const bookText = await this.read("logbook");
     const h = parseHistory(daysText) ?? emptyHistory(now);
@@ -163,7 +172,7 @@ export class DailyUse {
       { timeout: 30_000 },
     ).catch(() => null);
     if (listing === null) {
-      this.next = startMs + RETRY_MS;
+      this.wait(RETRY_MS);
       return;
     }
     // Found after the first scan, a transcript counts from when the last pass
@@ -212,7 +221,7 @@ export class DailyUse {
       bookIds.saved();
       this.logbook = b;
     }
-    this.next = startMs + (whole && daysSaved && bookSaved ? EVERY_MS : SCAN_GAP_MS);
+    this.wait(whole && daysSaved && bookSaved ? EVERY_MS : SCAN_GAP_MS);
   }
 
   /** False when another window wrote the file since it was read as `was`: this pass counts again from what it saved. */
