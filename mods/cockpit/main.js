@@ -27827,6 +27827,7 @@ var Cockpit = class extends View {
 	homePage(page, cfg, p) {
 		if (page === "co2" || page === "logbook") hub.watchingUse();
 		const m = hub.model();
+		if (m.header.target === null) this.dropdown = null;
 		const moves = m.tape.moves && this.showsScene(cfg) && cfg.animation !== "off";
 		const look = lookNow(cfg);
 		return renderPanel(m, cfg, hub.warnings, p, {

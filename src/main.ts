@@ -1247,6 +1247,8 @@ export default class Cockpit extends View implements HubView {
   private homePage(page: HomePage, cfg: CockpitConfig, p: Palette): NativeElement {
     if (page === "co2" || page === "logbook") hub.watchingUse();
     const m = hub.model();
+    // The agent an open dropdown was for has gone, and the dropdown with it.
+    if (m.header.target === null) this.dropdown = null;
     const moves = m.tape.moves && this.showsScene(cfg) && cfg.animation !== "off";
     const look = lookNow(cfg);
     return renderPanel(
