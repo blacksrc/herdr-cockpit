@@ -20256,6 +20256,14 @@ function platform() {
 	const p = window$1()?.platform;
 	return p === "linux" || p === "macos" ? p : p === void 0 ? "linux" : "other";
 }
+/** What makes it another network: the interface, this computer's address in it, the router. */
+function wayOut(c) {
+	return [
+		c?.device,
+		c?.ipv4,
+		c?.gateway
+	].join(" ");
+}
 var NetHub = class {
 	connection = null;
 	check = null;
@@ -20356,7 +20364,11 @@ var NetHub = class {
 		if (open && !this.gathering && now - this.lastGather >= GATHER_MS) {
 			this.gathering = true;
 			this.lastGather = now;
-			this.jobs.run(view, cx, () => this.gather(), () => {
+			this.jobs.run(view, cx, async () => {
+				const before = this.connection;
+				await this.gather();
+				if (before !== null && wayOut(before) !== wayOut(this.connection)) this.lastCheck = 0;
+			}, () => {
 				this.gathering = false;
 			});
 		}

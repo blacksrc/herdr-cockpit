@@ -85,6 +85,11 @@ function platform(): Platform {
   return p === "linux" || p === "macos" ? p : p === undefined ? "linux" : "other";
 }
 
+/** What makes it another network: the interface, this computer's address in it, the router. */
+function wayOut(c: Connection | null): string {
+  return [c?.device, c?.ipv4, c?.gateway].join(" ");
+}
+
 class NetHub {
   connection: Connection | null = null;
   check: OnlineCheck | null = null;
@@ -202,7 +207,12 @@ class NetHub {
       this.jobs.run(
         view,
         cx,
-        () => this.gather(),
+        async () => {
+          const before = this.connection;
+          await this.gather();
+          // Another network, or none: the last check was about the one before.
+          if (before !== null && wayOut(before) !== wayOut(this.connection)) this.lastCheck = 0;
+        },
         () => {
           this.gathering = false;
         },
