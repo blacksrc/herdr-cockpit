@@ -2,9 +2,9 @@
 
 import { SETTINGS_GROUPS, type SettingsGroup } from "./config.ts";
 
-export const MENU = ["claude", "network", "dates", "co2", "settings"] as const;
+export const MENU = ["claude", "network", "dates", "co2", "logbook", "settings"] as const;
 
-/** Claude's instruments, the network tool, the calendars' dates, the CO₂ estimate, and Settings. */
+/** Claude's instruments, the network tool, the calendars' dates, the CO₂ estimate, where your use went, and Settings. */
 export type MenuPage = (typeof MENU)[number];
 
 /** Every page: "settings" is the list of its groups, "settings/speed" one of them. */
@@ -18,6 +18,7 @@ export const PAGE_NAMES: Readonly<Record<MenuPage, string>> = {
   network: "Network",
   dates: "Dates",
   co2: "CO₂",
+  logbook: "Logbook",
   settings: "Settings",
 };
 

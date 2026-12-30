@@ -1,13 +1,14 @@
 // What the panel remembers between runs, in data/cockpit/ui.json: the page it
-// showed last (Claude, Network, Dates or CO₂), what its chart showed (a limit's
-// glide path, or daily use) and the surprises clicked away. Herdr's localStorage
-// keeps one store per set of a copy's props, and the panel's props change with
-// its height, so it left a file per height and read back a different one after
-// a restart.
+// showed last (never Settings), what its chart showed (a limit's glide path, or
+// daily use), how the Logbook was set, and the surprises clicked away. Herdr's
+// localStorage keeps one store per set of a copy's props, and the panel's props
+// change with its height, so it left a file per height and read back a
+// different one after a restart.
 
 import * as fs from "fs/promises";
 import type { AsyncContext } from "gpui-kit";
 import { readTextFile, writeTextFile } from "herdr";
+import { BY_CHOICES, FIRST_ASK, SPAN_CHOICES, type By, type Span } from "../core/logbook-view.ts";
 import { homePage, type HomePage } from "../core/pages.ts";
 import { Unsaved } from "../core/unsaved.ts";
 import { paths } from "./env.ts";
@@ -19,6 +20,9 @@ export interface UiState {
   /** Named for the tabs the pages once were. */
   panelTab: HomePage;
   glideSpan: RememberedSpan;
+  /** The Logbook: how far back, and by what. */
+  logSpan: Span;
+  logBy: By;
   /** How many days "Surprise me" is ahead: one more for every click that asked for the next one. */
   surprises: number;
 }
@@ -33,7 +37,7 @@ function countOf(v: unknown): number {
   return typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : 0;
 }
 
-/** ui.json's fields that make sense; Claude's page, the 5-hour chart and today's surprise otherwise. */
+/** ui.json's fields that make sense; for the others what a fresh Cockpit shows. */
 export function parseUi(text: string | null): UiState {
   let v: unknown = null;
   try {
@@ -46,6 +50,8 @@ export function parseUi(text: string | null): UiState {
   return {
     panelTab: homePage(field("panelTab")),
     glideSpan: spanOf(field("glideSpan")),
+    logSpan: SPAN_CHOICES.find((c) => c.value === field("logSpan"))?.value ?? FIRST_ASK.span,
+    logBy: BY_CHOICES.find((c) => c.value === field("logBy"))?.value ?? FIRST_ASK.by,
     surprises: countOf(field("surprises")),
   };
 }

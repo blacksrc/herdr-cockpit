@@ -36,7 +36,11 @@ import type { LightAction } from "./core/model.ts";
 import { net } from "./host/net.ts";
 import { updater } from "./host/update.ts";
 import { detachUi, loadUi, removeOldTabStores, saveUi, tickUi } from "./host/ui-state.ts";
-import { demoNetwork, demoOwnDates } from "./core/demo.ts";
+import { DEMO_OPEN, demoNetwork, demoOwnDates } from "./core/demo.ts";
+import { demoLogbook } from "./core/demo-logbook.ts";
+import { dayKey } from "./core/history.ts";
+import type { Logbook } from "./core/logbook.ts";
+import { FIRST_ASK, logbookModel, type Ask, type LogbookModel } from "./core/logbook-view.ts";
 import { verdict } from "./core/net.ts";
 import { PingSeries } from "./core/ping.ts";
 import {
@@ -61,6 +65,7 @@ import {
   type DatesView,
 } from "./core/dates.ts";
 import type { DatesActions } from "./ui/dates.ts";
+import type { LogbookActions } from "./ui/logbook.ts";
 import {
   renderPanel,
   type DropdownKind,
@@ -118,13 +123,14 @@ const SETUP_NOTE_MS = 60_000;
 /** How long "Copied …" shows. */
 const FLASH_MS = 2500;
 /**
- * The page the panel showed last, the limit its glide chart shows, and how many
- * days "Surprise me" is ahead, shared by every copy and kept across restarts
- * (ui.json).
+ * The page the panel showed last, the limit its glide chart shows, how many days
+ * "Surprise me" is ahead, and the Logbook's switches, shared by every copy and
+ * kept across restarts (ui.json).
  */
 let lastPage: HomePage = "claude";
 let glideSpan: GlideSpan = "fiveHour";
 let surprises = 0;
+let logAsk: Ask = FIRST_ASK;
 /** The fuel saver hidden with its ×: the limit and reset it was for. */
 let hiddenSaver: string | null = null;
 let uiRead = false;
@@ -163,13 +169,17 @@ const replaced = new Map<string, number>();
 let datesMemo: { key: string; view: DatesView } | null = null;
 /** The same for the status bar's dot. */
 let dotMemo: { key: string; dot: DatesDot | null } | null = null;
+/** The Logbook's page, worked out again when it was counted or something else is asked. */
+let logMemo: { book: Logbook | null; key: string; model: LogbookModel } | null = null;
 
 /** Reads what the panel showed last, once per start; meanwhile tidies what the old way left. */
 function readUi(cx: AsyncContext): void {
   if (uiRead) return;
   uiRead = true;
   cx.spawn(async (cx) => {
-    ({ panelTab: lastPage, glideSpan, surprises } = await loadUi());
+    const ui = await loadUi();
+    ({ panelTab: lastPage, glideSpan, surprises } = ui);
+    logAsk = { ...logAsk, span: ui.logSpan, by: ui.logBy };
     cx.notify();
     await removeOldTabStores();
   });
@@ -242,6 +252,16 @@ function closeWindow(): void {
   if (panel !== null) closeOverlay(panel.id);
   panel = null;
   closeReplaced();
+}
+
+/** Goes to an agent's pane. The sample's agents have none. */
+function jumpTo(pane: string): void {
+  if (!hub.demo) run("pane.focus", { pane });
+}
+
+/** The Logbook shows all projects again the next time it opens. */
+function leaveLogbook(): void {
+  logAsk = { ...logAsk, project: null, all: false };
 }
 
 /** Does the panel open in the column at the side? Else it's a window. */
@@ -547,6 +567,7 @@ export default class Cockpit extends View implements HubView {
 
   /** Closes the panel, or hides the column it's in. */
   private shut(): void {
+    leaveLogbook();
     const column = sideColumn(modName());
     if (column !== null && !column.hidden) {
       run("layout.hide", { id: column.id });
@@ -584,6 +605,7 @@ export default class Cockpit extends View implements HubView {
     // What Claude's card on it said last is old news.
     if (from === "settings/general") hub.clearMessage();
     this.dropdown = null;
+    leaveLogbook();
     remember(page);
     if (this.inWindow) {
       this.open(page);
@@ -778,9 +800,7 @@ export default class Cockpit extends View implements HubView {
         cx.notify();
       },
       close: this.closes,
-      focusAgent: (pane) => {
-        if (!hub.demo) run("pane.focus", { pane });
-      },
+      focusAgent: jumpTo,
       toggleDropdown: (kind, cx) => {
         this.dropdown = kind;
         cx.notify();
@@ -963,17 +983,20 @@ export default class Cockpit extends View implements HubView {
         this.revealed = !this.revealed;
         cx.notify();
       },
-      copy: (text, cx) => {
-        cx.write_to_clipboard(text);
-        this.flash = { text: `Copied ${text}`, error: false, at: Date.now() };
-        cx.notify();
-        cx.spawn(async (cx) => {
-          await cx.sleep(FLASH_MS + 100);
-          cx.notify();
-        });
-      },
+      copy: (text, cx) => this.copy(text, `Copied ${text}`, cx),
     };
     return { info, actions, checked: checkedWords(check, cfg.display.clock) };
+  }
+
+  /** Copies a text, and says so above the menu for a moment. */
+  private copy(text: string, said: string, cx: Context): void {
+    cx.write_to_clipboard(text);
+    this.flash = { text: said, error: false, at: Date.now() };
+    cx.notify();
+    cx.spawn(async (cx) => {
+      await cx.sleep(FLASH_MS + 100);
+      cx.notify();
+    });
   }
 
   /** The Dates page: the calendars and kinds picked in Settings. */
@@ -987,6 +1010,39 @@ export default class Cockpit extends View implements HubView {
       settings: (cx) => this.go("settings/dates", cx),
     };
     return { view: datesMemo.view, actions };
+  }
+
+  /** The Logbook: the page as it was asked for, of the last count (the sample's in demo mode). */
+  private logbook(cfg: CockpitConfig): {
+    model: LogbookModel;
+    ask: Ask;
+    actions: LogbookActions;
+  } {
+    const now = Date.now() / 1000;
+    const book = hub.demo ? demoLogbook(now) : hub.logbook;
+    const open = hub.demo ? DEMO_OPEN : hub.openSessions();
+    const { privacy } = cfg.display;
+    const key = JSON.stringify([logAsk, dayKey(now), privacy, [...open]]);
+    if (logMemo === null || logMemo.book !== book || logMemo.key !== key) {
+      const around = { now, home: paths().home, privacy, open };
+      logMemo = { book, key, model: logbookModel(book, logAsk, around) };
+    }
+    const ask = (change: Partial<Ask>, cx: Context) => {
+      logAsk = { ...logAsk, ...change };
+      if (change.span || change.by) saveUi({ logSpan: logAsk.span, logBy: logAsk.by });
+      cx.notify();
+    };
+    const actions: LogbookActions = {
+      ask,
+      go: (go, cx) => {
+        if (go.kind === "project") ask({ project: go.project, all: false }, cx);
+        else if (go.kind === "all") ask({ all: go.all }, cx);
+        else if (go.kind === "copy")
+          this.copy(go.command, "Copied the command that opens it again", cx);
+        else jumpTo(go.pane);
+      },
+    };
+    return { model: logMemo.model, ask: logAsk, actions };
   }
 
   private settingsActions(): SettingsActions {
@@ -1165,9 +1221,9 @@ export default class Cockpit extends View implements HubView {
     );
   }
 
-  /** Claude's page, Network, Dates or CO₂. */
+  /** Any page but Settings. */
   private homePage(page: HomePage, cfg: CockpitConfig, p: Palette): NativeElement {
-    if (page === "co2") hub.watchingUse();
+    if (page === "co2" || page === "logbook") hub.watchingUse();
     const m = hub.model();
     const moves = m.tape.moves && this.showsScene(cfg) && cfg.animation !== "off";
     const look = lookNow(cfg);
@@ -1191,6 +1247,7 @@ export default class Cockpit extends View implements HubView {
         hiddenSaver,
         network: page === "network" ? this.network(cfg) : null,
         dates: page === "dates" ? this.dates(cfg) : null,
+        logbook: page === "logbook" ? this.logbook(cfg) : null,
         updateWaiting: updater.waiting,
       },
       this.panelActions(),

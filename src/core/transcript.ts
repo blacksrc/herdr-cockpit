@@ -72,6 +72,8 @@ export interface UsageEvent {
   cacheCreate: number;
   cacheRead: number;
   output: number;
+  /** How many of `cacheCreate` the cache keeps for an hour, not 5 minutes; only COUNT_SCRIPT tells. */
+  cacheHour?: number;
 }
 
 function n(v: unknown): number {

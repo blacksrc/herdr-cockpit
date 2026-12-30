@@ -700,8 +700,8 @@ export const FIELDS: readonly Field[] = [
   bool(
     "display.privacy",
     false,
-    "Hide agent names",
-    "Shows agents as Agent 1, Agent 2… everywhere in Cockpit, and leaves out their spaces, for screen sharing and screenshots.",
+    "Hide names",
+    "Shows agents as Agent 1, Agent 2… everywhere in Cockpit, without their spaces, and the Logbook's projects and conversations the same way: for screen sharing and screenshots.",
   ),
 
   numbers(

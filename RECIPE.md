@@ -4,8 +4,8 @@ Claude Code usage in Herdr. In the status bar: a speed tape of tokens per minute
 arrow at the speed limit, fuel gauges for the 5-hour and 7-day limits, the focused agent's
 context, and warning lights. A click opens the rest in a column next to the terminals:
 charts, every agent's context, prompt cache and share of the limit, a network page with a
-speed test, days off from the calendars you pick, a CO₂ estimate, and settings for every
-item.
+speed test, days off from the calendars you pick, a CO₂ estimate, a logbook of where your use
+went, and settings for every item.
 
 ![Cockpit](preview.png)
 
@@ -194,19 +194,21 @@ item.
     Claude Code's own estimate from its status line: each session's running total, the rise
     since it was last seen added to that day, counted from when Cockpit first saw one (that
     day's tooltip says "since 09:00").
-    The counting behind it always runs (the CO₂ page needs it too). The first time, Cockpit
-    reads every transcript written to in the last 32 days, in the background ("reading past
-    days…" until done), through a shell script that prints only each assistant message's
-    time, id, model and four token counts (Herdr's QuickJS would choke on the JSON); then,
-    every 5 minutes while the window shows (every minute while the CO₂ page is open), only
-    what was written since. In
-    `data/cockpit/days.json` it keeps, for each of the last 31 days, the four token counts,
-    how many of them were Sonnet's and Haiku's, and the cost; one sum of the days before
-    those, and the first day it counted; today's tokens by session id; per transcript how
-    far it was read (under a hash of its path, never the path); and per session its last
+    The counting behind it always runs (the CO₂ page and the Logbook need it too). The first
+    time, Cockpit reads every transcript written to in the last 32 days, in the background
+    ("reading past days…" until done), through a shell script that prints only each assistant
+    message's time, id, model and token counts, the folders it names and the conversation's
+    title (Herdr's QuickJS would choke on the JSON); then, every 5 minutes while the window
+    shows (every minute while the CO₂ page or the Logbook is open), only what was written
+    since. In `data/cockpit/days.json` it keeps, for each of the last 31 days, the four token
+    counts, how many of them were Sonnet's and Haiku's, and the cost; one sum of the days
+    before those, and the first day it counted; today's tokens by session id; per transcript
+    how far it was read (under a hash of its path, never the path); and per session its last
     cost. The file is written only if nobody else wrote it since it was read (so two Herdr
     windows never count anything twice). Each message counts once (by its id); a transcript
-    first seen after that first read counts only from then on (a fork starts with copies);
+    first seen after that first read counts only from then on (a fork starts with copies).
+    The Logbook's counts go into a file of their own the same way, with their own marks of
+    how far each transcript was read: whichever is behind catches up by itself;
   - agents: column heads, then a row per Claude Code agent (40px, 8px corners, the focused
     one highlighted): a status dot, its name with "now doing" under it, and the chosen
     columns: context (bar and percent), prompt cache, speed, 5h share, cost, lines changed,
@@ -225,11 +227,10 @@ item.
     first. Privacy mode leaves out names ("editing a file"). Off: 28px one-line rows;
   - a footer with a divider above: every enabled light as a pill, lit ones tinted;
   - the menu, on every page and always in the same place: "Claude | Network | Dates | CO₂ |
-    Settings", five equal cells 40px high along the bottom edge on the window's chrome
-    color (the column's own at the side). The open page's is in the accent with a 2px line
-    on its top edge; Settings stands
-    behind a divider, with an amber dot while an update waits. The page used last (never
-    Settings) is kept in `data/cockpit/ui.json`.
+    Logbook | Settings", six equal cells 40px high along the bottom edge on the window's
+    chrome color (the column's own at the side). The open page's is in the accent with a 2px
+    line on its top edge; Settings stands behind a divider, with an amber dot while an update
+    waits. The page used last (never Settings) is kept in `data/cockpit/ui.json`.
 - **Network page** (nothing in it is about Claude), top to bottom:
   - the verdict with a colored dot: "Online · 18 ms to the internet", "No internet",
     "Offline · no network", "A sign-in page is in the way", "Online, but DNS isn't
@@ -292,6 +293,24 @@ item.
     figures.";
   - or only a sentence: "Reading the last month of Claude Code's transcripts, once. …" the
     first time, "There's nothing to count yet. …" without any.
+- **Logbook page** (how use is weighed is under "How it behaves"), top to bottom:
+  - "Where it went" and "Today | 7 days | 30 days" (the one used last is kept);
+  - "Projects | Conversations", then a line each, the most first, with a bar against the
+    first and its share of all use ("19%", "<1%"). The first 8 show, then "12 more" with
+    their share: a click shows them all. A project is the folder Claude Code was started in,
+    by its name ("work/app" where two have the same); a worktree, Claude Code's or Herdr's,
+    counts with the project it was made from. A click on one shows only its conversations,
+    with "All projects › shop-api" in place of the title and the switch;
+  - a conversation has a second line: its project, then when it was last used ("today",
+    "Tue 22 Dec") or, in amber, what made it dear: "71% over 200k tokens" (that part of it
+    went to messages sent while it was that long; from 25%) or "went cold 4 times" (from 2).
+    A click goes to its pane, or for a closed one copies `cd '<folder>' && claude --resume
+    <id>` and says so above the menu;
+  - a tip, on the amber ground of the fuel saver, about the habit whose change would save the
+    most: "Save up to 18%" with "Long conversations are read again for every message. …" (from
+    10% of all use) or "After a long break the whole conversation is written to the cache
+    again. …" (from 5%). None for a single day;
+  - or only a sentence while the past month is read, or without any use.
 - **NET light** (Settings → Network, off by default): "net no internet" / "net offline" /
   "net sign in" in the strip after two failed checks in a row; a Herdr toast "Back online"
   when it goes out. With the page closed its check is one HTTPS request a minute; the steps
@@ -314,7 +333,7 @@ item.
     charts, the 5-hour share, what's left or used, the run-dry estimate, amber and red, spare
     fuel;
   - Agents: the agent list, its columns and order, whose context shows, amber and red for it,
-    and hiding agents' names;
+    and Hide names (the Logbook's too);
   - Warning lights: in either place, which lights, and what sets off RUNAWAY, WAIT and
     STATUS, with Resume at reset;
   - Network: NET light, Ping chart and Hide external IP (off by default);
@@ -444,6 +463,18 @@ item.
   full. Grams are kWh times the power grid's (341 US, 210 EU, 458 world, or `co2.grid`),
   water 4.9 litres per kWh, a phone charge 0.019 kWh, an hour of streaming 0.077 kWh and a
   petrol car 162 g a kilometre. Nothing goes online for it.
+- **The Logbook** weighs use by what it costs on Claude's API (`src/core/logbook.ts` has the
+  price list), since tokens aren't alike and Anthropic doesn't say how it counts a limit: a
+  token of the answer 5 times a new one, one written to the cache 1.25 times (2 for an hour),
+  one read again 0.025 to 0.1 times, each at its model's price. Only shares of that show,
+  never money. The long part of a conversation is what each message reads again over 100k
+  tokens. It went cold when a message came after the cache had run out (an hour, or 5 minutes
+  when nothing was kept for longer) and wrote over half of at least 50k tokens again; what
+  that cost is the writing less a read. Subagents count with their session, but aren't long
+  or cold: nobody can help that. `data/cockpit/logbook.json` keeps each day's use by project
+  for good (about 20 kB a year; the 20 biggest projects of a day by themselves), and for 31
+  days each conversation's title and use by day, 400 of them at most. It's made readable only
+  by the person (600), and stays under the 1 MiB Herdr reads.
 - The panel remembers its page, its glide chart's limit and how many days the surprises are
   ahead in `data/cockpit/ui.json` (Herdr's localStorage keeps one store per set of props, and
   the panel's props change with its height). Each save reads the file first and changes only
@@ -492,9 +523,9 @@ item.
   `layout.switch`), `nextCommand`, `props`, `checking`, `window`, `fetch`, `notify`,
   `cx.write_to_clipboard`, and `fs/promises` (`mkdir`, `readdir`, `unlink`).
 - **Commands:** `cockpit.panel`, `cockpit.settings`, `cockpit.connect`, `cockpit.disconnect`,
-  `cockpit.claude`, `cockpit.network`, `cockpit.dates` and `cockpit.co2` (the panel on that
-  page), `cockpit.speedtest`, `cockpit.update` (check now and install a newer version),
-  `cockpit.whatsnew` (the notes).
+  `cockpit.claude`, `cockpit.network`, `cockpit.dates`, `cockpit.co2` and `cockpit.logbook`
+  (the panel on that page), `cockpit.speedtest`, `cockpit.update` (check now and install a
+  newer version), `cockpit.whatsnew` (the notes).
 - **Releases:** release-please (`.github/workflows/release.yml`,
   `release-please-config.json`) bumps `package.json` and `mods/cockpit/mod.json` in a release
   pull request; merged, a second job runs `pnpm verify`, checks the versions match the tag
@@ -595,8 +626,11 @@ item.
   touch Claude Code. By default STATUS watches only the "Claude Code" and "Claude API"
   components and the open incidents that name them.
 - Keep what Cockpit writes private: the tap folder is 700 and its readings 600, and the
-  settings.json backup is created empty under `umask 077` before `writeTextFile` fills it
-  (a rewrite keeps a file's mode; a new file gets the default one).
+  settings.json backup, like the files it counts in, is created empty under `umask 077`
+  before `writeTextFile` fills it (a rewrite keeps a file's mode; a new file gets the default
+  one).
+- Herdr's `readTextFile` reads up to 1 MiB: a file that grows with use needs a limit, or one
+  day it reads as nothing and all of it is counted again.
 - Readings are files any program of the person's could write: only read transcript paths
   they name that are `.jsonl` files inside `<claude>/projects/`.
 - Connect must work without a settings.json (create it, only if it's still missing), and
@@ -625,6 +659,8 @@ item.
   its Mine lane within a second, and one it can't read is named in Settings → Dates.
 - The CO₂ page's agents add up to today's number, and another power grid picked in Settings →
   CO₂ changes the past days with it.
+- The Logbook's conversations add up to its projects, a click on a project shows its
+  conversations, and a closed one's command opens it again in its folder.
 - Connect shows the change, writes a backup, and the person's status line still prints the
   same. Disconnect puts back the original command, byte for byte.
 - A newer release installs within a minute of Herdr starting, the mod reloads by itself,

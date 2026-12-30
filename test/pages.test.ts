@@ -20,6 +20,7 @@ describe("pages", () => {
       "Network",
       "Dates",
       "CO₂",
+      "Logbook",
       "Settings",
     ]);
   });
@@ -59,6 +60,7 @@ describe("pages", () => {
     expect(homePage("network")).toBe("network");
     expect(homePage("dates")).toBe("dates");
     expect(homePage("co2")).toBe("co2");
+    expect(homePage("logbook")).toBe("logbook");
     for (const v of ["settings", ...GROUP_PAGES, "main", null, undefined]) {
       expect(isHomePage(v)).toBe(false);
       expect(homePage(v)).toBe("claude");

@@ -49,7 +49,7 @@ function idOf(key: ModelKey, version: string): string {
 }
 
 /** Newest first. */
-function byVersion(a: string, b: string): number {
+export function byVersion(a: string, b: string): number {
   const [a1 = 0, a2 = 0] = a.split(".").map(Number);
   const [b1 = 0, b2 = 0] = b.split(".").map(Number);
   return b1 - a1 || b2 - a2;

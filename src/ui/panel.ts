@@ -57,8 +57,10 @@ import {
   topBar,
 } from "./parts.ts";
 import type { DatesView } from "../core/dates.ts";
+import type { Ask, LogbookModel } from "../core/logbook-view.ts";
 import { renderCo2 } from "./co2.ts";
 import { renderDates, type DatesActions } from "./dates.ts";
+import { renderLogbook, type LogbookActions } from "./logbook.ts";
 import { renderNetwork, type NetworkActions, type NetworkInfo } from "./network.ts";
 import { scene } from "./scenes.ts";
 import { alpha, levelColor, MONO, type Palette } from "./theme.ts";
@@ -145,6 +147,8 @@ export interface PanelState {
   network: { info: NetworkInfo; actions: NetworkActions; checked: string | null } | null;
   /** The Dates page's view and controls; null on the other pages. */
   dates: { view: DatesView; actions: DatesActions } | null;
+  /** The Logbook page's view, what it was asked for, and its controls; null on the other pages. */
+  logbook: { model: LogbookModel; ask: Ask; actions: LogbookActions } | null;
 }
 
 const EFFORTS = ["auto", "low", "medium", "high", "xhigh", "max"] as const;
@@ -299,9 +303,9 @@ function datesBar(today: string, p: Palette, a: PanelActions): NativeElement {
   );
 }
 
-/** The CO₂ page's top bar: only its name. */
-function co2Bar(p: Palette, a: PanelActions): NativeElement {
-  return topBar("panel-header", pageTitle(PAGE_NAMES.co2), [div().flex_1()], a.close, p);
+/** The CO₂ page's top bar, or the Logbook's: only its name. */
+function plainBar(page: HomePage, p: Palette, a: PanelActions): NativeElement {
+  return topBar("panel-header", pageTitle(PAGE_NAMES[page]), [div().flex_1()], a.close, p);
 }
 
 /** A family of models: its name, for the newest there is, and each of its versions. */
@@ -1405,6 +1409,7 @@ export function renderPanel(
   const net = state.page === "network" ? state.network : null;
   const dates = state.page === "dates" ? state.dates : null;
   const co2 = state.page === "co2";
+  const log = state.page === "logbook" ? state.logbook : null;
   const lights = cfg.panel.lights && claude ? m.lights : [];
   const top = claudeBar(m, p, state, a);
   const target = m.header.target;
@@ -1424,8 +1429,8 @@ export function renderPanel(
         ? networkBar(net.checked, p, a)
         : dates
           ? datesBar(dates.view.today, p, a)
-          : co2
-            ? co2Bar(p, a)
+          : co2 || log
+            ? plainBar(state.page, p, a)
             : top.el,
     )
     .child(
@@ -1446,6 +1451,9 @@ export function renderPanel(
           el.child(dates ? renderDates(dates.view, inner, p, dates.actions) : div()),
         )
         .when(co2, (el) => el.child(renderCo2(m.co2, inner, p, most, (pane) => a.focusAgent(pane))))
+        .when(log !== null, (el) =>
+          el.child(log ? renderLogbook(log.model, log.ask, inner, p, most, log.actions) : div()),
+        )
         .when(claude && state.setup !== null, (el) =>
           el.child(
             setupCard(

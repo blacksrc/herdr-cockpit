@@ -46,6 +46,11 @@
       "words": "co2 carbon footprint emissions climate energy electricity water"
     },
     {
+      "title": "Cockpit: logbook",
+      "command": "cockpit.logbook",
+      "words": "logbook projects conversations history year days where usage went save tokens"
+    },
+    {
       "title": "Cockpit: update",
       "command": "cockpit.update",
       "words": "update upgrade new version release cockpit"

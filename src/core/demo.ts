@@ -128,6 +128,11 @@ const AGENTS: readonly SampleAgent[] = [
   },
 ];
 
+/** The pane each sample session is open in. */
+export const DEMO_OPEN: ReadonlyMap<string, string> = new Map(
+  AGENTS.map((_, i) => [`demo-${i + 1}`, `demo-p${i + 1}`]),
+);
+
 const FIVE_HOURS = 5 * 3600;
 /** What one point of the 5-hour limit costs in the sample. */
 const TOKENS_PER_PCT = 29_000;

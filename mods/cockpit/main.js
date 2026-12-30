@@ -1513,36 +1513,38 @@ function isTranscriptPath(path, claudeDir) {
 	return path.startsWith(projects) && path.endsWith(".jsonl") && !path.split("/").some((part) => part === ".." || part === ".");
 }
 
-// src/core/history.ts
-/** Days the charts show, today's included. */
-const HISTORY_DAYS = 14;
-/** Days kept one by one, today's included: enough for any whole month. */
-const KEEP_DAYS = 31;
-/** Transcripts and sessions not seen for this many days are forgotten. */
-const FORGET_DAYS = 15;
+// src/core/counting.ts
 /** Message ids kept per transcript: one message's lines can straddle two reads. */
 const LAST_IDS = 4;
+/** Transcripts that didn't grow for this many days are forgotten. */
+const FORGET_DAYS = 15;
+/** Transcripts kept track of, those that grew last: Herdr doesn't read a file over 1 MiB. */
+const MOST_MARKS = 3e3;
 const DAY_SEC = 86400;
 /**
-* POSIX sh. Arguments: file, offset, cap. Prints "#SIZE <size> <start>
-* <length>", then one line per assistant message line with usage,
-* "<timestamp> <message id> <input> <cache writes> <cache reads> <output>
-* <model>" ("-" with no model), then "#END <offset>", the offset just past the
-* last whole line read. A file shorter than the offset is read from its start.
+* POSIX sh. Arguments: file, offset, cap, and an optional end offset to stop
+* before (0: the file's end). Prints "#SIZE <size> <start> <length>", then one
+* line per assistant message line with usage, "<timestamp> <message id> <input>
+* <cache writes> <cache reads> <output> <model> <cache writes kept an hour>"
+* ("-" with no model); then a "#DIR <JSON string>" for each folder these lines
+* name, a "#TITLE <the transcript's line>" for the last title of each kind,
+* and "#END <offset>", the offset just past the last whole line read. A file
+* shorter than the offset is read from its start.
 *
 * Only a line whose first "role" is the assistant's counts (a user line can
 * carry a subagent's usage in its tool result). The usage is the line's last
 * "usage" object, read key by key at its own depth (its "iterations" repeat
-* the same keys); the time is the line's last "timestamp" (the top-level one
-* follows the message); the model is the line's first (it comes before what
-* the message says). Checked against Claude Code's transcripts with a JSON
-* parser: the same totals, day by day and model by model.
+* the same keys); the time and the folder are the line's last "timestamp" and
+* "cwd" (the top-level ones follow the message); the model is the line's first
+* (it comes before what the message says). Checked against Claude Code's
+* transcripts with a JSON parser: the same totals, day by day and model by model.
 */
-const HISTORY_SCRIPT = `f=$1; o=$2; cap=$3
+const COUNT_SCRIPT = `f=$1; o=$2; cap=$3; e=\${4:-0}
 s=$(wc -c < "$f") || exit 1
 s=\${s##* }
 [ "$s" -lt "$o" ] && o=0
-n=$((s - o)); [ "$n" -gt "$cap" ] && n=$cap; [ "$n" -lt 0 ] && n=0
+lim=$s; [ "$e" -gt 0 ] && [ "$e" -lt "$lim" ] && lim=$e
+n=$((lim - o)); [ "$n" -gt "$cap" ] && n=$cap; [ "$n" -lt 0 ] && n=0
 printf '#SIZE %s %s %s\\n' "$s" "$o" "$n"
 [ "$n" -le 0 ] && exit 0
 tail -c +$((o + 1)) "$f" | head -c "$n" | LC_ALL=C awk -v o="$o" -v n="$n" '
@@ -1551,27 +1553,28 @@ function lastAt(t,   i, j, rest) {
   while ((j = index(rest, t)) > 0) { i += j; rest = substr(rest, j + 1) }
   return i
 }
-function valueAt(i,   v) { v = substr($0, i, 200); return substr(v, 1, index(v, "\\"") - 1) }
+function valueAt(i, most,   v) { v = substr($0, i, most); return substr(v, 1, index(v, "\\"") - 1) }
 function usage(p,   seg, m, i, c, d, str, esc, k0, key, v) {
   seg = substr($0, p, 4000); m = length(seg)
   d = 0; str = 0; esc = 0; key = ""
-  ui = uc = ur = uo = -1
+  ui = uc = ur = uo = -1; uh = 0
   for (i = 1; i <= m; i++) {
     c = substr(seg, i, 1)
     if (str) {
       if (esc) esc = 0
       else if (c == "\\\\") esc = 1
-      else if (c == "\\"") { str = 0; if (d == 1) key = substr(seg, k0, i - k0) }
+      else if (c == "\\"") { str = 0; if (d == 1 || d == 2) key = substr(seg, k0, i - k0) }
       continue
     }
     if (c == "\\"") { str = 1; k0 = i + 1 }
     else if (c == "{" || c == "[") d++
     else if (c == "}" || c == "]") { d--; if (d == 0) return 1 }
-    else if (c == ":" && d == 1 && key != "") {
+    else if (c == ":" && key != "") {
       v = substr(seg, i + 1, 24); sub(/^ +/, "", v)
       if (match(v, /^[0-9]+/)) {
         v = substr(v, 1, RLENGTH) + 0
-        if (key == "input_tokens") ui = v
+        if (d == 2) { if (key == "ephemeral_1h_input_tokens") uh = v }
+        else if (key == "input_tokens") ui = v
         else if (key == "cache_creation_input_tokens") uc = v
         else if (key == "cache_read_input_tokens") ur = v
         else if (key == "output_tokens") uo = v
@@ -1583,28 +1586,40 @@ function usage(p,   seg, m, i, c, d, str, esc, k0, key, v) {
   return 0
 }
 { len = length($0) + 1; if (pos + len > n) exit; pos += len
+  if (len < 4000) {
+    kind = substr($0, 1, 60)
+    if (index(kind, "\\"type\\":\\"ai-title\\"")) title = $0
+    else if (index(kind, "\\"type\\":\\"custom-title\\"")) named = $0
+  }
   if (!index($0, "\\"usage\\"") || !index($0, "\\"assistant\\"")) next
   r = index($0, "\\"role\\":\\""); if (!r || substr($0, r + 8, 10) != "assistant\\"") next
   u = lastAt("\\"usage\\":{"); if (!u || !usage(u + 8) || (ui < 0 && uo < 0)) next
   t = lastAt("\\"timestamp\\":\\""); if (!t) next
-  ts = valueAt(t + 13)
-  i = index($0, "\\"id\\":\\"msg_"); id = i ? valueAt(i + 6) : ""
-  if (id == "") { i = index($0, "\\"requestId\\":\\""); if (i) id = valueAt(i + 13) }
-  if (id == "") { i = index($0, "\\"uuid\\":\\""); if (i) id = valueAt(i + 8) }
+  ts = valueAt(t + 13, 200)
+  i = index($0, "\\"id\\":\\"msg_"); id = i ? valueAt(i + 6, 200) : ""
+  if (id == "") { i = index($0, "\\"requestId\\":\\""); if (i) id = valueAt(i + 13, 200) }
+  if (id == "") { i = index($0, "\\"uuid\\":\\""); if (i) id = valueAt(i + 8, 200) }
   if (id == "" || ts == "") next
-  i = index($0, "\\"model\\":\\""); m = i ? valueAt(i + 9) : ""; gsub(/[^!-~]/, "_", m)
-  print ts, id, (ui < 0 ? 0 : ui), (uc < 0 ? 0 : uc), (ur < 0 ? 0 : ur), (uo < 0 ? 0 : uo), (m == "" ? "-" : m)
+  i = index($0, "\\"model\\":\\""); m = i ? valueAt(i + 9, 200) : ""; gsub(/[^!-~]/, "_", m)
+  print ts, id, (ui < 0 ? 0 : ui), (uc < 0 ? 0 : uc), (ur < 0 ? 0 : ur), (uo < 0 ? 0 : uo), (m == "" ? "-" : m), uh
+  i = lastAt("\\"cwd\\":\\""); dir = i ? valueAt(i + 7, 2000) : ""
+  if (dir != "" && !(dir in had) && dirs < 20) { had[dir] = 1; list[dirs++] = dir }
 }
-END { print "#END " (o + pos) }'
+END {
+  for (i = 0; i < dirs; i++) print "#DIR \\"" list[i] "\\""
+  if (title != "") print "#TITLE " title
+  if (named != "") print "#TITLE " named
+  print "#END " (o + pos)
+}'
 `;
 function tokensOf(s) {
 	const v = Number(s);
 	return Number.isFinite(v) && v > 0 ? v : 0;
 }
-/** One line of HISTORY_SCRIPT's output. */
-function parseHistoryRecord(line) {
+/** A message's line in COUNT_SCRIPT's output. */
+function eventOf(line) {
 	const f = line.split(" ");
-	if (f.length !== 7) return null;
+	if (f.length !== 8) return null;
 	const [ts = "", id = ""] = f;
 	const model = f[6] ?? "-";
 	const t = Date.parse(ts);
@@ -1617,9 +1632,141 @@ function parseHistoryRecord(line) {
 		input: tokensOf(f[2]),
 		cacheCreate: tokensOf(f[3]),
 		cacheRead: tokensOf(f[4]),
-		output: tokensOf(f[5])
+		output: tokensOf(f[5]),
+		cacheHour: tokensOf(f[7])
 	};
 }
+function parsed$1(json) {
+	try {
+		return JSON.parse(json);
+	} catch {
+		return null;
+	}
+}
+/** The lines COUNT_SCRIPT prints between its first and its last. */
+function parseFound(lines) {
+	const found = {
+		events: [],
+		dirs: [],
+		title: null,
+		named: null
+	};
+	for (const line of lines) if (line.startsWith("#DIR ")) {
+		const dir = parsed$1(line.slice(5));
+		if (typeof dir === "string") found.dirs.push(dir);
+	} else if (line.startsWith("#TITLE ")) {
+		const o = parsed$1(line.slice(7));
+		if (!isObj$8(o)) continue;
+		if (typeof o.aiTitle === "string") found.title = o.aiTitle;
+		if (typeof o.customTitle === "string") found.named = o.customTitle;
+	} else {
+		const e = eventOf(line);
+		if (e !== null) found.events.push(e);
+	}
+	return found;
+}
+/** A key for a longer text (cyrb53: 53 bits in base 36, so 11 letters at most). */
+function keyOf(text) {
+	let h1 = 0xdeadbeef;
+	let h2 = 0x41c6ce57;
+	for (let i = 0; i < text.length; i++) {
+		const c = text.charCodeAt(i);
+		h1 = Math.imul(h1 ^ c, 0x9e3779b1);
+		h2 = Math.imul(h2 ^ c, 0x5f356495);
+	}
+	h1 = Math.imul(h1 ^ h1 >>> 16, 0x85ebca6b) ^ Math.imul(h2 ^ h2 >>> 13, 0xc2b2ae35);
+	h2 = Math.imul(h2 ^ h2 >>> 16, 0x85ebca6b) ^ Math.imul(h1 ^ h1 >>> 13, 0xc2b2ae35);
+	return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+/** How a message's id is kept: a long one by its key, a short one (or a key) as it is. */
+const shortId = (id) => id.length > 11 ? keyOf(id) : id;
+function transcriptAt(path) {
+	const parts = path.split("/");
+	const sub = parts.lastIndexOf("subagents");
+	return {
+		key: keyOf(path),
+		session: sessionOfTranscript(path),
+		folder: parts[sub > 1 ? sub - 2 : parts.length - 2] ?? "",
+		subagent: sub > 1
+	};
+}
+/**
+* Moves a transcript's mark to `next`, and picks the messages of that read
+* that count: not one counted before (its other lines, or `seen`), nor one
+* before the mark's `from`, which is set when the mark is made.
+*/
+function newEvents(marks, key, events, next, now, from, seen) {
+	const mark = marks[key] ?? {
+		at: 0,
+		last: [],
+		from,
+		grew: now
+	};
+	const last = [...mark.last];
+	const fresh = [];
+	for (const e of events) {
+		const id = shortId(e.id);
+		if (last.includes(id) || seen?.has(e.id)) continue;
+		seen?.add(e.id);
+		last.push(id);
+		if (last.length > LAST_IDS) last.shift();
+		if (e.t / 1e3 >= mark.from) fresh.push(e);
+	}
+	marks[key] = {
+		...mark,
+		at: Math.max(mark.at, next),
+		last,
+		grew: next > mark.at ? now : mark.grew
+	};
+	return fresh;
+}
+/** What didn't grow, or wasn't seen, since then is forgotten. */
+const forgottenBefore = (now) => now - FORGET_DAYS * DAY_SEC;
+/** True when there were too many, and not only the old ones went. */
+function pruneMarks(marks, now) {
+	const stale = forgottenBefore(now);
+	for (const [key, m] of Object.entries(marks)) if (m.grew < stale) delete marks[key];
+	const left = Object.entries(marks);
+	const over = left.length - MOST_MARKS;
+	if (over <= 0) return false;
+	const first = left.toSorted(([, a], [, b]) => a.grew - b.grew).slice(0, over);
+	for (const [key] of first) delete marks[key];
+	return true;
+}
+function isObj$8(v) {
+	return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+/** A number of something: zero for anything else. */
+function num$4(v) {
+	return typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 0;
+}
+/** An object's entries that are objects themselves. */
+function entries(v) {
+	return isObj$8(v) ? Object.entries(v).filter((e) => isObj$8(e[1])) : [];
+}
+function marksOf(v) {
+	const marks = {};
+	for (const [key, m] of entries(v)) {
+		const last = Array.isArray(m.last) ? m.last.filter((x) => typeof x === "string").slice(-4).map(shortId) : [];
+		marks[key] = {
+			at: num$4(m.at),
+			last,
+			from: num$4(m.from),
+			grew: num$4(m.grew),
+			...typeof m.t === "number" ? {
+				t: num$4(m.t),
+				context: num$4(m.context)
+			} : {}
+		};
+	}
+	return marks;
+}
+
+// src/core/history.ts
+/** Days the charts show, today's included. */
+const HISTORY_DAYS = 14;
+/** Days kept one by one, today's included: enough for any whole month. */
+const KEEP_DAYS = 31;
 /** Haiku is small and Sonnet medium; the rest count as large, one Cockpit doesn't know too. */
 function sizeOf(model) {
 	const id = model?.toLowerCase() ?? "";
@@ -1640,21 +1787,21 @@ function noUse() {
 		output: 0
 	};
 }
-function plus(to, tokens) {
+function plus$1(to, tokens) {
 	for (const kind of KINDS) to[kind] += tokens[kind];
 }
 /** Adds one message's tokens. */
 function addEvent(to, e) {
-	plus(to, e);
+	plus$1(to, e);
 	const size = sizeOf(e.model);
-	if (size !== "large") plus(to[size] ??= noUse(), e);
+	if (size !== "large") plus$1(to[size] ??= noUse(), e);
 }
 /** Adds all of one to another. */
 function addUse(to, more) {
-	plus(to, more);
+	plus$1(to, more);
 	for (const size of SMALLER) {
 		const part = more[size];
-		if (part) plus(to[size] ??= noUse(), part);
+		if (part) plus$1(to[size] ??= noUse(), part);
 	}
 }
 function emptyHistory(now) {
@@ -1685,30 +1832,9 @@ function lastDays(now, count = 14) {
 	for (let back = count - 1; back >= 0; back--) out.push(new Date(d.getFullYear(), d.getMonth(), d.getDate() - back).getTime() / 1e3);
 	return out;
 }
+/** The first of the days kept one by one. */
 function oldestKey(now) {
 	return dayKey(lastDays(now, 31)[0] ?? now);
-}
-/**
-* A short key for a transcript's path, so days.json names no folders
-* (cyrb53: 53 bits, base 36).
-*/
-function pathKey(path) {
-	let h1 = 0xdeadbeef;
-	let h2 = 0x41c6ce57;
-	for (let i = 0; i < path.length; i++) {
-		const c = path.charCodeAt(i);
-		h1 = Math.imul(h1 ^ c, 0x9e3779b1);
-		h2 = Math.imul(h2 ^ c, 0x5f356495);
-	}
-	h1 = Math.imul(h1 ^ h1 >>> 16, 0x85ebca6b) ^ Math.imul(h2 ^ h2 >>> 13, 0xc2b2ae35);
-	h2 = Math.imul(h2 ^ h2 >>> 16, 0x85ebca6b) ^ Math.imul(h1 ^ h1 >>> 13, 0xc2b2ae35);
-	return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
-}
-function transcriptAt(path) {
-	return {
-		key: pathKey(path),
-		session: sessionOfTranscript(path)
-	};
 }
 function zero() {
 	return {
@@ -1717,41 +1843,19 @@ function zero() {
 	};
 }
 /**
-* Counts what a read of a transcript found and moves its mark to `next`.
-* A message counted before (its other lines, or `seen`), one older than the
-* days kept, and one before the mark's `from` are left out. `from` is set
-* when the mark is made.
+* Counts what a read of a transcript found and moves its mark to `next` (see
+* `newEvents` for the messages left out). One older than the days kept is, too.
 */
 function countEvents(h, { key, session }, events, next, now, from, seen) {
-	const mark = h.files[key] ?? {
-		at: 0,
-		last: [],
-		from,
-		grew: now
-	};
 	const oldest = oldestKey(now);
 	const sessions = todaysSessions(h, now);
-	const last = [...mark.last];
-	for (const e of events) {
-		if (last.includes(e.id) || seen?.has(e.id)) continue;
-		seen?.add(e.id);
-		last.push(e.id);
-		if (last.length > LAST_IDS) last.shift();
-		const t = e.t / 1e3;
-		if (t < mark.from) continue;
-		const day = dayKey(t);
+	for (const e of newEvents(h.files, key, events, next, now, from, seen)) {
+		const day = dayKey(e.t / 1e3);
 		if (day < oldest) continue;
 		addEvent(h.days[day] ??= zero(), e);
 		noteFirst(h, day);
 		if (session !== null && day === sessions.day) addEvent(sessions.use[session] ??= noUse(), e);
 	}
-	const grew = next > mark.at;
-	h.files[key] = {
-		at: Math.max(mark.at, next),
-		last,
-		from: mark.from,
-		grew: grew ? now : mark.grew
-	};
 }
 function noteFirst(h, day) {
 	if (h.first === null || day < h.first) h.first = day;
@@ -1807,14 +1911,14 @@ function addCost(h, sessionId, usd, at) {
 /** Adds up the days older than the ones kept, and drops transcripts and sessions not seen for two weeks. */
 function pruneHistory(h, now) {
 	const oldest = oldestKey(now);
-	const stale = now - FORGET_DAYS * DAY_SEC;
 	for (const [key, day] of Object.entries(h.days)) {
 		if (key >= oldest) continue;
 		addUse(h.older, day);
 		delete h.days[key];
 	}
 	todaysSessions(h, now);
-	for (const [key, m] of Object.entries(h.files)) if (m.grew < stale) delete h.files[key];
+	if (pruneMarks(h.files, now) && !h.scanned) endPass(h, now);
+	const stale = forgottenBefore(now);
 	for (const [sid, c] of Object.entries(h.costs)) if (c.at < stale) delete h.costs[sid];
 }
 /** The chart's days, oldest first: a day with nothing used is all zeros. */
@@ -1833,15 +1937,6 @@ function serializeHistory(h) {
 		...h
 	})}\n`;
 }
-function isObj$8(v) {
-	return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-function num$4(v) {
-	return typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 0;
-}
-function entries(v) {
-	return isObj$8(v) ? Object.entries(v).filter((e) => isObj$8(e[1])) : [];
-}
 function countsOf(v) {
 	return {
 		input: num$4(v.input),
@@ -1859,6 +1954,7 @@ function useOf(v) {
 	}
 	return use;
 }
+/** "2026-12-24". */
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
 function dayEntries(v) {
 	return entries(v).filter(([key]) => DAY_KEY.test(key));
@@ -1903,15 +1999,7 @@ function parseHistory(text) {
 		day: o.sessions.day,
 		use: Object.fromEntries(entries(o.sessions.use).map(([sid, v]) => [sid, useOf(v)]))
 	};
-	for (const [key, v] of entries(o.files)) {
-		const last = Array.isArray(v.last) ? v.last.filter((x) => typeof x === "string").slice(-4) : [];
-		h.files[key] = {
-			at: num$4(v.at),
-			last,
-			from: num$4(v.from),
-			grew: num$4(v.grew)
-		};
-	}
+	h.files = marksOf(o.files);
 	h.listedAt = num$4(o.listedAt);
 	h.scanned = o.scanned === true;
 	return h;
@@ -2624,7 +2712,7 @@ const text$1 = (levels, blocks) => levels.map((l) => blocks.charAt(l)).join("");
 const TAU$2 = Math.PI * 2;
 const gcd = (a, b) => b === 0 ? a : gcd(b, a % b);
 /** A ring of levels that rolls to the left, `by` columns every `every` frames, seen `columns` wide. */
-function roll$1(ring, by, every, columns) {
+function roll$2(ring, by, every, columns) {
 	const line = text$1(ring, BLOCKS).repeat(Math.ceil(columns / ring.length) + 1);
 	const round = ring.length * every;
 	return Array.from({ length: round / gcd(round, by) }, (_, k) => {
@@ -2751,7 +2839,7 @@ const seaEnd = kept((columns, pace) => {
 });
 const LOW_SEA = ringOf(60, (a) => 2.4 + .6 * Math.sin(2 * a) + .4 * Math.sin(5 * a + 1.3));
 /** The low sea beyond the speed, that rolls to the right like the rest of it. */
-const lowSea = kept((columns) => roll$1(LOW_SEA, 1, 2, columns).toReversed());
+const lowSea = kept((columns) => roll$2(LOW_SEA, 1, 2, columns).toReversed());
 /** How many columns the big wave takes. */
 const CREST_COLUMNS = 17;
 /**
@@ -2787,9 +2875,9 @@ const CLOUD = [
 const CLOUDS = Array.from({ length: LAND }, (_, i) => CLOUD[i % 23] ?? 0);
 /** What the plane flies over, `columns` wide. */
 const landscape = kept((columns) => ({
-	near: roll$1(NEAR, 1, 1, columns),
-	far: roll$1(FAR, 1, 2, columns),
-	clouds: roll$1(CLOUDS, 1, 3, columns)
+	near: roll$2(NEAR, 1, 1, columns),
+	far: roll$2(FAR, 1, 2, columns),
+	clouds: roll$2(CLOUDS, 1, 3, columns)
 }));
 /** How each flame (and each bar) dances: its period in ms, and how high it gets, 0–1. The same ones each time. */
 const DANCE = (() => {
@@ -3030,7 +3118,7 @@ const starRows = kept((columns, pace) => {
 		}
 		return {
 			depth,
-			list: roll$1(cells, STAR_SPEED[pace][depth], 4, columns)
+			list: roll$2(cells, STAR_SPEED[pace][depth], 4, columns)
 		};
 	});
 });
@@ -3190,7 +3278,7 @@ function choice(path, def, label, help, choices, hint) {
 		...hint === void 0 ? {} : { hint }
 	};
 }
-function numbers$1(path, def, range, label, help, choices, hint) {
+function numbers$2(path, def, range, label, help, choices, hint) {
 	return {
 		path,
 		type: "int",
@@ -3262,12 +3350,12 @@ const FIELDS = [
 		["20k", "20k/min"],
 		["50k", "50k/min"]
 	]),
-	numbers$1("runaway.minutes", 15, [5, 120], "Runaway after", "For how long an agent must keep that pace, working without a stop, before RUNAWAY lights. Its speed is averaged over this time.", [
+	numbers$2("runaway.minutes", 15, [5, 120], "Runaway after", "For how long an agent must keep that pace, working without a stop, before RUNAWAY lights. Its speed is averaged over this time.", [
 		[10, "10 min"],
 		[15, "15 min"],
 		[30, "30 min"]
 	]),
-	numbers$1("wait.minutes", 2, [1, 60], "Wait after", "How long an agent may wait for you before WAIT lights.", [
+	numbers$2("wait.minutes", 2, [1, 60], "Wait after", "How long an agent may wait for you before WAIT lights.", [
 		[1, "1 min"],
 		[2, "2 min"],
 		[5, "5 min"]
@@ -3296,7 +3384,7 @@ const FIELDS = [
 		["all", "All tokens"],
 		["output", "Output only"]
 	]),
-	numbers$1("speed.windowSec", 120, [30, 900], "Average over", "The speed is the tokens of this last stretch of time, per minute. Shorter reacts faster; longer is steadier.", [
+	numbers$2("speed.windowSec", 120, [30, 900], "Average over", "The speed is the tokens of this last stretch of time, per minute. Shorter reacts faster; longer is steadier.", [
 		[60, "1 min"],
 		[120, "2 min"],
 		[300, "5 min"]
@@ -3311,35 +3399,35 @@ const FIELDS = [
 	bool("speed.limitLine", true, "Speed limit", "The red arrow under the tape: the speed that would use exactly what's left of the 5-hour limit by its reset. Needs a Pro, Max or Ultra plan, whose limits Claude Code reports."),
 	choice("fuel.show", "left", "Show", "Whether the fuel gauges count down what's left of each limit, or count up what's used.", [["left", "What's left"], ["used", "What's used"]]),
 	choice("fuel.paceFrom", "window", "Run-dry estimate", "How the 5-hour 'empty at … at this pace' note and the PACE light judge your pace: the average since the window opened (steady), or the last 30 minutes (quick to react, needs the speed limit learned). The 7-day limit always uses its window's average.", [["window", "Whole window"], ["recent", "Last 30 min"]]),
-	numbers$1("fuel.warnBelow", 40, [1, 99], "Amber below", "A fuel gauge turns amber when less than this much of its limit is left.", [
+	numbers$2("fuel.warnBelow", 40, [1, 99], "Amber below", "A fuel gauge turns amber when less than this much of its limit is left.", [
 		[30, "30%"],
 		[40, "40%"],
 		[50, "50%"]
 	]),
-	numbers$1("fuel.critBelow", 15, [0, 98], "Red below", "A fuel gauge turns red when less than this much of its limit is left.", [
+	numbers$2("fuel.critBelow", 15, [0, 98], "Red below", "A fuel gauge turns red when less than this much of its limit is left.", [
 		[5, "5%"],
 		[10, "10%"],
 		[15, "15%"],
 		[20, "20%"]
 	]),
 	bool("fuel.spare", true, "Spare fuel", "When much of a limit is left close to its reset and this speed won't use it up, its gauge says so in green and the status bar shows \"spare 58%\": what's left doesn't carry over, so it's a good time to start something big. The 5-hour limit within the time below; the 7-day one within a day of its reset.", "Use it or lose it, near a reset"),
-	numbers$1("fuel.spareLeft", 40, [10, 90], "Spare at", "How much of a limit must be left, close to its reset, for the spare-fuel nudge.", [
+	numbers$2("fuel.spareLeft", 40, [10, 90], "Spare at", "How much of a limit must be left, close to its reset, for the spare-fuel nudge.", [
 		[25, "25% left"],
 		[40, "40% left"],
 		[60, "60% left"]
 	]),
-	numbers$1("fuel.spareWithin", 30, [5, 120], "Spare within", "How close to the 5-hour limit's reset the spare-fuel nudge may start.", [
+	numbers$2("fuel.spareWithin", 30, [5, 120], "Spare within", "How close to the 5-hour limit's reset the spare-fuel nudge may start.", [
 		[15, "15 min"],
 		[30, "30 min"],
 		[60, "1 hour"]
 	]),
 	choice("context.source", "focused", "Show the context of", "Which agent's context the status bar and the CTX light follow: the one you're focused on (or the latest to report), or whichever is fullest.", [["focused", "Focused agent"], ["highest", "Fullest agent"]]),
-	numbers$1("context.warnAt", 80, [1, 100], "Context amber at", "A context turns amber, and CTX lights, when it's at least this full.", [
+	numbers$2("context.warnAt", 80, [1, 100], "Context amber at", "A context turns amber, and CTX lights, when it's at least this full.", [
 		[60, "60%"],
 		[70, "70%"],
 		[80, "80%"]
 	]),
-	numbers$1("context.critAt", 90, [1, 100], "Context red at", "A context turns red when it's at least this full.", [
+	numbers$2("context.critAt", 90, [1, 100], "Context red at", "A context turns red when it's at least this full.", [
 		[85, "85%"],
 		[90, "90%"],
 		[95, "95%"]
@@ -3347,8 +3435,8 @@ const FIELDS = [
 	choice("display.clock", "24h", "Clock", "How times of day show: 16:40 or 4:40 PM.", [["24h", "24-hour"], ["12h", "12-hour"]]),
 	choice("display.resets", "relative", "Reset times", "Whether a reset shows as the time left (in 2h 12m) or the time of day it happens (at 07:20).", [["relative", "In 2h"], ["clock", "At 07:20"]]),
 	bool("display.colorBlind", false, "Color-blind palette", "Blue, orange and vermillion instead of green, amber and red, for red-green color blindness."),
-	bool("display.privacy", false, "Hide agent names", "Shows agents as Agent 1, Agent 2… everywhere in Cockpit, and leaves out their spaces, for screen sharing and screenshots."),
-	numbers$1("pollSec", 5, [1, 120], "Refresh every", "How often the speed and bars update while an agent works (every 30 seconds when none does). Limits update the moment Claude Code reports them.", [
+	bool("display.privacy", false, "Hide names", "Shows agents as Agent 1, Agent 2… everywhere in Cockpit, without their spaces, and the Logbook's projects and conversations the same way: for screen sharing and screenshots."),
+	numbers$2("pollSec", 5, [1, 120], "Refresh every", "How often the speed and bars update while an agent works (every 30 seconds when none does). Limits update the moment Claude Code reports them.", [
 		[1, "1 s"],
 		[2, "2 s"],
 		[5, "5 s"],
@@ -3370,7 +3458,7 @@ const FIELDS = [
 	bool("dates.people", true, "People's days", "Days for poets, scientists, royals and other famous people: Hafez Day, Burns Night, the King's birthday."),
 	bool("dates.dot", true, "Dot for today and tomorrow", "A dot in the status bar on the day of a date and the day before: \"● Juldagen & Rudaki Day today\". Hover for every date; click for the Dates page."),
 	bool("co2.strip", false, "Today's CO₂", "Today's estimate in the status bar, after the context: \"CO₂ 41 g\". When the bar runs out of room, it's the first to go. Click it for the CO₂ page."),
-	numbers$1("co2.grid", GRIDS[0].grams, [0, 2e3], "Power grid", `How clean the electricity is where Claude runs. ${GRIDS.map((g) => `${g.label}: ${g.grams} g of CO₂ per kWh`).join(", ")}. Anthropic doesn't say where its data centres are, so Cockpit starts with the US average. The past days follow your choice too. For another number, set co2.grid in config.json.`, GRIDS.map((g) => [g.grams, g.label]), "Where Claude runs, not your home"),
+	numbers$2("co2.grid", GRIDS[0].grams, [0, 2e3], "Power grid", `How clean the electricity is where Claude runs. ${GRIDS.map((g) => `${g.label}: ${g.grams} g of CO₂ per kWh`).join(", ")}. Anthropic doesn't say where its data centres are, so Cockpit starts with the US average. The past days follow your choice too. For another number, set co2.grid in config.json.`, GRIDS.map((g) => [g.grams, g.label]), "Where Claude runs, not your home"),
 	bool("updates.check", true, "Check for updates", "Once a day Cockpit asks GitHub (api.github.com) for its newest release: one small request. Off, it only looks when you click Check now."),
 	bool("updates.auto", true, "Install updates by themselves", "A newer release is downloaded, checked against its SHA-256 sum and installed as soon as it's found, and a note says so. Off, Settings shows an Update button instead. A developer's copy (a link or a git checkout) never updates itself."),
 	{
@@ -6430,6 +6518,8 @@ const AGENTS = [
 		}
 	}
 ];
+/** The pane each sample session is open in. */
+const DEMO_OPEN = new Map(AGENTS.map((_, i) => [`demo-${i + 1}`, `demo-p${i + 1}`]));
 const FIVE_HOURS = 18e3;
 /** What one point of the 5-hour limit costs in the sample. */
 const TOKENS_PER_PCT = 29e3;
@@ -6867,11 +6957,349 @@ function turnAction(action, status, track) {
 	return action.t * 1e3 >= track.from ? action : null;
 }
 
+// src/core/logbook.ts
+/**
+* From a version on: dollars per million new tokens, and the part of that for
+* one read again from the cache (Anthropic's price list, December 2026).
+*/
+const PRICES = {
+	fable: [
+		[
+			"5.2",
+			8,
+			.025
+		],
+		[
+			"5.1",
+			10,
+			.025
+		],
+		[
+			"0",
+			10,
+			.1
+		]
+	],
+	opus: [
+		[
+			"5.5",
+			4,
+			.05
+		],
+		[
+			"4.5",
+			5,
+			.1
+		],
+		[
+			"0",
+			15,
+			.1
+		]
+	],
+	sonnet: [
+		[
+			"5.5",
+			2,
+			.05
+		],
+		[
+			"5",
+			2,
+			.1
+		],
+		[
+			"0",
+			3,
+			.1
+		]
+	],
+	haiku: [[
+		"5.5",
+		.1,
+		.1
+	], [
+		"0",
+		1,
+		.1
+	]]
+};
+/** Weights are in thousandths of a dollar. */
+const UNIT = 1e3;
+/** Against a new token: one of the answer, and one written to the cache for 5 minutes or for an hour. */
+const OUTPUT = 5;
+const WRITE = 1.25;
+const WRITE_HOUR = 2;
+/** Everything over this many tokens counts as the long part of a conversation. */
+const LONG$1 = 1e5;
+/** From this length on a conversation is a big one. */
+const BIG = 2e5;
+/** A conversation at least this long that goes cold is worth a word. */
+const COLD_FROM = 5e4;
+/** Conversations kept, the biggest and the latest: a script can start hundreds a day. */
+const MOST_CONVERSATIONS = 400;
+/** Projects kept for a day that's over; the smaller ones become `OTHERS`. */
+const MOST_PROJECTS = 20;
+/** The id of all projects too small to keep on a day. */
+const OTHERS = "0";
+/** Projects kept over all days: past that the oldest days go, since Herdr doesn't read a file over 1 MiB. */
+const MOST_DAY_PROJECTS = 15e3;
+/** Letters kept of a title. */
+const MOST_TITLE = 200;
+/** What new tokens of this model cost, and what one read again does, against each other. */
+function priceOf(model) {
+	const key = modelKey(model);
+	const version = key === null ? "99" : modelVersion(model) ?? "0";
+	const [, fresh = 4, part = .05] = PRICES[key ?? "opus"].find(([from]) => byVersion(version, from) <= 0) ?? [];
+	return {
+		fresh: fresh / UNIT,
+		again: fresh * part / UNIT
+	};
+}
+function emptyLogbook() {
+	return {
+		projects: {},
+		days: {},
+		conversations: {},
+		files: {},
+		listedAt: 0,
+		scanned: false
+	};
+}
+/** What Claude Code makes of a path to name its folder: a hash follows after 200 characters. */
+const MOST_LETTERS = 200;
+const folderOf = (dir) => dir.replace(/[^a-zA-Z0-9]/g, "-").slice(0, MOST_LETTERS);
+/** The project of a transcript's folder. Agents go to other folders too, so only one with that name is its own. */
+function projectAt(b, folder, dirs) {
+	const ids = Object.values(b.projects).map((p) => Number(p.id));
+	const project = b.projects[folder] ??= {
+		id: String(Math.max(0, ...ids) + 1),
+		dir: null
+	};
+	project.dir ??= dirs.find((d) => folderOf(d) === folder.slice(0, MOST_LETTERS)) ?? null;
+	return project;
+}
+/** A session's conversation; one with only a title so far counts as used now. */
+function conversationAt(b, session, project, now) {
+	const blank = {
+		project,
+		title: null,
+		named: false,
+		at: now,
+		days: {}
+	};
+	const c = b.conversations[session] ??= blank;
+	c.project = project;
+	return c;
+}
+const contextOf = (e) => e.input + e.cacheCreate + e.cacheRead;
+/**
+* Weighs one message of a conversation. `before` is the one before it: when,
+* and how long the conversation was; null for a subagent's, which nobody can
+* keep short or warm.
+*/
+function weigh(e, before, main) {
+	const { fresh, again } = priceOf(e.model);
+	const hour = e.cacheHour ?? 0;
+	const written = (e.cacheCreate - hour) * WRITE + hour * WRITE_HOUR;
+	const all = (e.input + written + e.output * OUTPUT) * fresh + e.cacheRead * again;
+	const context = contextOf(e);
+	const spent = {
+		all,
+		big: 0,
+		long: 0,
+		cold: 0,
+		breaks: 0
+	};
+	if (!main) return spent;
+	if (context > 2e5) spent.big = all;
+	spent.long = Math.min(e.cacheRead, Math.max(0, context - LONG$1)) * again;
+	const pause = before === null ? 0 : e.t / 1e3 - before.t;
+	if (before !== null && before.context >= COLD_FROM && pause > (hour > 0 ? 3600 : 300) && e.cacheCreate > before.context / 2) {
+		spent.cold = written * fresh - e.cacheCreate * again;
+		spent.breaks = 1;
+	}
+	return spent;
+}
+function plus(to, more) {
+	to.all += more.all;
+	to.big += more.big;
+	to.long += more.long;
+	to.cold += more.cold;
+	to.breaks += more.breaks;
+}
+const nothingSpent = () => ({
+	all: 0,
+	big: 0,
+	long: 0,
+	cold: 0,
+	breaks: 0
+});
+/** Adds up some days of a conversation. */
+function spentOn(c, days) {
+	const sum = nothingSpent();
+	for (const day of days) {
+		const spent = c.days[day];
+		if (spent) plus(sum, spent);
+	}
+	return sum;
+}
+/** Counts what a read of a transcript found, and moves its mark to `next` (see `newEvents`). */
+function countFound(b, t, found, next, now, from, seen) {
+	const was = b.files[t.key];
+	let before = was?.t === void 0 ? null : {
+		t: was.t,
+		context: was.context ?? 0
+	};
+	const fresh = new Set(newEvents(b.files, t.key, found.events, next, now, from, seen));
+	const titled = !t.subagent && (found.title !== null || found.named !== null);
+	if (found.events.length === 0 && !titled) return;
+	const project = projectAt(b, t.folder, found.dirs).id;
+	const c = t.session === null ? null : conversationAt(b, t.session, project, now);
+	const unused = c !== null && Object.keys(c.days).length === 0;
+	const oldest = oldestKey(now);
+	let last = 0;
+	for (const e of found.events) {
+		const context = contextOf(e);
+		if (context + e.output === 0) continue;
+		const day = dayKey(e.t / 1e3);
+		if (fresh.delete(e) && day >= oldest) {
+			const spent = weigh(e, before, !t.subagent);
+			const use = (b.days[day] ??= {})[project] ??= [0, 0];
+			use[0] += spent.all;
+			use[1] += countTokens(e, "new");
+			if (c !== null) plus(c.days[day] ??= nothingSpent(), spent);
+			last = Math.max(last, e.t / 1e3);
+		}
+		before = {
+			t: e.t / 1e3,
+			context
+		};
+	}
+	const mark = b.files[t.key];
+	if (!t.subagent && mark && before) Object.assign(mark, before);
+	if (c === null) return;
+	if (last > 0) c.at = unused ? last : Math.max(c.at, last);
+	if (!titled) return;
+	if (found.named !== null) c.named = found.named !== "";
+	const title = found.named || (c.named ? null : found.title);
+	if (title) c.title = title.slice(0, MOST_TITLE);
+}
+/** Notes that a pass listed the transcripts at `now` and read them all. */
+function endLogbookPass(b, now) {
+	b.listedAt = now;
+	b.scanned = true;
+}
+/** Lets go of conversations older than a month, and of what would make the file too big. */
+function pruneLogbook(b, now) {
+	const oldest = oldestKey(now);
+	const today = dayKey(now);
+	for (const [sid, c] of Object.entries(b.conversations)) {
+		for (const day of Object.keys(c.days)) if (day < oldest) delete c.days[day];
+		if (dayKey(c.at) < oldest) delete b.conversations[sid];
+	}
+	const all = Object.entries(b.conversations);
+	if (all.length > MOST_CONVERSATIONS) {
+		const weight = ([, c]) => dayKey(c.at) === today ? 1e400 : spentOn(c, Object.keys(c.days)).all;
+		const least = all.toSorted((x, y) => weight(x) - weight(y));
+		for (const [sid] of least.slice(0, all.length - MOST_CONVERSATIONS)) delete b.conversations[sid];
+	}
+	for (const [day, use] of Object.entries(b.days)) {
+		if (day === today || Object.keys(use).length <= MOST_PROJECTS) continue;
+		const small = Object.entries(use).filter(([id]) => id !== "0").toSorted(([, x], [, y]) => y[0] - x[0]).slice(MOST_PROJECTS);
+		const others = use["0"] ??= [0, 0];
+		for (const [id, [weight, tokens]] of small) {
+			others[0] += weight;
+			others[1] += tokens;
+			delete use[id];
+		}
+	}
+	let kept = 0;
+	for (const day of Object.keys(b.days).toSorted().toReversed()) {
+		kept += Object.keys(b.days[day] ?? {}).length;
+		if (kept > MOST_DAY_PROJECTS) delete b.days[day];
+	}
+	const used = new Set(Object.values(b.days).flatMap((use) => Object.keys(use)));
+	for (const c of Object.values(b.conversations)) used.add(c.project);
+	for (const [folder, p] of Object.entries(b.projects)) if (!used.has(p.id)) delete b.projects[folder];
+	if (pruneMarks(b.files, now) && !b.scanned) endLogbookPass(b, now);
+}
+/** Weights to a tenth: they run from tens to millions. */
+const tenth = (v) => Math.round(v * 10) / 10;
+/** Numbers in lists, without their names: the file holds years of them. */
+function serializeLogbook(b) {
+	const days = Object.fromEntries(Object.entries(b.days).map(([day, use]) => [day, Object.fromEntries(Object.entries(use).map(([id, [w, tokens]]) => [id, [tenth(w), tokens]]))]));
+	const conversations = Object.fromEntries(Object.entries(b.conversations).map(([sid, c]) => [sid, {
+		...c,
+		days: Object.fromEntries(Object.entries(c.days).map(([day, s]) => [day, [
+			tenth(s.all),
+			tenth(s.big),
+			tenth(s.long),
+			tenth(s.cold),
+			s.breaks
+		]]))
+	}]));
+	return `${JSON.stringify({
+		version: 1,
+		...b,
+		days,
+		conversations
+	})}\n`;
+}
+const numbers$1 = (v) => Array.isArray(v) ? v.map(num$4) : [];
+/** An object's parts by date. */
+const dated = (v) => Object.entries(isObj$8(v) ? v : {}).filter(([day]) => DAY_KEY.test(day));
+/** What logbook.json holds; null when it's missing or unreadable (counting starts over). */
+function parseLogbook(text) {
+	let o;
+	try {
+		o = JSON.parse(text ?? "null");
+	} catch {
+		return null;
+	}
+	if (!isObj$8(o) || o.version !== 1) return null;
+	const b = emptyLogbook();
+	for (const [folder, p] of entries(o.projects)) if (typeof p.id === "string") b.projects[folder] = {
+		id: p.id,
+		dir: typeof p.dir === "string" ? p.dir : null
+	};
+	for (const [day, use] of dated(o.days)) {
+		const parts = Object.entries(isObj$8(use) ? use : {}).map(([id, v]) => {
+			const [weight = 0, tokens = 0] = numbers$1(v);
+			return [id, [weight, tokens]];
+		});
+		b.days[day] = Object.fromEntries(parts);
+	}
+	for (const [sid, c] of entries(o.conversations)) {
+		if (typeof c.project !== "string") continue;
+		b.conversations[sid] = {
+			project: c.project,
+			title: typeof c.title === "string" ? c.title : null,
+			named: c.named === true,
+			at: num$4(c.at),
+			days: Object.fromEntries(dated(c.days).map(([day, v]) => {
+				const [all = 0, big = 0, long = 0, cold = 0, breaks = 0] = numbers$1(v);
+				return [day, {
+					all,
+					big,
+					long,
+					cold,
+					breaks
+				}];
+			}))
+		};
+	}
+	b.files = marksOf(o.files);
+	b.listedAt = num$4(o.listedAt);
+	b.scanned = o.scanned === true;
+	return b;
+}
+
 // src/host/daily.ts
 const READ_CAP$1 = 4194304;
 /** Read in one pass at most: the first scan takes several, a moment apart. */
 const PASS_BYTES = 25165824;
-/** How often to look for new lines once the past is read; and while the CO₂ page is open. */
+/** How often to look for new lines once the past is read; and while a page shows the counts. */
 const EVERY_MS = 3e5;
 const OPEN_EVERY_MS = 6e4;
 /** The page was drawn this recently (it is every 5 s): it's open. */
@@ -6882,25 +7310,51 @@ const SCAN_GAP_MS = 2e3;
 const RETRY_MS = 6e4;
 /** Slack on when the last pass listed the transcripts. */
 const LIST_SLACK_SEC = 120;
+/** Message ids kept of those counted in this run. */
+const RUN_IDS = 4e4;
+/** Message ids counted in this run or, until they're saved, in this pass. */
+var PassIds = class {
+	counted;
+	fresh = /* @__PURE__ */ new Set();
+	constructor(counted) {
+		this.counted = counted;
+	}
+	has(id) {
+		return this.counted.has(id) || this.fresh.has(id);
+	}
+	add(id) {
+		this.fresh.add(id);
+	}
+	saved() {
+		for (const id of this.fresh) this.counted.add(id);
+	}
+};
 var DailyUse = class {
 	/** What days.json held after the last pass, for the charts; null before the first load. */
 	history = null;
+	/** The same for logbook.json, and its page. */
+	logbook = null;
 	/** A pass is running (cleared by the job that runs it, however it stops). */
 	busy = false;
 	next = 0;
 	lastPass = 0;
 	lookingAt = 0;
-	/** Message ids counted in this run, against one message counted from two transcripts. */
-	counted = new BoundedSet(4e4);
+	/** Against one message counted from two transcripts. */
+	countedDays = new BoundedSet(RUN_IDS);
+	countedBook = new BoundedSet(RUN_IDS);
 	/** Session totals seen since the last save, oldest first. */
 	costs = [];
-	file() {
-		return `${paths().configDir}/days.json`;
+	file(name) {
+		return `${paths().configDir}/${name}.json`;
+	}
+	read(name) {
+		return readTextFile(this.file(name)).catch(() => null);
 	}
 	async load() {
-		this.history = parseHistory(await readTextFile(this.file()).catch(() => null));
+		this.history = parseHistory(await this.read("days"));
+		this.logbook = parseLogbook(await this.read("logbook"));
 	}
-	/** The CO₂ page shows the counts, so they should be fresh. */
+	/** A page shows the counts, so they should be fresh. */
 	looking() {
 		this.lookingAt = Date.now();
 	}
@@ -6929,11 +7383,13 @@ var DailyUse = class {
 		const startMs = Date.now();
 		const now = startMs / 1e3;
 		this.lastPass = startMs;
-		const file = this.file();
-		const text = await readTextFile(file).catch(() => null);
-		const h = parseHistory(text) ?? emptyHistory(now);
-		const minutes = h.scanned ? Math.min(32 * 1440, Math.ceil((now - h.listedAt + LIST_SLACK_SEC) / 60)) : 32 * 1440;
-		const found = await exec("find", [
+		const daysText = await this.read("days");
+		const bookText = await this.read("logbook");
+		const h = parseHistory(daysText) ?? emptyHistory(now);
+		const b = parseLogbook(bookText) ?? emptyLogbook();
+		const listedAt = Math.min(h.listedAt, b.listedAt);
+		const minutes = h.scanned && b.scanned ? Math.min(32 * 1440, Math.ceil((now - listedAt + LIST_SLACK_SEC) / 60)) : 32 * 1440;
+		const listing = await exec("find", [
 			`${claudeDir}/projects`,
 			"-type",
 			"f",
@@ -6942,71 +7398,109 @@ var DailyUse = class {
 			"-mmin",
 			`-${minutes}`
 		], { timeout: 3e4 }).catch(() => null);
-		if (found === null) {
+		if (listing === null) {
 			this.next = startMs + RETRY_MS;
 			return;
 		}
-		const listed = found.stdout.split("\n").filter((l) => l.startsWith("/"));
-		const fresh = /* @__PURE__ */ new Set();
-		const seen = {
-			has: (id) => this.counted.has(id) || fresh.has(id),
-			add: (id) => fresh.add(id)
-		};
+		const from = (c) => c.scanned ? c.listedAt - LIST_SLACK_SEC : 0;
+		const [daysFrom, bookFrom] = [from(h), from(b)];
+		const daysIds = new PassIds(this.countedDays);
+		const bookIds = new PassIds(this.countedBook);
+		const tallies = [{
+			marks: h.files,
+			count: (t, { events }, next) => countEvents(h, t, events, next, now, daysFrom, daysIds)
+		}, {
+			marks: b.files,
+			count: (t, found, next) => countFound(b, t, found, next, now, bookFrom, bookIds)
+		}];
 		let budget = PASS_BYTES;
 		let whole = true;
-		for (const path of listed) {
+		for (const path of listing.stdout.split("\n").filter((l) => l.startsWith("/"))) {
 			if (budget <= 0) {
 				whole = false;
 				break;
 			}
-			budget -= await this.readFile(h, path, now, budget, seen);
+			budget -= await this.readFile(tallies, path, budget);
 		}
 		if (budget <= 0) whole = false;
-		if (whole) endPass(h, now);
+		if (whole) {
+			endPass(h, now);
+			endLogbookPass(b, now);
+		}
 		const costs = this.costs;
 		this.costs = [];
 		for (const c of costs) addCost(h, c.sid, c.usd, c.at);
 		pruneHistory(h, now);
-		const out = serializeHistory(h);
-		try {
-			if (out !== text) {
-				await fs.mkdir(paths().configDir, { recursive: true });
-				await writeTextFile(file, out, text);
-			}
-			for (const id of fresh) this.counted.add(id);
+		pruneLogbook(b, now);
+		const daysSaved = await this.save("days", serializeHistory(h), daysText);
+		if (daysSaved) {
+			daysIds.saved();
 			this.history = h;
-			this.next = startMs + (whole ? EVERY_MS : SCAN_GAP_MS);
+		} else this.costs = [...costs, ...this.costs];
+		const bookSaved = await this.save("logbook", serializeLogbook(b), bookText);
+		if (bookSaved) {
+			bookIds.saved();
+			this.logbook = b;
+		}
+		this.next = startMs + (whole && daysSaved && bookSaved ? EVERY_MS : SCAN_GAP_MS);
+	}
+	/** False when another window wrote the file since it was read as `was`: this pass counts again from what it saved. */
+	async save(name, text, was) {
+		if (text === was) return true;
+		try {
+			await fs.mkdir(paths().configDir, { recursive: true });
+			await writeTextFile(this.file(name), text, was ?? await this.create(name));
+			return true;
 		} catch {
-			this.costs = [...costs, ...this.costs];
-			this.next = startMs + SCAN_GAP_MS;
+			return false;
 		}
 	}
-	/** Counts one transcript from its mark, up to `budget` bytes; the bytes read. */
-	async readFile(h, path, now, budget, seen) {
+	/**
+	* Makes a file only its owner can read (600), since it says what they worked
+	* on: empty, and a rewrite keeps its mode. What it holds then; null when
+	* there is one already.
+	*/
+	async create(name) {
+		const args = [
+			"-c",
+			"umask 077 && set -C && : > \"$1\"",
+			"sh",
+			this.file(name)
+		];
+		return (await exec("sh", args).catch(() => null))?.code === 0 ? "" : null;
+	}
+	/** Counts one transcript, up to `budget` bytes, for each tally from where that one stopped; the bytes read. */
+	async readFile(tallies, path, budget) {
 		const transcript = transcriptAt(path);
-		const { key } = transcript;
-		const from = h.scanned ? h.listedAt - LIST_SLACK_SEC : 0;
 		let read = 0;
 		for (;;) {
-			const at = h.files[key]?.at ?? 0;
+			const marks = tallies.map((t) => t.marks[transcript.key]?.at ?? 0);
+			const at = Math.min(...marks);
+			const furthest = Math.max(...marks);
 			const cap = Math.min(READ_CAP$1, budget - read);
 			if (cap <= 0) return read;
 			const r = await exec("sh", [
 				"-c",
-				HISTORY_SCRIPT,
+				COUNT_SCRIPT,
 				"sh",
 				path,
 				String(at),
-				String(cap)
+				String(cap),
+				String(furthest > at ? furthest : 0)
 			], { timeout: 3e4 }).catch(() => null);
 			if (!r || r.code !== 0) return read;
 			const chunk = parseTailOutput(r.stdout);
 			if (!chunk) return read;
-			if (chunk.start < at) delete h.files[key];
-			const events = chunk.lines.map(parseHistoryRecord).filter((e) => e !== null);
-			const next = nextOffset(chunk, READ_CAP$1);
-			countEvents(h, transcript, events, next, now, from, seen);
 			read += Math.max(chunk.length, 1);
+			if (chunk.size < furthest) {
+				for (const t of tallies) delete t.marks[transcript.key];
+				continue;
+			}
+			const found = parseFound(chunk.lines);
+			const next = nextOffset(chunk, READ_CAP$1);
+			tallies.forEach((t, i) => {
+				if (marks[i] === at) t.count(transcript, found, next);
+			});
 			if (next <= chunk.start || next >= chunk.size) return read;
 		}
 	}
@@ -7180,7 +7674,7 @@ var Hub = class {
 	usual = null;
 	/** The weekly windows seen, for the weekly chart's line (weeks.json). */
 	weeks = new WindowFile("weeks.json", WEEK_SHAPE);
-	/** Tokens and cost per day (days.json), for the daily use chart and the CO₂ page. */
+	/** Tokens and cost per day (days.json), for the daily use chart and the CO₂ page; and the logbook. */
 	daily = new DailyUse();
 	/** Where the transcripts beyond one pass's share take turns from. */
 	readTurn = 0;
@@ -7279,9 +7773,23 @@ var Hub = class {
 	job(view, cx, body, end) {
 		this.jobs.run(view, cx, body, end);
 	}
-	/** The CO₂ page is open: keep today's count fresh. */
+	/** A page that shows the counts is open: keep them fresh. */
 	watchingUse() {
 		this.daily.looking();
+	}
+	/** The logbook as last counted; null before it was read. */
+	get logbook() {
+		return this.daily.logbook;
+	}
+	/** The pane of each session open in Herdr. */
+	openSessions() {
+		const latest = this.latestByTerminal();
+		const open = /* @__PURE__ */ new Map();
+		for (const a of agents$2().filter(isClaude)) {
+			const session = latest.get(a.address)?.sessionId;
+			if (session) open.set(session, a.pane);
+		}
+		return open;
 	}
 	/** Called by every copy every few seconds; only the owner works. */
 	tick(view, cx) {
@@ -10325,12 +10833,292 @@ var Updater = class {
 };
 const updater = new Updater();
 
+// src/core/logbook-view.ts
+/** How far back "Where it went" looks, in days with today's. */
+const SPANS$1 = {
+	today: 1,
+	week: 7,
+	month: 30
+};
+const SPAN_CHOICES = [
+	{
+		value: "today",
+		label: "Today"
+	},
+	{
+		value: "week",
+		label: "7 days"
+	},
+	{
+		value: "month",
+		label: "30 days"
+	}
+];
+const BY_CHOICES = [{
+	value: "projects",
+	label: "Projects"
+}, {
+	value: "conversations",
+	label: "Conversations"
+}];
+const FIRST_ASK = {
+	span: "month",
+	by: "projects",
+	project: null,
+	all: false
+};
+const HOW_WEIGHED = "Tokens weigh what they cost on Claude's API: a big model's more than a small one's, those of an answer most, and those read again from the cache least. It's an estimate, since Anthropic doesn't say how it counts your limits.";
+/** Lines shown at first; with one more than that, all of them. */
+const MOST_ROWS = 8;
+/** A conversation gets a warning when this much of it was used while it was big, or it went cold this often. */
+const WARN_BIG = .25;
+const WARN_BREAKS = 2;
+/** What's worth a tip: that much of all use. */
+const TIP_LONG = .1;
+const TIP_COLD = .05;
+/** "19%", "<1%". */
+const percent = (share) => share > 0 && share < .005 ? "<1%" : formatPercent(share * 100);
+const lastPart = (dir) => dir.slice(dir.lastIndexOf("/") + 1);
+const HERDRS = "/.herdr/worktrees/";
+/**
+* The folder a project belongs to: a worktree goes with what it was made from.
+* Claude Code keeps its worktrees in there, Herdr in a folder with that name.
+*/
+function rootOf(dir, dirs) {
+	const inside = dir.indexOf("/.claude/worktrees/");
+	if (inside > 0) return dir.slice(0, inside);
+	const at = dir.indexOf(HERDRS);
+	if (at < 0) return dir;
+	const repo = dir.slice(at + 18).split("/")[0] ?? "";
+	return dirs.find((d) => !d.includes(HERDRS) && lastPart(d) === repo) ?? `${dir.slice(0, at)}${HERDRS}${repo}`;
+}
+/** Each project id's folder. Two with the same name get their parent's in front. */
+function foldersOf(b, { home, privacy }) {
+	const projects = Object.entries(b.projects);
+	const dirs = projects.flatMap(([, p]) => p.dir === null ? [] : [p.dir]);
+	const roots = projects.map(([folder, p]) => ({
+		id: p.id,
+		dir: p.dir === null ? null : rootOf(p.dir, dirs),
+		key: p.dir === null ? folder : rootOf(p.dir, dirs)
+	}));
+	const keys = [...new Set(roots.map((r) => r.key))];
+	const inHome = folderOf(`${home}/`);
+	const nameOf = (key) => {
+		if (key === home) return "~";
+		if (key.startsWith(inHome)) return key.slice(inHome.length);
+		const name = lastPart(key) || key;
+		return keys.some((k) => k !== key && lastPart(k) === name) ? key.split("/").slice(-2).join("/") : name;
+	};
+	const folders = /* @__PURE__ */ new Map();
+	for (const { id, key, dir } of roots) {
+		const name = privacy ? `Project ${keys.indexOf(key) + 1}` : nameOf(key);
+		folders.set(id, {
+			key,
+			name,
+			dir
+		});
+	}
+	folders.set("0", {
+		key: "0",
+		name: "Smaller projects",
+		dir: null
+	});
+	return folders;
+}
+/** What each folder used on these days. */
+function totalsOf(b, folders, days) {
+	const totals = /* @__PURE__ */ new Map();
+	for (const day of days) {
+		const seen = /* @__PURE__ */ new Set();
+		for (const [id, [weight, tokens]] of Object.entries(b.days[day] ?? {})) {
+			const folder = folders.get(id);
+			if (!folder) continue;
+			const total = totals.get(folder.key) ?? {
+				folder,
+				weight: 0,
+				tokens: 0,
+				days: 0
+			};
+			totals.set(folder.key, total);
+			total.weight += weight;
+			total.tokens += tokens;
+			if (!seen.has(folder.key)) total.days += 1;
+			seen.add(folder.key);
+		}
+	}
+	return totals;
+}
+/**
+* The biggest lines first, up to MOST_ROWS and one for the rest of `total`.
+* With `hidden` they're called that and a number.
+*/
+function rowsOf(lines, total, all, hidden) {
+	const used = lines.filter((l) => l.weight > 0).toSorted((a, b) => b.weight - a.weight);
+	const top = used[0]?.weight ?? 1;
+	const many = used.length > 9;
+	const shown = many && !all ? used.slice(0, MOST_ROWS) : used;
+	const rows = shown.map(({ weight, tip, ...line }, i) => {
+		const name = hidden === null ? line.name : `${hidden} ${i + 1}`;
+		const share = {
+			label: percent(weight / total),
+			fraction: weight / top
+		};
+		return {
+			...line,
+			...share,
+			name,
+			tip: tip(name)
+		};
+	});
+	if (!many) return rows;
+	const rest = Math.max(0, total - shown.reduce((sum, l) => sum + l.weight, 0));
+	const more = {
+		id: "all",
+		name: all ? "Show fewer" : `${used.length - MOST_ROWS} more`,
+		note: null,
+		warn: null,
+		label: all ? "" : percent(rest / total),
+		fraction: 0,
+		tip: all ? "Show only the biggest" : "Show all of them",
+		go: {
+			kind: "all",
+			all: !all
+		}
+	};
+	return [...rows, more];
+}
+function projectLine({ folder, weight, tokens, days }, around) {
+	const { dir, key } = folder;
+	const where = dir === null || around.privacy ? folder.name : dir.startsWith(`${around.home}/`) ? `~${dir.slice(around.home.length)}` : dir;
+	const used = `${formatTokens(tokens)} new tokens on ${days === 1 ? "one day" : `${days} days`}`;
+	return {
+		id: key,
+		name: folder.name,
+		note: null,
+		warn: null,
+		weight,
+		tip: () => key === "0" ? `${used}, in projects too small to list.` : `${where}: ${used}. Click for its conversations.`,
+		go: key === "0" ? null : {
+			kind: "project",
+			project: key
+		}
+	};
+}
+/** "today", "yesterday", "Tue 22 Dec". */
+function lastUsed(at, now) {
+	const day = dayKey(at);
+	const [yesterday, today] = lastDays(now, 2).map(dayKey);
+	return day === today ? "today" : day === yesterday ? "yesterday" : formatDate(at);
+}
+/** What made a conversation dear, if something did: its line's words, and the whole story. */
+function warningOf(spent) {
+	const big = spent.big / spent.all;
+	if (spent.breaks >= WARN_BREAKS && (big < WARN_BIG || spent.cold > spent.long)) return {
+		warn: `went cold ${spent.breaks} times`,
+		why: `${spent.breaks} times it was left until the cache had let go of it, and then written there again in full.`
+	};
+	if (big < WARN_BIG) return null;
+	return {
+		warn: `${percent(big)} over ${formatTokens(BIG)} tokens`,
+		why: `${percent(big)} of it went to messages sent when it was over ${formatTokens(BIG)} tokens long: each one reads all of that again.`
+	};
+}
+const quoted = (path) => `'${path.replaceAll("'", "'\\''")}'`;
+/** What opens a closed conversation again, in the folder it belongs to. */
+function resumeCommand(session, dir) {
+	if (!/^[\w-]+$/.test(session)) return null;
+	const command = `claude --resume ${session}`;
+	return dir === null ? command : `cd ${quoted(dir)} && ${command}`;
+}
+function conversationLine(session, c, spent, folder, dir, inProject, around) {
+	const when = lastUsed(c.at, around.now);
+	const warning = warningOf(spent);
+	const pane = around.open.get(session);
+	const command = resumeCommand(session, dir);
+	const go = pane ? {
+		kind: "focus",
+		pane
+	} : command === null ? null : {
+		kind: "copy",
+		command
+	};
+	const click = pane ? " Click to jump to it." : command === null ? "" : " Click to copy the command that opens it again.";
+	const from = inProject ? [] : [folder?.name ?? "?"];
+	return {
+		id: session,
+		name: c.title ?? "Untitled",
+		note: (warning ? from : [...from, when]).join(" · "),
+		warn: warning?.warn ?? null,
+		weight: spent.all,
+		tip: (name) => `${name}, last used ${when}.${warning ? ` ${warning.why}` : ""}${click}`,
+		go
+	};
+}
+/** The one habit whose change would save the most, if it's worth a word. */
+function tipOf(sum, total) {
+	const long = sum.long / total;
+	const cold = sum.cold / total;
+	if (long >= TIP_LONG && long >= cold) return {
+		save: `Save up to ${percent(long)}`,
+		how: "Long conversations are read again for every message. Start a new one for a new task, or type /compact."
+	};
+	if (cold < TIP_COLD) return null;
+	return {
+		save: `Save up to ${percent(cold)}`,
+		how: "After a long break the whole conversation is written to the cache again. Type /compact before one, or start a new conversation after it."
+	};
+}
+const NOTHING = {
+	today: "Nothing used today yet.",
+	week: "Nothing used in the last 7 days.",
+	month: "Nothing used in the last 30 days."
+};
+function logbookModel(b, ask, around) {
+	if (b === null || !b.scanned) return {
+		state: "counting",
+		view: null
+	};
+	if (Object.keys(b.days).length === 0) return {
+		state: "nothing",
+		view: null
+	};
+	const folders = foldersOf(b, around);
+	const picked = [...folders.values()].find((f) => f.key === ask.project) ?? null;
+	const days = lastDays(around.now, SPANS$1[ask.span]).map(dayKey);
+	const totals = totalsOf(b, folders, days);
+	const total = picked ? totals.get(picked.key)?.weight ?? 0 : [...totals.values()].reduce((sum, t) => sum + t.weight, 0);
+	const dirs = new Map(Object.values(b.projects).map((p) => [p.id, p.dir]));
+	const sum = nothingSpent();
+	const lines = [];
+	for (const [session, c] of Object.entries(b.conversations)) {
+		const folder = folders.get(c.project);
+		if (picked && folder?.key !== picked.key) continue;
+		const spent = spentOn(c, days);
+		if (spent.all <= 0) continue;
+		sum.long += spent.long;
+		sum.cold += spent.cold;
+		const dir = dirs.get(c.project) ?? null;
+		lines.push(conversationLine(session, c, spent, folder, dir, picked !== null, around));
+	}
+	const rows = picked === null && ask.by === "projects" ? rowsOf([...totals.values()].map((t) => projectLine(t, around)), total, ask.all, null) : rowsOf(lines, total, ask.all, around.privacy ? "Conversation" : null);
+	return {
+		state: "ready",
+		view: {
+			project: picked?.name ?? null,
+			rows,
+			empty: NOTHING[ask.span],
+			tip: ask.span === "today" || total <= 0 ? null : tipOf(sum, total)
+		}
+	};
+}
+
 // src/core/pages.ts
 const MENU = [
 	"claude",
 	"network",
 	"dates",
 	"co2",
+	"logbook",
 	"settings"
 ];
 const PAGE_NAMES = {
@@ -10338,6 +11126,7 @@ const PAGE_NAMES = {
 	network: "Network",
 	dates: "Dates",
 	co2: "CO₂",
+	logbook: "Logbook",
 	settings: "Settings"
 };
 function isPage(v) {
@@ -10407,7 +11196,7 @@ function spanOf(v) {
 function countOf(v) {
 	return typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : 0;
 }
-/** ui.json's fields that make sense; Claude's page, the 5-hour chart and today's surprise otherwise. */
+/** ui.json's fields that make sense; for the others what a fresh Cockpit shows. */
 function parseUi(text) {
 	let v = null;
 	try {
@@ -10417,6 +11206,8 @@ function parseUi(text) {
 	return {
 		panelTab: homePage(field("panelTab")),
 		glideSpan: spanOf(field("glideSpan")),
+		logSpan: SPAN_CHOICES.find((c) => c.value === field("logSpan"))?.value ?? FIRST_ASK.span,
+		logBy: BY_CHOICES.find((c) => c.value === field("logBy"))?.value ?? FIRST_ASK.by,
 		surprises: countOf(field("surprises"))
 	};
 }
@@ -10477,6 +11268,175 @@ async function removeOldTabStores() {
 		}
 		if (keys.length === 1 && keys[0] === OLD_KEY) await fs.unlink(`${dir}/${name}`).catch(() => null);
 	}
+}
+
+// src/core/demo-logbook.ts
+const YEAR = 366;
+const PROJECTS = [
+	{
+		name: "shop-api",
+		from: 170,
+		to: 0,
+		often: .8,
+		much: 1
+	},
+	{
+		name: "website",
+		from: 330,
+		to: 0,
+		often: .6,
+		much: .75
+	},
+	{
+		name: "mobile-app",
+		from: 95,
+		to: 0,
+		often: .55,
+		much: .6
+	},
+	{
+		name: "infra",
+		from: YEAR,
+		to: 0,
+		often: .22,
+		much: .5
+	},
+	{
+		name: "design-system",
+		from: YEAR,
+		to: 0,
+		often: .12,
+		much: .4
+	},
+	{
+		name: "old-shop",
+		from: YEAR,
+		to: 200,
+		often: .7,
+		much: .9
+	}
+];
+/** Days back without any work: a holiday, and a long weekend. */
+const OFF = [[165, 150], [6, 5]];
+const talk = (title, project, [from, to], much, { big = .1, long = .06, breaks = 0 } = {}) => ({
+	title,
+	project,
+	from,
+	to,
+	much,
+	big,
+	long,
+	breaks
+});
+/** The first five are the sample's open agents, in their order. */
+const CONVERSATIONS = [
+	talk("Move the auth checks into one middleware", 0, [2, 0], 1.6, {
+		big: .31,
+		long: .14
+	}),
+	talk("New landing page", 1, [4, 0], 1.2),
+	talk("Fix the flaky checkout tests", 0, [0, 0], .6),
+	talk("Rewrite the guides", 1, [8, 0], .4),
+	talk("Database migrations", 0, [6, 0], .5, { breaks: 1 }),
+	talk("Checkout rewrite", 0, [26, 3], 3, {
+		big: .71,
+		long: .33
+	}),
+	talk("Rate limits", 0, [30, 14], 1, { breaks: 4 }),
+	talk("Offline mode", 2, [28, 1], 2, {
+		big: .54,
+		long: .26
+	}),
+	talk("Push notifications", 2, [19, 9], .8),
+	talk("Better search", 1, [30, 10], 1.1, { breaks: 2 }),
+	talk("Product page speed", 1, [21, 12], .7),
+	talk("Faster builds", 3, [30, 0], 1),
+	talk("Backups", 3, [17, 8], .6),
+	talk("Dark mode colors", 4, [30, 0], 1)
+];
+/** A number between 0 and 1, the same for the same two. */
+function roll$1(a, b) {
+	let x = Math.imul(a * 7919 + b * 104729 + 17, 0x9e3779b1) >>> 0;
+	x ^= x >>> 15;
+	x = Math.imul(x, 0x85ebca77) >>> 0;
+	return ((x ^ x >>> 13) >>> 0) / 2 ** 32;
+}
+/** What a project weighs on the day `back` days ago; 0 on a day without it. */
+function weightOf(p, index, back, weekend) {
+	if (back > p.from || back < p.to) return 0;
+	if (OFF.some(([from, to]) => back <= from && back >= to)) return 0;
+	if (back > 0 && roll$1(back, index) >= p.often * (weekend ? .3 : 1)) return 0;
+	return p.much * (.15 + 1.3 * roll$1(back, index + 9) ** 2);
+}
+/** Of a heavy day in the sample: thousandths of a dollar, and new tokens. */
+const WEIGHT = 4e4;
+const TOKENS = 21e5;
+function sample(now) {
+	const b = {
+		...emptyLogbook(),
+		listedAt: now,
+		scanned: true
+	};
+	PROJECTS.forEach(({ name }, i) => {
+		b.projects[`-home-you-${name}`] = {
+			id: String(i + 1),
+			dir: `/home/you/${name}`
+		};
+	});
+	CONVERSATIONS.forEach((c, i) => {
+		b.conversations[`demo-${i + 1}`] = {
+			project: String(c.project + 1),
+			title: c.title,
+			named: false,
+			at: now,
+			days: {}
+		};
+	});
+	const midnights = lastDays(now, YEAR);
+	midnights.forEach((midnight, i) => {
+		const back = midnights.length - 1 - i;
+		const day = dayKey(midnight);
+		const weekend = [0, 6].includes((/* @__PURE__ */ new Date(midnight * 1e3)).getDay());
+		PROJECTS.forEach((p, project) => {
+			const much = weightOf(p, project, back, weekend);
+			if (much === 0) return;
+			(b.days[day] ??= {})[project + 1] = [much * WEIGHT, Math.round(much * TOKENS)];
+			if (back >= 31) return;
+			const having = CONVERSATIONS.filter((c) => c.project === project);
+			const those = having.filter((c) => back <= c.from && back >= c.to);
+			const used = those.length > 0 ? those : having.slice(-1);
+			const total = used.reduce((sum, c) => sum + c.much, 0);
+			for (const c of used) {
+				const all = much * WEIGHT * c.much / total;
+				const kept = b.conversations[`demo-${CONVERSATIONS.indexOf(c) + 1}`];
+				if (!kept) continue;
+				const broke = back - c.to < c.breaks ? 1 : 0;
+				const spent = {
+					all,
+					big: all * c.big,
+					long: all * c.long,
+					cold: broke * all * .3
+				};
+				kept.days[day] = {
+					...nothingSpent(),
+					...spent,
+					breaks: broke
+				};
+				kept.at = back === 0 ? now : midnight + 61200;
+			}
+		});
+	});
+	return b;
+}
+let last = null;
+/** The sample as of `now` (unix seconds), made once a day. */
+function demoLogbook(now) {
+	const day = dayKey(now);
+	if (last?.day !== day) last = {
+		day,
+		book: sample(now)
+	};
+	return last.book;
 }
 
 // src/core/bars.ts
@@ -10878,7 +11838,7 @@ function dropdownRow(id, label, current, p, onPick) {
 	return onPick === null ? row : control(row.hover((st) => st.bg(p.hover)), onPick);
 }
 /** A polyline through `pts`, in pixels: open, or closed down to `baseY` for a fill. */
-function line(pts, stroke, baseY) {
+function line$1(pts, stroke, baseY) {
 	let b = stroke === null ? PathBuilder.fill() : PathBuilder.stroke(stroke);
 	const first = pts[0];
 	if (!first) return b.build();
@@ -10912,8 +11872,8 @@ function glideChart(c) {
 	for (const t of c.days ?? []) el = el.child(div$1().absolute().left(x(t)).top(1).w(1).h(h - 2).bg(alpha(p.border, "80")));
 	el = el.child(layer(dashed([1, h - 1], [w - 1, 1], 1), p.dim));
 	const ghost = (c.ghost ?? []).map((q) => [x(q.t), y(q.pct)]);
-	if (ghost.length > 1) el = el.child(layer(line(ghost, 1), alpha(p.muted, "70")));
-	if (pts.length > 1) el = el.child(layer(line(pts, null, h - 1), alpha(c.color, "22"))).child(layer(line(pts, 1.5), c.color));
+	if (ghost.length > 1) el = el.child(layer(line$1(ghost, 1), alpha(p.muted, "70")));
+	if (pts.length > 1) el = el.child(layer(line$1(pts, null, h - 1), alpha(c.color, "22"))).child(layer(line$1(pts, 1.5), c.color));
 	if (c.projection) el = el.child(layer(dashed(now, [x(c.projection.t), y(c.projection.pct)], 1.5), c.ahead));
 	return el.child(div$1().absolute().left(now[0] - 4).top(now[1] - 4).size(8).rounded(4).bg(c.color).border_2().border_color(p.popover));
 }
@@ -10946,7 +11906,7 @@ function pingChart(c) {
 	let el = div$1().id(c.id).relative().flex_none().w(w).h(h).rounded(RADIUS.md).border_1().border_color(p.border).child(div$1().absolute().left(1).top(Math.round(h / 2)).w(w - 2).h(1).bg(alpha(p.border, "80"))).child(div$1().absolute().top(2).left(SPACE.xs).text_size(TEXT.micro).text_color(p.dim).child(`${c.top} ms`));
 	for (const [pick, color] of [[(s) => s.router, c.router], [(s) => s.internet, c.internet]]) for (const run of runs(pick)) {
 		const [first] = run;
-		if (run.length > 1) el = el.child(layer(line(run, 1.5), color));
+		if (run.length > 1) el = el.child(layer(line$1(run, 1.5), color));
 		else if (first) el = el.child(div$1().absolute().left(first[0] - 1).top(first[1] - 1).size(3).rounded(1.5).bg(color));
 	}
 	c.samples.forEach((s, i) => {
@@ -10956,7 +11916,7 @@ function pingChart(c) {
 }
 
 // src/ui/network.ts
-const LABEL_W$1 = 78;
+const LABEL_W$2 = 78;
 const CHART_H$1 = 56;
 const BAR_H = 8;
 /** "About 60 MB": what the speed test uses, said before it runs. */
@@ -11039,7 +11999,7 @@ function row$1(id, label, value, p, opts = {}) {
 	const text = div$1().id(`${id}-value`).min_w(0).truncate().text_color(opts.dim ? p.dim : p.foreground).child(value);
 	const copy = opts.copy;
 	const a = opts.a;
-	return h_flex().id(id).h(22).gap(SPACE.md).items_center().text_size(TEXT.body).child(div$1().flex_none().w(LABEL_W$1).text_size(TEXT.meta).text_color(p.muted).child(label)).child(copy && a ? control(text.hover((s) => s.text_color(p.accent)).tooltip("Click to copy"), (cx) => a.copy(copy, cx)) : text).when(opts.extra !== void 0, (el) => el.child(opts.extra ?? div$1()));
+	return h_flex().id(id).h(22).gap(SPACE.md).items_center().text_size(TEXT.body).child(div$1().flex_none().w(LABEL_W$2).text_size(TEXT.meta).text_color(p.muted).child(label)).child(copy && a ? control(text.hover((s) => s.text_color(p.accent)).tooltip("Click to copy"), (cx) => a.copy(copy, cx)) : text).when(opts.extra !== void 0, (el) => el.child(opts.extra ?? div$1()));
 }
 function linkWords(c) {
 	const rate = c.rateMbps === null ? null : c.rateMbps >= 1e3 ? `${c.rateMbps / 1e3} Gbit/s` : `${Math.round(c.rateMbps)} Mbit/s`;
@@ -11240,7 +12200,7 @@ function renderCo2(m, width, p, most, focus) {
 
 // src/ui/dates.ts
 /** The lanes' labels: "Persian", "Swedish". */
-const LABEL_W = 56;
+const LABEL_W$1 = 56;
 const LANE_H = 18;
 /** A date's mark; two or three on a day stack up. */
 const DOT = 5;
@@ -11263,10 +12223,10 @@ function lane(l, across, weekends, p) {
 		const color = m.dayOff ? p.accent : alpha(p.foreground, "b3");
 		return col.tooltip(m.tip).children(Array.from({ length: Math.min(3, m.count) }, () => div$1().size(DOT).rounded(DOT / 2).bg(color)));
 	});
-	return h_flex().id(`dates-lane-${l.id}`).h(LANE_H).items_center().gap(SPACE.md).child(div$1().id(`dates-label-${l.id}`).flex_none().w(LABEL_W).truncate().text_size(TEXT.meta).text_color(p.muted).tooltip(l.tip).child(l.label)).child(h_flex().relative().flex_none().w(across).h(LANE_H).child(div$1().absolute().left(0).top(LANE_H / 2).w(across).h(1).bg(p.border)).children(days));
+	return h_flex().id(`dates-lane-${l.id}`).h(LANE_H).items_center().gap(SPACE.md).child(div$1().id(`dates-label-${l.id}`).flex_none().w(LABEL_W$1).truncate().text_size(TEXT.meta).text_color(p.muted).tooltip(l.tip).child(l.label)).child(h_flex().relative().flex_none().w(across).h(LANE_H).child(div$1().absolute().left(0).top(LANE_H / 2).w(across).h(1).bg(p.border)).children(days));
 }
 function chart(v, width, p) {
-	const left = LABEL_W + SPACE.md;
+	const left = LABEL_W$1 + SPACE.md;
 	const across = Math.max(DAY_MIN * 28, width - left);
 	const weekends = new Set(v.weekends);
 	return v_flex().id("dates-chart").gap(SPACE.sm).child(sectionTitle("Next four weeks", p)).child(v_flex().children(v.lanes.map((l) => lane(l, across, weekends, p)))).child(div$1().relative().w(width).h(14).text_size(TEXT.micro).text_color(p.dim).children(v.ticks.map((t) => div$1().absolute().top(0).left(left + dayLeft(t.index, across)).whitespace_nowrap().when(t.index === 0, (el) => el.text_color(p.foreground).font_medium()).child(t.label))));
@@ -11289,6 +12249,58 @@ function renderDates(v, width, p, a) {
 	if (v.noCalendars) return empty("Pick the calendars you follow in Settings → Dates, or add dates of your own there. Their days off, flag days and people's days show here, four weeks ahead.", p, a);
 	if (v.noKinds) return empty("Every kind of date is turned off in Settings → Dates.", p, a);
 	return v_flex().id("dates-body").gap(20).child(chart(v, width, p)).child(list(v, p, a));
+}
+
+// src/ui/logbook.ts
+/** A line's bar takes this much of the page's width; its share ("100%") stands beside it. */
+const BAR_SHARE = .34;
+const LABEL_W = 36;
+/** "Where it went", or the way back from one project; and how far back it looks. */
+function head(v, ask, p, a) {
+	const title = v.project === null ? sectionTitle("Where it went", p).id("log-title").flex_1().min_w(0).tooltip(HOW_WEIGHED) : h_flex().flex_1().min_w(0).gap(SPACE.xs).child(control(sectionTitle("All projects", p).id("log-back").flex_none().text_color(p.accent).hover((s) => s.opacity(.8)), (cx) => a.ask({
+		project: null,
+		all: false
+	}, cx))).child(sectionTitle(`› ${v.project}`, p).min_w(0).truncate());
+	return h_flex().flex_none().gap(SPACE.md).items_center().child(title).child(segmented("log-span", SPAN_CHOICES, ask.span, p, (value, cx) => {
+		const span = SPAN_CHOICES.find((c) => c.value === value)?.value;
+		if (span) a.ask({
+			span,
+			all: false
+		}, cx);
+	}));
+}
+/** A project's line, or a conversation's with its second one. The last one has no bar: it shows the rest. */
+function line(r, width, p, a) {
+	const { go } = r;
+	const rest = go?.kind === "all";
+	const el = h_flex().id(`log-row-${r.id}`).flex_none().h(r.note === null ? SIZE.row : SIZE.row2).px(SPACE.md).gap(SPACE.lg).items_center().rounded(RADIUS.lg).tooltip(r.tip).child(v_flex().flex_1().min_w(0).child(div$1().truncate().text_size(TEXT.body).text_color(rest ? p.muted : p.foreground).child(r.name)).when(r.note !== null, (it) => it.child(h_flex().gap(SPACE.xs).min_w(0).text_size(TEXT.meta).text_color(p.dim).when(r.note !== "", (note) => note.child(div$1().min_w(0).truncate().child(r.warn === null ? r.note ?? "" : `${r.note ?? ""} ·`))).when(r.warn !== null, (note) => note.child(div$1().flex_none().whitespace_nowrap().text_color(p.warn).child(r.warn ?? "")))))).when(!rest, (it) => it.child(bar(`log-bar-${r.id}`, Math.round(width * BAR_SHARE), 5, r.fraction, p.accent, p))).child(div$1().flex_none().w(LABEL_W).text_right().whitespace_nowrap().text_size(TEXT.body).text_color(rest ? p.muted : p.foreground).child(r.label));
+	return go === null ? el : control(el.hover((s) => s.bg(p.hover)), (cx) => a.go(go, cx));
+}
+function rows(v, width, p, most, a) {
+	if (v.rows.length === 0) return div$1().flex_none().text_size(TEXT.body).text_color(p.muted).child(v.empty);
+	const used = v.rows.filter((r) => r.go?.kind !== "all");
+	const rest = v.rows.filter((r) => r.go?.kind === "all");
+	const high = used[0]?.note === null ? SIZE.row : SIZE.row2;
+	return v_flex().when(most === null, (el) => el.flex_none()).when(most !== null, (el) => el.flex_initial().min_h(0)).mx(-SPACE.md).child(listOf("log-rows", used.map((r) => line(r, width, p, a)), high, most)).children(rest.map((r) => line(r, width, p, a)));
+}
+/** What would save the most, on the fuel saver's ground. */
+function advice(tip, p) {
+	return v_flex().id("log-tip").flex_none().gap(2).px(SPACE.lg).py(SPACE.md).rounded(RADIUS.lg).bg(alpha(p.warn, "14")).border_1().border_color(alpha(p.warn, "40")).child(div$1().text_size(TEXT.body).font_medium().text_color(p.warn).child(tip.save)).child(div$1().text_size(TEXT.meta).text_color(p.foreground).whitespace_normal().child(tip.how));
+}
+/** The Logbook page's body. */
+function renderLogbook(m, ask, width, p, most, a) {
+	if (m.view === null) return div$1().id("log-empty").text_size(TEXT.body).text_color(p.muted).whitespace_normal().child(m.state === "counting" ? "Reading the last month of Claude Code's transcripts, once. That can take a few minutes; where your use went shows here when it's done." : "There's nothing in it yet. Once Claude Code has answered you, it shows here where your use went.");
+	const v = m.view;
+	return v_flex().id("log-body").when(most === null, (el) => el.flex_none()).when(most !== null, (el) => el.flex_initial().min_h(0)).gap(SPACE.md).child(head(v, ask, p, a)).when(v.project === null, (el) => el.child(h_flex().child(segmented("log-by", BY_CHOICES, ask.by, p, (value, cx) => {
+		const by = BY_CHOICES.find((c) => c.value === value)?.value;
+		if (by) a.ask({
+			by,
+			all: false
+		}, cx);
+	})))).child(rows(v, width, p, most, a)).when(v.tip !== null, (el) => el.child(div$1().flex_none().pt(SPACE.md).child(advice(v.tip ?? {
+		save: "",
+		how: ""
+	}, p))));
 }
 
 // src/core/looks.ts
@@ -14226,9 +15238,9 @@ function networkBar(checked, p, a) {
 function datesBar(today, p, a) {
 	return topBar("panel-header", pageTitle(PAGE_NAMES.dates), [div$1().flex_1(), aside(today, p)], a.close, p);
 }
-/** The CO₂ page's top bar: only its name. */
-function co2Bar(p, a) {
-	return topBar("panel-header", pageTitle(PAGE_NAMES.co2), [div$1().flex_1()], a.close, p);
+/** The CO₂ page's top bar, or the Logbook's: only its name. */
+function plainBar(page, p, a) {
+	return topBar("panel-header", pageTitle(PAGE_NAMES[page]), [div$1().flex_1()], a.close, p);
 }
 /** A family of models: its name, for the newest there is, and each of its versions. */
 function familyRow(f, p, onPick) {
@@ -14520,6 +15532,7 @@ function renderPanel(m, cfg, warnings, p, state, a) {
 	const net = state.page === "network" ? state.network : null;
 	const dates = state.page === "dates" ? state.dates : null;
 	const co2 = state.page === "co2";
+	const log = state.page === "logbook" ? state.logbook : null;
 	const lights = cfg.panel.lights && claude ? m.lights : [];
 	const top = claudeBar(m, p, state, a);
 	const target = m.header.target;
@@ -14527,7 +15540,7 @@ function renderPanel(m, cfg, warnings, p, state, a) {
 	const saver = m.saver !== null && m.saver.key !== state.hiddenSaver ? m.saver : null;
 	const rangeAlone = !cfg.panel.speed && cfg.panel.range ? rangeRow(m, p) : null;
 	const most = state.fills ? null : 6;
-	return pageBox("cockpit-panel", state.fills, p).relative().when(!state.fills, (el) => el.max_h(state.maxHeight)).when(state.dropdown !== null, (el) => el.min_h(Math.min(DROPDOWN_ROOM, state.maxHeight))).child(net ? networkBar(net.checked, p, a) : dates ? datesBar(dates.view.today, p, a) : co2 ? co2Bar(p, a) : top.el).child(v_flex().id(`panel-body-${state.page}`).when(!state.fills, (el) => el.flex_initial().overflow_hidden()).when(state.fills, (el) => el.flex_1().overflow_y_scrollbar()).min_h(0).px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).when(net !== null, (el) => el.child(net ? renderNetwork(net.info, inner, p, net.actions) : div$1())).when(dates !== null, (el) => el.child(dates ? renderDates(dates.view, inner, p, dates.actions) : div$1())).when(co2, (el) => el.child(renderCo2(m.co2, inner, p, most, (pane) => a.focusAgent(pane)))).when(claude && state.setup !== null, (el) => el.child(setupCard(m, state.setup ?? {
+	return pageBox("cockpit-panel", state.fills, p).relative().when(!state.fills, (el) => el.max_h(state.maxHeight)).when(state.dropdown !== null, (el) => el.min_h(Math.min(DROPDOWN_ROOM, state.maxHeight))).child(net ? networkBar(net.checked, p, a) : dates ? datesBar(dates.view.today, p, a) : co2 || log ? plainBar(state.page, p, a) : top.el).child(v_flex().id(`panel-body-${state.page}`).when(!state.fills, (el) => el.flex_initial().overflow_hidden()).when(state.fills, (el) => el.flex_1().overflow_y_scrollbar()).min_h(0).px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).when(net !== null, (el) => el.child(net ? renderNetwork(net.info, inner, p, net.actions) : div$1())).when(dates !== null, (el) => el.child(dates ? renderDates(dates.view, inner, p, dates.actions) : div$1())).when(co2, (el) => el.child(renderCo2(m.co2, inner, p, most, (pane) => a.focusAgent(pane)))).when(log !== null, (el) => el.child(log ? renderLogbook(log.model, log.ask, inner, p, most, log.actions) : div$1())).when(claude && state.setup !== null, (el) => el.child(setupCard(m, state.setup ?? {
 		placed: true,
 		side: false,
 		note: null,
@@ -14937,13 +15950,14 @@ const SETUP_NOTE_MS = 6e4;
 /** How long "Copied …" shows. */
 const FLASH_MS = 2500;
 /**
-* The page the panel showed last, the limit its glide chart shows, and how many
-* days "Surprise me" is ahead, shared by every copy and kept across restarts
-* (ui.json).
+* The page the panel showed last, the limit its glide chart shows, how many days
+* "Surprise me" is ahead, and the Logbook's switches, shared by every copy and
+* kept across restarts (ui.json).
 */
 let lastPage = "claude";
 let glideSpan = "fiveHour";
 let surprises = 0;
+let logAsk = FIRST_ASK;
 /** The fuel saver hidden with its ×: the limit and reset it was for. */
 let hiddenSaver = null;
 let uiRead = false;
@@ -14968,12 +15982,20 @@ const replaced = /* @__PURE__ */ new Map();
 let datesMemo = null;
 /** The same for the status bar's dot. */
 let dotMemo = null;
+/** The Logbook's page, worked out again when it was counted or something else is asked. */
+let logMemo = null;
 /** Reads what the panel showed last, once per start; meanwhile tidies what the old way left. */
 function readUi(cx) {
 	if (uiRead) return;
 	uiRead = true;
 	cx.spawn(async (cx) => {
-		({panelTab: lastPage, glideSpan, surprises} = await loadUi());
+		const ui = await loadUi();
+		({panelTab: lastPage, glideSpan, surprises} = ui);
+		logAsk = {
+			...logAsk,
+			span: ui.logSpan,
+			by: ui.logBy
+		};
 		cx.notify();
 		await removeOldTabStores();
 	});
@@ -15034,6 +16056,18 @@ function closeWindow() {
 	if (panel !== null) closeOverlay(panel.id);
 	panel = null;
 	closeReplaced();
+}
+/** Goes to an agent's pane. The sample's agents have none. */
+function jumpTo(pane) {
+	if (!hub.demo) run("pane.focus", { pane });
+}
+/** The Logbook shows all projects again the next time it opens. */
+function leaveLogbook() {
+	logAsk = {
+		...logAsk,
+		project: null,
+		all: false
+	};
 }
 /** Does the panel open in the column at the side? Else it's a window. */
 function opensAtSide() {
@@ -15300,6 +16334,7 @@ var Cockpit = class extends View {
 	}
 	/** Closes the panel, or hides the column it's in. */
 	shut() {
+		leaveLogbook();
 		const column = sideColumn(modName());
 		if (column !== null && !column.hidden) {
 			run("layout.hide", { id: column.id });
@@ -15332,6 +16367,7 @@ var Cockpit = class extends View {
 		if (this.left || page === from) return;
 		if (from === "settings/general") hub.clearMessage();
 		this.dropdown = null;
+		leaveLogbook();
 		remember(page);
 		if (this.inWindow) {
 			this.open(page);
@@ -15524,9 +16560,7 @@ var Cockpit = class extends View {
 				cx.notify();
 			},
 			close: this.closes,
-			focusAgent: (pane) => {
-				if (!hub.demo) run("pane.focus", { pane });
-			},
+			focusAgent: jumpTo,
 			toggleDropdown: (kind, cx) => {
 				this.dropdown = kind;
 				cx.notify();
@@ -15688,22 +16722,24 @@ var Cockpit = class extends View {
 					this.revealed = !this.revealed;
 					cx.notify();
 				},
-				copy: (text, cx) => {
-					cx.write_to_clipboard(text);
-					this.flash = {
-						text: `Copied ${text}`,
-						error: false,
-						at: Date.now()
-					};
-					cx.notify();
-					cx.spawn(async (cx) => {
-						await cx.sleep(2600);
-						cx.notify();
-					});
-				}
+				copy: (text, cx) => this.copy(text, `Copied ${text}`, cx)
 			},
 			checked: checkedWords(check, cfg.display.clock)
 		};
+	}
+	/** Copies a text, and says so above the menu for a moment. */
+	copy(text, said, cx) {
+		cx.write_to_clipboard(text);
+		this.flash = {
+			text: said,
+			error: false,
+			at: Date.now()
+		};
+		cx.notify();
+		cx.spawn(async (cx) => {
+			await cx.sleep(2600);
+			cx.notify();
+		});
 	}
 	/** The Dates page: the calendars and kinds picked in Settings. */
 	dates(cfg) {
@@ -15720,6 +16756,60 @@ var Cockpit = class extends View {
 				},
 				settings: (cx) => this.go("settings/dates", cx)
 			}
+		};
+	}
+	/** The Logbook: the page as it was asked for, of the last count (the sample's in demo mode). */
+	logbook(cfg) {
+		const now = Date.now() / 1e3;
+		const book = hub.demo ? demoLogbook(now) : hub.logbook;
+		const open = hub.demo ? DEMO_OPEN : hub.openSessions();
+		const { privacy } = cfg.display;
+		const key = JSON.stringify([
+			logAsk,
+			dayKey(now),
+			privacy,
+			[...open]
+		]);
+		if (logMemo === null || logMemo.book !== book || logMemo.key !== key) {
+			const around = {
+				now,
+				home: paths().home,
+				privacy,
+				open
+			};
+			logMemo = {
+				book,
+				key,
+				model: logbookModel(book, logAsk, around)
+			};
+		}
+		const ask = (change, cx) => {
+			logAsk = {
+				...logAsk,
+				...change
+			};
+			if (change.span || change.by) saveUi({
+				logSpan: logAsk.span,
+				logBy: logAsk.by
+			});
+			cx.notify();
+		};
+		const actions = {
+			ask,
+			go: (go, cx) => {
+				if (go.kind === "project") ask({
+					project: go.project,
+					all: false
+				}, cx);
+				else if (go.kind === "all") ask({ all: go.all }, cx);
+				else if (go.kind === "copy") this.copy(go.command, "Copied the command that opens it again", cx);
+				else jumpTo(go.pane);
+			}
+		};
+		return {
+			model: logMemo.model,
+			ask: logAsk,
+			actions
 		};
 	}
 	settingsActions() {
@@ -15855,9 +16945,9 @@ var Cockpit = class extends View {
 			}
 		});
 	}
-	/** Claude's page, Network, Dates or CO₂. */
+	/** Any page but Settings. */
 	homePage(page, cfg, p) {
-		if (page === "co2") hub.watchingUse();
+		if (page === "co2" || page === "logbook") hub.watchingUse();
 		const m = hub.model();
 		const moves = m.tape.moves && this.showsScene(cfg) && cfg.animation !== "off";
 		const look = lookNow(cfg);
@@ -15879,6 +16969,7 @@ var Cockpit = class extends View {
 			hiddenSaver,
 			network: page === "network" ? this.network(cfg) : null,
 			dates: page === "dates" ? this.dates(cfg) : null,
+			logbook: page === "logbook" ? this.logbook(cfg) : null,
 			updateWaiting: updater.waiting
 		}, this.panelActions());
 	}

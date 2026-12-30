@@ -63,6 +63,7 @@ import {
   type UsualWindow,
 } from "../core/ghost.ts";
 import { emptyHistory } from "../core/history.ts";
+import type { Logbook } from "../core/logbook.ts";
 import {
   heldAt,
   limitName,
@@ -203,7 +204,7 @@ class Hub {
   private usual: UsualWindow | null = null;
   /** The weekly windows seen, for the weekly chart's line (weeks.json). */
   private readonly weeks = new WindowFile("weeks.json", WEEK_SHAPE);
-  /** Tokens and cost per day (days.json), for the daily use chart and the CO₂ page. */
+  /** Tokens and cost per day (days.json), for the daily use chart and the CO₂ page; and the logbook. */
   private readonly daily = new DailyUse();
   /** Where the transcripts beyond one pass's share take turns from. */
   private readTurn = 0;
@@ -313,9 +314,25 @@ class Hub {
     this.jobs.run(view, cx, body, end);
   }
 
-  /** The CO₂ page is open: keep today's count fresh. */
+  /** A page that shows the counts is open: keep them fresh. */
   watchingUse(): void {
     this.daily.looking();
+  }
+
+  /** The logbook as last counted; null before it was read. */
+  get logbook(): Logbook | null {
+    return this.daily.logbook;
+  }
+
+  /** The pane of each session open in Herdr. */
+  openSessions(): Map<string, string> {
+    const latest = this.latestByTerminal();
+    const open = new Map<string, string>();
+    for (const a of agents().filter(isClaude)) {
+      const session = latest.get(a.address)?.sessionId;
+      if (session) open.set(session, a.pane);
+    }
+    return open;
   }
 
   /** Called by every copy every few seconds; only the owner works. */

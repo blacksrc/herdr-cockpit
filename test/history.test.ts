@@ -1,8 +1,5 @@
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { transcriptAt } from "../src/core/counting.ts";
 import {
   addCost,
   countEvents,
@@ -10,209 +7,24 @@ import {
   emptyHistory,
   endPass,
   HISTORY_DAYS,
-  HISTORY_SCRIPT,
   historyDays,
   KEEP_DAYS,
   lastDays,
   parseHistory,
-  parseHistoryRecord,
-  pathKey,
   pruneHistory,
   serializeHistory,
   sizeOf,
-  transcriptAt,
   type History,
-  type Transcript,
 } from "../src/core/history.ts";
-import { parseTailOutput, type UsageEvent } from "../src/core/transcript.ts";
-
-const dir = mkdtempSync(join(tmpdir(), "cockpit-history-"));
-afterAll(() => rmSync(dir, { recursive: true, force: true }));
-
-/** Runs HISTORY_SCRIPT the way the mod does: exec("sh", ["-c", HISTORY_SCRIPT, "sh", file, offset, cap]). */
-function scan(file: string, offset = 0, cap = 1_000_000) {
-  const r = spawnSync("sh", ["-c", HISTORY_SCRIPT, "sh", file, String(offset), String(cap)], {
-    encoding: "utf8",
-  });
-  if (r.status !== 0) throw new Error(`history script failed: ${r.stderr}`);
-  const chunk = parseTailOutput(r.stdout);
-  if (!chunk) throw new Error(`unparsable output: ${r.stdout}`);
-  return chunk;
-}
-
-/** An assistant line in the order Claude Code writes one: the message, then the line's own fields. */
-function reply(
-  id: string,
-  ts: string,
-  usage: Record<string, unknown>,
-  content: unknown[] = [{ type: "text", text: "hi" }],
-  model: string | null = "claude-opus-5-5",
-): string {
-  return JSON.stringify({
-    parentUuid: "p",
-    isSidechain: false,
-    message: {
-      ...(model === null ? {} : { model }),
-      id,
-      type: "message",
-      role: "assistant",
-      content,
-      stop_reason: null,
-      usage,
-    },
-    requestId: `req_${id}`,
-    type: "assistant",
-    uuid: `u_${id}_${content.length}`,
-    timestamp: ts,
-    cwd: "/somewhere",
-  });
-}
-
-const USAGE = {
-  input_tokens: 3,
-  cache_creation_input_tokens: 1200,
-  cache_read_input_tokens: 50_000,
-  output_tokens: 90,
-  output_tokens_details: { thinking_tokens: 40 },
-  server_tool_use: { web_search_requests: 0 },
-  service_tier: "standard",
-  cache_creation: { ephemeral_5m_input_tokens: 1200, ephemeral_1h_input_tokens: 0 },
-  // Each step of the reply again, with the same keys.
-  iterations: [{ input_tokens: 999, output_tokens: 999 }],
-};
-
-describe("HISTORY_SCRIPT", () => {
-  it("prints a few words per assistant line, from its own usage", () => {
-    const file = join(dir, "a.jsonl");
-    writeFileSync(file, `${reply("msg_1", "2026-11-27T10:00:00.000Z", USAGE)}\n`);
-    const chunk = scan(file);
-    expect(chunk.lines).toEqual(["2026-11-27T10:00:00.000Z msg_1 3 1200 50000 90 claude-opus-5-5"]);
-    expect(chunk.end).toBe(chunk.size);
-  });
-
-  it("finds the usage whatever its keys' order, past nested ones and strings with braces", () => {
-    const file = join(dir, "order.jsonl");
-    const usage = {
-      cache_creation: { input_tokens: 7, ephemeral_5m_input_tokens: 5 },
-      note: 'a "quoted" {brace} [bracket] \\ slash',
-      output_tokens: 12,
-      cache_read_input_tokens: 0,
-      input_tokens: 4,
-    };
-    writeFileSync(file, `${reply("msg_2", "2026-11-27T10:00:00.000Z", usage)}\n`);
-    expect(scan(file).lines).toEqual(["2026-11-27T10:00:00.000Z msg_2 4 0 0 12 claude-opus-5-5"]);
-  });
-
-  it("takes the message's usage and model, not a tool's input that has them", () => {
-    const file = join(dir, "tool.jsonl");
-    const tool = [
-      {
-        type: "tool_use",
-        id: "toolu_1",
-        name: "Record",
-        input: {
-          usage: { input_tokens: 5000, output_tokens: 5000 },
-          model: "claude-sonnet-5-5",
-          timestamp: "2020-01-01",
-        },
-      },
-    ];
-    const haiku = "claude-haiku-5-5";
-    writeFileSync(file, `${reply("msg_3", "2026-11-27T10:00:00.000Z", USAGE, tool, haiku)}\n`);
-    expect(scan(file).lines).toEqual(["2026-11-27T10:00:00.000Z msg_3 3 1200 50000 90 " + haiku]);
-  });
-
-  it("leaves out user lines, even one whose tool result carries a subagent's usage", () => {
-    const file = join(dir, "user.jsonl");
-    const user = JSON.stringify({
-      parentUuid: "p",
-      message: { role: "user", content: [{ type: "tool_result", content: "done" }] },
-      type: "user",
-      uuid: "u1",
-      timestamp: "2026-11-27T10:00:00.000Z",
-      toolUseResult: { role: "assistant", usage: { input_tokens: 10, output_tokens: 10 } },
-    });
-    writeFileSync(file, `${user}\n${reply("msg_4", "2026-11-27T10:01:00.000Z", USAGE)}\n`);
-    expect(scan(file).lines).toEqual([
-      "2026-11-27T10:01:00.000Z msg_4 3 1200 50000 90 claude-opus-5-5",
-    ]);
-  });
-
-  it("names a message without a message id by its request", () => {
-    const file = join(dir, "req.jsonl");
-    writeFileSync(
-      file,
-      `${reply("x9", "2026-11-27T10:00:00.000Z", { input_tokens: 1, output_tokens: 2 })}\n`,
-    );
-    expect(scan(file).lines).toEqual(["2026-11-27T10:00:00.000Z req_x9 1 0 0 2 claude-opus-5-5"]);
-  });
-
-  it("keeps a model's name one word, and marks a message without one", () => {
-    const file = join(dir, "model.jsonl");
-    const at = "2026-11-27T10:00:00.000Z";
-    const usage = { input_tokens: 1, output_tokens: 2 };
-    const lines = [
-      reply("msg_a", at, usage, [], "my own mödel"),
-      reply("msg_b", at, usage, [], null),
-      reply("msg_c", at, usage, [], ""),
-    ];
-    writeFileSync(file, `${lines.join("\n")}\n`);
-    const models = scan(file).lines.map((l) => parseHistoryRecord(l)?.model);
-    // Some versions of awk count the ö as one character, some as its two bytes.
-    expect(models[0]).toMatch(/^my_own_m_+del$/);
-    expect(models.slice(1)).toEqual([null, null]);
-  });
-
-  it("reads whole lines only, from an offset, within the cap", () => {
-    const file = join(dir, "lines.jsonl");
-    const one = reply("msg_5", "2026-11-27T10:00:00.000Z", USAGE);
-    const two = reply("msg_6", "2026-11-27T11:00:00.000Z", USAGE);
-    // The last line is still being written.
-    writeFileSync(file, `${one}\n${two}\n${reply("msg_7", "2026-11-27T12:00:00.000Z", USAGE)}`);
-    const first = scan(file, 0, one.length + 10);
-    expect(first.lines.map((l) => l.split(" ")[1])).toEqual(["msg_5"]);
-    expect(first.end).toBe(one.length + 1);
-    const rest = scan(file, first.end);
-    expect(rest.lines.map((l) => l.split(" ")[1])).toEqual(["msg_6"]);
-    expect(rest.end).toBe(one.length + two.length + 2);
-    // A file shorter than the offset was written anew: read from its start.
-    expect(scan(file, rest.size + 100).start).toBe(0);
-  });
-});
-
-describe("parseHistoryRecord", () => {
-  it("reads a record", () => {
-    const line = "2026-11-27T10:00:00.000Z msg_1 3 1200 50000 90 claude-opus-5-5";
-    expect(parseHistoryRecord(line)).toEqual({
-      id: "msg_1",
-      t: Date.parse("2026-11-27T10:00:00.000Z"),
-      model: "claude-opus-5-5",
-      sidechain: false,
-      input: 3,
-      cacheCreate: 1200,
-      cacheRead: 50_000,
-      output: 90,
-    });
-  });
-
-  it("drops what isn't one", () => {
-    expect(parseHistoryRecord("#END 120")).toBeNull();
-    expect(parseHistoryRecord("not-a-time msg_1 1 2 3 4 -")).toBeNull();
-    expect(parseHistoryRecord("2026-11-27T10:00:00.000Z msg_1 -5 x 3 4 -")).toMatchObject({
-      model: null,
-      input: 0,
-      cacheCreate: 0,
-    });
-  });
-});
+import type { UsageEvent } from "../src/core/transcript.ts";
 
 // Friday 27 November 2026, 12:00 UTC (the tests run in UTC).
 const NOW = Date.UTC(2026, 10, 27, 12) / 1000;
 const DAY = 86_400;
 
 /** Two transcripts, each its own session's. */
-const K: Transcript = { key: "k", session: "s" };
-const K2: Transcript = { key: "k2", session: "s2" };
+const K = { key: "k", session: "s" };
+const K2 = { key: "k2", session: "s2" };
 
 function event(id: string, t: number, output = 10, model: string | null = null): UsageEvent {
   return {
@@ -423,6 +235,14 @@ describe("pruneHistory", () => {
     expect(Object.keys(h.files)).toEqual(["new"]);
     expect(Object.keys(h.costs)).toEqual(["new"]);
   });
+
+  it("ends the first scan when there are more transcripts than it can keep track of", () => {
+    const h = emptyHistory(NOW);
+    for (let i = 0; i < 3001; i++) h.files[`k${i}`] = { at: 1, last: [], from: 0, grew: NOW };
+    pruneHistory(h, NOW);
+    expect(h).toMatchObject({ scanned: true, listedAt: NOW });
+    expect(Object.keys(h.files)).toHaveLength(3000);
+  });
 });
 
 describe("days", () => {
@@ -518,12 +338,5 @@ describe("days.json", () => {
     });
     expect(h?.files.k).toEqual({ at: 0, last: ["a"], from: 0, grew: 0 });
     expect(h?.scanned).toBe(false);
-  });
-
-  it("names transcripts by a key, not their folders", () => {
-    const a = pathKey("/home/someone/.claude/projects/-home-someone-secret/abc.jsonl");
-    expect(a).toMatch(/^[0-9a-z]+$/);
-    expect(a).toBe(pathKey("/home/someone/.claude/projects/-home-someone-secret/abc.jsonl"));
-    expect(a).not.toBe(pathKey("/home/someone/.claude/projects/-home-someone-secret/abd.jsonl"));
   });
 });
