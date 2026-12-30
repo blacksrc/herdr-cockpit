@@ -52,6 +52,19 @@ describe("actionOf", () => {
     expect(actionOf(tool("Bash"), T)?.text).toBe("running a command");
   });
 
+  it("keeps the capitals of a name it starts with", () => {
+    const text = (description: string) => actionOf(tool("Bash", { description }), T)?.text;
+    expect(text("SSH into the server")).toBe("SSH into the server");
+    expect(text("GitHub release notes")).toBe("GitHub release notes");
+    expect(text("Check GitHub")).toBe("check GitHub");
+    expect(text("A quick look")).toBe("a quick look");
+  });
+
+  it("never cuts an emoji in half", () => {
+    const text = actionOf(tool("Grep", { pattern: `${"x".repeat(58)}🎉🎉` }), T)?.text ?? "";
+    expect(text).toBe(`searching for ${"x".repeat(58)}…`);
+  });
+
   it("cuts long words short", () => {
     const long = actionOf(tool("Grep", { pattern: "x".repeat(200) }), T)?.text ?? "";
     expect(long.length).toBeLessThan(80);

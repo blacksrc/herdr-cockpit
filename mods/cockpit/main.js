@@ -11141,7 +11141,8 @@ function words(v) {
 	if (typeof v !== "string") return null;
 	const one = v.replace(/\s+/g, " ").trim();
 	if (one === "") return null;
-	return one.length > MAX_WORDS ? `${one.slice(0, 59)}…` : one;
+	if (one.length <= MAX_WORDS) return one;
+	return `${one.slice(0, 59).replace(/[\uD800-\uDBFF]$/, "")}…`;
 }
 /** A path's last part: "src/host/hub.ts" → "hub.ts". */
 function fileName(v) {
@@ -11159,8 +11160,9 @@ function shell(v) {
 	if (typeof v !== "string") return null;
 	return words((v.trim().split("\n")[0] ?? "").replace(/^cd\s+[^&;|]+(?:&&|;)\s*/, ""));
 }
+/** "Run the tests" → "run the tests"; a name with more capitals stays: "SSH into it", "GitHub…". */
 function lowerFirst(s) {
-	return s.charAt(0).toLowerCase() + s.slice(1);
+	return /^\S+[A-Z]/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1);
 }
 /** "editing hub.ts", plainly "editing a file". */
 function named(verb, what, thing) {

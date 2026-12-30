@@ -27,7 +27,9 @@ function words(v: unknown): string | null {
   if (typeof v !== "string") return null;
   const one = v.replace(/\s+/g, " ").trim();
   if (one === "") return null;
-  return one.length > MAX_WORDS ? `${one.slice(0, MAX_WORDS - 1)}…` : one;
+  if (one.length <= MAX_WORDS) return one;
+  // Never half an emoji at the end.
+  return `${one.slice(0, MAX_WORDS - 1).replace(/[\uD800-\uDBFF]$/, "")}…`;
 }
 
 /** A path's last part: "src/host/hub.ts" → "hub.ts". */
@@ -50,8 +52,9 @@ function shell(v: unknown): string | null {
   return words(first.replace(/^cd\s+[^&;|]+(?:&&|;)\s*/, ""));
 }
 
+/** "Run the tests" → "run the tests"; a name with more capitals stays: "SSH into it", "GitHub…". */
 function lowerFirst(s: string): string {
-  return s.charAt(0).toLowerCase() + s.slice(1);
+  return /^\S+[A-Z]/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1);
 }
 
 /** "editing hub.ts", plainly "editing a file". */
