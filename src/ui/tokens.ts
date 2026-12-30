@@ -31,6 +31,9 @@ export const SIZE = {
   /** Height of a page's top bar, and of the menu along the panel's bottom edge. */
   header: 44,
   menu: 40,
+  /** Settings' gear at the menu's end, and the width of its place. */
+  menuIcon: 16,
+  menuGear: 52,
   /** Square of an icon button, and the icon in it. */
   iconButton: 26,
   icon: 15,

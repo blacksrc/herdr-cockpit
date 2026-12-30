@@ -260,7 +260,9 @@ async function pickCalendar(): Promise<void> {
 async function turnPages(): Promise<string[]> {
   const pages = await all("menu-");
   for (const page of pages) {
-    const title = page === "menu-claude" ? "" : await text(page);
+    // Settings is a gear: its hover text says its name.
+    const name = (await text(page)) || (await askText(`${part(page)}.dataset.tip`));
+    const title = page === "menu-claude" ? "" : name;
     await click(page, () => titled(title));
   }
   return pages;

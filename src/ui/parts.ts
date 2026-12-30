@@ -44,7 +44,15 @@ export function follow<E extends NativeElement>(
   return p.glide > 0 ? el.spring(property, { response: responseOf(p), damping: 1 }) : el;
 }
 
-export type IconName = "gauge" | "back" | "forward" | "plug" | "close" | "refresh" | "question";
+export type IconName =
+  | "gauge"
+  | "back"
+  | "forward"
+  | "plug"
+  | "close"
+  | "refresh"
+  | "question"
+  | "gear";
 
 export function icon(name: IconName, size: number, color: Color): NativeElement {
   return svg(`mods/cockpit/icons/${name}.svg`).size(size).flex_none().text_color(color);
@@ -570,6 +578,16 @@ export function updateDot(p: Palette): NativeElement {
   return div().flex_none().size(6).rounded(3).bg(p.warn);
 }
 
+/** Settings in the menu: no page of numbers like the others, so a gear, with a dot while an update waits. */
+function gear(updateWaiting: boolean, p: Palette): NativeElement {
+  return div()
+    .relative()
+    .flex_none()
+    .size(SIZE.menuIcon)
+    .child(svg("mods/cockpit/icons/gear.svg").size(SIZE.menuIcon))
+    .when(updateWaiting, (el) => el.child(updateDot(p).absolute().top(-3).right(-5)));
+}
+
 /**
  * The menu along the panel's bottom edge, just above the status bar. Pages
  * differ in height, and that's the edge that stays in place, so its items are
@@ -584,25 +602,30 @@ export function pageMenu(
   const item = (page: MenuPage): NativeElement => {
     const on = page === shown;
     const settings = page === "settings";
-    const dot = settings && updateWaiting;
+    const name = PAGE_NAMES[page];
     const el = h_flex()
       .id(`menu-${page}`)
       .relative()
-      .flex_1()
       .h_full()
-      .gap(SPACE.sm)
       .items_center()
       .justify_center()
       .text_size(TEXT.body)
-      .when(settings, (it) => it.border_l(1).border_color(p.border).rounded_br(RADIUS.window))
+      .when(!settings, (it) => it.flex_1().child(name))
+      .when(settings, (it) =>
+        it
+          .flex_none()
+          .w(SIZE.menuGear)
+          .border_l(1)
+          .border_color(p.border)
+          .rounded_br(RADIUS.window)
+          .tooltip(hoverText(updateWaiting ? `${name}. ${UPDATE_WAITS}` : name))
+          .child(gear(updateWaiting, p)),
+      )
       .when(page === MENU[0], (it) => it.rounded_bl(RADIUS.window))
       .when(on, (it) => it.text_color(p.accent).font_medium())
       .when(!on, (it) =>
         it.text_color(p.muted).hover((s) => s.bg(p.hover).text_color(p.foreground)),
       )
-      .when(dot, (it) => it.tooltip(hoverText(UPDATE_WAITS)))
-      .child(PAGE_NAMES[page])
-      .when(dot, (it) => it.child(updateDot(p)))
       .when(on, (it) =>
         // Over the menu's top border.
         it.child(div().absolute().top(-1).left(0).w_full().h(2).bg(p.accent)),

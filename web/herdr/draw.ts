@@ -6,13 +6,23 @@ import back from "../../mods/cockpit/icons/back.svg";
 import close from "../../mods/cockpit/icons/close.svg";
 import forward from "../../mods/cockpit/icons/forward.svg";
 import gauge from "../../mods/cockpit/icons/gauge.svg";
+import gear from "../../mods/cockpit/icons/gear.svg";
 import plug from "../../mods/cockpit/icons/plug.svg";
 import question from "../../mods/cockpit/icons/question.svg";
 import refresh from "../../mods/cockpit/icons/refresh.svg";
 import { El, type KeyEventIn, type PointerEventIn, type Size, type Styles } from "./elements.ts";
 import { drawPath } from "./shapes.ts";
 
-const ICONS: Record<string, string> = { back, close, forward, gauge, plug, question, refresh };
+const ICONS: Record<string, string> = {
+  back,
+  close,
+  forward,
+  gauge,
+  gear,
+  plug,
+  question,
+  refresh,
+};
 
 /** Who hears an element's events: the running copy of the view it belongs to. */
 export interface Listener {

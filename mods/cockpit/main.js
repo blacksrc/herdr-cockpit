@@ -22357,6 +22357,9 @@ const SIZE = {
 	/** Height of a page's top bar, and of the menu along the panel's bottom edge. */
 	header: 44,
 	menu: 40,
+	/** Settings' gear at the menu's end, and the width of its place. */
+	menuIcon: 16,
+	menuGear: 52,
 	/** Square of an icon button, and the icon in it. */
 	iconButton: 26,
 	icon: 15,
@@ -22583,6 +22586,10 @@ const UPDATE_WAITS = "A Cockpit update is waiting";
 function updateDot(p) {
 	return div$1().flex_none().size(6).rounded(3).bg(p.warn);
 }
+/** Settings in the menu: no page of numbers like the others, so a gear, with a dot while an update waits. */
+function gear(updateWaiting, p) {
+	return div$1().relative().flex_none().size(SIZE.menuIcon).child(svg("mods/cockpit/icons/gear.svg").size(SIZE.menuIcon)).when(updateWaiting, (el) => el.child(updateDot(p).absolute().top(-3).right(-5)));
+}
 /**
 * The menu along the panel's bottom edge, just above the status bar. Pages
 * differ in height, and that's the edge that stays in place, so its items are
@@ -22592,8 +22599,8 @@ function pageMenu(shown, updateWaiting, p, onPick) {
 	const item = (page) => {
 		const on = page === shown;
 		const settings = page === "settings";
-		const dot = settings && updateWaiting;
-		return control(h_flex().id(`menu-${page}`).relative().flex_1().h_full().gap(SPACE.sm).items_center().justify_center().text_size(TEXT.body).when(settings, (it) => it.border_l(1).border_color(p.border).rounded_br(RADIUS.window)).when(page === MENU[0], (it) => it.rounded_bl(RADIUS.window)).when(on, (it) => it.text_color(p.accent).font_medium()).when(!on, (it) => it.text_color(p.muted).hover((s) => s.bg(p.hover).text_color(p.foreground))).when(dot, (it) => it.tooltip(hoverText(UPDATE_WAITS))).child(PAGE_NAMES[page]).when(dot, (it) => it.child(updateDot(p))).when(on, (it) => it.child(div$1().absolute().top(-1).left(0).w_full().h(2).bg(p.accent))), (cx) => onPick(page, cx));
+		const name = PAGE_NAMES[page];
+		return control(h_flex().id(`menu-${page}`).relative().h_full().items_center().justify_center().text_size(TEXT.body).when(!settings, (it) => it.flex_1().child(name)).when(settings, (it) => it.flex_none().w(SIZE.menuGear).border_l(1).border_color(p.border).rounded_br(RADIUS.window).tooltip(hoverText(updateWaiting ? `${name}. ${UPDATE_WAITS}` : name)).child(gear(updateWaiting, p))).when(page === MENU[0], (it) => it.rounded_bl(RADIUS.window)).when(on, (it) => it.text_color(p.accent).font_medium()).when(!on, (it) => it.text_color(p.muted).hover((s) => s.bg(p.hover).text_color(p.foreground))).when(on, (it) => it.child(div$1().absolute().top(-1).left(0).w_full().h(2).bg(p.accent))), (cx) => onPick(page, cx));
 	};
 	return h_flex().id("panel-menu").flex_none().w_full().h(SIZE.menu).bg(p.chrome).rounded_b(RADIUS.window).border_t(1).border_color(p.border).children(MENU.map(item));
 }
