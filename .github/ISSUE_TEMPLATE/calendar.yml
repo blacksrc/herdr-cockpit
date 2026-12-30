@@ -1,0 +1,32 @@
+name: Calendar or date
+description: A new calendar, a name or day for one, or a date that's wrong
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Cockpit's calendars are about culture most of all: writers, artists, musicians, film makers and thinkers, and days such as World Poetry Day. People and days that stand for a dictatorship, a regime or its ideology stay out.
+
+        A date only you need, such as a birthday in your family, goes in [your own `dates.json`](https://github.com/blacksrc/herdr-cockpit#dates).
+  - type: input
+    id: calendar
+    attributes:
+      label: Which calendar?
+      placeholder: Swedish, or a new one
+    validations:
+      required: true
+  - type: textarea
+    id: dates
+    attributes:
+      label: Which names or days, and when?
+      description: One on each line, with the date and a few words about it.
+      placeholder: Astrid Lindgren, 14 November 1907, writer
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: Sources
+      description: A link for each day, and two for a birthday.
+    validations:
+      required: true

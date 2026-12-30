@@ -1,0 +1,46 @@
+name: Bug
+description: Something in Cockpit doesn't work, or shows the wrong thing
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Issues are public.** Before you take a picture, run `herdr-app do cockpit.demo`: Cockpit then shows sample data, not your projects, conversations or IP addresses. Run it again to switch back. The rest of Herdr's window still shows your own tabs and terminals.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what should happen instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to see it
+      description: The steps, if you know them.
+  - type: input
+    id: cockpit
+    attributes:
+      label: Cockpit's version
+      description: 'In Cockpit: the gear → General → Updates. "Don''t know" is fine too.'
+    validations:
+      required: true
+  - type: input
+    id: herdr
+    attributes:
+      label: Herdr's version
+      description: "`herdr-app --version` says it."
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options:
+        - Linux
+        - macOS
+        - The web demo
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: If something looks wrong, your theme and zoom help. If something is hard for you to use, say what you use with Cockpit, such as a screen reader or a magnifier.
