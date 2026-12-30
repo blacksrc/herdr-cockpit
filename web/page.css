@@ -379,7 +379,8 @@ header nav {
 #tip {
   position: absolute;
   z-index: 9;
-  max-width: 300px;
+  width: max-content;
+  max-width: min(480px, calc(100% - 12px));
   padding: 5px 9px;
   border: 1px solid var(--border);
   border-radius: 7px;
@@ -387,6 +388,8 @@ header nav {
   color: var(--foreground);
   font-size: 12px;
   line-height: 1.45;
+  /* Hover texts come in lines, as Herdr shows them. */
+  white-space: pre-wrap;
   pointer-events: none;
   box-shadow: 0 6px 20px #0005;
 }

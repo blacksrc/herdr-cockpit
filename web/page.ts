@@ -25,7 +25,8 @@ const NAMES: Record<Theme, string> = {
   "atom-one-dark": "Atom",
   paper: "Paper",
 };
-const isTheme = (name: string | null | undefined): name is Theme => !!name && name in NAMES;
+const isTheme = (name: string | null | undefined): name is Theme =>
+  !!name && Object.hasOwn(NAMES, name);
 
 /** Puts a theme on Cockpit, Herdr's window and the page around it. */
 function wear(name: Theme): void {

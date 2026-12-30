@@ -208,9 +208,27 @@ async function press(id: string): Promise<void> {
   for (const type of ["mousePressed", "mouseReleased"])
     await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
 }
+/** Points at a part with a hover text of several lines: its label shows them as they are. */
+async function pointAt(id: string): Promise<void> {
+  const middle = `(({ x, y, width, height }) => [x + width / 2, y + height / 2])(${part(id)}.getBoundingClientRect())`;
+  const [x, y] = (await askList(middle)).map(Number);
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+  const tip = `document.getElementById("tip")`;
+  await until(
+    `the hover text of ${id}`,
+    `!${tip}.hidden && ${tip}.textContent === ${part(id)}.dataset.tip`,
+  );
+  const lines = await askText(
+    `Math.round((${tip}.clientHeight - 10) / parseFloat(getComputedStyle(${tip}).lineHeight))`,
+  );
+  const said = await askText(`${tip}.textContent`);
+  if (Number(lines) !== said.split("\n").length)
+    problems.add(`the hover text "${said}" shows in ${lines} lines`);
+}
 /** In the Logbook: all twelve months, a day of them by itself, and a project. */
 async function lookBack(): Promise<void> {
   await click("menu-logbook", () => titled("Logbook"));
+  await pointAt("log-title");
   const months = `document.querySelectorAll('${place} [data-id^="log-month-"]').length`;
   await click("log-whole", () => `${months} === 12`);
   const [day = "a day with use"] = await all("log-day-", '[data-tip*="new tokens"]');
