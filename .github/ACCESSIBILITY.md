@@ -9,7 +9,8 @@ helps today, what doesn't work, and how to report a barrier.
   place of green, amber and red. Most colors also come with a word, a number or a mark, like
   ▲ ◆ ▼ in the status bar.
 - **Motion:** Settings → General → **Bar animation** → Off. Bars then jump to their new value, and
-  the moving looks of the speed bar stand still.
+  everything that moves by itself stands still, like the looks of the speed bar and the dot of a
+  working agent.
 - **Size and contrast:** texts grow with Herdr's zoom, and the colors come from Herdr's theme,
   light or dark.
 - **Keyboard:** every page is in the command palette ("Cockpit: network", "Cockpit: logbook"), and
@@ -32,7 +33,6 @@ helps today, what doesn't work, and how to report a barrier.
 - **Hover texts,** such as the help of each setting, only show under a mouse pointer.
 - **Faint texts:** in Herdr's own themes the faintest grey has a contrast between 3 and 4 to 1.
   WCAG AA asks for 4.5 to 1.
-- **The dot of a working agent** keeps pulsing with Bar animation off.
 - **The web demo** is a drawing of Herdr's window, and needs a mouse too.
 
 ## Reporting a barrier

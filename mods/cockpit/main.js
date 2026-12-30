@@ -14059,7 +14059,7 @@ const FIELDS = [
 		[15, "15 s"],
 		[30, "30 s"]
 	]),
-	choice("animation", "smooth", "Bar animation", "How bars move to a new value: they jump, or glide quickly or smoothly. Off also stops the moving looks of the speed bar.", [
+	choice("animation", "smooth", "Bar animation", "How bars move to a new value: they jump, or glide quickly or smoothly. Off stops everything that moves by itself, the looks of the speed bar too.", [
 		["off", "Off"],
 		["quick", "Quick"],
 		["smooth", "Smooth"]
@@ -22545,10 +22545,10 @@ function button(id, label, kind, p, onClick) {
 }
 /** An on/off switch; its knob slides natively. */
 function toggle(id, on, p, onClick) {
-	return control(div$1().id(id).relative().flex_none().w(30).h(18).rounded(9).bg(on ? p.accent : p.raised).border_1().border_color(on ? p.accent : p.input), onClick).child(div$1().absolute().top(1).left(on ? 13 : 1).size(14).rounded(7).bg(on ? p.accentForeground : p.muted).transition("left", {
+	return control(div$1().id(id).relative().flex_none().w(30).h(18).rounded(9).bg(on ? p.accent : p.raised).border_1().border_color(on ? p.accent : p.input), onClick).child(div$1().absolute().top(1).left(on ? 13 : 1).size(14).rounded(7).bg(on ? p.accentForeground : p.muted).when(p.glide > 0, (el) => el.transition("left", {
 		duration: 140,
 		easing: "ease-out"
-	}));
+	})));
 }
 /** A row of choices, one of them picked. */
 function segmented(id, choices, value, p, onPick) {
@@ -26342,11 +26342,14 @@ function columns(cfg, p) {
 function statusDot(status, p) {
 	const dot = div$1().size(7).flex_none().rounded(4);
 	if (status === "idle") return dot.border(1.5).border_color(p.idle);
-	if (status === "working") return dot.bg(p.working).loop("opacity", {
-		from: .45,
-		to: 1,
-		period: 1400
-	});
+	if (status === "working") {
+		const busy = dot.bg(p.working);
+		return p.glide > 0 ? busy.loop("opacity", {
+			from: .45,
+			to: 1,
+			period: 1400
+		}) : busy;
+	}
 	return dot.bg(status === "blocked" ? p.crit : p.done);
 }
 function agentRow(r, cols, connected, p, a) {

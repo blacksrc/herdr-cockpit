@@ -428,10 +428,10 @@ your use went, and settings for every item.
   someone talked to the agent since it landed. `landings.json` in Cockpit's data folder
   (mode 600; sessions and times) holds who was asked, written before anything is typed: a
   restart or a second Herdr window never asks twice.
-- Agent status dots: working amber, blocked red, done blue, idle a hollow ring.
+- Agent status dots: working amber and pulsing, blocked red, done blue, idle a hollow ring.
 - Fills glide (native width transitions, and springs for what follows the speed and for the
-  speed limit's arrow), as fast as the Bar animation setting says; nothing animates on a
-  timer. Work pauses while the window is hidden (except for Resume at reset, above). The
+  speed limit's arrow), as fast as the Bar animation setting says; with it off nothing moves
+  by itself, the working agents' dots neither. Nothing animates on a timer. Work pauses while the window is hidden (except for Resume at reset, above). The
   speed and bars refresh at the Refresh every setting while an agent works (every 30 s when
   none does); limits update the moment Claude Code reports them.
 - A click on the strip opens the panel on the page of what was clicked: the gauges' is

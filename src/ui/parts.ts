@@ -460,7 +460,7 @@ export function toggle(
       .size(14)
       .rounded(7)
       .bg(on ? p.accentForeground : p.muted)
-      .transition("left", { duration: 140, easing: "ease-out" }),
+      .when(p.glide > 0, (el) => el.transition("left", { duration: 140, easing: "ease-out" })),
   );
 }
 

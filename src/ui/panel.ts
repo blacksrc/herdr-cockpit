@@ -1205,7 +1205,8 @@ function statusDot(status: AgentStatus, p: Palette): NativeElement {
   const dot = div().size(7).flex_none().rounded(4);
   if (status === "idle") return dot.border(1.5).border_color(p.idle);
   if (status === "working") {
-    return dot.bg(p.working).loop("opacity", { from: 0.45, to: 1, period: 1400 });
+    const busy = dot.bg(p.working);
+    return p.glide > 0 ? busy.loop("opacity", { from: 0.45, to: 1, period: 1400 }) : busy;
   }
   return dot.bg(status === "blocked" ? p.crit : p.done);
 }

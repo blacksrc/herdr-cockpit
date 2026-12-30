@@ -742,7 +742,7 @@ export const FIELDS: readonly Field[] = [
     "animation",
     "smooth",
     "Bar animation",
-    "How bars move to a new value: they jump, or glide quickly or smoothly. Off also stops the moving looks of the speed bar.",
+    "How bars move to a new value: they jump, or glide quickly or smoothly. Off stops everything that moves by itself, the looks of the speed bar too.",
     [
       ["off", "Off"],
       ["quick", "Quick"],
