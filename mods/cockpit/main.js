@@ -11864,10 +11864,11 @@ function todaysSessions(h, now) {
 /**
 * Notes that a pass listed the transcripts at `now` and read them all. After
 * the first one the days an older version counted are done with; where Claude
-* Code has deleted transcripts since, what it had counted stays.
+* Code has deleted transcripts since, what it had counted stays. While it has
+* never found one, nothing can be counted twice: those that turn up later
+* (Claude Code's folder is set to another one, say) count from their start.
 */
 function endPass(h, now) {
-	h.listedAt = now;
 	h.scanned = true;
 	for (const [key, was] of Object.entries(h.before ?? {})) {
 		const day = h.days[key] ??= zero();
@@ -11875,6 +11876,7 @@ function endPass(h, now) {
 		noteFirst(h, key);
 	}
 	delete h.before;
+	h.listedAt = h.first === null && Object.keys(h.files).length === 0 ? 0 : now;
 }
 /**
 * Adds what a session spent since it was last seen to the day it was seen.
@@ -17432,9 +17434,9 @@ function countFound(b, t, found, next, now, from, seen) {
 	const title = found.named || (c.named ? null : found.title);
 	if (title) c.title = title.slice(0, MOST_TITLE);
 }
-/** Notes that a pass listed the transcripts at `now` and read them all. */
+/** Notes that a pass listed the transcripts at `now` and read them all (see `endPass` in history.ts). */
 function endLogbookPass(b, now) {
-	b.listedAt = now;
+	b.listedAt = Object.keys(b.days).length + Object.keys(b.files).length === 0 ? 0 : now;
 	b.scanned = true;
 }
 /** Lets go of conversations older than a month, and of what would make the file too big. */
@@ -17620,6 +17622,10 @@ var DailyUse = class {
 	looking() {
 		this.lookingAt = Date.now();
 	}
+	/** The next pass comes at once: Claude Code's folder is another one now. */
+	soon() {
+		this.next = 0;
+	}
 	due(nowMs) {
 		if (this.busy) return false;
 		return nowMs >= (nowMs - this.lookingAt < LOOK_MS$1 ? Math.min(this.next, this.lastPass + OPEN_EVERY_MS) : this.next);
@@ -17649,8 +17655,8 @@ var DailyUse = class {
 		const bookText = await this.read("logbook");
 		const h = parseHistory(daysText) ?? emptyHistory(now);
 		const b = parseLogbook(bookText) ?? emptyLogbook();
-		const listedAt = Math.min(h.listedAt, b.listedAt);
-		const minutes = h.scanned && b.scanned ? Math.min(32 * 1440, Math.ceil((now - listedAt + LIST_SLACK_SEC) / 60)) : 32 * 1440;
+		const since = now - Math.min(h.listedAt, b.listedAt) + LIST_SLACK_SEC;
+		const minutes = Math.min(32 * 1440, Math.ceil(since / 60));
 		const listing = await exec("find", [
 			`${claudeDir}/projects`,
 			"-type",
@@ -17664,7 +17670,7 @@ var DailyUse = class {
 			this.next = startMs + RETRY_MS;
 			return;
 		}
-		const from = (c) => c.scanned ? c.listedAt - LIST_SLACK_SEC : 0;
+		const from = (c) => Math.max(0, c.listedAt - LIST_SLACK_SEC);
 		const [daysFrom, bookFrom] = [from(h), from(b)];
 		const daysIds = new PassIds(this.countedDays);
 		const bookIds = new PassIds(this.countedBook);
@@ -18229,7 +18235,9 @@ var Hub = class {
 	useConfig(next) {
 		const moved = next.claude.configDir !== this.config.claude.configDir;
 		this.config = next;
-		if (moved) this.lookAgain();
+		if (!moved) return;
+		this.lookAgain();
+		this.daily.soon();
 	}
 	/** The next poll comes at once, and looks for everything again. */
 	lookAgain() {

@@ -322,6 +322,23 @@ describe("pruneLogbook", () => {
   });
 });
 
+describe("endLogbookPass", () => {
+  it("starts from nothing until there's a transcript, so the first ones count in full", () => {
+    const b = emptyLogbook();
+    endLogbookPass(b, NOW);
+    expect(b).toMatchObject({ scanned: true, listedAt: 0 });
+    const old = event({ input: 1000, t: (NOW - DAY) * 1000 });
+    countFound(b, SHOP, found([old]), 100, NOW, b.listedAt);
+    expect(b.days["2026-11-26"]).toEqual({ "1": [4, 1000] });
+    endLogbookPass(b, NOW + 300);
+    expect(b.listedAt).toBe(NOW + 300);
+    // Forgotten later on, they have still been counted.
+    b.files = {};
+    endLogbookPass(b, NOW + 600);
+    expect(b.listedAt).toBe(NOW + 600);
+  });
+});
+
 describe("spentOn", () => {
   it("adds up some days", () => {
     const spent = { all: 5, big: 4, long: 3, cold: 2, breaks: 1 };

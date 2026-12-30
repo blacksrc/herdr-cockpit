@@ -120,6 +120,11 @@ export class DailyUse {
     this.lookingAt = Date.now();
   }
 
+  /** The next pass comes at once: Claude Code's folder is another one now. */
+  soon(): void {
+    this.next = 0;
+  }
+
   due(nowMs: number): boolean {
     if (this.busy) return false;
     const open = nowMs - this.lookingAt < LOOK_MS;
@@ -150,11 +155,8 @@ export class DailyUse {
     const h = parseHistory(daysText) ?? emptyHistory(now);
     const b = parseLogbook(bookText) ?? emptyLogbook();
     // The first time, a month of transcripts; then those written since the last pass.
-    const listedAt = Math.min(h.listedAt, b.listedAt);
-    const minutes =
-      h.scanned && b.scanned
-        ? Math.min(SCAN_DAYS * 1440, Math.ceil((now - listedAt + LIST_SLACK_SEC) / 60))
-        : SCAN_DAYS * 1440;
+    const since = now - Math.min(h.listedAt, b.listedAt) + LIST_SLACK_SEC;
+    const minutes = Math.min(SCAN_DAYS * 1440, Math.ceil(since / 60));
     const listing = await exec(
       "find",
       [`${claudeDir}/projects`, "-type", "f", "-name", "*.jsonl", "-mmin", `-${minutes}`],
@@ -166,7 +168,7 @@ export class DailyUse {
     }
     // Found after the first scan, a transcript counts from when the last pass
     // looked: what it holds from before was copied from another (a fork).
-    const from = (c: History | Logbook) => (c.scanned ? c.listedAt - LIST_SLACK_SEC : 0);
+    const from = (c: History | Logbook) => Math.max(0, c.listedAt - LIST_SLACK_SEC);
     const [daysFrom, bookFrom] = [from(h), from(b)];
     const daysIds = new PassIds(this.countedDays);
     const bookIds = new PassIds(this.countedBook);

@@ -198,19 +198,21 @@ your use went, and settings for every item.
     day's tooltip says "since 09:00").
     The counting behind it always runs (the CO₂ page and the Logbook need it too). The first
     time, Cockpit reads every transcript written to in the last 32 days, in the background
-    ("reading past days…" until done), through a shell script that prints only each assistant
-    message's time, id, model and token counts, the folders it names and the conversation's
-    title (Herdr's QuickJS would choke on the JSON); then, every 5 minutes while the window
-    shows (every minute while the CO₂ page or the Logbook is open), only what was written
-    since. In `data/cockpit/days.json` it keeps, for each of the last 31 days, the four token
-    counts, how many of them were Sonnet's and Haiku's, and the cost; one sum of the days
-    before those, and the first day it counted; today's tokens by session id; per transcript
-    how far it was read (under a hash of its path, never the path); and per session its last
-    cost. The file is written only if nobody else wrote it since it was read (so two Herdr
-    windows never count anything twice). Each message counts once (by its id); a transcript
-    first seen after that first read counts only from then on (a fork starts with copies).
-    The Logbook's counts go into a file of their own the same way, with their own marks of
-    how far each transcript was read: whichever is behind catches up by itself;
+    ("reading past days…" until done), through a shell script that prints only each
+    assistant message's time, id, model and token counts, the folders it names and the
+    conversation's title (Herdr's QuickJS would choke on the JSON); then, every 5 minutes
+    while the window shows (every minute while the CO₂ page or the Logbook is open), only
+    what was written since. In `data/cockpit/days.json` it keeps, for each of the last 31
+    days, the four token counts, how many of them were Sonnet's and Haiku's, and the cost;
+    one sum of the days before those, and the first day it counted; today's tokens by
+    session id; per transcript how far it was read (under a hash of its path, never the
+    path); and per session its last cost. The file is written only if nobody else wrote it
+    since it was read (so two Herdr windows never count anything twice). Each message counts
+    once (by its id); a transcript first seen after that first read counts only from then on
+    (a fork starts with copies). While there was no transcript at all, that first read is
+    still to come (Claude Code's folder may be set only later). The Logbook's counts go into
+    a file of their own the same way, with their own marks of how far each transcript was
+    read: whichever is behind catches up by itself;
   - agents: column heads, then a row per Claude Code agent (40px, 8px corners, the focused
     one highlighted): a status dot, its name with "now doing" under it, and the chosen
     columns: context (bar and percent), prompt cache, speed, 5h share, cost, lines changed,

@@ -128,7 +128,7 @@ export interface Logbook {
   /** By session id. */
   conversations: Record<string, Conversation>;
   files: Marks;
-  /** When the last whole pass listed the transcripts (0: none yet). */
+  /** When the last whole pass listed the transcripts (0: none yet, or there were none). */
   listedAt: number;
   /** Every transcript of the last month has been read once. */
   scanned: boolean;
@@ -255,9 +255,9 @@ export function countFound(
   if (title) c.title = title.slice(0, MOST_TITLE);
 }
 
-/** Notes that a pass listed the transcripts at `now` and read them all. */
+/** Notes that a pass listed the transcripts at `now` and read them all (see `endPass` in history.ts). */
 export function endLogbookPass(b: Logbook, now: number): void {
-  b.listedAt = now;
+  b.listedAt = Object.keys(b.days).length + Object.keys(b.files).length === 0 ? 0 : now;
   b.scanned = true;
 }
 

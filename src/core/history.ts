@@ -100,7 +100,7 @@ export interface History {
   costs: Record<string, SessionCost>;
   /** When counting began, unix seconds: cost is known from then on. */
   since: number;
-  /** When the last whole pass listed the transcripts (0: none yet). */
+  /** When the last whole pass listed the transcripts (0: none yet, or there were none). */
   listedAt: number;
   /** Every transcript of the last month has been read once. */
   scanned: boolean;
@@ -194,10 +194,11 @@ function todaysSessions(h: History, now: number): History["sessions"] {
 /**
  * Notes that a pass listed the transcripts at `now` and read them all. After
  * the first one the days an older version counted are done with; where Claude
- * Code has deleted transcripts since, what it had counted stays.
+ * Code has deleted transcripts since, what it had counted stays. While it has
+ * never found one, nothing can be counted twice: those that turn up later
+ * (Claude Code's folder is set to another one, say) count from their start.
  */
 export function endPass(h: History, now: number): void {
-  h.listedAt = now;
   h.scanned = true;
   for (const [key, was] of Object.entries(h.before ?? {})) {
     const day = (h.days[key] ??= zero());
@@ -205,6 +206,7 @@ export function endPass(h: History, now: number): void {
     noteFirst(h, key);
   }
   delete h.before;
+  h.listedAt = h.first === null && Object.keys(h.files).length === 0 ? 0 : now;
 }
 
 /**

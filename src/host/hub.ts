@@ -551,7 +551,9 @@ class Hub {
   private useConfig(next: CockpitConfig): void {
     const moved = next.claude.configDir !== this.config.claude.configDir;
     this.config = next;
-    if (moved) this.lookAgain();
+    if (!moved) return;
+    this.lookAgain();
+    this.daily.soon();
   }
 
   /** The next poll comes at once, and looks for everything again. */

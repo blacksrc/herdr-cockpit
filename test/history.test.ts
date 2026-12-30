@@ -213,6 +213,20 @@ describe("endPass", () => {
     endPass(h, NOW + 300);
     expect(h.listedAt).toBe(NOW + 300);
   });
+
+  it("starts from nothing until there's a transcript, so the first ones count in full", () => {
+    const h = emptyHistory(NOW - 60);
+    endPass(h, NOW);
+    expect(h).toMatchObject({ scanned: true, listedAt: 0 });
+    countEvents(h, K, [event("a", NOW - DAY, 10, "claude-haiku-5-5")], 100, NOW, h.listedAt);
+    expect(h.first).toBe("2026-11-26");
+    endPass(h, NOW + 300);
+    expect(h.listedAt).toBe(NOW + 300);
+    // Forgotten later on, they have still been counted.
+    h.files = {};
+    endPass(h, NOW + 600);
+    expect(h.listedAt).toBe(NOW + 600);
+  });
 });
 
 describe("pruneHistory", () => {
