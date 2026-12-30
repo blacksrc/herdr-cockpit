@@ -18502,10 +18502,17 @@ var Hub = class {
 			this.lastPrune = now;
 			await exec("find", [
 				paths().tapDir,
-				"-name",
-				"*.json",
-				"-mtime",
-				"+7",
+				...[
+					"(",
+					"-name",
+					"*.json",
+					"-o",
+					"-name",
+					".*.tmp",
+					")",
+					"-mtime",
+					"+7"
+				],
 				"-delete"
 			]).catch(() => null);
 		}

@@ -754,10 +754,9 @@ class Hub {
     await this.checkStatus(cx);
     if (now - this.lastPrune >= PRUNE_MS) {
       this.lastPrune = now;
-      // Readings of sessions untouched for a week.
-      await exec("find", [paths().tapDir, "-name", "*.json", "-mtime", "+7", "-delete"]).catch(
-        () => null,
-      );
+      // Readings of sessions untouched for a week, and what the tap left when it was stopped midway.
+      const old = ["(", "-name", "*.json", "-o", "-name", ".*.tmp", ")", "-mtime", "+7"];
+      await exec("find", [paths().tapDir, ...old, "-delete"]).catch(() => null);
     }
     if (now - this.lastConnectCheck >= CONNECT_CHECK_MS) await this.checkConnected(cx);
     if (now - this.lastCatalog >= CATALOG_MS) {
