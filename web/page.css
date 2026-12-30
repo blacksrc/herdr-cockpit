@@ -18,6 +18,8 @@
 html {
   font-synthesis: none;
   scroll-behavior: smooth;
+  /* page.ts measures the window's room once: a scrollbar that comes later mustn't take any. */
+  scrollbar-gutter: stable;
 }
 body {
   margin: 0;
