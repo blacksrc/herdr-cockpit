@@ -74,9 +74,10 @@ General → Cockpit opens.
 - **Settings:** every item on or off. Hover over one for what it does.
 
 <p>
-  <img src="network.png" width="32%" align="top" alt="Cockpit's Network page: online with 18 ms to the internet, a speed test, a ping chart of the router and the internet, and the connection's details (sample data)">
-  <img src="dates.png" width="32%" align="top" alt="Cockpit's Dates page on 25 December: a lane for each calendar and for your own dates over the next four weeks, then the next eight dates (sample data)">
-  <img src="co2.png" width="32%" align="top" alt="Cockpit's CO₂ page: about 251 g today, a bar for each of the last 14 days, the month so far, today's electricity and water, and each agent's part of it (sample data)">
+  <img src="network.png" width="24%" align="top" alt="Cockpit's Network page: online with 18 ms to the internet, a speed test, a ping chart of the router and the internet, and the connection's details (sample data)">
+  <img src="dates.png" width="24%" align="top" alt="Cockpit's Dates page on 23 March: a lane for each calendar and for your own dates over the next four weeks, then the next eight dates, from Akira Kurosawa's birthday to World Theatre Day (sample data)">
+  <img src="co2.png" width="24%" align="top" alt="Cockpit's CO₂ page: about 251 g today, a bar for each of the last 14 days, the month so far, today's electricity and water, and each agent's part of it (sample data)">
+  <img src="logbook.png" width="24%" align="top" alt="Cockpit's Logbook page: the last twelve months as calendars with the busier days brighter, each project's part of the last 30 days, and what would save the most (sample data)">
 </p>
 
 The speed bar on Claude's page moves with your speed, in one of sixteen looks. A click on it
