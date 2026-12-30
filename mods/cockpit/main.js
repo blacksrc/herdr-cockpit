@@ -19828,9 +19828,12 @@ const DNS_NAME = "cloudflare.com";
 const PING_HOST = "1.1.1.1";
 /**
 * Prints everything Linux knows about the connection, in sections ("@@name").
-* `ip route get` is a lookup in the routing table: it sends nothing.
+* `ip route get` is a lookup in the routing table: it sends nothing. In
+* English, as nmcli's manual asks of scripts, but with every letter a Wi-Fi
+* network's name may have.
 */
 const LINUX_SCRIPT = `
+export LC_ALL=C.UTF-8 LANGUAGE=
 r4=$(ip -j route get 1.1.1.1 2>/dev/null)
 dev=$(printf %s "$r4" | sed -n 's/.*"dev":"\\([^"]*\\)".*/\\1/p')
 echo "@@route4"; printf '%s\\n' "$r4"
@@ -20441,16 +20444,20 @@ var NetHub = class {
 	/** A ping's round trip in ms, null when it's lost, "refused" when this system won't let Cockpit ping. */
 	async pingHost(host) {
 		const mac = platform() === "macos";
-		const r = await exec("ping", [
-			"-n",
-			"-c",
-			"1",
-			mac ? "-t" : "-W",
-			"1",
-			host
+		const r = await exec("env", [
+			"LC_ALL=C",
+			"ping",
+			...[
+				"-n",
+				"-c",
+				"1",
+				mac ? "-t" : "-W",
+				"1",
+				host
+			]
 		], { timeout: 3e3 }).catch(() => null);
-		if (r === null || pingRefused(r.code, r.stderr, mac)) return "refused";
-		return parsePing(r.stdout);
+		if (r === null) return null;
+		return pingRefused(r.code, r.stderr, mac) ? "refused" : parsePing(r.stdout);
 	}
 	async resolves(name) {
 		const r = platform() === "macos" ? await exec("dscacheutil", [

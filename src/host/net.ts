@@ -306,9 +306,10 @@ class NetHub {
   private async pingHost(host: string): Promise<number | null | "refused"> {
     const mac = platform() === "macos";
     const args = ["-n", "-c", "1", mac ? "-t" : "-W", "1", host];
-    const r = await exec("ping", args, { timeout: 3000 }).catch(() => null);
-    if (r === null || pingRefused(r.code, r.stderr, mac)) return "refused";
-    return parsePing(r.stdout);
+    // In English: some systems have it speak the user's language.
+    const r = await exec("env", ["LC_ALL=C", "ping", ...args], { timeout: 3000 }).catch(() => null);
+    if (r === null) return null;
+    return pingRefused(r.code, r.stderr, mac) ? "refused" : parsePing(r.stdout);
   }
 
   private async resolves(name: string): Promise<boolean> {

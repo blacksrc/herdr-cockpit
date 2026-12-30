@@ -92,9 +92,12 @@ export const PING_HOST = "1.1.1.1";
 
 /**
  * Prints everything Linux knows about the connection, in sections ("@@name").
- * `ip route get` is a lookup in the routing table: it sends nothing.
+ * `ip route get` is a lookup in the routing table: it sends nothing. In
+ * English, as nmcli's manual asks of scripts, but with every letter a Wi-Fi
+ * network's name may have.
  */
 export const LINUX_SCRIPT = `
+export LC_ALL=C.UTF-8 LANGUAGE=
 r4=$(ip -j route get 1.1.1.1 2>/dev/null)
 dev=$(printf %s "$r4" | sed -n 's/.*"dev":"\\([^"]*\\)".*/\\1/p')
 echo "@@route4"; printf '%s\\n' "$r4"
