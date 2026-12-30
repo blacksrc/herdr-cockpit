@@ -100,15 +100,21 @@ function status(info: NetworkInfo, p: Palette): NativeElement {
           "DNS",
           c.dns,
           p,
-          c.dns === false ? "Names don't resolve." : "Names resolve to addresses.",
+          c.dns === null
+            ? "Not looked at without a connection."
+            : c.dns
+              ? "Names resolve to addresses."
+              : "Names don't resolve.",
         ),
         step(
           "Internet",
           c.link ? c.internet : null,
           p,
-          c.internet
+          c.trace || c.trace6
             ? "Cloudflare (1.1.1.1) answered over HTTPS."
-            : "Cloudflare (1.1.1.1) didn't answer.",
+            : c.internet
+              ? "Cloudflare answered, though not at 1.1.1.1: this network seems to block that address."
+              : "Cloudflare (1.1.1.1) didn't answer.",
         ),
       ]
     : [];

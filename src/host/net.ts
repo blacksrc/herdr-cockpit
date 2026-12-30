@@ -388,11 +388,15 @@ class NetHub {
     ]);
     const routerMs = ping === "refused" ? null : ping;
     const trace = v4 && v4.code === 200 ? parseTrace(v4.body) : null;
-    const internet = trace !== null;
+    const trace6 = v6 && v6.code === 200 ? parseTrace(v6.body) : null;
+    const way = trace ? v4 : trace6 ? v6 : null;
+    let internet = way !== null;
     let portal = false;
     if (!internet) {
+      // Some networks block 1.1.1.1: this page answers 204 wherever the internet is open.
       const p = await this.probe(PORTAL_URL, cx);
-      portal = p !== null && p.code !== 0 && p.code !== 204;
+      internet = p?.code === 204;
+      portal = !internet && p !== null && p.code !== 0;
     }
     this.check = {
       at: Date.now(),
@@ -401,10 +405,10 @@ class NetHub {
       routerOk: router === null ? null : routerMs !== null ? true : null,
       dns,
       internet,
-      internetMs: internet ? (v4?.ms ?? null) : null,
+      internetMs: way?.ms ?? null,
       portal,
       trace,
-      trace6: v6 && v6.code === 200 ? parseTrace(v6.body) : null,
+      trace6,
     };
     this.publish();
   }

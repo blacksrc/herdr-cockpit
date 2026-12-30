@@ -70,7 +70,7 @@ export interface OnlineCheck {
   routerOk: boolean | null;
   /** A name resolved; null when not checked. */
   dns: boolean | null;
-  /** Cloudflare answered over HTTPS, and the time to connect (about one round trip). */
+  /** Cloudflare answered, and the time to connect over HTTPS (about one round trip) where that works. */
   internet: boolean;
   internetMs: number | null;
   /** A sign-in page (hotel or café Wi-Fi) answers in the internet's place. */

@@ -20537,11 +20537,14 @@ var NetHub = class {
 		]);
 		const routerMs = ping === "refused" ? null : ping;
 		const trace = v4 && v4.code === 200 ? parseTrace(v4.body) : null;
-		const internet = trace !== null;
+		const trace6 = v6 && v6.code === 200 ? parseTrace(v6.body) : null;
+		const way = trace ? v4 : trace6 ? v6 : null;
+		let internet = way !== null;
 		let portal = false;
 		if (!internet) {
 			const p = await this.probe(PORTAL_URL, cx);
-			portal = p !== null && p.code !== 0 && p.code !== 204;
+			internet = p?.code === 204;
+			portal = !internet && p !== null && p.code !== 0;
 		}
 		this.check = {
 			at: Date.now(),
@@ -20550,10 +20553,10 @@ var NetHub = class {
 			routerOk: router === null ? null : routerMs !== null ? true : null,
 			dns,
 			internet,
-			internetMs: internet ? v4?.ms ?? null : null,
+			internetMs: way?.ms ?? null,
 			portal,
 			trace,
-			trace6: v6 && v6.code === 200 ? parseTrace(v6.body) : null
+			trace6
 		};
 		this.publish();
 	}
@@ -22646,8 +22649,8 @@ function status(info, p) {
 	const steps = c ? [
 		step$1("Link", c.link, p, "A network connection with a way to the internet."),
 		step$1("Router", c.routerOk, p, c.routerOk === true ? `Your router answered a ping in ${formatMs(c.routerMs ?? 0)}.` : "Your router didn't answer a ping. Many don't, so this alone isn't a problem."),
-		step$1("DNS", c.dns, p, c.dns === false ? "Names don't resolve." : "Names resolve to addresses."),
-		step$1("Internet", c.link ? c.internet : null, p, c.internet ? "Cloudflare (1.1.1.1) answered over HTTPS." : "Cloudflare (1.1.1.1) didn't answer.")
+		step$1("DNS", c.dns, p, c.dns === null ? "Not looked at without a connection." : c.dns ? "Names resolve to addresses." : "Names don't resolve."),
+		step$1("Internet", c.link ? c.internet : null, p, c.trace || c.trace6 ? "Cloudflare (1.1.1.1) answered over HTTPS." : c.internet ? "Cloudflare answered, though not at 1.1.1.1: this network seems to block that address." : "Cloudflare (1.1.1.1) didn't answer.")
 	] : [];
 	return v_flex().id("net-status").gap(SPACE.sm).child(h_flex().gap(SPACE.md).items_center().tooltip(hoverText(v.detail)).child(dot(color)).child(div$1().text_size(TEXT.body).font_medium().text_color(p.foreground).child(v.text))).when(steps.length > 0, (el) => el.child(h_flex().pl(16).gap(SPACE.lg + 2).text_size(TEXT.meta).children(steps))).when(v.level === "crit" || v.level === "warn", (el) => el.child(div$1().pl(16).text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(v.detail)));
 }
