@@ -19033,25 +19033,27 @@ var Hub = class {
 	}
 	async saveConfig() {
 		const p = paths();
-		const text = serializeConfig(this.config);
 		const flawed = this.configFlawed;
 		this.configFlawed = false;
 		this.warnings = [];
 		if (flawed && await this.keepConfig()) this.warnings = [`Written anew with your change. The file with the mistakes is ${OLD_CONFIG}.`];
 		try {
 			await fs.mkdir(p.configDir, { recursive: true });
-			await writeTextFile(p.configFile, text, this.configText);
-			this.configText = text;
+			await this.writeConfig(this.configText);
 		} catch {
 			try {
-				const current = await readTextFile(p.configFile);
-				await writeTextFile(p.configFile, text, current);
-				this.configText = text;
+				await this.writeConfig(await readTextFile(p.configFile));
 			} catch (e) {
 				this.warnings = [`Couldn't save ${p.configFile}: ${errorText(e)}`];
 			}
 		}
 		this.publish();
+	}
+	/** Writes the settings as they are now, clicks since the save began too; rejects when the file isn't `expected`. */
+	async writeConfig(expected) {
+		const text = serializeConfig(this.config);
+		await writeTextFile(paths().configFile, text, expected);
+		this.configText = text;
 	}
 	settingsFile() {
 		return `${this.claudeDir()}/settings.json`;

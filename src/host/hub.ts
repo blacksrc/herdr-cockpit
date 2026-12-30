@@ -1422,7 +1422,6 @@ class Hub {
 
   private async saveConfig(): Promise<void> {
     const p = paths();
-    const text = serializeConfig(this.config);
     const flawed = this.configFlawed;
     this.configFlawed = false;
     this.warnings = [];
@@ -1432,20 +1431,24 @@ class Hub {
       ];
     try {
       await fs.mkdir(p.configDir, { recursive: true });
-      await writeTextFile(p.configFile, text, this.configText);
-      this.configText = text;
+      await this.writeConfig(this.configText);
     } catch {
       // The file changed underneath (edited by hand, another window): the
       // click is the newer intent, so write it over what's there now.
       try {
-        const current = await readTextFile(p.configFile);
-        await writeTextFile(p.configFile, text, current);
-        this.configText = text;
+        await this.writeConfig(await readTextFile(p.configFile));
       } catch (e) {
         this.warnings = [`Couldn't save ${p.configFile}: ${errorText(e)}`];
       }
     }
     this.publish();
+  }
+
+  /** Writes the settings as they are now, clicks since the save began too; rejects when the file isn't `expected`. */
+  private async writeConfig(expected: string | null): Promise<void> {
+    const text = serializeConfig(this.config);
+    await writeTextFile(paths().configFile, text, expected);
+    this.configText = text;
   }
 
   // ---- connecting Claude Code ----------------------------------------------
