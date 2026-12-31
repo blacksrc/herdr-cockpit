@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.14.0](https://github.com/blacksrc/herdr-cockpit/compare/v0.13.0...v0.14.0) (2026-12-31)
+
+
+### Features
+
+* Cockpit works with the keyboard: Alt+L goes in, then Tab, arrows, Enter and Escape ([3349a35](https://github.com/blacksrc/herdr-cockpit/commit/3349a3555e801ff0f1ab23c4395790a721f96682))
+* every button, switch and chart has a name for screen readers ([65e8ef6](https://github.com/blacksrc/herdr-cockpit/commit/65e8ef61623baeffaea443a36984106e8aa5809e))
+
+
+### Bug Fixes
+
+* Settings → Speed opens on a busy computer too, and follows the keys at once ([4e49dba](https://github.com/blacksrc/herdr-cockpit/commit/4e49dba80d9fa9b411ce5e69ff39115ce4cc995a))
+* with Bar animation off a working agent's dot stands still too ([bad1ab0](https://github.com/blacksrc/herdr-cockpit/commit/bad1ab05c65500416acbb2950a705d208fe1e301))
+
 ## [0.13.0](https://github.com/blacksrc/herdr-cockpit/compare/v0.12.1...v0.13.0) (2026-12-30)
 
 
