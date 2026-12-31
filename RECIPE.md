@@ -458,6 +458,21 @@ your use went, and settings for every item.
   keyboard back to the terminal. A page change hands it on to the new window. Clicking an
   agent gives it to that agent's pane.
 - The window can be dragged; its controls don't start a drag.
+- **Without a mouse:** Herdr's keys from pane to pane (Alt+L) go into the column, and "Cockpit:
+  use the keyboard" (`cockpit.keys`) goes into the panel wherever it is, opens it first if it's
+  closed, and goes back the second time. Tab and Shift-Tab go round the controls; the arrows
+  through what belongs together, which is one stop for Tab (the menu, a list, a setting's
+  choices, the looks, the calendars, the Logbook's days); Enter and Space click; Page Up and
+  Page Down scroll. Esc closes a dropdown, or else gives the keyboard back to the terminal. A
+  line in the accent color is around the control with the keyboard, while the panel has it, and
+  what scrolls brings that control into sight. It comes in at the control it was on last on
+  this page, or else at the page's name in the menu. When its control goes away, it goes to
+  what opened that (a dropdown's word, the way back of a new page) or to the next one; from
+  one window to the next, and between the side and a window, it goes along. A click with the
+  mouse at the side or in the status bar never takes it from the terminal.
+- **Screen readers:** each control says its name, what it does and whether it's on, so that it
+  makes sense alone ("Cockpit opens: At the side", "api-refactor, in work, Opus 5.5 … Go to
+  it"), and gauges, charts and titles are said in words too.
 - Its menu stays put while pages change, though Herdr keeps a window's top edge and makes it
   as tall as what's in it. So every page, each group of Settings too, is a window of its own,
   opened twice: first unseen (no frame, invisible) to be measured, then where that height
@@ -547,6 +562,9 @@ your use went, and settings for every item.
   `.frames(…)` pushes them along behind a window one pose wide (`src/ui/films.ts`), so Herdr
   plays them by itself, without a timer in the mod. Lines push down as spaces push to the
   right, so what a text like that is next to can follow any path. All texts share one clock.
+  What takes a click is made by `control` in `src/ui/controls.ts`; the keyboard's way through
+  them is in `src/ui/keyboard.ts` and `src/core/focus.ts`, with `"focusable": true` in
+  `mod.json`.
 - **Data:**
   - `bin/cockpit-tap` (POSIX sh) wraps Claude Code's `statusLine.command`. It saves
     `{v, at, terminal: $HC_TERMINAL_ID, data}` to `~/.cache/herdr-cockpit/claude/<session>.json`
@@ -574,11 +592,13 @@ your use went, and settings for every item.
   it), `readTextFile`, `writeTextFile`, `watchFolder`, `openOverlay`, `closeOverlay`,
   `layout`, `layouts`, `shared("layout")`, `run` (`pane.focus`, `layout.show`, `layout.hide`,
   `layout.switch`), `nextCommand`, `props`, `checking`, `window`, `fetch`, `notify`,
-  `cx.write_to_clipboard`, and `fs/promises` (`mkdir`, `readdir`, `unlink`).
+  `cx.write_to_clipboard`, `cx.focus_handle`, `cx.bind_keys`, `cx.new`, and `fs/promises`
+  (`mkdir`, `readdir`, `unlink`).
 - **Commands:** `cockpit.panel`, `cockpit.settings`, `cockpit.connect`, `cockpit.disconnect`,
   `cockpit.claude`, `cockpit.network`, `cockpit.dates`, `cockpit.co2` and `cockpit.logbook`
-  (the panel on that page), `cockpit.speedtest`, `cockpit.update` (check now and install a
-  newer version), `cockpit.whatsnew` (the notes).
+  (the panel on that page), `cockpit.keys` (the keyboard into the panel, or back),
+  `cockpit.speedtest`, `cockpit.update` (check now and install a newer version),
+  `cockpit.whatsnew` (the notes). Herdr itself sends `focus` when the keyboard comes in.
 - **Releases:** release-please (`.github/workflows/release.yml`,
   `release-please-config.json`) bumps `package.json` and `mods/cockpit/mod.json` in a release
   pull request; merged, a second job runs `pnpm verify`, checks the versions match the tag
@@ -672,6 +692,26 @@ your use went, and settings for every item.
 - Herdr stops a `render` that takes longer than about 50 ms and keeps the last view that
   worked. The speed bar's lists of frames are made with little work (slices of one string,
   no sine per block), once for each width and pace, and only what's in sight gets an element.
+  The pictures of the looks in Settings are views of their own (`cx.new`), drawn once and not
+  at each key (`src/ui/stills.ts`). A stopped drawing runs no `finally`.
+- Herdr's own Tab runs from a mod at the side into its tab bar, whose stops have no names. So
+  every control has `tab_stop(false)` and the panel asks for Tab with `cx.bind_keys` and a
+  `key_context`, once per load. Herdr forgets that when keys.json changes: from then on Tab
+  arrives in `on_key_down`, like the other keys. Enter and Space click by themselves.
+- Handles (`cx.focus_handle`, `ScrollHandle.new`) are made in `init`, and `focus()` throws in
+  `render`: call it in a microtask after it. One handle goes from control to control. While it
+  has the keyboard something has to track it, or the keys go nowhere until the next click.
+- `pane.focus` takes Herdr a moment, and a drawing of the panel meanwhile cancels it: any key
+  the panel hears makes one. So it stops to hear them first, holds the handle, and asks again
+  until the keyboard is gone (`Board.leave`).
+- With `"focusable": true`, a press of any mouse button that gets through to Herdr takes the
+  keyboard from the terminal, in the status bar too: stop them all (`calm`).
+- A name (`accessibility_label`) gets to a screen reader only from gpui-base's own controls, so
+  one of those lies unseen over each of Cockpit's. One inside an element with a `role` of its
+  own makes every name vanish. Herdr drops a mod's names in each frame that doesn't draw it (a
+  terminal that prints is enough), and Orca keeps quiet about one that comes back: while the
+  keyboard is in the panel something unseen moves in it, and the names get new ids when it
+  comes in (`Board.awake`).
 - Let Herdr do the moving: text `frames`, a `loop` on a size or place, a `transition` to a
   new one. `loop` starts over when its `from`, `to` or `period` changes, and `frames` when
   its time does: a change of pace or color fades between two layers that are always there,
@@ -716,6 +756,8 @@ your use went, and settings for every item.
   closes it. After Settings → General → In a window it's a window above the strip instead,
   and the terminals have their width back.
 - In a Herdr window of 1280×700 every part of every page can be reached.
+- With the mouse put away, Alt+L goes into Cockpit, Tab and the arrows reach every control of
+  every page with the line around it in sight, and after Esc what you type is in the terminal.
 - A click on the speed bar goes to its next look, each fills up to the speed, and with no
   agent working nothing in it moves.
 - Changing pages, groups of Settings too, leaves the menu where it is, in a window too, and

@@ -73,6 +73,10 @@ General → Cockpit opens.
   off, and your own. See [Dates](#dates).
 - **Settings** (the gear): every item on or off. Hover over one for what it does.
 
+Without a mouse: Alt+L goes into Cockpit, Tab and the arrows move, Enter clicks and Escape goes
+back to your terminal. Every control has a name for screen readers. More about that in
+[Accessibility](.github/ACCESSIBILITY.md).
+
 <p>
   <img src="logbook.png" width="24%" align="top" alt="Cockpit's Logbook page: the last twelve months as calendars with the busier days brighter, each project's part of the last 30 days, and what would save the most (sample data)">
   <img src="co2.png" width="24%" align="top" alt="Cockpit's CO₂ page: about 251 g today, a bar for each of the last 14 days, the month so far, today's electricity and water, and each agent's part of it (sample data)">
