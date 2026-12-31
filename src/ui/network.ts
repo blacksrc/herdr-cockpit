@@ -20,6 +20,7 @@ import { chartTop, PING_KEEP, type PingSample, type PingStats } from "../core/pi
 import { formatBytes, phaseText, type SpeedRun } from "../core/speedtest.ts";
 import { told } from "../core/spoken.ts";
 import { aloud, control } from "./controls.ts";
+import type { Lines } from "./lines.ts";
 import { bar, button, pingChart, sectionTitle } from "./parts.ts";
 import { alpha, levelColor, MONO, type Palette } from "./theme.ts";
 import { SPACE, TEXT } from "./tokens.ts";
@@ -323,15 +324,13 @@ function row(
   label: string,
   value: string,
   p: Palette,
-  opts: { copy?: string; extra?: NativeElement; dim?: boolean; a?: NetworkActions } = {},
+  opts: { copy?: string; extra?: () => NativeElement; dim?: boolean; a?: NetworkActions } = {},
 ): NativeElement {
   const text = div()
     .min_w(0)
-    .truncate()
     .text_color(opts.dim ? p.dim : p.foreground)
-    .child(value);
-  const copy = opts.copy;
-  const a = opts.a;
+    .child(div().truncate().child(value));
+  const { copy, a, extra } = opts;
   return h_flex()
     .id(id)
     .h(22)
@@ -344,12 +343,12 @@ function row(
         ? control(
             `${id}-value`,
             text.hover((s) => s.text_color(p.accent)).tooltip("Click to copy"),
-            `${label}: ${value}. Copy it`,
+            { name: `${label}: ${value}. Copy it`, bare: true },
             (cx) => a.copy(copy, cx),
           )
         : text.child(aloud(id, "paragraph", `${label}: ${value === MASK ? "hidden" : value}`)),
     )
-    .when(opts.extra !== undefined, (el) => el.child(opts.extra ?? div()));
+    .when(extra !== undefined, (el) => el.child(extra?.() ?? div()));
 }
 
 function linkWords(c: Connection): string {
@@ -380,17 +379,18 @@ function external(
   id: string,
 ): NativeElement {
   const hidden = info.hideIp && !info.revealed;
-  const toggle = control(
-    `${id}-reveal`,
-    div()
-      .flex_none()
-      .text_size(TEXT.meta)
-      .text_color(p.dim)
-      .hover((s) => s.text_color(p.foreground))
-      .child(hidden ? "show" : "hide"),
-    `${hidden ? "Show" : "Hide"} the external address`,
-    (cx) => a.reveal(cx),
-  );
+  const toggle = (): NativeElement =>
+    control(
+      `${id}-reveal`,
+      div()
+        .flex_none()
+        .text_size(TEXT.meta)
+        .text_color(p.dim)
+        .hover((s) => s.text_color(p.foreground))
+        .child(hidden ? "show" : "hide"),
+      { name: `${hidden ? "Show" : "Hide"} the external address`, bare: true },
+      (cx) => a.reveal(cx),
+    );
   return row(id, label, hidden ? MASK : `${t.ip}${t.loc ? ` · ${t.loc}` : ""}`, p, {
     ...(hidden ? {} : { copy: t.ip }),
     a,
@@ -398,7 +398,8 @@ function external(
   });
 }
 
-function connection(info: NetworkInfo, p: Palette, a: NetworkActions): NativeElement {
+/** The connection's details, a row each. */
+function details(info: NetworkInfo, p: Palette, a: NetworkActions): NativeElement[] {
   const c = info.connection;
   const check = info.check;
   const rows: NativeElement[] = [];
@@ -429,37 +430,40 @@ function connection(info: NetworkInfo, p: Palette, a: NetworkActions): NativeEle
     rows.push(row("net-vpn", "VPN", vpn, p, { dim: !warp && !c.vpn }));
     if (c.metered) rows.push(row("net-metered", "Metered", "yes: data may cost", p));
   }
-  return v_flex()
-    .id("net-connection")
-    .gap(2)
-    .child(div().pb(SPACE.xs).child(sectionTitle("Connection", p)))
-    .children(rows);
+  return rows;
 }
 
-/** The Network page's body. */
+/** The Network page. */
 export function renderNetwork(
+  lines: Lines,
   info: NetworkInfo,
   width: number,
   p: Palette,
   a: NetworkActions,
-): NativeElement {
+): void {
   if (!info.supported) {
     const text = "The Network page works on Linux and macOS for now.";
-    return div()
-      .id("net-unsupported")
-      .text_size(TEXT.body)
-      .text_color(p.muted)
-      .whitespace_normal()
-      .child(text)
-      .child(aloud("unsupported", "paragraph", text));
+    lines.add(
+      div()
+        .id("net-unsupported")
+        .text_size(TEXT.body)
+        .text_color(p.muted)
+        .whitespace_normal()
+        .child(text)
+        .child(aloud("unsupported", "paragraph", text)),
+    );
+    return;
   }
-  return v_flex()
-    .id("net-body")
-    .gap(20)
-    .child(status(info, p))
-    .child(speedTest(info, width, p, a))
-    .when(info.ping.on, (el) => el.child(pings(info, width, p)))
-    .child(connection(info, p, a));
+  lines.add(status(info, p));
+  lines.add(speedTest(info, width, p, a));
+  if (info.ping.on) lines.add(pings(info, width, p));
+  lines.add(
+    v_flex()
+      .id("net-connection")
+      .gap(2)
+      .child(div().pb(SPACE.xs).child(sectionTitle("Connection", p)))
+      .children(details(info, p, a)),
+  );
 }
 
 /** The top bar's right side on the Network page: when it last looked. */

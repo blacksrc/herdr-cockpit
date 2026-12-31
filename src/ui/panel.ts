@@ -9,7 +9,6 @@ import type { Choice, CockpitConfig } from "../core/config.ts";
 import type { ModelFamily } from "../core/catalog.ts";
 import { choicesWidth, noteFits } from "../core/fit.ts";
 import { formatDuration, formatTokens, hoverText } from "../core/format.ts";
-import { MAX_ROWS } from "../core/place.ts";
 import type {
   AgentRow,
   AgentStatus,
@@ -41,6 +40,8 @@ import {
   speedSaid,
 } from "../core/spoken.ts";
 import { aloud, catches, control } from "./controls.ts";
+import { boardNow } from "./keyboard.ts";
+import { Lines } from "./lines.ts";
 import {
   aside,
   bar,
@@ -53,7 +54,6 @@ import {
   iconButton,
   lightPill,
   limitArrow,
-  listOf,
   mono,
   pageBox,
   pageMenu,
@@ -160,6 +160,8 @@ export interface PanelState {
 }
 
 const EFFORTS = ["auto", "low", "medium", "high", "xhigh", "max"] as const;
+/** An agent with a question: nothing can be typed into it before that's answered. */
+const BLOCKED: AgentStatus = "blocked";
 
 /** About how wide a run of text is, for placing a dropdown under it. */
 function textWidth(text: string, size: number, em = 0.56): number {
@@ -228,6 +230,7 @@ function claudeBar(
   const modelText = m.header.model;
   const effortText = m.header.effort ? `effort ${m.header.effort}` : null;
   const name = t ? t.name : PAGE_NAMES.claude;
+  const change = t?.status === BLOCKED ? "It waits for you: answer it first" : "Change it";
   const nameWidth = state.nameWidth ?? textWidth(name, TEXT.title);
   const model = SIZE.pad + nameWidth + SPACE.md;
   const effort = model + (modelText ? textWidth(modelText, TEXT.meta) + 10 + 3 + 6 + SPACE.xs : 0);
@@ -261,7 +264,7 @@ function claudeBar(
               modelText ?? "",
               state.dropdown === "model",
               `${name}'s model: click to change it`,
-              `${name}'s model: ${modelText ?? ""}. Change it`,
+              `${name}'s model: ${modelText ?? ""}. ${change}`,
               p,
               (cx) => a.toggleDropdown(state.dropdown === "model" ? null : "model", cx),
             ),
@@ -274,7 +277,7 @@ function claudeBar(
               effortText ?? "",
               state.dropdown === "effort",
               `${name}'s effort: click to change it`,
-              `${name}'s effort: ${m.header.effort ?? ""}. Change it`,
+              `${name}'s effort: ${m.header.effort ?? ""}. ${change}`,
               p,
               (cx) => a.toggleDropdown(state.dropdown === "effort" ? null : "effort", cx),
             ),
@@ -422,9 +425,10 @@ function headerDropdown(
   p: Palette,
   a: PanelActions,
 ): NativeElement {
-  const blocked: AgentStatus = "blocked";
+  // While it's open, it has the keyboard to itself.
+  boardNow()?.only();
   const disabled =
-    t.status === blocked
+    t.status === BLOCKED
       ? `${t.name} is waiting for you. Answer it first: Enter there would answer its question.`
       : null;
   const pick =
@@ -468,7 +472,7 @@ function setupStep(
   doneText: string,
   title: string,
   hint: string,
-  action: NativeElement,
+  action: () => NativeElement,
   p: Palette,
 ): NativeElement {
   return h_flex()
@@ -505,7 +509,7 @@ function setupStep(
             .child(aloud(id, "paragraph", `${title}: ${done ? doneText : `not yet. ${hint}`}`)),
         ),
     )
-    .when(!done, (el) => el.child(action));
+    .when(!done, (el) => el.child(action()));
 }
 
 function setupCard(m: Model, s: SetupState, p: Palette, a: PanelActions): NativeElement {
@@ -545,16 +549,17 @@ function setupCard(m: Model, s: SetupState, p: Palette, a: PanelActions): Native
         "In your status bar.",
         "Put Cockpit in your status bar",
         `At its right end, next to Herdr's own.${s.side ? " A click there opens this at the side." : ""} On one of Herdr's layouts, in a copy of it.`,
-        button(
-          "setup-add",
-          s.busy ? "Adding…" : "Add",
-          "solid",
-          p,
-          (cx) => {
-            if (!s.busy) a.addToStatusBar(cx);
-          },
-          s.busy ? "Adding Cockpit to your status bar" : "Add Cockpit to your status bar",
-        ),
+        () =>
+          button(
+            "setup-add",
+            s.busy ? "Adding…" : "Add",
+            "solid",
+            p,
+            (cx) => {
+              if (!s.busy) a.addToStatusBar(cx);
+            },
+            s.busy ? "Adding Cockpit to your status bar" : "Add Cockpit to your status bar",
+          ),
         p,
       ),
     )
@@ -565,14 +570,15 @@ function setupCard(m: Model, s: SetupState, p: Palette, a: PanelActions): Native
         "Claude Code reports to Cockpit.",
         "Connect Claude Code",
         "So Cockpit sees your limits and context. It shows the change to settings.json first.",
-        button(
-          "setup-connect-button",
-          "Connect…",
-          s.placed ? "solid" : "quiet",
-          p,
-          (cx) => a.connect(cx),
-          "Connect Claude Code",
-        ),
+        () =>
+          button(
+            "setup-connect-button",
+            "Connect…",
+            s.placed ? "solid" : "quiet",
+            p,
+            (cx) => a.connect(cx),
+            "Connect Claude Code",
+          ),
         p,
       ),
     )
@@ -1379,21 +1385,16 @@ function agentRow(
         ),
       )
       .children(cols.map((c) => c.cell(r))),
-    { name: `${said} Go to it`, role: "link" },
+    { name: `${said} Go to it`, role: "link", group: "agents" },
     () => a.focusAgent(r.pane),
   );
 }
 
 const NO_AGENTS = "No Claude Code agent is running in Herdr.";
 
-function agents(
-  m: Model,
-  cfg: CockpitConfig,
-  p: Palette,
-  most: number | null,
-  a: PanelActions,
-): NativeElement {
+function agents(lines: Lines, m: Model, cfg: CockpitConfig, p: Palette, a: PanelActions): void {
   const rows = m.agents;
+  const some = rows.length > 0;
   const cols = columns(cfg, p);
   const head = (c: Column) =>
     div()
@@ -1407,54 +1408,43 @@ function agents(
   // The section reaches 8px into the panel's padding on both sides, so a row's
   // highlight has room around its text while the text lines up with the
   // other sections. Everything inside is inset by the same 8px.
-  return v_flex()
-    .id("panel-agents")
-    .when(most === null, (el) => el.flex_none())
-    .when(most !== null, (el) => el.flex_initial().min_h(0))
-    .mx(-SPACE.md)
-    .gap(SPACE.xs)
-    .child(
-      h_flex()
-        .px(SPACE.md)
-        .gap(SPACE.md)
-        .items_end()
-        .child(
-          h_flex()
-            .flex_1()
-            .min_w(0)
-            .items_end()
-            .gap(SPACE.sm)
-            .child(sectionTitle("Agents", p))
-            .when(rows.length > 0, (el) =>
-              el.child(div().text_size(TEXT.meta).text_color(p.dim).child(String(rows.length))),
-            ),
-        )
-        .when(rows.length > 0, (el) => el.children(cols.map(head))),
-    )
-    .when(rows.length === 0, (el) =>
-      el.child(
-        // One row tall, like the row it stands in for.
+  const reach = SPACE.md;
+  lines.list({
+    id: "agents-rows",
+    head: h_flex()
+      .px(reach)
+      .pb(SPACE.xs)
+      .gap(SPACE.md)
+      .items_end()
+      .child(
         h_flex()
-          .flex_none()
-          .h(SIZE.row)
-          .px(SPACE.md)
-          .items_center()
-          .text_size(TEXT.body)
-          .text_color(p.dim)
-          .child(NO_AGENTS)
-          .child(aloud("agents", "paragraph", NO_AGENTS)),
-      ),
-    )
-    .when(rows.length > 0, (el) =>
-      el.child(
-        listOf(
-          "agents-rows",
-          rows.map((r) => agentRow(r, cols, m.connected === true, p, a)),
-          cfg.agents.doing ? SIZE.row2 : SIZE.row,
-          most,
-        ),
-      ),
-    );
+          .flex_1()
+          .min_w(0)
+          .items_end()
+          .gap(SPACE.sm)
+          .child(sectionTitle("Agents", p))
+          .when(some, (el) =>
+            el.child(div().text_size(TEXT.meta).text_color(p.dim).child(String(rows.length))),
+          ),
+      )
+      .when(some, (el) => el.children(cols.map(head))),
+    items: rows,
+    row: (r) => agentRow(r, cols, m.connected === true, p, a),
+    height: cfg.agents.doing ? SIZE.row2 : SIZE.row,
+    reach,
+  });
+  if (some) return;
+  lines.add(
+    // One row tall, like the row it stands in for.
+    h_flex()
+      .h(SIZE.row)
+      .items_center()
+      .text_size(TEXT.body)
+      .text_color(p.dim)
+      .child(NO_AGENTS)
+      .child(aloud("agents", "paragraph", NO_AGENTS)),
+    0,
+  );
 }
 
 /**
@@ -1520,6 +1510,43 @@ function lightsFooter(lights: readonly Light[], p: Palette, a: PanelActions): Na
   );
 }
 
+/** Claude's page: what's left to set up, then each thing that's on in Settings. */
+function claudePage(
+  lines: Lines,
+  m: Model,
+  cfg: CockpitConfig,
+  warnings: readonly string[],
+  width: number,
+  p: Palette,
+  state: PanelState,
+  a: PanelActions,
+): void {
+  if (state.setup !== null) lines.add(setupCard(m, state.setup, p, a));
+  const range = cfg.panel.range && !cfg.panel.speed ? rangeRow(m, p) : null;
+  if (cfg.panel.speed) lines.add(speed(m, cfg, p, width, state, a));
+  else if (range !== null) lines.add(range);
+  if (cfg.panel.fuel) lines.add(fuel(m, p, width, a));
+  if (m.saver !== null && m.saver.key !== state.hiddenSaver) lines.add(saverRow(m.saver, p, a));
+  const chart = glide(m, p, width, state.glideSpan, a, cfg);
+  if (chart !== null) lines.add(chart);
+  if (cfg.panel.agents) agents(lines, m, cfg, p, a);
+  if (warnings.length === 0) return;
+  const problem = `config.json has ${warnings.length === 1 ? "a problem" : `${warnings.length} problems`}: see Settings`;
+  lines.add(
+    control(
+      "panel-warnings",
+      div()
+        .self_start()
+        .text_size(TEXT.meta)
+        .text_color(p.warn)
+        .hover((s) => s.opacity(0.8))
+        .child(problem),
+      { name: problem, role: "link", bare: true },
+      (cx) => a.go("settings", cx),
+    ),
+  );
+}
+
 export function renderPanel(
   m: Model,
   cfg: CockpitConfig,
@@ -1531,93 +1558,43 @@ export function renderPanel(
   const width = state.width || SIZE.panelWidth;
   const inner = Math.max(240, width - SIZE.pad * 2);
   const claude = state.page === "claude";
-  const net = state.page === "network" ? state.network : null;
-  const dates = state.page === "dates" ? state.dates : null;
-  const co2 = state.page === "co2";
-  const log = state.page === "logbook" ? state.logbook : null;
+  const { network, dates, logbook } = state;
   const lights = cfg.panel.lights && claude ? m.lights : [];
-  const top = claudeBar(m, p, state, a);
   const target = m.header.target;
-  const glideSection = glide(m, p, inner, state.glideSpan, a, cfg);
-  const saver = m.saver !== null && m.saver.key !== state.hiddenSaver ? m.saver : null;
-  const rangeAlone = !cfg.panel.speed && cfg.panel.range ? rangeRow(m, p) : null;
-  // At the side a page that's too tall scrolls. A window is as tall as what it
-  // shows, since Herdr sizes it to this: on a short screen its list of agents
-  // gives way, and scrolls.
-  const most = state.fills ? null : MAX_ROWS;
-  const problem = `config.json has ${warnings.length === 1 ? "a problem" : `${warnings.length} problems`}: see Settings`;
+  // Everything is built in the order it shows in, which is the keyboard's too.
+  const top = claude ? claudeBar(m, p, state, a) : null;
+  const head = network
+    ? networkBar(network.checked, p, a)
+    : dates
+      ? datesBar(dates.view.today, p, a)
+      : (top?.el ?? plainBar(state.page, p, a));
+  const lines = new Lines({ scrolls: state.fills, pad: SIZE.pad });
+  if (network) renderNetwork(lines, network.info, inner, p, network.actions);
+  else if (dates) renderDates(lines, dates.view, inner, p, dates.actions);
+  else if (logbook) renderLogbook(lines, logbook.model, logbook.ask, inner, p, logbook.actions);
+  else if (claude) claudePage(lines, m, cfg, warnings, inner, p, state, a);
+  else renderCo2(lines, m.co2, inner, p, (pane) => a.focusAgent(pane));
   return pageBox("cockpit-panel", state.fills, p)
     .relative()
     .when(!state.fills, (el) => el.max_h(state.maxHeight))
     .when(state.dropdown !== null, (el) => el.min_h(Math.min(DROPDOWN_ROOM, state.maxHeight)))
+    .child(head)
     .child(
-      net
-        ? networkBar(net.checked, p, a)
-        : dates
-          ? datesBar(dates.view.today, p, a)
-          : co2 || log
-            ? plainBar(state.page, p, a)
-            : top.el,
-    )
-    .child(
-      v_flex()
-        // Named after its page, so another one starts at its top.
-        .id(`panel-body-${state.page}`)
-        .when(!state.fills, (el) => el.flex_initial().overflow_hidden())
-        .when(state.fills, (el) => el.flex_1().overflow_y_scrollbar())
-        .min_h(0)
-        .px(SIZE.pad)
-        .pt(SIZE.pad)
-        .pb(SIZE.pad)
-        .gap(20)
-        .when(net !== null, (el) =>
-          el.child(net ? renderNetwork(net.info, inner, p, net.actions) : div()),
-        )
-        .when(dates !== null, (el) =>
-          el.child(dates ? renderDates(dates.view, inner, state.fills, p, dates.actions) : div()),
-        )
-        .when(co2, (el) => el.child(renderCo2(m.co2, inner, p, most, (pane) => a.focusAgent(pane))))
-        .when(log !== null, (el) =>
-          el.child(log ? renderLogbook(log.model, log.ask, inner, p, most, log.actions) : div()),
-        )
-        .when(claude && state.setup !== null, (el) =>
-          el.child(
-            setupCard(
-              m,
-              state.setup ?? { placed: true, side: false, note: null, busy: false },
-              p,
-              a,
-            ),
-          ),
-        )
-        .when(claude && cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner, state, a)))
-        .when(claude && rangeAlone !== null, (el) => el.child(rangeAlone ?? div()))
-        .when(claude && cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a)))
-        .when(claude && saver !== null, (el) => el.child(saver ? saverRow(saver, p, a) : div()))
-        .when(claude && glideSection !== null, (el) => el.child(glideSection ?? div()))
-        .when(claude && cfg.panel.agents, (el) => el.child(agents(m, cfg, p, most, a)))
-        .when(claude && warnings.length > 0, (el) =>
-          el.child(
-            control(
-              "panel-warnings",
-              div()
-                .self_start()
-                .text_size(TEXT.meta)
-                .text_color(p.warn)
-                .hover((s) => s.opacity(0.8))
-                .child(problem),
-              { name: problem, role: "link" },
-              (cx) => a.go("settings", cx),
-            ),
-          ),
-        ),
+      lines.into(
+        v_flex()
+          // Named after its page, so another one starts at its top.
+          .id(`panel-body-${state.page}`)
+          .when(!state.fills, (el) => el.flex_initial().overflow_hidden())
+          .when(state.fills, (el) => el.flex_1().overflow_y_scrollbar())
+          .min_h(0),
+      ),
     )
     .when(lights.length > 0, (el) => el.child(lightsFooter(lights, p, a)))
     .child(pageMenu(state.page, state.updateWaiting, p, (page, cx) => a.go(page, cx)))
     .when(state.note !== null, (el) =>
       el.child(noteToast(state.note ?? { text: "", error: false }, p)),
     )
-    .when(claude && state.dropdown !== null && target !== null, (el) =>
+    .when(top !== null && state.dropdown !== null && target !== null, (el) =>
       el
         // A click anywhere else closes the dropdown.
         .child(
@@ -1630,7 +1607,7 @@ export function renderPanel(
             state.dropdown ?? "model",
             target ?? NO_TARGET,
             m.header.models,
-            top.spots,
+            top?.spots ?? { model: 0, effort: 0 },
             width,
             p,
             a,

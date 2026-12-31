@@ -1,9 +1,9 @@
 // Cockpit for Herdr, built from src/ by Rolldown. Edit the TypeScript in src/, not this file.
 
 import { Background, PathBuilder, View, div as div$1, image, svg } from "gpui-kit";
-import { agents as agents$2, appHome, checking, closeOverlay, exec, focused, home, layout, layouts, nextCommand, notify, openOverlay, props, readTextFile, run, settings, shared, theme, watchFolder, window as window$1, writeTextFile } from "herdr";
+import { agents as agents$1, appHome, checking, closeOverlay, exec, focused, home, layout, layouts, nextCommand, notify, openOverlay, props, readTextFile, run, settings, shared, theme, watchFolder, window as window$1, writeTextFile } from "herdr";
 import * as fs from "fs/promises";
-import { Button, Checkbox, Radio, Scrollbar, h_flex, v_flex } from "gpui-base";
+import { Button, Checkbox, Radio, ScrollHandle, Scrollbar, h_flex, v_flex } from "gpui-base";
 
 // src/core/paths.ts
 /** The folder of a module file, from a URL ("file:///…/main.js?v=3") or a plain path. */
@@ -15417,7 +15417,7 @@ const STATUS_SUMMARY = `${STATUS_PAGE}/api/v2/summary.json`;
 function isObj$6(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
-function list$1(v) {
+function list(v) {
 	return Array.isArray(v) ? v.filter(isObj$6) : [];
 }
 function text(v) {
@@ -15458,7 +15458,7 @@ function parseStatusSummary(json, watch) {
 	const watched = (name) => watch === "all" || isClaudeCodeComponent(name);
 	let level = "none";
 	const problems = [];
-	for (const c of list$1(json.components)) {
+	for (const c of list(json.components)) {
 		const name = text(c.name);
 		const status = text(c.status);
 		if (!name || !watched(name) || c.group === true) continue;
@@ -15467,10 +15467,10 @@ function parseStatusSummary(json, watch) {
 		level = worse(level, l);
 		problems.push(`${name}: ${COMPONENT_WORDS[status] ?? status.replaceAll("_", " ")}`);
 	}
-	for (const i of list$1(json.incidents)) {
+	for (const i of list(json.incidents)) {
 		const state = text(i.status);
 		if (state === "resolved" || state === "postmortem") continue;
-		const affected = list$1(i.components).map((c) => text(c.name));
+		const affected = list(i.components).map((c) => text(c.name));
 		if (watch === "claude" && !affected.some(isClaudeCodeComponent)) continue;
 		if (watch === "claude") {
 			const impact = text(i.impact);
@@ -18177,7 +18177,7 @@ var Hub = class {
 	openSessions() {
 		const latest = this.latestByTerminal();
 		const open = /* @__PURE__ */ new Map();
-		for (const a of agents$2().filter(isClaude)) {
+		for (const a of agents$1().filter(isClaude)) {
 			const session = latest.get(a.address)?.sessionId;
 			if (session) open.set(session, a.pane);
 		}
@@ -18220,7 +18220,7 @@ var Hub = class {
 		});
 	}
 	anyWorking() {
-		return agents$2().some((a) => isClaude(a) && a.status === "working");
+		return agents$1().some((a) => isClaude(a) && a.status === "working");
 	}
 	/**
 	* Notes since when each agent has worked without a stop, or waited for you.
@@ -18229,7 +18229,7 @@ var Hub = class {
 	*/
 	trackAgents(now) {
 		const present = /* @__PURE__ */ new Set();
-		for (const a of agents$2()) {
+		for (const a of agents$1()) {
 			if (!isClaude(a)) continue;
 			present.add(a.address);
 			const w = this.working.get(a.address);
@@ -18565,7 +18565,7 @@ var Hub = class {
 	hotTranscripts() {
 		const hot = /* @__PURE__ */ new Set();
 		for (const file of this.offsets.keys()) if (!this.reach.has(file) && !this.backfill.has(file) || this.behind.has(file)) hot.add(file);
-		const working = new Set(agents$2().filter((a) => isClaude(a) && a.status === "working").map((a) => a.address));
+		const working = new Set(agents$1().filter((a) => isClaude(a) && a.status === "working").map((a) => a.address));
 		const sessions = [];
 		for (const r of this.readings.values()) if (r.transcriptPath && r.terminal !== null && working.has(r.terminal)) {
 			hot.add(r.transcriptPath);
@@ -18763,7 +18763,7 @@ var Hub = class {
 	* own `hc send`, which holds it while you're typing there yourself.
 	*/
 	async typeInto(terminal, text, who) {
-		const agent = agents$2().find((a) => isClaude(a) && a.address === terminal);
+		const agent = agents$1().find((a) => isClaude(a) && a.address === terminal);
 		const refused = !/^\/(model|effort) [a-z0-9][a-z0-9.-]*$/.test(text) ? `${text} isn't a model or effort command.` : !agent ? `${who} isn't running any more.` : agent.status === "blocked" ? `${who} is waiting for you. Answer it first: Enter there would answer its question.` : null;
 		if (refused !== null) {
 			this.say(`Didn't type into ${who}: ${refused}`, true);
@@ -18853,7 +18853,7 @@ var Hub = class {
 		if (!this.config.resume.auto || this.resuming || this.demo) return;
 		const now = Date.now() / 1e3;
 		const latest = this.latestByTerminal();
-		for (const a of agents$2()) {
+		for (const a of agents$1()) {
 			if (!isClaude(a) || a.status === "blocked") continue;
 			const hit = this.holdOf(a.address, a.status, latest, now);
 			const session = latest.get(a.address)?.sessionId;
@@ -18885,7 +18885,7 @@ var Hub = class {
 	*/
 	async resume(terminal, who, kind, text) {
 		const waits = () => {
-			const agent = agents$2().find((a) => isClaude(a) && a.address === terminal);
+			const agent = agents$1().find((a) => isClaude(a) && a.address === terminal);
 			return agent !== void 0 && agent.status !== "working" && agent.status !== "blocked";
 		};
 		if (!waits()) return false;
@@ -18924,7 +18924,7 @@ var Hub = class {
 		const nowMs = Date.now();
 		const now = nowMs / 1e3;
 		const latest = this.latestByTerminal();
-		const seats = agents$2().filter(isClaude).map((agent) => ({
+		const seats = agents$1().filter(isClaude).map((agent) => ({
 			agent,
 			reading: latest.get(agent.address)
 		}));
@@ -19315,7 +19315,7 @@ var Hub = class {
 		const nowMs = Date.now();
 		const latest = this.latestByTerminal();
 		const share = this.windowShare(now, nowMs);
-		const list = agents$2().filter(isClaude).map((a) => ({
+		const list = agents$1().filter(isClaude).map((a) => ({
 			address: a.address,
 			pane: a.pane,
 			status: a.status,
@@ -22318,43 +22318,524 @@ function logSaid(r) {
 	return told(listed(r.name, r.label), listed(r.note, r.warn), r.tip);
 }
 
-// src/ui/controls.ts
-/** What a press on the controls being built now does besides. */
-let pressed = null;
-/** Runs `build`; a press on any control it makes calls `onPress` too, which won't see it otherwise. */
-function withPresses(onPress, build) {
-	pressed = onPress;
-	try {
-		return build();
-	} finally {
-		pressed = null;
+// src/core/focus.ts
+const ARROWS = {
+	left: -1,
+	up: -1,
+	right: 1,
+	down: 1
+};
+const isArrow = (key) => Object.hasOwn(ARROWS, key);
+/** Where Tab (1) or Shift-Tab (-1) goes from `at`, round in a circle; null when there's nowhere. */
+function tabFrom(stops, at, by) {
+	const ways = /* @__PURE__ */ new Map();
+	for (const stop of stops) {
+		if (stop.group === void 0) continue;
+		const way = ways.get(stop.group);
+		if (way === void 0 || stop.id === at || stop.door && way.id !== at) ways.set(stop.group, stop);
 	}
+	const tabs = stops.filter((s) => s.group === void 0 || ways.get(s.group) === s);
+	if (tabs.length === 0) return null;
+	const from = tabs.findIndex((s) => s.id === at);
+	const to = from < 0 && by < 0 ? -1 : from + by;
+	return tabs.at(to % tabs.length)?.id ?? null;
 }
-/** A press with any mouse button would take the keyboard from the terminal. */
+/** Where an arrow goes from `at`: through its group, or to the next control, as Tab does. */
+function arrowFrom(stops, at, arrow) {
+	const by = ARROWS[arrow];
+	const me = stops.find((s) => s.id === at);
+	const group = stops.filter((s) => s.group !== void 0 && s.group === me?.group);
+	if (me === void 0 || group.length < 2) return tabFrom(stops, at, by);
+	const from = group.indexOf(me);
+	const { across } = me;
+	if (across === void 0 || arrow === "left" || arrow === "right") return group.at((from + by) % group.length)?.id ?? null;
+	const row = (i) => Math.floor(i / across);
+	if (arrow === "up") return group[from - across]?.id ?? me.id;
+	return row(from) === row(group.length - 1) ? me.id : group[Math.min(from + across, group.length - 1)]?.id ?? me.id;
+}
+/**
+* Where the keyboard goes when the panel shows other controls: `before` were
+* the last ones, `now` are these. It stays where it is if that's still there,
+* and while there are none at all.
+*/
+function settle(before, now, place) {
+	const { at, trail } = place;
+	const shown = new Set(now.map((s) => s.id));
+	const rest = trail.filter((id) => !shown.has(id));
+	if (shown.has(at)) return {
+		at,
+		trail: rest
+	};
+	const opener = trail.findLast((id) => shown.has(id));
+	if (opener !== void 0) return {
+		at: opener,
+		trail: rest
+	};
+	const back = now.find((s) => s.back && !before.some((b) => b.id === s.id));
+	if (back !== void 0) return {
+		at: back.id,
+		trail: [...trail, at]
+	};
+	const was = before.findIndex((s) => s.id === at);
+	const near = (was < 0 ? [] : [...before.slice(was + 1), ...before.slice(0, was).toReversed()]).find((s) => shown.has(s.id));
+	if (near !== void 0) {
+		const { id, group } = near;
+		return {
+			at: (group === void 0 || group === before[was]?.group ? void 0 : now.find((s) => s.group === group && s.door))?.id ?? id,
+			trail
+		};
+	}
+	const door = now.find((s) => s.door) ?? now[0];
+	return door === void 0 ? place : {
+		at: door.id,
+		trail: [...trail, at]
+	};
+}
+
+// src/ui/tokens.ts
+/** Text sizes, px. */
+const TEXT = {
+	/** Tick labels and light pills. */
+	micro: 10.5,
+	/** Secondary lines: resets, hints, cache, column heads. */
+	meta: 11,
+	/** Section titles, as Herdr's "Agents" header. */
+	section: 11.5,
+	/** Rows, labels and values. */
+	body: 12.5,
+	/** Window titles. */
+	title: 14,
+	/** The speed readout, and today's CO₂. */
+	hero: 26,
+	/** Herdr's status bar. */
+	strip: 11.8
+};
+/** Spacing, px; `section` is between a page's sections. */
+const SPACE = {
+	xs: 4,
+	sm: 6,
+	md: 8,
+	lg: 12,
+	xl: 16,
+	section: 20
+};
+/** Corner radii, px. `window` is the inside of Herdr's own frame around the panel. */
+const RADIUS = {
+	sm: 4,
+	md: 6,
+	lg: 8,
+	window: 7
+};
+/** Fixed sizes, px. */
+const SIZE = {
+	/** Height of a page's top bar, and of the menu along the panel's bottom edge. */
+	header: 44,
+	menu: 40,
+	/** Settings' gear at the menu's end, and the width of its place. */
+	menuIcon: 16,
+	menuGear: 52,
+	/** Square of an icon button, and the icon in it. */
+	iconButton: 26,
+	icon: 15,
+	/** Height of buttons and of a list row. */
+	button: 26,
+	row: 28,
+	/** An agent row with its "now doing" line. */
+	row2: 40,
+	/** The speed bar's height, plain, and with a moving look. */
+	tape: 10,
+	band: 36,
+	/** The arrow at the speed limit, under the speed bar, and under the status bar's. */
+	limitArrow: {
+		width: 10,
+		height: 6
+	},
+	limitArrowSmall: {
+		width: 5,
+		height: 3
+	},
+	/** Padding of the panel's content. */
+	pad: 16,
+	/** The panel's width; its height follows what it shows. */
+	panelWidth: 460,
+	/** The tallest the panel gets when the screen's size isn't known. */
+	panelHeight: 640,
+	/** The effort dropdown, and the model one, with six versions in a row. */
+	dropdownWidth: 220,
+	modelsWidth: 292
+};
+/**
+* Lines up a smaller text with a bigger one in a row. GPUI gives each line a
+* box 1.618 × its size tall and doesn't align baselines itself: with the boxes'
+* bottoms aligned (`items_end`), Geist's baseline sits 0.454 × the size above
+* the bottom, so the smaller text needs lifting by the difference.
+*/
+function baselineLift(big, small) {
+	return Math.round(.454 * (big - small) * 10) / 10;
+}
+/** The small words beside a big number, on its baseline. */
+const HERO_LIFT = baselineLift(TEXT.hero, TEXT.meta);
+
+// src/ui/keyboard.ts
+const KEYS = "CockpitKeys";
+const NEXT = "cockpit_next";
+const PREVIOUS = "cockpit_previous";
+/** Herdr asks again this soon, ms, when the keyboard should come in and nothing took it. */
+const AGAIN_MS = 300;
+/** When it should go elsewhere, how often Herdr is asked for that, ms, and how many times. */
+const LEAVE_MS = 50;
+const LEAVE_TRIES = 10;
+/** Page Up and Page Down go by this much of what's in sight. */
+const PAGE_SHARE = .85;
+/** How long after a key the names stay in a screen reader's sight, ms: see `awake`. */
+const AWAKE_MS = 6e4;
+/** Far enough for something to move that long, px. */
+const AWAKE_WAY = 1e3;
+/** Where it does that: on the bare ground at the top bar's left end, px from the top. */
+const AWAKE_AT = SIZE.header / 2;
+/** The board of the copy that's being drawn; null for the status bar, which takes no keys. */
+let drawing = null;
+const boardNow = () => drawing;
+/**
+* Every copy says this first when it's drawn. (Not once it's done: Herdr stops
+* a drawing that takes too long wherever it is, without a word.)
+*/
+function drawFor(board) {
+	drawing = board;
+}
+/** Tab is Herdr's own, so the panel has to ask for it. Once is enough for every copy. */
+let bound = false;
+function bindTab(cx) {
+	if (bound) return;
+	bound = true;
+	cx.bind_keys([{
+		keystroke: "tab",
+		action: NEXT,
+		context: KEYS
+	}, {
+		keystroke: "shift-tab",
+		action: PREVIOUS,
+		context: KEYS
+	}]);
+}
+/** Follows the keyboard through one copy of the panel. */
+var Board = class {
+	cx;
+	inWindow;
+	onEscape;
+	/** Has the keyboard while this copy does: tracked by the control it's on, or by the whole panel. */
+	keys;
+	/** What scrolls on the page. */
+	scroll;
+	/** The control with the keyboard. Null while that's elsewhere, or on a window as a whole. */
+	place = null;
+	/** The one it was on before that, or that was clicked last. */
+	last = null;
+	/** The controls of the last complete drawing, in its order, and those of the one that's being made. */
+	stops = [];
+	sheet = [];
+	/** How many of these know their line. */
+	lined = 0;
+	look = {
+		ring: "#000",
+		ground: "#000"
+	};
+	/** Goes up when the names start over, and is in their ids: see `awake`. */
+	round = 0;
+	/** The keyboard goes to `place` once that's drawn. */
+	coming = false;
+	cameAt = 0;
+	/** It goes elsewhere in a moment: see `leave`. */
+	leaving = false;
+	/** The last drawing wasn't stopped halfway. */
+	complete = true;
+	/** Where Page Up or Page Down goes, from the page's top, px. */
+	edge = null;
+	/** Which end `awake` moves to, when that changed last, and whether Herdr's window is the active one. */
+	far = false;
+	keyAt = 0;
+	active = true;
+	/**
+	* `cx` is the one of `init`: Herdr makes handles only there. A click in a
+	* window brings the keyboard in. `onEscape` tells whether it did something.
+	*/
+	constructor(cx, inWindow, onEscape) {
+		this.cx = cx;
+		this.inWindow = inWindow;
+		this.onEscape = onEscape;
+		this.keys = cx.focus_handle();
+		this.scroll = ScrollHandle.new();
+		bindTab(cx);
+	}
+	/** Draws the panel, whose controls `build` makes. When the one with the keyboard is gone, that goes on to another. */
+	draw(look, build) {
+		this.look = look;
+		this.complete = false;
+		const before = this.stops;
+		let el = this.built(build);
+		if (this.place !== null) {
+			const { at } = this.place;
+			this.place = settle(before, this.stops, this.place);
+			if (this.place.at !== at) {
+				this.reveal();
+				el = this.built(build);
+			}
+		}
+		this.complete = true;
+		this.edge = null;
+		if (this.leaving) return this.held(el);
+		if (this.coming) Promise.resolve().then(() => this.arrive());
+		return el.when(this.whole, (it) => it.track_focus(this.keys)).when(this.place !== null, (it) => it.child(this.awake())).key_context(KEYS).on_action(NEXT, () => this.tab(1)).on_action(PREVIOUS, () => this.tab(-1)).on_key_down(({ keystroke }, cx) => {
+			if (keystroke === "escape" ? this.onEscape(cx) : this.key(keystroke)) cx.stop_propagation();
+		});
+	}
+	/** Holds the keyboard in `el`, which doesn't hear it: at a speck of it, so a press on it doesn't count. */
+	held(el) {
+		return el.child(div$1().absolute().top(0).left(0).size(1).track_focus(this.keys));
+	}
+	built(build) {
+		this.only();
+		const el = build();
+		this.stops = this.sheet;
+		return el;
+	}
+	/** The controls built from now on are the only ones: a dropdown's, while it's open. */
+	only() {
+		this.sheet = [];
+		this.lined = 0;
+	}
+	/** A control is there. Returns whether the keyboard is on it. */
+	add(stop) {
+		this.sheet.push({
+			...stop,
+			line: null
+		});
+		return stop.id === this.place?.at;
+	}
+	/** The controls built since the last call are in this line of what scrolls, or in none of it. */
+	line(line) {
+		for (const stop of this.sheet.slice(this.lined)) stop.line = line;
+		this.lined = this.sheet.length;
+	}
+	/** Has the keyboard scroll `el`, which has this many lines in it. */
+	scrolls(el, lines) {
+		const { edge, scroll } = this;
+		if (edge === null) return el.track_scroll(scroll);
+		scroll.scroll_to_item(lines);
+		return el.track_scroll(scroll).child(div$1().absolute().left(0).top(edge).size(1));
+	}
+	/** Has the control its line in what scrolls? Brings that into sight. */
+	reveal() {
+		const line = this.stops.find((s) => s.id === this.place?.at)?.line;
+		if (typeof line === "number") this.scroll.scroll_to_item(line);
+	}
+	/** The control that gets the keyboard is drawn. Another drawing sets `awake` going. */
+	arrive() {
+		if (!this.coming) return;
+		this.coming = false;
+		this.keys.focus();
+		this.stayAwake();
+		this.cx.notify();
+	}
+	/** The keyboard is here, but not on a control: it's on the panel as a whole. */
+	get whole() {
+		const { place, stops } = this;
+		return place === null ? this.inWindow : !stops.some((s) => s.id === place.at);
+	}
+	/**
+	* Keeps the panel's names in a screen reader's sight while the keyboard is
+	* here. Herdr drops a mod's names in every frame that doesn't draw the mod
+	* (a terminal that prints is enough), and a screen reader ignores a name that
+	* comes back. So something unseen moves for a minute after every key, and
+	* the names start over, by `round`, once that has stopped.
+	*/
+	awake() {
+		return div$1().absolute().top(AWAKE_AT).left(1).size(1).overflow_hidden().when(this.active, (el) => el.child(div$1().id("awake").absolute().top(0).left(this.far ? AWAKE_WAY : 0).size(1).bg(this.look.ground).transition("left", {
+			duration: AWAKE_MS,
+			easing: "linear"
+		})));
+	}
+	stayAwake() {
+		const now = Date.now();
+		if (now - this.keyAt > AWAKE_MS) this.round += 1;
+		this.keyAt = now;
+		this.far = !this.far;
+	}
+	/** What another copy needs to take over the keyboard; null while it's elsewhere. */
+	get memory() {
+		const { place, last, stops } = this;
+		return this.keys.is_focused() ? {
+			place,
+			last,
+			stops
+		} : null;
+	}
+	/** Takes over the keyboard. */
+	take({ place, last, stops }) {
+		this.place = place;
+		this.last = last;
+		this.stops = stops;
+		this.leaving = false;
+		this.coming = place !== null;
+		if (this.inWindow) this.keys.focus();
+		this.cx.notify();
+	}
+	/** The keyboard comes in: to the control it was on last, or else to `door`. */
+	come(door) {
+		const { at, trail } = this.from ?? {
+			at: door,
+			trail: []
+		};
+		const now = Date.now();
+		const again = now - this.cameAt < AGAIN_MS;
+		this.cameAt = now;
+		this.place = {
+			at: !again && this.stops.some((s) => s.id === at) ? at : door,
+			trail
+		};
+		this.leaving = false;
+		this.coming = true;
+		this.round += 1;
+		this.reveal();
+		this.cx.notify();
+	}
+	/**
+	* Sends it elsewhere: `ask` has Herdr do that. Herdr takes a moment, and stays
+	* when the panel is drawn again meanwhile, as any key it hears has it do. So it
+	* stops to hear them first, and asks until the keyboard is gone.
+	*/
+	leave(ask) {
+		if (this.leaving) return;
+		this.last = this.from;
+		this.place = null;
+		this.coming = false;
+		this.leaving = true;
+		this.cx.notify();
+		this.cx.spawn(async (cx) => {
+			for (let i = 0; i < LEAVE_TRIES && this.leaving && this.keys.is_focused(); i++) {
+				ask();
+				await cx.sleep(LEAVE_MS);
+			}
+			if (!this.leaving) return;
+			this.leaving = false;
+			if (this.keys.is_focused()) this.place = this.last;
+			cx.notify();
+		});
+	}
+	/** Every second: has the keyboard gone elsewhere? Has Herdr's window become the `active` one, or another? */
+	tick(active) {
+		if (!this.complete) this.cx.notify();
+		if (this.place === null || this.coming) return;
+		if (!this.keys.is_focused()) {
+			this.last = this.place;
+			this.place = null;
+		} else if (active === this.active) return;
+		this.active = active;
+		this.round += 1;
+		this.cx.notify();
+	}
+	/** A press with the mouse: on a control, or somewhere else. The ring, if there's one, goes along. */
+	press(id) {
+		if (id !== null) {
+			const to = {
+				at: id,
+				trail: this.from?.trail ?? []
+			};
+			if (this.place === null) this.last = to;
+			else this.place = to;
+			this.cx.notify();
+		}
+		if (this.inWindow) this.keys.focus();
+	}
+	/** The panel shows another page: from its top, and the keyboard comes in at its name again. */
+	turn() {
+		this.scroll.scroll_to_item(0);
+		this.last = null;
+		if (!this.keys.is_focused()) this.place = null;
+	}
+	/** The control the keyboard is on, or comes from. */
+	get from() {
+		return this.place ?? this.last;
+	}
+	go(to) {
+		if (to === null) return;
+		this.place = {
+			at: to,
+			trail: this.from?.trail ?? []
+		};
+		this.stayAwake();
+		this.reveal();
+		this.cx.notify();
+	}
+	tab(by) {
+		this.go(tabFrom(this.stops, this.from?.at ?? null, by));
+	}
+	/** Any key but Escape. Returns whether it was one of the panel's: Enter and Space click by themselves. */
+	key(keystroke) {
+		if (isArrow(keystroke)) this.go(arrowFrom(this.stops, this.from?.at ?? null, keystroke));
+		else if (keystroke === "tab") this.tab(1);
+		else if (keystroke === "shift-tab") this.tab(-1);
+		else if (keystroke === "pagedown") this.page(1);
+		else if (keystroke === "pageup") this.page(-1);
+		else {
+			if (this.place !== null) this.stayAwake();
+			this.cx.notify();
+			return false;
+		}
+		return true;
+	}
+	/** Page Down (1) or Page Up (-1): what's in sight moves, the keyboard stays where it is. */
+	page(by) {
+		const top = this.scroll.offset().y;
+		const seen = this.scroll.viewport_size().height;
+		const most = this.scroll.content_size().height - 1;
+		const edge = by > 0 ? top + seen * 1.85 : top - seen * PAGE_SHARE;
+		this.edge = Math.max(0, Math.min(most, edge));
+		this.stayAwake();
+		this.cx.notify();
+	}
+};
+
+// src/ui/controls.ts
+/** A press with any mouse button that gets to Herdr takes the keyboard from where it is. */
 const stop = (_e, cx) => cx.stop_propagation();
-/** The unseen control for one of ours: it has the name, and takes the clicks. */
+/** Keeps the presses on `el` to itself, so the keyboard stays where it is. */
+function calm$1(el) {
+	return el.on_mouse_down("left", stop).on_mouse_down("right", stop).on_mouse_down("middle", stop);
+}
+/** The unseen control for one of ours: it has the name, takes the clicks, and shows when the keyboard is on it. */
 function layer$1(id, said, onClick) {
-	const onPress = pressed;
-	const { name, role, on, ticked, picked } = said;
-	const key = `key-${id}`;
+	const { name, role, on, ticked, picked, group, across, back, door = picked } = said;
+	const board = boardNow();
+	const here = board?.add({
+		id,
+		group,
+		across,
+		back,
+		door
+	}) ?? false;
+	const key = `key-${id}-${board?.round ?? 0}`;
 	const changed = (_now, cx) => onClick(cx);
-	return (on !== void 0 ? Checkbox.new(key).role("switch").checked(on).on_change(changed) : ticked !== void 0 ? Checkbox.new(key).checked(ticked).on_change(changed) : picked !== void 0 ? Radio.new(key).checked(picked).on_change(changed) : Button.new(key).role(role ?? "button").on_click((_e, cx) => {
+	const named = (on !== void 0 ? Checkbox.new(key).role("switch").checked(on).on_change(changed) : ticked !== void 0 ? Checkbox.new(key).checked(ticked).on_change(changed) : picked !== void 0 && role === void 0 ? Radio.new(key).checked(picked).on_change(changed) : Button.new(key).role(role ?? "button").on_click((_e, cx) => {
 		cx.stop_propagation();
 		onClick(cx);
 	})).absolute().cursor_pointer().tab_stop(false).accessibility_label(spoken(name)).on_mouse_down("left", (_e, cx) => {
 		cx.stop_propagation();
-		onPress?.();
+		board?.press(id);
 	}).on_mouse_down("right", stop).on_mouse_down("middle", stop);
+	if (board === null || !here) return named;
+	const { ring } = board.look;
+	return named.track_focus(board.keys).focus((s) => s.border_2().border_color(ring).rounded(RADIUS.md));
 }
 /**
 * Takes the clicks on `el` and stops the presses, so a press on it inside the
 * panel window clicks rather than drags the window.
 */
 function catches(el, onClick) {
-	const onPress = pressed;
+	const board = boardNow();
 	return el.cursor_pointer().on_mouse_down("left", (_e, cx) => {
 		cx.stop_propagation();
-		onPress?.();
+		board?.press(null);
 	}).on_click((_e, cx) => {
 		cx.stop_propagation();
 		onClick?.(cx);
@@ -22362,17 +22843,36 @@ function catches(el, onClick) {
 }
 /** Makes `el` a control, known by `id`: a click on it does something, and it has a name. */
 function control(id, el, said, onClick) {
-	const named = typeof said === "string" ? { name: said } : said;
-	return catches(el.id(id).relative(), onClick).child(layer$1(id, named, onClick).inset_0());
+	const all = typeof said === "string" ? { name: said } : said;
+	return withLayer(id, catches(el.id(id), onClick), all, onClick);
+}
+function withLayer(id, el, said, onClick) {
+	const out = said.bare && boardNow()?.place?.at === id ? -4 : 0;
+	return el.relative().child(layer$1(id, said, onClick).top(out).right(out).bottom(out).left(out));
+}
+/**
+* Makes `el` one of very many small controls, whose clicks their parent takes
+* (`controlAt`). A layer on each would be slow: only the door to them has one,
+* and the one with the keyboard.
+*/
+function oneOfMany(id, el, said, onClick) {
+	const board = boardNow();
+	if (said.door || board?.place?.at === id) return withLayer(id, el, said, onClick);
+	board?.add({
+		id,
+		group: said.group,
+		across: said.across
+	});
+	return el;
 }
 /** Where a press on `controlAt` was; a click tells only that there was one. */
 let pressedAt = null;
 /** A control made of many small parts: its click tells where in it the press was, 0–1 both ways. */
 function controlAt(id, el, onClick) {
-	const onPress = pressed;
+	const board = boardNow();
 	return el.id(id).on_mouse_down("left", (e, cx) => {
 		cx.stop_propagation();
-		onPress?.();
+		board?.press(null);
 		const { local_position: at, bounds } = e;
 		pressedAt = at && bounds ? {
 			id,
@@ -22525,89 +23025,6 @@ function alpha(c, aa) {
 /** Herdr ships Geist Mono, so readouts keep their digits in place as they change. */
 const MONO = "Geist Mono";
 
-// src/ui/tokens.ts
-/** Text sizes, px. */
-const TEXT = {
-	/** Tick labels and light pills. */
-	micro: 10.5,
-	/** Secondary lines: resets, hints, cache, column heads. */
-	meta: 11,
-	/** Section titles, as Herdr's "Agents" header. */
-	section: 11.5,
-	/** Rows, labels and values. */
-	body: 12.5,
-	/** Window titles. */
-	title: 14,
-	/** The speed readout, and today's CO₂. */
-	hero: 26,
-	/** Herdr's status bar. */
-	strip: 11.8
-};
-/** Spacing, px. */
-const SPACE = {
-	xs: 4,
-	sm: 6,
-	md: 8,
-	lg: 12,
-	xl: 16
-};
-/** Corner radii, px. `window` is the inside of Herdr's own frame around the panel. */
-const RADIUS = {
-	sm: 4,
-	md: 6,
-	lg: 8,
-	window: 7
-};
-/** Fixed sizes, px. */
-const SIZE = {
-	/** Height of a page's top bar, and of the menu along the panel's bottom edge. */
-	header: 44,
-	menu: 40,
-	/** Settings' gear at the menu's end, and the width of its place. */
-	menuIcon: 16,
-	menuGear: 52,
-	/** Square of an icon button, and the icon in it. */
-	iconButton: 26,
-	icon: 15,
-	/** Height of buttons and of a list row. */
-	button: 26,
-	row: 28,
-	/** An agent row with its "now doing" line. */
-	row2: 40,
-	/** The speed bar's height, plain, and with a moving look. */
-	tape: 10,
-	band: 36,
-	/** The arrow at the speed limit, under the speed bar, and under the status bar's. */
-	limitArrow: {
-		width: 10,
-		height: 6
-	},
-	limitArrowSmall: {
-		width: 5,
-		height: 3
-	},
-	/** Padding of the panel's content. */
-	pad: 16,
-	/** The panel's width; its height follows what it shows. */
-	panelWidth: 460,
-	/** The tallest the panel gets when the screen's size isn't known. */
-	panelHeight: 640,
-	/** The effort dropdown, and the model one, with six versions in a row. */
-	dropdownWidth: 220,
-	modelsWidth: 292
-};
-/**
-* Lines up a smaller text with a bigger one in a row. GPUI gives each line a
-* box 1.618 × its size tall and doesn't align baselines itself: with the boxes'
-* bottoms aligned (`items_end`), Geist's baseline sits 0.454 × the size above
-* the bottom, so the smaller text needs lifting by the difference.
-*/
-function baselineLift(big, small) {
-	return Math.round(.454 * (big - small) * 10) / 10;
-}
-/** The small words beside a big number, on its baseline. */
-const HERO_LIFT = baselineLift(TEXT.hero, TEXT.meta);
-
 // src/ui/parts.ts
 /** A native glide on `property` for the palette's animation setting; none when it's off. */
 function glide$1(el, property, p) {
@@ -22722,7 +23139,8 @@ function toggle(id, what, on, p, onClick) {
 		easing: "ease-out"
 	}))), {
 		name: what,
-		on
+		on,
+		bare: true
 	}, onClick);
 }
 /** A row of choices for `what`, one of them picked. */
@@ -22731,22 +23149,14 @@ function segmented(id, what, choices, value, p, onPick) {
 		const on = c.value === value;
 		return control(`${id}-${i}`, h_flex().h(22).px(SPACE.md + 1).items_center().rounded(RADIUS.sm + 1).text_size(TEXT.meta + .5).when(on, (el) => el.bg(p.popover).text_color(p.foreground).font_medium()).when(!on, (el) => el.text_color(p.muted).hover((s) => s.text_color(p.foreground))).child(c.label), {
 			name: `${what}: ${c.label}`,
-			picked: on
+			picked: on,
+			group: id
 		}, (cx) => onPick(c.value, cx));
 	}));
 }
 /** The box of a page: a window's, or one that `fills` the column at the side. */
 function pageBox(id, fills, p) {
 	return v_flex().id(id).w_full().when(fills, (el) => el.h_full()).when(!fills, (el) => el.rounded(RADIUS.window)).bg(p.popover).text_color(p.foreground);
-}
-/**
-* A page's list, with lines this high: as tall as its lines up to `most`, or
-* less on a short screen, and then only the list scrolls. Null shows it whole.
-*/
-function listOf(id, lines, height, most) {
-	const list = v_flex().id(id).children(lines);
-	if (most === null) return list.flex_none();
-	return list.flex_initial().min_h(0).h(Math.min(lines.length, most) * height).overflow_y_scrollbar();
 }
 /**
 * A page's top bar: what it's about, what goes with that, then the page's
@@ -22773,6 +23183,8 @@ function updateDot(p) {
 function gear(updateWaiting, p) {
 	return div$1().relative().flex_none().size(SIZE.menuIcon).child(svg("mods/cockpit/icons/gear.svg").size(SIZE.menuIcon)).when(updateWaiting, (el) => el.child(updateDot(p).absolute().top(-3).right(-5)));
 }
+/** A page's item in the menu. */
+const menuItem = (page) => `menu-${page}`;
 /**
 * The menu along the panel's bottom edge, just above the status bar. Pages
 * differ in height, and that's the edge that stays in place, so its items are
@@ -22785,11 +23197,13 @@ function pageMenu(shown, updateWaiting, p, onPick) {
 		const name = PAGE_NAMES[page];
 		const news = settings && updateWaiting ? `. ${UPDATE_WAITS}` : "";
 		const el = h_flex().h_full().items_center().justify_center().text_size(TEXT.body).when(!settings, (it) => it.flex_1().child(name)).when(settings, (it) => it.flex_none().w(SIZE.menuGear).border_l(1).border_color(p.border).rounded_br(RADIUS.window).tooltip(hoverText(`${name}${news}`)).child(gear(updateWaiting, p))).when(page === MENU[0], (it) => it.rounded_bl(RADIUS.window)).when(on, (it) => it.text_color(p.accent).font_medium()).when(!on, (it) => it.text_color(p.muted).hover((s) => s.bg(p.hover).text_color(p.foreground))).when(on, (it) => it.child(div$1().absolute().top(-1).left(0).w_full().h(2).bg(p.accent)));
-		const said = {
-			name: `${name}${on ? ", shown" : ""}${news}`,
-			role: "tab"
-		};
-		return control(`menu-${page}`, el, said, (cx) => onPick(page, cx));
+		const said = `${name}${on ? ", shown" : ""}${news}`;
+		return control(menuItem(page), el, {
+			name: said,
+			role: "tab",
+			picked: on,
+			group: "menu"
+		}, (cx) => onPick(page, cx));
 	};
 	return h_flex().id("panel-menu").flex_none().w_full().h(SIZE.menu).bg(p.chrome).rounded_b(RADIUS.window).border_t(1).border_color(p.border).children(MENU.map(item));
 }
@@ -22971,10 +23385,12 @@ function pings(info, width, p) {
 }
 /** A row of the connection's details; a value that's an address copies on click. */
 function row$1(id, label, value, p, opts = {}) {
-	const text = div$1().min_w(0).truncate().text_color(opts.dim ? p.dim : p.foreground).child(value);
-	const copy = opts.copy;
-	const a = opts.a;
-	return h_flex().id(id).h(22).gap(SPACE.md).items_center().text_size(TEXT.body).child(div$1().flex_none().w(LABEL_W$1).text_size(TEXT.meta).text_color(p.muted).child(label)).child(copy && a ? control(`${id}-value`, text.hover((s) => s.text_color(p.accent)).tooltip("Click to copy"), `${label}: ${value}. Copy it`, (cx) => a.copy(copy, cx)) : text.child(aloud(id, "paragraph", `${label}: ${value === "•••••••••" ? "hidden" : value}`))).when(opts.extra !== void 0, (el) => el.child(opts.extra ?? div$1()));
+	const text = div$1().min_w(0).text_color(opts.dim ? p.dim : p.foreground).child(div$1().truncate().child(value));
+	const { copy, a, extra } = opts;
+	return h_flex().id(id).h(22).gap(SPACE.md).items_center().text_size(TEXT.body).child(div$1().flex_none().w(LABEL_W$1).text_size(TEXT.meta).text_color(p.muted).child(label)).child(copy && a ? control(`${id}-value`, text.hover((s) => s.text_color(p.accent)).tooltip("Click to copy"), {
+		name: `${label}: ${value}. Copy it`,
+		bare: true
+	}, (cx) => a.copy(copy, cx)) : text.child(aloud(id, "paragraph", `${label}: ${value === "•••••••••" ? "hidden" : value}`))).when(extra !== void 0, (el) => el.child(extra?.() ?? div$1()));
 }
 function linkWords(c) {
 	const rate = c.rateMbps === null ? null : c.rateMbps >= 1e3 ? `${c.rateMbps / 1e3} Gbit/s` : `${Math.round(c.rateMbps)} Mbit/s`;
@@ -22988,14 +23404,18 @@ function linkWords(c) {
 }
 function external(label, t, info, p, a, id) {
 	const hidden = info.hideIp && !info.revealed;
-	const toggle = control(`${id}-reveal`, div$1().flex_none().text_size(TEXT.meta).text_color(p.dim).hover((s) => s.text_color(p.foreground)).child(hidden ? "show" : "hide"), `${hidden ? "Show" : "Hide"} the external address`, (cx) => a.reveal(cx));
+	const toggle = () => control(`${id}-reveal`, div$1().flex_none().text_size(TEXT.meta).text_color(p.dim).hover((s) => s.text_color(p.foreground)).child(hidden ? "show" : "hide"), {
+		name: `${hidden ? "Show" : "Hide"} the external address`,
+		bare: true
+	}, (cx) => a.reveal(cx));
 	return row$1(id, label, hidden ? MASK : `${t.ip}${t.loc ? ` · ${t.loc}` : ""}`, p, {
 		...hidden ? {} : { copy: t.ip },
 		a,
 		...info.hideIp ? { extra: toggle } : {}
 	});
 }
-function connection(info, p, a) {
+/** The connection's details, a row each. */
+function details(info, p, a) {
 	const c = info.connection;
 	const check = info.check;
 	const rows = [];
@@ -23025,15 +23445,19 @@ function connection(info, p, a) {
 		rows.push(row$1("net-vpn", "VPN", vpn, p, { dim: !warp && !c.vpn }));
 		if (c.metered) rows.push(row$1("net-metered", "Metered", "yes: data may cost", p));
 	}
-	return v_flex().id("net-connection").gap(2).child(div$1().pb(SPACE.xs).child(sectionTitle("Connection", p))).children(rows);
+	return rows;
 }
-/** The Network page's body. */
-function renderNetwork(info, width, p, a) {
+/** The Network page. */
+function renderNetwork(lines, info, width, p, a) {
 	if (!info.supported) {
 		const text = "The Network page works on Linux and macOS for now.";
-		return div$1().id("net-unsupported").text_size(TEXT.body).text_color(p.muted).whitespace_normal().child(text).child(aloud("unsupported", "paragraph", text));
+		lines.add(div$1().id("net-unsupported").text_size(TEXT.body).text_color(p.muted).whitespace_normal().child(text).child(aloud("unsupported", "paragraph", text)));
+		return;
 	}
-	return v_flex().id("net-body").gap(20).child(status(info, p)).child(speedTest(info, width, p, a)).when(info.ping.on, (el) => el.child(pings(info, width, p))).child(connection(info, p, a));
+	lines.add(status(info, p));
+	lines.add(speedTest(info, width, p, a));
+	if (info.ping.on) lines.add(pings(info, width, p));
+	lines.add(v_flex().id("net-connection").gap(2).child(div$1().pb(SPACE.xs).child(sectionTitle("Connection", p))).children(details(info, p, a)));
 }
 /** The top bar's right side on the Network page: when it last looked. */
 function checkedWords(check, clock) {
@@ -23132,6 +23556,68 @@ function fitWithRepeats(full, compact, available, o) {
 	return second.filter((i) => i.repeats === void 0 || !keys.has(i.repeats));
 }
 
+// src/ui/lines.ts
+var Lines = class {
+	shape;
+	lines = [];
+	/** Starts after the top bar, whose controls don't scroll. */
+	constructor(shape) {
+		this.shape = shape;
+		boardNow()?.line(null);
+		this.push(div$1().flex_none().h(shape.pad), "top");
+	}
+	/** Adds a line under the last one, as another section, or `gap` px below it. */
+	add(el, gap = SPACE.section, reach = 0) {
+		boardNow()?.line(this.shape.scrolls ? this.lines.length : null);
+		this.push(this.under(gap, reach).flex_none().child(el));
+	}
+	/** Adds a list as a section: a line for each row, or a window's that scrolls. */
+	list({ id, head, items, row, height, reach }) {
+		const [first, ...rest] = items;
+		if (first === void 0) this.add(head, SPACE.section, reach);
+		else if (this.shape.scrolls) {
+			this.add(v_flex().child(head).child(row(first)), SPACE.section, reach);
+			for (const item of rest) this.add(row(item), 0, reach);
+		} else {
+			this.add(head, SPACE.section, reach);
+			const rows = items.map((item, i) => {
+				const el = row(item);
+				boardNow()?.line(i);
+				return el;
+			});
+			this.give(this.rows(id, rows, height, 6), 0, reach);
+		}
+	}
+	/** Adds what gives way on a short screen, since there are `rows` in it. */
+	give(el, gap = SPACE.section, reach = 0) {
+		if (this.shape.scrolls) this.add(el, gap, reach);
+		else this.push(this.under(gap, reach).flex_initial().min_h(0).child(el));
+	}
+	/** A list's rows, `height` px each: all of them, or in a window up to `most`, and then they scroll. */
+	rows(id, rows, height, most) {
+		const list = v_flex().id(id).children([...rows]);
+		if (this.shape.scrolls) return list;
+		list.flex_initial().min_h(0).h(Math.min(rows.length, most) * height).overflow_y_scrollbar();
+		return boardNow()?.scrolls(list, rows.length) ?? list;
+	}
+	/** Puts them into the page's body. */
+	into(body) {
+		this.push(div$1().flex_none().h(this.shape.pad), `end-${this.lines.length}`);
+		const el = body.children(this.lines);
+		const board = this.shape.scrolls ? boardNow() : null;
+		return board === null ? el : board.scrolls(el, this.lines.length);
+	}
+	under(gap, reach) {
+		return v_flex().px(SIZE.pad - reach).pt(this.lines.length === 1 ? 0 : gap);
+	}
+	push(el, name = String(this.lines.length)) {
+		const { sized } = this.shape;
+		const line = this.lines.length;
+		if (sized) el.id(`${sized.id}-${name}`).on_size_change((size, cx) => sized.told(line, size.height, this.lines.length, cx));
+		this.lines.push(el);
+	}
+};
+
 // src/ui/co2.ts
 const CHART_H = 64;
 const ROW_H = 26;
@@ -23165,23 +23651,36 @@ function agentLine(a, p, focus) {
 	const line = h_flex().id(id).flex_none().h(ROW_H).px(SPACE.md).gap(SPACE.lg).items_center().rounded(RADIUS.lg).tooltip(hoverText(a.tip)).child(div$1().flex_1().min_w(0).truncate().text_size(TEXT.body).text_color(color).child(a.name)).child(bar(`co2-bar-${a.address ?? "rest"}`, BAR_W, 5, a.fraction, pane === null ? p.dim : p.accent, p)).child(div$1().flex_none().w(GRAMS_W).text_right().whitespace_nowrap().text_size(TEXT.body).text_color(color).child(a.value));
 	return pane === null ? line.child(aloud(id, "list_item", said)) : control(id, line.hover((s) => s.bg(p.hover)), {
 		name: `${said} Go to it`,
-		role: "link"
+		role: "link",
+		group: "co2-agents"
 	}, () => focus(pane));
 }
-/** Today's agents, up to `most` in sight, with the ones that are closed under them. */
-function agents$1(list, p, most, focus) {
-	const open = list.filter((a) => a.pane !== null);
-	const rest = list.filter((a) => a.pane === null);
-	return v_flex().id("co2-agents").when(most === null, (el) => el.flex_none()).when(most !== null, (el) => el.flex_initial().min_h(0)).mx(-SPACE.md).child(div$1().flex_none().px(SPACE.md).pb(SPACE.xs).child(sectionTitle("Agents today", p))).child(listOf("co2-agent-rows", open.map((a) => agentLine(a, p, focus)), ROW_H, most)).children(rest.map((a) => agentLine(a, p, focus)));
-}
-/** The CO₂ page's body. */
-function renderCo2(m, width, p, most, focus) {
+/** The CO₂ page. */
+function renderCo2(lines, m, width, p, focus) {
 	const v = m.view;
 	if (v === null) {
 		const text = m.state === "counting" ? "Reading the last month of Claude Code's transcripts, once. That can take a few minutes; your numbers show here when it's done." : "There's nothing to count yet. Once Claude Code has answered you, its CO₂ shows here.";
-		return div$1().id("co2-empty").text_size(TEXT.body).text_color(p.muted).whitespace_normal().child(text).child(aloud("empty", "paragraph", text));
+		lines.add(div$1().id("co2-empty").text_size(TEXT.body).text_color(p.muted).whitespace_normal().child(text).child(aloud("empty", "paragraph", text)));
+		return;
 	}
-	return v_flex().id("co2-body").when(most === null, (el) => el.flex_none()).when(most !== null, (el) => el.flex_initial().min_h(0)).gap(20).child(hero(v, p)).child(days(v, width, p)).child(figures("co2-totals", v.totals, true, p)).when(v.comparisons.length > 0, (el) => el.child(v_flex().flex_none().gap(SPACE.sm).child(sectionTitle("Today is about the same as", p)).child(figures("co2-same", v.comparisons, false, p)))).when(v.agents.length > 0, (el) => el.child(agents$1(v.agents, p, most, focus))).child(div$1().id("co2-note").flex_none().pt(SPACE.lg).border_t(1).border_color(p.border).text_size(TEXT.meta).text_color(p.dim).whitespace_normal().child(v.note).child(aloud("note", "paragraph", v.note)));
+	lines.add(hero(v, p));
+	lines.add(days(v, width, p));
+	lines.add(figures("co2-totals", v.totals, true, p));
+	if (v.comparisons.length > 0) lines.add(v_flex().gap(SPACE.sm).child(sectionTitle("Today is about the same as", p)).child(figures("co2-same", v.comparisons, false, p)));
+	if (v.agents.length > 0) {
+		const reach = SPACE.md;
+		const closed = v.agents.filter((a) => a.pane === null);
+		lines.list({
+			id: "co2-agents",
+			head: div$1().px(reach).pb(SPACE.xs).child(sectionTitle("Agents today", p)),
+			items: v.agents.filter((a) => a.pane !== null),
+			row: (a) => agentLine(a, p, focus),
+			height: ROW_H,
+			reach
+		});
+		for (const a of closed) lines.add(agentLine(a, p, focus), 0, reach);
+	}
+	lines.add(div$1().id("co2-note").pt(SPACE.lg).border_t(1).border_color(p.border).text_size(TEXT.meta).text_color(p.dim).whitespace_normal().child(v.note).child(aloud("note", "paragraph", v.note)));
 }
 
 // src/ui/dates.ts
@@ -23197,6 +23696,8 @@ const MOST_LANES = 14;
 const DAY_MIN = 6;
 /** The list's dates: "Tomorrow", "Thu 31 Dec". */
 const DATE_W = 74;
+/** Between two of them. */
+const ROW_GAP = 2;
 /** Where a day starts in lanes this wide: whole pixels, and no room left over at the end. */
 function dayLeft(index, across) {
 	return Math.round(index * across / 28);
@@ -23215,12 +23716,12 @@ function mark(m, id, across, p) {
 function lane(l, labelled, across, p) {
 	return h_flex().id(`dates-lane-${l.id}`).flex_none().h(LANE_H).items_center().gap(SPACE.md).child(aloud(l.id, "image", laneSaid(l))).child(div$1().id(`dates-label-${l.id}`).flex_none().w(labelled).truncate().text_size(TEXT.meta).text_color(p.muted).tooltip(l.tip).child(l.label)).child(div$1().relative().flex_none().w(across).h(LANE_H).child(div$1().absolute().left(0).top(LANE_H / 2).w(across).h(1).bg(p.border)).children(l.marks.map((m) => mark(m, l.id, across, p))));
 }
-function chart(v, width, most, p) {
+function chart(v, width, lines, p) {
 	const labelled = Math.max(LABEL_MIN, ...v.lanes.map((l) => l.label.length * LETTER_W));
 	const left = labelled + SPACE.md;
 	const across = Math.max(DAY_MIN * 28, width - left);
 	const lanes = v.lanes.map((l) => lane(l, labelled, across, p));
-	return v_flex().id("dates-chart").flex_initial().min_h(0).gap(SPACE.sm).child(sectionTitle("Next four weeks", p).flex_none()).child(v_flex().relative().flex_initial().min_h(0).children(backdrop(v.weekends, left, across, p)).child(listOf("dates-lanes", lanes, LANE_H, most))).child(div$1().relative().flex_none().w(width).h(14).text_size(TEXT.micro).text_color(p.dim).children(v.ticks.map((t) => div$1().absolute().top(0).left(left + dayLeft(t.index, across)).whitespace_nowrap().when(t.index === 0, (el) => el.text_color(p.foreground).font_medium()).child(t.label))));
+	return v_flex().id("dates-chart").flex_initial().min_h(0).gap(SPACE.sm).child(sectionTitle("Next four weeks", p).flex_none()).child(v_flex().relative().flex_initial().min_h(0).children(backdrop(v.weekends, left, across, p)).child(lines.rows("dates-lanes", lanes, LANE_H, MOST_LANES))).child(div$1().relative().flex_none().w(width).h(14).text_size(TEXT.micro).text_color(p.dim).children(v.ticks.map((t) => div$1().absolute().top(0).left(left + dayLeft(t.index, across)).whitespace_nowrap().when(t.index === 0, (el) => el.text_color(p.foreground).font_medium()).child(t.label))));
 }
 /** A date in the list; clicking one looks it up, unless it's one of your own that names no search. */
 function row(r, i, p, a) {
@@ -23230,21 +23731,28 @@ function row(r, i, p, a) {
 	const url = r.url;
 	return url === null ? line.child(aloud(id, "list_item", said)) : control(id, line.hover((st) => st.opacity(.8)), {
 		name: `${said} Search the web for it`,
-		role: "link"
+		role: "link",
+		group: "dates",
+		bare: true
 	}, () => a.open(url));
-}
-function list(v, p, a) {
-	return v_flex().id("dates-list").flex_none().gap(2).child(div$1().pb(SPACE.xs).child(sectionTitle("Next dates", p))).children(v.list.map((r, i) => row(r, i, p, a)));
 }
 /** What to say, and a way to Settings, when there's nothing to show. */
 function empty(text, p, a) {
 	return v_flex().id("dates-empty").gap(SPACE.lg).items_start().child(div$1().text_size(TEXT.body).text_color(p.muted).whitespace_normal().child(text).child(aloud("empty", "paragraph", text))).child(button("dates-settings", "Open Settings", "solid", p, (cx) => a.settings(cx)));
 }
-/** The Dates page's body. At the side (`fills`) it's as long as it needs to be. */
-function renderDates(v, width, fills, p, a) {
-	if (v.noCalendars) return empty("Pick the calendars you follow in Settings → Dates, or add dates of your own there. Birthdays of writers and artists, days off and flag days show here, four weeks ahead.", p, a);
-	if (v.noKinds) return empty("Every kind of date is turned off in Settings → Dates.", p, a);
-	return v_flex().id("dates-body").when(!fills, (el) => el.flex_initial().min_h(0)).gap(20).child(chart(v, width, fills ? null : MOST_LANES, p)).child(list(v, p, a));
+/** The Dates page. */
+function renderDates(lines, v, width, p, a) {
+	if (v.noCalendars || v.noKinds) {
+		const text = v.noCalendars ? "Pick the calendars you follow in Settings → Dates, or add dates of your own there. Birthdays of writers and artists, days off and flag days show here, four weeks ahead." : "Every kind of date is turned off in Settings → Dates.";
+		lines.add(empty(text, p, a));
+		return;
+	}
+	lines.give(chart(v, width, lines, p));
+	for (const [i, r] of v.list.entries()) {
+		const el = row(r, i, p, a);
+		if (i > 0) lines.add(el, ROW_GAP);
+		else lines.add(v_flex().gap(SPACE.xs + ROW_GAP).child(sectionTitle("Next dates", p)).child(el));
+	}
 }
 
 // src/ui/year.ts
@@ -23255,8 +23763,9 @@ const DAY_GAP = 2;
 /** The biggest a day gets, px, in a wide column. */
 const MOST = 16;
 /** One color, more of it for more use, so it reads the same on a dark theme and a light one. */
-function lookOf(width, p, onAsk) {
+function lookOf(v, width, p, onAsk) {
 	const room = width - 42 - 48;
+	const days = v.months.flatMap((m) => m.days);
 	return {
 		size: Math.min(MOST, Math.floor(room / 28)),
 		steps: [mix(p.popover, p.muted, .18), ...[
@@ -23266,20 +23775,32 @@ function lookOf(width, p, onAsk) {
 			1
 		].map((t) => mix(p.popover, p.accent, t))],
 		unknown: mix(p.popover, p.muted, .08),
+		door: (days.find((d) => d.picked) ?? days.at(-1))?.key,
 		p,
 		onAsk
 	};
 }
-function day(d, { size, steps, unknown, p }) {
-	const square = div$1().id(`log-day-${d.key}`).size(size).rounded(3).bg((d.known ? steps[d.level] : null) ?? unknown).tooltip(hoverText(d.tip));
+function day(d, look) {
+	const { size, steps, unknown, door, p } = look;
+	const id = `log-day-${d.key}`;
+	const square = div$1().id(id).size(size).rounded(3).bg((d.known ? steps[d.level] : null) ?? unknown).tooltip(hoverText(d.tip));
 	const ringed = d.today || d.picked ? square.border_1().border_color(d.picked ? p.foreground : p.muted) : square;
-	return opens(d) ? ringed.cursor_pointer() : ringed;
+	return oneOfMany(id, opens(d) ? ringed.cursor_pointer() : ringed, {
+		name: d.picked ? `${d.tip} Picked.` : d.tip,
+		group: "log-year",
+		across: 7,
+		door: d.key === door,
+		bare: true
+	}, (cx) => pick(d, look, cx));
 }
 /** Whether a click on a day does something: one without use has nothing more to show. */
 const opens = (d) => d.level > 0 || d.picked;
+function pick(d, { onAsk }, cx) {
+	if (opens(d)) onAsk({ day: d.picked ? null : d.key }, cx);
+}
 /** A month: its name, and its days in weeks. The whole takes the clicks, since a handler for each day is slow. */
 function month(m, look) {
-	const { size, p, onAsk } = look;
+	const { size, p } = look;
 	const step = size + DAY_GAP;
 	const wide = 7 * step - DAY_GAP + 1;
 	const high = Math.ceil((m.lead + m.days.length) / 7) * step - DAY_GAP;
@@ -23289,15 +23810,18 @@ function month(m, look) {
 	return v_flex().flex_none().gap(SPACE.xs).child(aloud(m.key, "image", m.sum)).child(div$1().text_size(TEXT.meta).text_color(p.dim).child(m.name)).child(controlAt(`log-month-${m.key}`, weeks, (x, y, cx) => {
 		const at = Math.floor(y * high / step) * 7 + Math.floor(x * wide / step) - m.lead;
 		const d = m.days[at];
-		if (d && opens(d)) onAsk({ day: d.picked ? null : d.key }, cx);
+		if (d) pick(d, look, cx);
 	}));
 }
 /** The calendars under their title, with a button for all twelve months or only four; `whole` is null without that choice. */
-function renderYear(v, whole, width, p, onAsk) {
-	const look = lookOf(width, p, onAsk);
-	const rows = [];
-	for (let i = 0; i < v.months.length; i += IN_ROW) rows.push(v.months.slice(i, i + IN_ROW));
-	return v_flex().id("log-year").flex_none().gap(SPACE.md).child(h_flex().gap(SPACE.md).items_center().child(sectionTitle(v.title, p).flex_1().min_w(0).truncate()).when(whole !== null, (el) => el.child(button("log-whole", whole ? "4 months" : "Whole year", "quiet", p, (cx) => onAsk({ whole: !whole }, cx), whole ? "Show the last 4 months" : "Show the whole year")))).children(rows.map((months) => h_flex().items_start().justify_between().children(months.map((m) => month(m, look)))));
+function renderYear(lines, v, whole, width, p, onAsk) {
+	const look = lookOf(v, width, p, onAsk);
+	const title = h_flex().pb(SPACE.md).gap(SPACE.md).items_center().child(sectionTitle(v.title, p).flex_1().min_w(0).truncate()).when(whole !== null, (el) => el.child(button("log-whole", whole ? "4 months" : "Whole year", "quiet", p, (cx) => onAsk({ whole: !whole }, cx), whole ? "Show the last 4 months" : "Show the whole year")));
+	for (let i = 0; i < v.months.length; i += IN_ROW) {
+		const row = h_flex().items_start().justify_between().children(v.months.slice(i, i + IN_ROW).map((m) => month(m, look)));
+		if (i === 0) lines.add(v_flex().child(title).child(row));
+		else lines.add(row, SPACE.md);
+	}
 }
 
 // src/ui/logbook.ts
@@ -23321,7 +23845,11 @@ function spans(v, ask, p, a) {
 }
 /** "Where it went", or the way back from one project; and when it looks at. */
 function head(v, ask, p, a) {
-	const title = v.project === null ? sectionTitle("Where it went", p).id("log-title").flex_1().min_w(0).tooltip(hoverText(HOW_WEIGHED)) : h_flex().flex_1().min_w(0).gap(SPACE.xs).child(control("log-back", titleText("All projects", p).flex_none().text_color(p.accent).hover((s) => s.opacity(.8)), "Back to all projects", (cx) => a.ask({
+	const title = v.project === null ? sectionTitle("Where it went", p).id("log-title").flex_1().min_w(0).tooltip(hoverText(HOW_WEIGHED)) : h_flex().flex_1().min_w(0).gap(SPACE.xs).child(control("log-back", titleText("All projects", p).flex_none().text_color(p.accent).hover((s) => s.opacity(.8)), {
+		name: "Back to all projects",
+		back: true,
+		bare: true
+	}, (cx) => a.ask({
 		project: null,
 		all: false
 	}, cx))).child(titleText(`› ${v.project}`, p).min_w(0).truncate().child(aloud("title", "heading", v.project)));
@@ -23333,44 +23861,49 @@ function line(r, width, p, a) {
 	const rest = go?.kind === "all";
 	const id = `log-row-${r.id}`;
 	const el = h_flex().id(id).flex_none().h(r.note === null ? SIZE.row : SIZE.row2).px(SPACE.md).gap(SPACE.lg).items_center().rounded(RADIUS.lg).tooltip(hoverText(r.tip)).child(v_flex().flex_1().min_w(0).child(div$1().truncate().text_size(TEXT.body).text_color(rest ? p.muted : p.foreground).child(r.name)).when(r.note !== null, (it) => it.child(h_flex().gap(SPACE.xs).min_w(0).text_size(TEXT.meta).text_color(p.dim).when(r.note !== "", (note) => note.child(div$1().min_w(0).truncate().child(r.warn === null ? r.note ?? "" : `${r.note ?? ""} ·`))).when(r.warn !== null, (note) => note.child(div$1().flex_none().whitespace_nowrap().text_color(p.warn).child(r.warn ?? "")))))).when(!rest, (it) => it.child(bar(`log-bar-${r.id}`, Math.round(width * BAR_SHARE), 5, r.fraction, p.accent, p))).child(div$1().flex_none().w(LABEL_W).text_right().whitespace_nowrap().text_size(TEXT.body).text_color(rest ? p.muted : p.foreground).child(r.label));
-	return go === null ? el.child(aloud(id, "list_item", logSaid(r))) : control(id, el.hover((s) => s.bg(p.hover)), go.kind === "focus" ? {
+	return go === null ? el.child(aloud(id, "list_item", logSaid(r))) : control(id, el.hover((s) => s.bg(p.hover)), {
 		name: logSaid(r),
-		role: "link"
-	} : logSaid(r), (cx) => a.go(go, cx));
-}
-function rows(v, width, p, most, a) {
-	if (v.rows.length === 0) return div$1().flex_none().text_size(TEXT.body).text_color(p.muted).child(v.empty).child(aloud("empty", "paragraph", v.empty));
-	const used = v.rows.filter((r) => r.go?.kind !== "all");
-	const rest = v.rows.filter((r) => r.go?.kind === "all");
-	const high = used[0]?.note === null ? SIZE.row : SIZE.row2;
-	return v_flex().when(most === null, (el) => el.flex_none()).when(most !== null, (el) => el.flex_initial().min_h(0)).mx(-SPACE.md).child(listOf("log-rows", used.map((r) => line(r, width, p, a)), high, most)).children(rest.map((r) => line(r, width, p, a)));
+		group: "log-rows",
+		...go.kind === "focus" && { role: "link" }
+	}, (cx) => a.go(go, cx));
 }
 /** What would save the most, on the fuel saver's ground. */
 function advice(tip, p) {
 	return v_flex().id("log-tip").flex_none().gap(2).px(SPACE.lg).py(SPACE.md).rounded(RADIUS.lg).bg(alpha(p.warn, "14")).border_1().border_color(alpha(p.warn, "40")).child(aloud("tip", "paragraph", `${tip.save}. ${tip.how}`)).child(div$1().text_size(TEXT.body).font_medium().text_color(p.warn).child(tip.save)).child(div$1().text_size(TEXT.meta).text_color(p.foreground).whitespace_normal().child(tip.how));
 }
-/** The Logbook page's body. */
-function renderLogbook(m, ask, width, p, most, a) {
+/** The Logbook page. */
+function renderLogbook(lines, m, ask, width, p, a) {
+	const words = (id, text) => div$1().id(id).text_size(TEXT.body).text_color(p.muted).whitespace_normal().child(text).child(aloud("empty", "paragraph", text));
 	if (m.view === null) {
-		const text = m.state === "counting" ? "Reading the last month of Claude Code's transcripts, once. That can take a few minutes; where your use went shows here when it's done." : "There's nothing in it yet. Once Claude Code has answered you, it shows here where your use went.";
-		return div$1().id("log-empty").text_size(TEXT.body).text_color(p.muted).whitespace_normal().child(text).child(aloud("empty", "paragraph", text));
+		lines.add(words("log-empty", m.state === "counting" ? "Reading the last month of Claude Code's transcripts, once. That can take a few minutes; where your use went shows here when it's done." : "There's nothing in it yet. Once Claude Code has answered you, it shows here where your use went."));
+		return;
 	}
 	const v = m.view;
-	const give = (el) => most === null ? el.flex_none() : el.flex_initial().min_h(0);
-	const went = give(v_flex()).gap(SPACE.md).child(head(v, ask, p, a)).when(v.choice, (el) => el.child(h_flex().child(segmented("log-by", "List", BY_CHOICES, ask.by, p, (value, cx) => {
+	renderYear(lines, v.year, v.wider ? ask.whole : null, width, p, (change, cx) => a.ask(change.day === void 0 ? change : {
+		...change,
+		all: false
+	}, cx));
+	const reach = SPACE.md;
+	const top = v_flex().px(reach).pb(SPACE.md).gap(SPACE.md).child(head(v, ask, p, a)).when(v.choice, (el) => el.child(h_flex().child(segmented("log-by", "List", BY_CHOICES, ask.by, p, (value, cx) => {
 		const by = BY_CHOICES.find((c) => c.value === value)?.value;
 		if (by) a.ask({
 			by,
 			all: false
 		}, cx);
-	})))).child(rows(v, width, p, most, a)).when(v.tip !== null, (el) => el.child(div$1().flex_none().pt(SPACE.md).child(advice(v.tip ?? {
-		save: "",
-		how: ""
-	}, p))));
-	return give(v_flex().id("log-body")).gap(20).child(renderYear(v.year, v.wider ? ask.whole : null, width, p, (change, cx) => a.ask(change.day === void 0 ? change : {
-		...change,
-		all: false
-	}, cx))).child(went);
+	}))));
+	const used = v.rows.filter((r) => r.go?.kind !== "all");
+	const rest = v.rows.filter((r) => r.go?.kind === "all");
+	lines.list({
+		id: "log-rows",
+		head: top,
+		items: used,
+		row: (r) => line(r, width, p, a),
+		height: used[0]?.note === null ? SIZE.row : SIZE.row2,
+		reach
+	});
+	for (const r of rest) lines.add(line(r, width, p, a), 0, reach);
+	if (v.rows.length === 0) lines.add(words("log-none", v.empty), 0);
+	if (v.tip !== null) lines.add(advice(v.tip, p), SPACE.xl);
 }
 
 // src/core/looks.ts
@@ -26256,6 +26789,8 @@ const EFFORTS = [
 	"xhigh",
 	"max"
 ];
+/** An agent with a question: nothing can be typed into it before that's answered. */
+const BLOCKED = "blocked";
 /** About how wide a run of text is, for placing a dropdown under it. */
 function textWidth$1(text, size, em = .56) {
 	return Math.ceil(text.length * size * em);
@@ -26276,12 +26811,13 @@ function claudeBar(m, p, state, a) {
 	const modelText = m.header.model;
 	const effortText = m.header.effort ? `effort ${m.header.effort}` : null;
 	const name = t ? t.name : PAGE_NAMES.claude;
+	const change = t?.status === BLOCKED ? "It waits for you: answer it first" : "Change it";
 	const nameWidth = state.nameWidth ?? textWidth$1(name, TEXT.title);
 	const model = SIZE.pad + nameWidth + SPACE.md;
 	const effort = model + (modelText ? textWidth$1(modelText, TEXT.meta) + 10 + 3 + 6 + SPACE.xs : 0);
 	const title = div$1().id("header-agent").flex_initial().min_w(0).truncate().text_size(TEXT.title).font_semibold().when(t !== null, (el) => el.tooltip(hoverText(`${name}: the agent you're in, or the last to report`))).on_size_change((size, cx) => a.nameWidth(size.width, cx)).child(name).child(aloud("page", "heading", t === null ? name : `${PAGE_NAMES.claude}: ${name}`));
 	const rest = [];
-	if (t !== null && (modelText !== null || effortText !== null)) rest.push(h_flex().flex_none().items_center().gap(SPACE.xs).when(modelText !== null, (el) => el.child(chip("header-model", modelText ?? "", state.dropdown === "model", `${name}'s model: click to change it`, `${name}'s model: ${modelText ?? ""}. Change it`, p, (cx) => a.toggleDropdown(state.dropdown === "model" ? null : "model", cx)))).when(effortText !== null, (el) => el.child(chip("header-effort", effortText ?? "", state.dropdown === "effort", `${name}'s effort: click to change it`, `${name}'s effort: ${m.header.effort ?? ""}. Change it`, p, (cx) => a.toggleDropdown(state.dropdown === "effort" ? null : "effort", cx)))), div$1().flex_1());
+	if (t !== null && (modelText !== null || effortText !== null)) rest.push(h_flex().flex_none().items_center().gap(SPACE.xs).when(modelText !== null, (el) => el.child(chip("header-model", modelText ?? "", state.dropdown === "model", `${name}'s model: click to change it`, `${name}'s model: ${modelText ?? ""}. ${change}`, p, (cx) => a.toggleDropdown(state.dropdown === "model" ? null : "model", cx)))).when(effortText !== null, (el) => el.child(chip("header-effort", effortText ?? "", state.dropdown === "effort", `${name}'s effort: click to change it`, `${name}'s effort: ${m.header.effort ?? ""}. ${change}`, p, (cx) => a.toggleDropdown(state.dropdown === "effort" ? null : "effort", cx)))), div$1().flex_1());
 	else {
 		const sub = [modelText, effortText].filter(Boolean).join(" · ");
 		if (sub !== "") rest.push(div$1().min_w(0).truncate().text_size(TEXT.meta).text_color(p.muted).child(sub));
@@ -26328,7 +26864,8 @@ function familyRow(f, p, onPick) {
 }
 /** The open dropdown, under its word in the top bar. */
 function headerDropdown(kind, t, models, spots, width, p, a) {
-	const disabled = t.status === "blocked" ? `${t.name} is waiting for you. Answer it first: Enter there would answer its question.` : null;
+	boardNow()?.only();
+	const disabled = t.status === BLOCKED ? `${t.name} is waiting for you. Answer it first: Enter there would answer its question.` : null;
 	const pick = disabled === null ? (value, cx) => a.pick(kind, value, t, cx) : null;
 	const types = `Types /${kind} <choice> into ${t.name}, as if you had. It takes effect from its next reply`;
 	const [wide, title, rows, footer] = kind === "model" ? [
@@ -26346,13 +26883,13 @@ function headerDropdown(kind, t, models, spots, width, p, a) {
 	return div$1().absolute().top(SIZE.header - 4).left(left).child(dropdown(`dropdown-${kind}`, wide, title, rows, footer, disabled, p));
 }
 function setupStep(id, done, doneText, title, hint, action, p) {
-	return h_flex().id(id).gap(SPACE.md).items_center().child(div$1().size(16).flex_none().rounded(8).text_size(TEXT.micro).text_center().when(done, (el) => el.bg(alpha(p.ok, "33")).text_color(p.ok).child("✓")).when(!done, (el) => el.border_1().border_color(p.input))).child(v_flex().flex_1().min_w(0).gap(1).child(div$1().text_size(TEXT.body).text_color(done ? p.muted : p.foreground).child(title)).child(div$1().text_size(TEXT.meta).text_color(p.dim).whitespace_normal().child(done ? doneText : hint).child(aloud(id, "paragraph", `${title}: ${done ? doneText : `not yet. ${hint}`}`)))).when(!done, (el) => el.child(action));
+	return h_flex().id(id).gap(SPACE.md).items_center().child(div$1().size(16).flex_none().rounded(8).text_size(TEXT.micro).text_center().when(done, (el) => el.bg(alpha(p.ok, "33")).text_color(p.ok).child("✓")).when(!done, (el) => el.border_1().border_color(p.input))).child(v_flex().flex_1().min_w(0).gap(1).child(div$1().text_size(TEXT.body).text_color(done ? p.muted : p.foreground).child(title)).child(div$1().text_size(TEXT.meta).text_color(p.dim).whitespace_normal().child(done ? doneText : hint).child(aloud(id, "paragraph", `${title}: ${done ? doneText : `not yet. ${hint}`}`)))).when(!done, (el) => el.child(action()));
 }
 function setupCard(m, s, p, a) {
 	const connected = m.connected === true;
-	return v_flex().id("panel-setup").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().items_center().child(div$1().flex_1().text_size(TEXT.body).font_medium().child("Set up Cockpit").child(aloud("setup", "heading", "Set up Cockpit"))).child(iconButton("hide-setup", "close", "Hide this card (Settings → General → Setup card)", p, (cx) => a.hideSetup(cx), "Hide the setup card. Settings, General brings it back"))).child(setupStep("setup-strip", s.placed, "In your status bar.", "Put Cockpit in your status bar", `At its right end, next to Herdr's own.${s.side ? " A click there opens this at the side." : ""} On one of Herdr's layouts, in a copy of it.`, button("setup-add", s.busy ? "Adding…" : "Add", "solid", p, (cx) => {
+	return v_flex().id("panel-setup").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().items_center().child(div$1().flex_1().text_size(TEXT.body).font_medium().child("Set up Cockpit").child(aloud("setup", "heading", "Set up Cockpit"))).child(iconButton("hide-setup", "close", "Hide this card (Settings → General → Setup card)", p, (cx) => a.hideSetup(cx), "Hide the setup card. Settings, General brings it back"))).child(setupStep("setup-strip", s.placed, "In your status bar.", "Put Cockpit in your status bar", `At its right end, next to Herdr's own.${s.side ? " A click there opens this at the side." : ""} On one of Herdr's layouts, in a copy of it.`, () => button("setup-add", s.busy ? "Adding…" : "Add", "solid", p, (cx) => {
 		if (!s.busy) a.addToStatusBar(cx);
-	}, s.busy ? "Adding Cockpit to your status bar" : "Add Cockpit to your status bar"), p)).child(setupStep("setup-connect", connected, "Claude Code reports to Cockpit.", "Connect Claude Code", "So Cockpit sees your limits and context. It shows the change to settings.json first.", button("setup-connect-button", "Connect…", s.placed ? "solid" : "quiet", p, (cx) => a.connect(cx), "Connect Claude Code"), p)).when(s.note !== null, (el) => el.child(div$1().text_size(TEXT.meta).text_color(s.note?.ok ? p.muted : p.crit).whitespace_normal().child(s.note?.text ?? "").child(aloud("setup-note", "paragraph", s.note?.text ?? ""))));
+	}, s.busy ? "Adding Cockpit to your status bar" : "Add Cockpit to your status bar"), p)).child(setupStep("setup-connect", connected, "Claude Code reports to Cockpit.", "Connect Claude Code", "So Cockpit sees your limits and context. It shows the change to settings.json first.", () => button("setup-connect-button", "Connect…", s.placed ? "solid" : "quiet", p, (cx) => a.connect(cx), "Connect Claude Code"), p)).when(s.note !== null, (el) => el.child(div$1().text_size(TEXT.meta).text_color(s.note?.ok ? p.muted : p.crit).whitespace_normal().child(s.note?.text ?? "").child(aloud("setup-note", "paragraph", s.note?.text ?? ""))));
 }
 function rangeRow(m, p) {
 	if (!m.range) return null;
@@ -26597,15 +27134,27 @@ function agentRow(r, cols, connected, p, a) {
 	const said = agentSaid(r, cols.map((c) => c.said(r)));
 	return control(`agent-${r.address}`, h_flex().flex_none().h(doing ? SIZE.row2 : SIZE.row).px(SPACE.md).gap(SPACE.md).items_center().rounded(RADIUS.lg).when(r.focused, (el) => el.bg(p.selected)).hover((s) => s.bg(p.hover)).tooltip(hoverText(connected || r.reporting ? tip : `${tip} · not reporting yet`)).child(statusDot(r.status, p)).child(doing ? v_flex().flex_1().min_w(0).child(name).child(div$1().min_w(0).truncate().text_size(TEXT.meta).text_color(doing.level === "idle" ? p.muted : levelColor(p, doing.level)).child(doing.text)) : name.flex_1()).when(!doing && (r.hold !== null || r.landing), (el) => el.child(div$1().flex_none().text_size(TEXT.meta).text_color(p.warn).child(r.hold?.label ?? "landing"))).children(cols.map((c) => c.cell(r))), {
 		name: `${said} Go to it`,
-		role: "link"
+		role: "link",
+		group: "agents"
 	}, () => a.focusAgent(r.pane));
 }
 const NO_AGENTS = "No Claude Code agent is running in Herdr.";
-function agents(m, cfg, p, most, a) {
+function agents(lines, m, cfg, p, a) {
 	const rows = m.agents;
+	const some = rows.length > 0;
 	const cols = columns(cfg, p);
 	const head = (c) => div$1().w(c.width).flex_none().text_right().text_size(TEXT.meta).text_color(p.dim).tooltip(hoverText(c.tip)).child(c.head);
-	return v_flex().id("panel-agents").when(most === null, (el) => el.flex_none()).when(most !== null, (el) => el.flex_initial().min_h(0)).mx(-SPACE.md).gap(SPACE.xs).child(h_flex().px(SPACE.md).gap(SPACE.md).items_end().child(h_flex().flex_1().min_w(0).items_end().gap(SPACE.sm).child(sectionTitle("Agents", p)).when(rows.length > 0, (el) => el.child(div$1().text_size(TEXT.meta).text_color(p.dim).child(String(rows.length))))).when(rows.length > 0, (el) => el.children(cols.map(head)))).when(rows.length === 0, (el) => el.child(h_flex().flex_none().h(SIZE.row).px(SPACE.md).items_center().text_size(TEXT.body).text_color(p.dim).child(NO_AGENTS).child(aloud("agents", "paragraph", NO_AGENTS)))).when(rows.length > 0, (el) => el.child(listOf("agents-rows", rows.map((r) => agentRow(r, cols, m.connected === true, p, a)), cfg.agents.doing ? SIZE.row2 : SIZE.row, most)));
+	const reach = SPACE.md;
+	lines.list({
+		id: "agents-rows",
+		head: h_flex().px(reach).pb(SPACE.xs).gap(SPACE.md).items_end().child(h_flex().flex_1().min_w(0).items_end().gap(SPACE.sm).child(sectionTitle("Agents", p)).when(some, (el) => el.child(div$1().text_size(TEXT.meta).text_color(p.dim).child(String(rows.length))))).when(some, (el) => el.children(cols.map(head))),
+		items: rows,
+		row: (r) => agentRow(r, cols, m.connected === true, p, a),
+		height: cfg.agents.doing ? SIZE.row2 : SIZE.row,
+		reach
+	});
+	if (some) return;
+	lines.add(h_flex().h(SIZE.row).items_center().text_size(TEXT.body).text_color(p.dim).child(NO_AGENTS).child(aloud("agents", "paragraph", NO_AGENTS)), 0);
 }
 /**
 * For a few seconds after typing into an agent: what was typed, or why it
@@ -26621,34 +27170,50 @@ function lightsFooter(lights, p, a) {
 		return lightPill(l, p, action ? () => a.act(action) : void 0);
 	}));
 }
+/** Claude's page: what's left to set up, then each thing that's on in Settings. */
+function claudePage(lines, m, cfg, warnings, width, p, state, a) {
+	if (state.setup !== null) lines.add(setupCard(m, state.setup, p, a));
+	const range = cfg.panel.range && !cfg.panel.speed ? rangeRow(m, p) : null;
+	if (cfg.panel.speed) lines.add(speed(m, cfg, p, width, state, a));
+	else if (range !== null) lines.add(range);
+	if (cfg.panel.fuel) lines.add(fuel(m, p, width, a));
+	if (m.saver !== null && m.saver.key !== state.hiddenSaver) lines.add(saverRow(m.saver, p, a));
+	const chart = glide(m, p, width, state.glideSpan, a, cfg);
+	if (chart !== null) lines.add(chart);
+	if (cfg.panel.agents) agents(lines, m, cfg, p, a);
+	if (warnings.length === 0) return;
+	const problem = `config.json has ${warnings.length === 1 ? "a problem" : `${warnings.length} problems`}: see Settings`;
+	lines.add(control("panel-warnings", div$1().self_start().text_size(TEXT.meta).text_color(p.warn).hover((s) => s.opacity(.8)).child(problem), {
+		name: problem,
+		role: "link",
+		bare: true
+	}, (cx) => a.go("settings", cx)));
+}
 function renderPanel(m, cfg, warnings, p, state, a) {
 	const width = state.width || SIZE.panelWidth;
 	const inner = Math.max(240, width - SIZE.pad * 2);
 	const claude = state.page === "claude";
-	const net = state.page === "network" ? state.network : null;
-	const dates = state.page === "dates" ? state.dates : null;
-	const co2 = state.page === "co2";
-	const log = state.page === "logbook" ? state.logbook : null;
+	const { network, dates, logbook } = state;
 	const lights = cfg.panel.lights && claude ? m.lights : [];
-	const top = claudeBar(m, p, state, a);
 	const target = m.header.target;
-	const glideSection = glide(m, p, inner, state.glideSpan, a, cfg);
-	const saver = m.saver !== null && m.saver.key !== state.hiddenSaver ? m.saver : null;
-	const rangeAlone = !cfg.panel.speed && cfg.panel.range ? rangeRow(m, p) : null;
-	const most = state.fills ? null : 6;
-	const problem = `config.json has ${warnings.length === 1 ? "a problem" : `${warnings.length} problems`}: see Settings`;
-	return pageBox("cockpit-panel", state.fills, p).relative().when(!state.fills, (el) => el.max_h(state.maxHeight)).when(state.dropdown !== null, (el) => el.min_h(Math.min(DROPDOWN_ROOM, state.maxHeight))).child(net ? networkBar(net.checked, p, a) : dates ? datesBar(dates.view.today, p, a) : co2 || log ? plainBar(state.page, p, a) : top.el).child(v_flex().id(`panel-body-${state.page}`).when(!state.fills, (el) => el.flex_initial().overflow_hidden()).when(state.fills, (el) => el.flex_1().overflow_y_scrollbar()).min_h(0).px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).when(net !== null, (el) => el.child(net ? renderNetwork(net.info, inner, p, net.actions) : div$1())).when(dates !== null, (el) => el.child(dates ? renderDates(dates.view, inner, state.fills, p, dates.actions) : div$1())).when(co2, (el) => el.child(renderCo2(m.co2, inner, p, most, (pane) => a.focusAgent(pane)))).when(log !== null, (el) => el.child(log ? renderLogbook(log.model, log.ask, inner, p, most, log.actions) : div$1())).when(claude && state.setup !== null, (el) => el.child(setupCard(m, state.setup ?? {
-		placed: true,
-		side: false,
-		note: null,
-		busy: false
-	}, p, a))).when(claude && cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner, state, a))).when(claude && rangeAlone !== null, (el) => el.child(rangeAlone ?? div$1())).when(claude && cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a))).when(claude && saver !== null, (el) => el.child(saver ? saverRow(saver, p, a) : div$1())).when(claude && glideSection !== null, (el) => el.child(glideSection ?? div$1())).when(claude && cfg.panel.agents, (el) => el.child(agents(m, cfg, p, most, a))).when(claude && warnings.length > 0, (el) => el.child(control("panel-warnings", div$1().self_start().text_size(TEXT.meta).text_color(p.warn).hover((s) => s.opacity(.8)).child(problem), {
-		name: problem,
-		role: "link"
-	}, (cx) => a.go("settings", cx))))).when(lights.length > 0, (el) => el.child(lightsFooter(lights, p, a))).child(pageMenu(state.page, state.updateWaiting, p, (page, cx) => a.go(page, cx))).when(state.note !== null, (el) => el.child(noteToast(state.note ?? {
+	const top = claude ? claudeBar(m, p, state, a) : null;
+	const head = network ? networkBar(network.checked, p, a) : dates ? datesBar(dates.view.today, p, a) : top?.el ?? plainBar(state.page, p, a);
+	const lines = new Lines({
+		scrolls: state.fills,
+		pad: SIZE.pad
+	});
+	if (network) renderNetwork(lines, network.info, inner, p, network.actions);
+	else if (dates) renderDates(lines, dates.view, inner, p, dates.actions);
+	else if (logbook) renderLogbook(lines, logbook.model, logbook.ask, inner, p, logbook.actions);
+	else if (claude) claudePage(lines, m, cfg, warnings, inner, p, state, a);
+	else renderCo2(lines, m.co2, inner, p, (pane) => a.focusAgent(pane));
+	return pageBox("cockpit-panel", state.fills, p).relative().when(!state.fills, (el) => el.max_h(state.maxHeight)).when(state.dropdown !== null, (el) => el.min_h(Math.min(DROPDOWN_ROOM, state.maxHeight))).child(head).child(lines.into(v_flex().id(`panel-body-${state.page}`).when(!state.fills, (el) => el.flex_initial().overflow_hidden()).when(state.fills, (el) => el.flex_1().overflow_y_scrollbar()).min_h(0))).when(lights.length > 0, (el) => el.child(lightsFooter(lights, p, a))).child(pageMenu(state.page, state.updateWaiting, p, (page, cx) => a.go(page, cx))).when(state.note !== null, (el) => el.child(noteToast(state.note ?? {
 		text: "",
 		error: false
-	}, p))).when(claude && state.dropdown !== null && target !== null, (el) => el.child(catches(div$1().id("dropdown-backdrop").absolute().top(0).left(0).size_full(), (cx) => a.toggleDropdown(null, cx))).child(headerDropdown(state.dropdown ?? "model", target ?? NO_TARGET, m.header.models, top.spots, width, p, a)));
+	}, p))).when(top !== null && state.dropdown !== null && target !== null, (el) => el.child(catches(div$1().id("dropdown-backdrop").absolute().top(0).left(0).size_full(), (cx) => a.toggleDropdown(null, cx))).child(headerDropdown(state.dropdown ?? "model", target ?? NO_TARGET, m.header.models, top?.spots ?? {
+		model: 0,
+		effort: 0
+	}, width, p, a)));
 }
 const NO_TARGET = {
 	terminal: "",
@@ -26694,7 +27259,9 @@ function styleTile(look, picked, moves, width, p, onPick) {
 	}));
 	return control(id, v_flex().w(width).gap(SPACE.xs).items_center().tooltip(hoverText(look.about)).text_size(TEXT.meta).text_color(picked ? p.foreground : p.muted).when(picked, (el) => el.font_medium()).hover((s) => s.text_color(p.foreground)).child(div$1().relative().w(width).h(TILE_HEIGHT).child(picture).child(ring(picked, p))).child(look.name), {
 		name: `Speed bar: ${told(look.name, look.about)}`,
-		picked
+		picked,
+		group: "styles",
+		across: TILES_A_ROW
 	}, onPick);
 }
 /** Another look every day: a row under the looks, as wide as one of theirs. */
@@ -26703,7 +27270,9 @@ function surpriseRow(today, picked, width, p, onPick) {
 	const note = picked ? `today it's ${styleInfo(today).name}` : "another look every day";
 	return control(`style-${id}`, h_flex().w(width).h(TILE_HEIGHT).gap(SPACE.md).items_center().justify_center().rounded(RADIUS.md).bg(p.hover).tooltip(hoverText(about)).text_size(TEXT.meta).text_color(picked ? p.foreground : p.muted).hover((s) => s.text_color(p.foreground)).child(icon("question", SIZE.icon, picked ? p.accent : p.muted)).child(h_flex().gap(SPACE.xs).child(div$1().when(picked, (el) => el.font_medium()).child(name)).child(div$1().text_color(p.dim).child(`· ${note}`))).child(ring(picked, p)), {
 		name: `Speed bar: ${told(listed(name, note), about)}`,
-		picked
+		picked,
+		group: "styles",
+		across: TILES_A_ROW
 	}, onPick);
 }
 /** The calendars: a small button each, since a row for each would be a very long page. */
@@ -26720,7 +27289,8 @@ function calendarButtons(paths, cfg, p, a) {
 function calendarButton(f, on, p, onPick) {
 	return control(`set-${f.path}`, div$1().flex_none().px(SPACE.md + 2).py(SPACE.xs - 1).rounded(RADIUS.md).border_1().border_color(on ? p.accent : p.border).bg(on ? alpha(p.accent, "26") : p.raised).text_size(TEXT.meta + .5).text_color(on ? p.foreground : p.muted).whitespace_nowrap().tooltip(hoverText(f.help)).hover((s) => s.text_color(p.foreground)).child(f.label), {
 		name: `${f.label} calendar: ${f.help}`,
-		ticked: on
+		ticked: on,
+		group: "calendars"
 	}, onPick);
 }
 function fieldRow(f, info, inner, p, a) {
@@ -26843,30 +27413,63 @@ function fileNote(info, p, a) {
 	return v_flex().id("file-note").gap(SPACE.md).pt(SPACE.md).border_t(1).border_color(p.border).child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(about).child(aloud("file", "paragraph", told(about, info.configFile)))).child(mono(info.configFile, TEXT.meta, p.dim).truncate().tooltip(info.configFile)).child(h_flex().child(button("reset", "Reset to defaults", "quiet", p, (cx) => a.reset(cx), "Reset all settings to their defaults")));
 }
 /** Settings' first page: its groups, each with a line on what's in it. */
-function groupList(info, p, a) {
-	return v_flex().children(SETTINGS_GROUPS.map((g, i) => {
+function groupList(lines, info, p, a) {
+	const reach = SIZE.pad;
+	for (const [i, g] of SETTINGS_GROUPS.entries()) {
 		const dot = g.id === "general" && info.updateWaiting;
-		return control(`group-${g.id}`, h_flex().px(SIZE.pad).py(SPACE.md).gap(SPACE.md).items_center().when(i > 0, (el) => el.border_t(1).border_color(p.border)).hover((s) => s.bg(p.hover)).when(dot, (el) => el.tooltip(hoverText(UPDATE_WAITS))).child(v_flex().flex_1().min_w(0).gap(2).child(div$1().text_size(TEXT.body).font_medium().child(g.label)).child(div$1().text_size(TEXT.meta).text_color(p.muted).child(g.about))).when(dot, (el) => el.child(updateDot(p))).child(icon("forward", SIZE.icon, p.dim)), told(listed(g.label, g.about), dot && "A Cockpit update is waiting"), (cx) => a.go(`settings/${g.id}`, cx));
-	})).when(info.warnings.length > 0, (el) => el.child(div$1().px(SIZE.pad).py(SIZE.pad).border_t(1).border_color(p.border).child(problems(info.warnings, p))));
+		lines.add(control(`group-${g.id}`, h_flex().px(SIZE.pad).py(SPACE.md).gap(SPACE.md).items_center().when(i > 0, (el) => el.border_t(1).border_color(p.border)).hover((s) => s.bg(p.hover)).when(dot, (el) => el.tooltip(hoverText(UPDATE_WAITS))).child(v_flex().flex_1().min_w(0).gap(2).child(div$1().text_size(TEXT.body).font_medium().child(g.label)).child(div$1().text_size(TEXT.meta).text_color(p.muted).child(g.about))).when(dot, (el) => el.child(updateDot(p))).child(icon("forward", SIZE.icon, p.dim)), told(listed(g.label, g.about), dot && "A Cockpit update is waiting"), (cx) => a.go(`settings/${g.id}`, cx)), 0, reach);
+	}
+	if (info.warnings.length > 0) lines.add(div$1().px(SIZE.pad).py(SIZE.pad).border_t(1).border_color(p.border).child(problems(info.warnings, p)), 0, reach);
 }
 /** One group: its settings by where they show, with the cards that belong there. */
-function groupPage(group, info, inner, p, a) {
+function groupPage(lines, group, info, inner, p, a) {
 	const general = group.id === "general";
-	return v_flex().p(SIZE.pad).gap(20).when(general, (el) => el.child(claudeCard(info, p, a)).child(statusBarCard(info.placement, p, a))).children(group.parts.map((part) => v_flex().id(`part-${part.title}`).child(sectionTitle(part.title, p)).when(part.title === "Updates", (el) => el.child(div$1().pt(SPACE.xs).pb(SPACE.sm).child(updateCard(info.update, info.config, p, a)))).children(part.title === "Calendars" ? [calendarButtons(part.settings, info.config, p, a)] : part.settings.flatMap((path) => {
-		const field = fieldFor(path);
-		const row = field ? fieldRow(field, info, inner, p, a) : null;
-		return row ? [row] : [];
-	})))).when(group.id === "dates", (el) => el.child(ownDatesCard(info.ownDates, p, a))).when(general && info.warnings.length > 0, (el) => el.child(problems(info.warnings, p))).when(general, (el) => el.child(fileNote(info, p, a)));
+	if (general) {
+		lines.add(claudeCard(info, p, a));
+		lines.add(statusBarCard(info.placement, p, a));
+	}
+	for (const part of group.parts) {
+		const rows = part.title === "Calendars" ? [() => calendarButtons(part.settings, info.config, p, a)] : part.settings.map((path) => () => {
+			const field = fieldFor(path);
+			return field ? fieldRow(field, info, inner, p, a) : null;
+		});
+		if (part.title === "Updates") rows.unshift(() => div$1().pt(SPACE.xs).pb(SPACE.sm).child(updateCard(info.update, info.config, p, a)));
+		let title = sectionTitle(part.title, p);
+		for (const row of rows) {
+			const el = row();
+			if (el === null) continue;
+			if (title === null) lines.add(el, 0);
+			else lines.add(v_flex().child(title).child(el));
+			title = null;
+		}
+	}
+	if (group.id === "dates") lines.add(ownDatesCard(info.ownDates, p, a));
+	if (!general) return;
+	if (info.warnings.length > 0) lines.add(problems(info.warnings, p));
+	lines.add(fileNote(info, p, a));
 }
 /** Settings: the list of its groups, or one of them with an arrow back to the list. */
 function renderSettings(info, p, a, size) {
 	const { fills, height } = size;
 	const scrollable = fills || height !== null;
 	const group = SETTINGS_GROUPS.find((g) => g.id === info.group);
-	const body = `settings-body-${group?.id ?? "groups"}`;
-	const content = v_flex().id(`${body}-content`).flex_none().w_full().on_size_change((s, cx) => size.measured(s.height, cx)).child(group ? groupPage(group, info, size.width - SIZE.pad * 2, p, a) : groupList(info, p, a));
-	const title = group ? h_flex().gap(SPACE.xs).items_center().ml(-SPACE.sm).child(iconButton("back", "back", "All settings", p, (cx) => a.go("settings", cx))).child(pageTitle(group.label)) : pageTitle(PAGE_NAMES.settings);
-	return pageBox("cockpit-settings", fills, p).when(!scrollable, (el) => el.max_h(size.room)).when(!fills && height !== null, (el) => el.h(height ?? size.room)).child(topBar("settings-header", title, [div$1().flex_1()], a.close, p)).child(v_flex().relative().min_h(0).when(!scrollable, (el) => el.flex_initial().overflow_hidden().child(content)).when(scrollable, (el) => el.flex_1().child(v_flex().id(body).size_full().overflow_y_scroll().child(content))).when(size.scrolls, (el) => el.child(Scrollbar.vertical(body).mode("always").absolute().inset_0()))).child(pageMenu("settings", info.updateWaiting, p, (page, cx) => a.go(page, cx)));
+	const title = group ? h_flex().gap(SPACE.xs).items_center().ml(-SPACE.sm).child(iconButton("back", "back", "All settings", p, (cx) => a.go("settings", cx), {
+		name: "All settings",
+		back: true
+	})).child(pageTitle(group.label)) : pageTitle(PAGE_NAMES.settings);
+	const top = topBar("settings-header", title, [div$1().flex_1()], a.close, p);
+	const id = `settings-body-${group?.id ?? "groups"}`;
+	const lines = new Lines({
+		scrolls: scrollable,
+		pad: group ? SIZE.pad : 0,
+		sized: {
+			id,
+			told: size.measured
+		}
+	});
+	if (group) groupPage(lines, group, info, size.width - SIZE.pad * 2, p, a);
+	else groupList(lines, info, p, a);
+	return pageBox("cockpit-settings", fills, p).when(!scrollable, (el) => el.max_h(size.room)).when(!fills && height !== null, (el) => el.h(height ?? size.room)).child(top).child(scrollable ? v_flex().relative().min_h(0).flex_1().child(lines.into(v_flex().id(id).size_full().overflow_y_scroll())).when(size.scrolls, (el) => el.child(Scrollbar.vertical(id).mode("always").absolute().inset_0())) : lines.into(v_flex().min_h(0).flex_initial().overflow_hidden())).child(pageMenu("settings", info.updateWaiting, p, (page, cx) => a.go(page, cx)));
 }
 
 // src/ui/strip.ts
@@ -27069,6 +27672,8 @@ const HANDOVER_MS = 1e3;
 * without asking: the second click of a double one mustn't get to it.
 */
 const DOUBLE_CLICK_MS = 400;
+/** A dialog can't take the keyboard before it shows, this long after it opened. */
+const DIALOG_MS = 60;
 /** How long the panel says what it typed into an agent, or where it opens now. */
 const NOTE_MS = 8e3;
 /** How long the setup card and Settings say what adding or removing did. */
@@ -27100,6 +27705,8 @@ const side = {
 	leaving: false,
 	failed: false
 };
+/** The keyboard, for the panel that shows next: it takes over from one that had it, or opened for it. */
+let handed = null;
 /** The copies that are running, to find one that a reload has stopped. */
 const copies = new Copies();
 /** When the panel's window last moved back into its place. */
@@ -27185,7 +27792,13 @@ function closeReplaced(ms = 0) {
 function closeWindow() {
 	if (panel !== null) closeOverlay(panel.id);
 	panel = null;
+	handed = null;
 	closeReplaced();
+}
+/** Gives the keyboard back to the terminal it came from, if there is one. */
+function toTerminal() {
+	const pane = focused()?.pane;
+	if (pane) run("pane.focus", { pane });
 }
 /** Goes to an agent's pane. The sample's agents have none. */
 function jumpTo(pane) {
@@ -27257,11 +27870,13 @@ var Cockpit = class extends View {
 	height = null;
 	/** How tall Settings is with all of its content on screen; null until that was drawn. */
 	natural = null;
+	/** How tall each of its lines was drawn, window px. */
+	lines = [];
 	/**
-	* Has the keyboard once you've clicked in the panel's window, never before:
-	* it opens without taking your keys from the terminal. Esc closes it then.
+	* The keyboard, when it's in this panel: after its key, and in a window after
+	* a click. It opens without taking your keys from the terminal.
 	*/
-	keys = null;
+	board = null;
 	/** Where the page's corner was when a press that may drag the window began. */
 	pressedFrom = null;
 	/** The top bar's open dropdown, if any, and how wide the agent's name before them was drawn. */
@@ -27302,12 +27917,19 @@ var Cockpit = class extends View {
 				page: this.page,
 				by: null,
 				spot: null,
-				keys: null,
-				takesKeys: false
+				copy: null
 			};
 		}
 		if (checking() || this.unseen) return;
-		if (this.inWindow) this.keys = cx.focus_handle();
+		if (this.role === "panel") {
+			const board = new Board(cx, this.inWindow, (cx) => this.escape(cx));
+			this.board = board;
+			if (this.atSide) this.takeOver();
+			else if (!this.inWindow) cx.spawn(async (cx) => {
+				await cx.sleep(DIALOG_MS);
+				board.come(this.door);
+			});
+		}
 		readUi(cx);
 		cx.spawn(async (cx) => {
 			for (;;) {
@@ -27358,6 +27980,7 @@ var Cockpit = class extends View {
 			this.lookForRequests(cx);
 			closeReplaced(HANDOVER_MS);
 			this.refit();
+			this.board?.tick(window$1()?.active !== false);
 		});
 		cx.timer.every(this.role === "strip" ? 3e4 : 5e3, (cx) => cx.notify());
 	}
@@ -27391,6 +28014,11 @@ var Cockpit = class extends View {
 	}
 	/** Commands from keys.json, the palette or `herdr-app do cockpit.<command>`. */
 	command(c, cx) {
+		if (c === "focus") {
+			if (this.board === null) toTerminal();
+			else this.board.come(this.door);
+			return;
+		}
 		if (c === "setup" || c === "remove") {
 			if (c === "setup") this.addToStatusBar(cx);
 			else this.takeOut(removeFromLayout, cx);
@@ -27404,7 +28032,8 @@ var Cockpit = class extends View {
 			else this.show(page, cx);
 		} else if (c === "panel") {
 			if (this.role === "strip" || this.atSide) this.toggle(cx);
-		} else if (c === "demo") hub.toggleDemo();
+		} else if (c === "keys") this.toggleKeys(cx);
+		else if (c === "demo") hub.toggleDemo();
 		else if (c === "update") updater.checkNow(true);
 		else if (c === "whatsnew") this.whatsNew();
 		else if (c === "connect" || c === "disconnect") hub.job(this, cx, () => hub.now(c), () => hub.connectEnded());
@@ -27416,6 +28045,49 @@ var Cockpit = class extends View {
 	toggle(cx) {
 		if (shown() !== null) this.shut();
 		else this.show(lastPage, cx);
+	}
+	/** Takes the keyboard into the panel, which opens for it, or back to the terminal. */
+	toggleKeys(cx) {
+		const open = (sideOpen() ? side.copy : panel?.copy) ?? (this.role === "panel" ? this : null);
+		if (open?.board?.memory) open.leaveKeys();
+		else if (open !== null) open.board?.come(open.door);
+		else {
+			if (shown() === null) this.show(lastPage, cx);
+			const place = {
+				at: menuItem(lastPage),
+				trail: []
+			};
+			if (side.copy === null || !opensAtSide()) handed = {
+				place,
+				last: null,
+				stops: []
+			};
+			else side.copy.board?.come(place.at);
+		}
+	}
+	/** Where the keyboard comes in: at its page's name in the menu. */
+	get door() {
+		const { page } = this;
+		return menuItem(isHomePage(page) ? page : "settings");
+	}
+	/** Takes over the keyboard from the panel before this one, if that had it. */
+	takeOver() {
+		if (handed !== null) this.board?.take(handed);
+		handed = null;
+	}
+	/** Gives the keyboard back to the terminal, if this panel has it. */
+	leaveKeys() {
+		if (this.board?.memory) this.board.leave(toTerminal);
+	}
+	/** Escape closes an open dropdown, or the window; at the side it goes back to the terminal. Herdr closes its dialogs by itself. */
+	escape(cx) {
+		if (this.dropdown !== null) {
+			this.dropdown = null;
+			cx.notify();
+		} else if (this.inWindow) closeWindow();
+		else if (this.atSide) this.leaveKeys();
+		else return false;
+		return true;
 	}
 	/** A click on the status bar item for `page`. */
 	clicked(page, cx) {
@@ -27478,7 +28150,9 @@ var Cockpit = class extends View {
 		leaveLogbook();
 		const column = sideColumn(modName());
 		if (column !== null && !column.hidden) {
+			const had = Boolean(side.copy?.board?.memory);
 			run("layout.hide", { id: column.id });
+			if (had) toTerminal();
 			hub.clearMessage();
 			side.copy?.forget();
 		}
@@ -27494,6 +28168,7 @@ var Cockpit = class extends View {
 	dismiss(cx) {
 		if (this.closing) return;
 		this.closing = true;
+		this.leaveKeys();
 		cx.notify();
 		cx.spawn(async (cx) => {
 			await cx.sleep(DOUBLE_CLICK_MS);
@@ -27517,6 +28192,8 @@ var Cockpit = class extends View {
 		if (this.atSide) side.page = page;
 		else this.picked = page;
 		this.natural = null;
+		this.lines = [];
+		this.board?.turn();
 		cx.notify();
 	}
 	/**
@@ -27556,15 +28233,14 @@ var Cockpit = class extends View {
 			}
 		});
 		const spot = panel?.spot ?? null;
-		const takesKeys = panel?.keys?.is_focused() ?? panel?.takesKeys ?? false;
+		handed = (panel?.copy ?? this).board?.memory ?? handed;
 		if (panel !== null) replaced.set(panel.id, Date.now());
 		panel = {
 			id,
 			page,
 			by,
 			spot,
-			keys: null,
-			takesKeys
+			copy: null
 		};
 	}
 	/** Where a panel this tall, if there's room, belongs: just above the status bar, or where it was dragged. */
@@ -27615,9 +28291,9 @@ var Cockpit = class extends View {
 			return;
 		}
 		closeReplaced();
-		if (panel !== null && panel.keys === null) {
-			panel.keys = this.keys;
-			if (panel.takesKeys) this.keys?.focus();
+		if (panel !== null && panel.copy === null) {
+			panel.copy = this;
+			this.takeOver();
 		}
 		if (side.leaving) {
 			side.leaving = false;
@@ -27789,6 +28465,7 @@ var Cockpit = class extends View {
 				by: null,
 				leaving: false
 			});
+			handed = this.board?.memory ?? null;
 			this.addSide(cx, (ok) => {
 				if (ok) closeWindow();
 			});
@@ -27992,10 +28669,14 @@ var Cockpit = class extends View {
 		};
 	}
 	render(_cx) {
+		drawFor(this.board);
 		const cfg = hub.shownConfig();
 		const p = palette(glideMs(cfg.animation), cfg.display.colorBlind);
 		if (this.atSide && readable(p.background, p.foreground)) p.popover = p.chrome = p.background;
-		if (this.closing) return div$1().size_full().bg(p.popover);
+		if (this.closing) {
+			const el = calm$1(div$1().relative().size_full().bg(p.popover));
+			return this.board?.held(el) ?? el;
+		}
 		this.lookAround();
 		const zoom = this.zoom();
 		const onSize = (size, cx) => {
@@ -28004,39 +28685,21 @@ var Cockpit = class extends View {
 			this.width = width;
 			cx.notify();
 		};
-		if (this.role === "strip") return renderStrip(hub.model(), cfg, p, this.width, {
-			open: (page, cx) => this.clicked(page, cx),
-			act: (action) => this.act(action)
-		}, net.light(hub.config.net.light), dotFor(cfg)).on_size_change(onSize);
+		if (this.role === "strip") {
+			const strip = renderStrip(hub.model(), cfg, p, this.width, {
+				open: (page, cx) => this.clicked(page, cx),
+				act: (action) => this.act(action)
+			}, net.light(hub.config.net.light), dotFor(cfg));
+			return calm$1(strip).on_size_change(onSize);
+		}
 		if (panel?.id === this.overlay) panel.page = this.page;
-		const { page, keys } = this;
-		const el = withPresses(() => keys?.focus(), () => isHomePage(page) ? this.homePage(page, cfg, p) : this.settingsPage(page, p));
-		return (keys === null ? el : el.track_focus(keys).on_key_down((e, cx) => {
-			if (e.keystroke !== "escape") return;
-			cx.stop_propagation();
-			if (this.dropdown === null) closeWindow();
-			this.dropdown = null;
-			cx.notify();
-		})).when(this.unseen, (it) => it.invisible()).on_mouse_down("left", (e) => {
-			this.pressedFrom = this.inWindow ? cornerOf(e) : null;
-		}).on_mouse_up("left", () => {
-			this.pressedFrom = null;
-		}).on_mouse_move((e) => {
-			const from = this.pressedFrom;
-			if (from === null || e.pressed_button === "left") return;
-			this.pressedFrom = null;
-			const at = cornerOf(e);
-			if (at === null || Math.abs(at.x - from.x) + Math.abs(at.y - from.y) <= 2) return;
-			const frame = FRAME * zoom;
-			this.at = {
-				x: at.x - frame,
-				y: at.y - frame
-			};
-			if (panel !== null) panel.spot = {
-				x: this.at.x,
-				bottom: this.at.y + e.bounds.height
-			};
-		}).on_size_change((size, cx) => {
+		const { page, board } = this;
+		const build = () => isHomePage(page) ? this.homePage(page, cfg, p) : this.settingsPage(page, p);
+		const el = board?.draw({
+			ring: p.accent,
+			ground: p.popover
+		}, build) ?? build();
+		return (this.inWindow ? this.dragged(el, FRAME * zoom) : calm$1(el)).when(this.unseen, (it) => it.invisible()).on_size_change((size, cx) => {
 			onSize(size, cx);
 			const height = size.height / zoom;
 			if (this.atSide) {
@@ -28046,6 +28709,28 @@ var Cockpit = class extends View {
 			}
 			if (this.dropdown === null) this.height = height;
 			this.measured(cx);
+		});
+	}
+	/** Finds out where the window went when it's dragged by `el`; `frame` is what's around that, window px. */
+	dragged(el, frame) {
+		return el.on_mouse_down("left", (e) => {
+			this.pressedFrom = cornerOf(e);
+		}).on_mouse_up("left", () => {
+			this.pressedFrom = null;
+		}).on_mouse_move((e) => {
+			const from = this.pressedFrom;
+			if (from === null || e.pressed_button === "left") return;
+			this.pressedFrom = null;
+			const at = cornerOf(e);
+			if (at === null || Math.abs(at.x - from.x) + Math.abs(at.y - from.y) <= 2) return;
+			this.at = {
+				x: at.x - frame,
+				y: at.y - frame
+			};
+			if (panel !== null) panel.spot = {
+				x: this.at.x,
+				bottom: this.at.y + e.bounds.height
+			};
 		});
 	}
 	/** Settings' list, or one of its groups. */
@@ -28083,8 +28768,13 @@ var Cockpit = class extends View {
 			height: this.settingsHeight(),
 			room: this.room(),
 			scrolls: this.natural !== null && this.natural > this.room(),
-			measured: (content, cx) => {
-				const natural = Math.ceil(content / zoom) + BARS;
+			measured: (line, height, count, cx) => {
+				const { lines } = this;
+				lines.length = count;
+				lines[line] = height;
+				if (lines.includes(void 0)) return;
+				const content = lines.reduce((sum, h) => sum + (h ?? 0), 0);
+				const natural = Math.ceil(content / zoom - .01) + BARS;
 				if (natural === this.natural) return;
 				this.natural = natural;
 				cx.notify();

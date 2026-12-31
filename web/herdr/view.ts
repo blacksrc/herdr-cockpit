@@ -2,7 +2,7 @@
 // asks for that, and passes it the clicks and keys.
 
 import { draw, keyEvent, pointerEvent, type Listener } from "./draw.ts";
-import { paintPath, type El, type Size } from "./elements.ts";
+import { paintPath, undrawn, type El, type Size } from "./elements.ts";
 
 export interface Task {
   cancel(): void;
@@ -16,6 +16,7 @@ export interface Context {
   stop_propagation(): void;
   write_to_clipboard(text: string): void;
   focus_handle(): Focus;
+  bind_keys(keys: readonly { keystroke: string; action: string; context?: string }[]): number;
 }
 
 /** A place the keyboard can go to. */
@@ -112,6 +113,8 @@ export class Copy implements Listener {
       stop_propagation: () => this.event?.stopPropagation(),
       write_to_clipboard: (text) => void navigator.clipboard?.writeText(text).catch(() => {}),
       focus_handle: () => new Focus(),
+      // Tab is the browser's.
+      bind_keys: () => 0,
     };
     this.view = this.run(() => new Mod());
     this.run(() => this.view.init(props, this.cx));
@@ -141,11 +144,16 @@ export class Copy implements Listener {
   }
 
   private draw(): void {
+    undrawn.clear();
     const node = draw(
       this.node,
       this.run(() => this.view.render(this.cx)),
       this,
     );
+    // The keyboard goes to every control the panel builds, and would get lost on such a one.
+    // It never goes to the status bar, which builds more than there's room for.
+    if (this.props["role"] !== "strip")
+      for (const { label } of undrawn) console.error(`"${label}" is built, but not shown`);
     if (node === this.node) return;
     this.node?.remove();
     this.into.append(node);

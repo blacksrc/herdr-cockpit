@@ -29,6 +29,7 @@ import type { UpdateInfo } from "../host/update.ts";
 import { formatMoment, hoverText } from "../core/format.ts";
 import { listed, told } from "../core/spoken.ts";
 import { aloud, control } from "./controls.ts";
+import { Lines } from "./lines.ts";
 import {
   button,
   icon,
@@ -118,8 +119,8 @@ export interface SettingsSize {
   room: number;
   /** There's more than fits: a bar beside it says so. */
   scrolls: boolean;
-  /** Told how tall its content is, between the top bar and the menu, window px. */
-  measured(content: number, cx: Context): void;
+  /** Told how tall a line of its content is, window px, and how many there are. */
+  measured: (line: number, height: number, lines: number, cx: Context) => void;
 }
 
 function label(f: Field, p: Palette): NativeElement {
@@ -203,7 +204,12 @@ function styleTile(
       .hover((s) => s.text_color(p.foreground))
       .child(div().relative().w(width).h(TILE_HEIGHT).child(picture).child(ring(picked, p)))
       .child(look.name),
-    { name: `Speed bar: ${told(look.name, look.about)}`, picked },
+    {
+      name: `Speed bar: ${told(look.name, look.about)}`,
+      picked,
+      group: "styles",
+      across: TILES_A_ROW,
+    },
     onPick,
   );
 }
@@ -244,7 +250,12 @@ function surpriseRow(
           .child(div().text_color(p.dim).child(`· ${note}`)),
       )
       .child(ring(picked, p)),
-    { name: `Speed bar: ${told(listed(name, note), about)}`, picked },
+    {
+      name: `Speed bar: ${told(listed(name, note), about)}`,
+      picked,
+      group: "styles",
+      across: TILES_A_ROW,
+    },
     onPick,
   );
 }
@@ -307,7 +318,7 @@ function calendarButton(
       .tooltip(hoverText(f.help))
       .hover((s) => s.text_color(p.foreground))
       .child(f.label),
-    { name: `${f.label} calendar: ${f.help}`, ticked: on },
+    { name: `${f.label} calendar: ${f.help}`, ticked: on, group: "calendars" },
     onPick,
   );
 }
@@ -867,90 +878,95 @@ function fileNote(info: SettingsInfo, p: Palette, a: SettingsActions): NativeEle
 }
 
 /** Settings' first page: its groups, each with a line on what's in it. */
-function groupList(info: SettingsInfo, p: Palette, a: SettingsActions): NativeElement {
-  return v_flex()
-    .children(
-      SETTINGS_GROUPS.map((g, i) => {
-        const dot = g.id === "general" && info.updateWaiting;
-        return control(
-          `group-${g.id}`,
-          h_flex()
-            .px(SIZE.pad)
-            .py(SPACE.md)
-            .gap(SPACE.md)
-            .items_center()
-            .when(i > 0, (el) => el.border_t(1).border_color(p.border))
-            .hover((s) => s.bg(p.hover))
-            .when(dot, (el) => el.tooltip(hoverText(UPDATE_WAITS)))
-            .child(
-              v_flex()
-                .flex_1()
-                .min_w(0)
-                .gap(2)
-                .child(div().text_size(TEXT.body).font_medium().child(g.label))
-                .child(div().text_size(TEXT.meta).text_color(p.muted).child(g.about)),
-            )
-            .when(dot, (el) => el.child(updateDot(p)))
-            .child(icon("forward", SIZE.icon, p.dim)),
-          told(listed(g.label, g.about), dot && UPDATE_WAITS),
-          (cx) => a.go(`settings/${g.id}`, cx),
-        );
-      }),
-    )
-    .when(info.warnings.length > 0, (el) =>
-      el.child(
-        div()
+function groupList(lines: Lines, info: SettingsInfo, p: Palette, a: SettingsActions): void {
+  // Each reaches from edge to edge.
+  const reach = SIZE.pad;
+  for (const [i, g] of SETTINGS_GROUPS.entries()) {
+    const dot = g.id === "general" && info.updateWaiting;
+    lines.add(
+      control(
+        `group-${g.id}`,
+        h_flex()
           .px(SIZE.pad)
-          .py(SIZE.pad)
-          .border_t(1)
-          .border_color(p.border)
-          .child(problems(info.warnings, p)),
+          .py(SPACE.md)
+          .gap(SPACE.md)
+          .items_center()
+          .when(i > 0, (el) => el.border_t(1).border_color(p.border))
+          .hover((s) => s.bg(p.hover))
+          .when(dot, (el) => el.tooltip(hoverText(UPDATE_WAITS)))
+          .child(
+            v_flex()
+              .flex_1()
+              .min_w(0)
+              .gap(2)
+              .child(div().text_size(TEXT.body).font_medium().child(g.label))
+              .child(div().text_size(TEXT.meta).text_color(p.muted).child(g.about)),
+          )
+          .when(dot, (el) => el.child(updateDot(p)))
+          .child(icon("forward", SIZE.icon, p.dim)),
+        told(listed(g.label, g.about), dot && UPDATE_WAITS),
+        (cx) => a.go(`settings/${g.id}`, cx),
       ),
+      0,
+      reach,
+    );
+  }
+  if (info.warnings.length > 0)
+    lines.add(
+      div()
+        .px(SIZE.pad)
+        .py(SIZE.pad)
+        .border_t(1)
+        .border_color(p.border)
+        .child(problems(info.warnings, p)),
+      0,
+      reach,
     );
 }
 
 /** One group: its settings by where they show, with the cards that belong there. */
 function groupPage(
+  lines: Lines,
   group: (typeof SETTINGS_GROUPS)[number],
   info: SettingsInfo,
   inner: number,
   p: Palette,
   a: SettingsActions,
-): NativeElement {
+): void {
   const general = group.id === "general";
-  return v_flex()
-    .p(SIZE.pad)
-    .gap(20)
-    .when(general, (el) =>
-      el.child(claudeCard(info, p, a)).child(statusBarCard(info.placement, p, a)),
-    )
-    .children(
-      group.parts.map((part) =>
-        v_flex()
-          .id(`part-${part.title}`)
-          .child(sectionTitle(part.title, p))
-          .when(part.title === "Updates", (el) =>
-            el.child(
-              div()
-                .pt(SPACE.xs)
-                .pb(SPACE.sm)
-                .child(updateCard(info.update, info.config, p, a)),
-            ),
-          )
-          .children(
-            part.title === "Calendars"
-              ? [calendarButtons(part.settings, info.config, p, a)]
-              : part.settings.flatMap((path) => {
-                  const field = fieldFor(path);
-                  const row = field ? fieldRow(field, info, inner, p, a) : null;
-                  return row ? [row] : [];
-                }),
-          ),
-      ),
-    )
-    .when(group.id === "dates", (el) => el.child(ownDatesCard(info.ownDates, p, a)))
-    .when(general && info.warnings.length > 0, (el) => el.child(problems(info.warnings, p)))
-    .when(general, (el) => el.child(fileNote(info, p, a)));
+  if (general) {
+    lines.add(claudeCard(info, p, a));
+    lines.add(statusBarCard(info.placement, p, a));
+  }
+  for (const part of group.parts) {
+    const rows =
+      part.title === "Calendars"
+        ? [() => calendarButtons(part.settings, info.config, p, a)]
+        : part.settings.map((path) => () => {
+            const field = fieldFor(path);
+            return field ? fieldRow(field, info, inner, p, a) : null;
+          });
+    if (part.title === "Updates")
+      rows.unshift(() =>
+        div()
+          .pt(SPACE.xs)
+          .pb(SPACE.sm)
+          .child(updateCard(info.update, info.config, p, a)),
+      );
+    // Its title is on its first line.
+    let title: NativeElement | null = sectionTitle(part.title, p);
+    for (const row of rows) {
+      const el = row();
+      if (el === null) continue;
+      if (title === null) lines.add(el, 0);
+      else lines.add(v_flex().child(title).child(el));
+      title = null;
+    }
+  }
+  if (group.id === "dates") lines.add(ownDatesCard(info.ownDates, p, a));
+  if (!general) return;
+  if (info.warnings.length > 0) lines.add(problems(info.warnings, p));
+  lines.add(fileNote(info, p, a));
 }
 
 /** Settings: the list of its groups, or one of them with an arrow back to the list. */
@@ -964,39 +980,46 @@ export function renderSettings(
   // The column's height is set by itself; a window's once its content was measured.
   const scrollable = fills || height !== null;
   const group = SETTINGS_GROUPS.find((g) => g.id === info.group);
-  // Named after what they show, so another group starts at its top.
-  const body = `settings-body-${group?.id ?? "groups"}`;
-  const content = v_flex()
-    .id(`${body}-content`)
-    .flex_none()
-    .w_full()
-    .on_size_change((s, cx) => size.measured(s.height, cx))
-    .child(group ? groupPage(group, info, size.width - SIZE.pad * 2, p, a) : groupList(info, p, a));
   const title = group
     ? h_flex()
         .gap(SPACE.xs)
         .items_center()
         // The arrow, not the button around it, lines up with what's below.
         .ml(-SPACE.sm)
-        .child(iconButton("back", "back", "All settings", p, (cx) => a.go("settings", cx)))
+        .child(
+          iconButton("back", "back", "All settings", p, (cx) => a.go("settings", cx), {
+            name: "All settings",
+            back: true,
+          }),
+        )
         .child(pageTitle(group.label))
     : pageTitle(PAGE_NAMES.settings);
+  const top = topBar("settings-header", title, [div().flex_1()], a.close, p);
+  // Named after what they show, so another group starts at its top.
+  const id = `settings-body-${group?.id ?? "groups"}`;
+  const lines = new Lines({
+    scrolls: scrollable,
+    pad: group ? SIZE.pad : 0,
+    sized: { id, told: size.measured },
+  });
+  if (group) groupPage(lines, group, info, size.width - SIZE.pad * 2, p, a);
+  else groupList(lines, info, p, a);
 
   return pageBox("cockpit-settings", fills, p)
     .when(!scrollable, (el) => el.max_h(size.room))
     .when(!fills && height !== null, (el) => el.h(height ?? size.room))
-    .child(topBar("settings-header", title, [div().flex_1()], a.close, p))
+    .child(top)
     .child(
-      v_flex()
-        .relative()
-        .min_h(0)
-        .when(!scrollable, (el) => el.flex_initial().overflow_hidden().child(content))
-        .when(scrollable, (el) =>
-          el.flex_1().child(v_flex().id(body).size_full().overflow_y_scroll().child(content)),
-        )
-        .when(size.scrolls, (el) =>
-          el.child(Scrollbar.vertical(body).mode("always").absolute().inset_0()),
-        ),
+      scrollable
+        ? v_flex()
+            .relative()
+            .min_h(0)
+            .flex_1()
+            .child(lines.into(v_flex().id(id).size_full().overflow_y_scroll()))
+            .when(size.scrolls, (el) =>
+              el.child(Scrollbar.vertical(id).mode("always").absolute().inset_0()),
+            )
+        : lines.into(v_flex().min_h(0).flex_initial().overflow_hidden()),
     )
     .child(pageMenu("settings", info.updateWaiting, p, (page, cx) => a.go(page, cx)));
 }

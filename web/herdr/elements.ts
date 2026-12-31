@@ -155,6 +155,28 @@ export class El {
     this.keys = keys;
     return this;
   }
+
+  // The browser has its own Tab, ring and way to scroll there: these do nothing here.
+  key_context(_name: string): this {
+    return this;
+  }
+  on_action(_name: string, _then: Handler<unknown>): this {
+    return this;
+  }
+  focus(_declare: (el: El) => El): this {
+    return this;
+  }
+  track_scroll(_handle: ScrollHandle): this {
+    return this;
+  }
+}
+
+/** Where something scrolls to. */
+export interface ScrollHandle {
+  scroll_to_item(line: number): void;
+  offset(): Point;
+  viewport_size(): Size;
+  content_size(): Size;
 }
 
 /** Calls that set one length on one or more CSS properties. */
@@ -274,6 +296,8 @@ Object.setPrototypeOf(
   }),
 );
 
+/** The controls built for the drawing that's being made, until they're drawn. */
+export const undrawn = new Set<Control>();
 /** One of `gpui-base`'s own controls: only those have a name that gets to a screen reader. */
 export class Control extends El {
   label = "";
@@ -285,6 +309,7 @@ export class Control extends El {
     public kind: string,
   ) {
     super();
+    undrawn.add(this);
   }
 
   role(kind: string): this {

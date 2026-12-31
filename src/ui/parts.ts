@@ -18,7 +18,7 @@ import { hoverText } from "../core/format.ts";
 import type { Level, Light } from "../core/model.ts";
 import { MENU, PAGE_NAMES, type MenuPage } from "../core/pages.ts";
 import { lightSaid } from "../core/spoken.ts";
-import { aloud, catches, control } from "./controls.ts";
+import { aloud, catches, control, type Said } from "./controls.ts";
 import { alpha, levelColor, MONO, type Palette } from "./theme.ts";
 import { RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
 
@@ -67,7 +67,7 @@ export function iconButton(
   tip: string,
   p: Palette,
   onClick: (cx: Context) => void,
-  said = tip,
+  said: Said | string = tip,
 ): NativeElement {
   return control(
     id,
@@ -426,7 +426,7 @@ export function toggle(
           .bg(on ? p.accentForeground : p.muted)
           .when(p.glide > 0, (el) => el.transition("left", { duration: 140, easing: "ease-out" })),
       ),
-    { name: what, on },
+    { name: what, on, bare: true },
     onClick,
   );
 }
@@ -463,7 +463,7 @@ export function segmented(
             .when(on, (el) => el.bg(p.popover).text_color(p.foreground).font_medium())
             .when(!on, (el) => el.text_color(p.muted).hover((s) => s.text_color(p.foreground)))
             .child(c.label),
-          { name: `${what}: ${c.label}`, picked: on },
+          { name: `${what}: ${c.label}`, picked: on, group: id },
           (cx) => onPick(c.value, cx),
         );
       }),
@@ -479,26 +479,6 @@ export function pageBox(id: string, fills: boolean, p: Palette): NativeElement {
     .when(!fills, (el) => el.rounded(RADIUS.window))
     .bg(p.popover)
     .text_color(p.foreground);
-}
-
-/**
- * A page's list, with lines this high: as tall as its lines up to `most`, or
- * less on a short screen, and then only the list scrolls. Null shows it whole.
- */
-export function listOf(
-  id: string,
-  lines: NativeElement[],
-  height: number,
-  most: number | null,
-): NativeElement {
-  const list = v_flex().id(id).children(lines);
-  if (most === null) return list.flex_none();
-  // A scroll area needs a set height: with none it lays out at zero.
-  return list
-    .flex_initial()
-    .min_h(0)
-    .h(Math.min(lines.length, most) * height)
-    .overflow_y_scrollbar();
 }
 
 /**
@@ -564,6 +544,9 @@ function gear(updateWaiting: boolean, p: Palette): NativeElement {
     .when(updateWaiting, (el) => el.child(updateDot(p).absolute().top(-3).right(-5)));
 }
 
+/** A page's item in the menu. */
+export const menuItem = (page: MenuPage): string => `menu-${page}`;
+
 /**
  * The menu along the panel's bottom edge, just above the status bar. Pages
  * differ in height, and that's the edge that stays in place, so its items are
@@ -606,8 +589,13 @@ export function pageMenu(
         it.child(div().absolute().top(-1).left(0).w_full().h(2).bg(p.accent)),
       );
     // Herdr doesn't pass on which of them is picked, so its name says it.
-    const said = { name: `${name}${on ? ", shown" : ""}${news}`, role: "tab" } as const;
-    return control(`menu-${page}`, el, said, (cx) => onPick(page, cx));
+    const said = `${name}${on ? ", shown" : ""}${news}`;
+    return control(
+      menuItem(page),
+      el,
+      { name: said, role: "tab", picked: on, group: "menu" },
+      (cx) => onPick(page, cx),
+    );
   };
   return h_flex()
     .id("panel-menu")

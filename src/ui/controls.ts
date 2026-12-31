@@ -1,13 +1,16 @@
-// The panel's controls: what a click on one does, and what a screen reader says
-// of it. Herdr passes a name on only from gpui-base's own controls, so each of
-// ours has one of those over it, unseen, with its name on it.
+// The panel's controls: what a click on one does, what a screen reader says of
+// it, and that the keyboard can go to it. Herdr passes a name on only from
+// gpui-base's own controls, so each of ours has one of those over it, unseen.
 
 import type { Context, NativeElement } from "gpui-kit";
 import { Button, Checkbox, Radio } from "gpui-base";
+import type { Stop } from "../core/focus.ts";
 import { spoken } from "../core/spoken.ts";
+import { boardNow } from "./keyboard.ts";
+import { RADIUS } from "./tokens.ts";
 
-/** What a screen reader says of a control: its name, and what kind of thing it is. */
-export interface Said {
+/** What a screen reader says of a control, and how the keyboard gets to it. */
+export interface Said extends Omit<Stop, "id"> {
   name: string;
   /** One that shows a page is a tab, one that leads elsewhere a link; the rest are buttons. */
   role?: "tab" | "link";
@@ -15,38 +18,35 @@ export interface Said {
   on?: boolean;
   /** For a box to tick: whether it's ticked. */
   ticked?: boolean;
-  /** For one of several choices: whether it's the picked one. */
+  /** For one of several choices, and the menu's pages: whether it's the picked one, where the keyboard comes in. */
   picked?: boolean;
+  /** It's a bare text or a small thing: the ring for the keyboard goes around it, not inside. */
+  bare?: boolean;
 }
 
-/** What a press on the controls being built now does besides. */
-let pressed: (() => void) | null = null;
-
-/** Runs `build`; a press on any control it makes calls `onPress` too, which won't see it otherwise. */
-export function withPresses<T>(onPress: () => void, build: () => T): T {
-  pressed = onPress;
-  try {
-    return build();
-  } finally {
-    pressed = null;
-  }
-}
-
-/** A press with any mouse button would take the keyboard from the terminal. */
+/** A press with any mouse button that gets to Herdr takes the keyboard from where it is. */
 const stop = (_e: unknown, cx: Context): void => cx.stop_propagation();
+/** Keeps the presses on `el` to itself, so the keyboard stays where it is. */
+export function calm(el: NativeElement): NativeElement {
+  return el.on_mouse_down("left", stop).on_mouse_down("right", stop).on_mouse_down("middle", stop);
+}
 
-/** The unseen control for one of ours: it has the name, and takes the clicks. */
+/** How far around a bare control the ring for the keyboard is, px. */
+const AROUND = 4;
+
+/** The unseen control for one of ours: it has the name, takes the clicks, and shows when the keyboard is on it. */
 function layer(id: string, said: Said, onClick: (cx: Context) => void): NativeElement {
-  const onPress = pressed;
-  const { name, role, on, ticked, picked } = said;
-  const key = `key-${id}`;
+  const { name, role, on, ticked, picked, group, across, back, door = picked } = said;
+  const board = boardNow();
+  const here = board?.add({ id, group, across, back, door }) ?? false;
+  const key = `key-${id}-${board?.round ?? 0}`;
   const changed = (_now: boolean, cx: Context) => onClick(cx);
   const el =
     on !== undefined
       ? Checkbox.new(key).role("switch").checked(on).on_change(changed)
       : ticked !== undefined
         ? Checkbox.new(key).checked(ticked).on_change(changed)
-        : picked !== undefined
+        : picked !== undefined && role === undefined
           ? Radio.new(key).checked(picked).on_change(changed)
           : Button.new(key)
               .role(role ?? "button")
@@ -54,17 +54,23 @@ function layer(id: string, said: Said, onClick: (cx: Context) => void): NativeEl
                 cx.stop_propagation();
                 onClick(cx);
               });
-  return el
+  const named = el
     .absolute()
     .cursor_pointer()
+    // Herdr's own Tab passes them by: the board has its own.
     .tab_stop(false)
     .accessibility_label(spoken(name))
     .on_mouse_down("left", (_e, cx) => {
       cx.stop_propagation();
-      onPress?.();
+      board?.press(id);
     })
     .on_mouse_down("right", stop)
     .on_mouse_down("middle", stop);
+  if (board === null || !here) return named;
+  const { ring } = board.look;
+  return named
+    .track_focus(board.keys)
+    .focus((s) => s.border_2().border_color(ring).rounded(RADIUS.md));
 }
 
 /**
@@ -72,12 +78,12 @@ function layer(id: string, said: Said, onClick: (cx: Context) => void): NativeEl
  * panel window clicks rather than drags the window.
  */
 export function catches(el: NativeElement, onClick?: (cx: Context) => void): NativeElement {
-  const onPress = pressed;
+  const board = boardNow();
   return el
     .cursor_pointer()
     .on_mouse_down("left", (_e, cx) => {
       cx.stop_propagation();
-      onPress?.();
+      board?.press(null);
     })
     .on_click((_e, cx) => {
       cx.stop_propagation();
@@ -92,9 +98,36 @@ export function control(
   said: Said | string,
   onClick: (cx: Context) => void,
 ): NativeElement {
-  const named = typeof said === "string" ? { name: said } : said;
-  // Its own line around it isn't under what's over it, so it takes clicks too.
-  return catches(el.id(id).relative(), onClick).child(layer(id, named, onClick).inset_0());
+  const all = typeof said === "string" ? { name: said } : said;
+  // Its own line around it isn't under the layer, so it takes clicks too.
+  return withLayer(id, catches(el.id(id), onClick), all, onClick);
+}
+
+function withLayer(
+  id: string,
+  el: NativeElement,
+  said: Said,
+  onClick: (cx: Context) => void,
+): NativeElement {
+  const out = said.bare && boardNow()?.place?.at === id ? -AROUND : 0;
+  return el.relative().child(layer(id, said, onClick).top(out).right(out).bottom(out).left(out));
+}
+
+/**
+ * Makes `el` one of very many small controls, whose clicks their parent takes
+ * (`controlAt`). A layer on each would be slow: only the door to them has one,
+ * and the one with the keyboard.
+ */
+export function oneOfMany(
+  id: string,
+  el: NativeElement,
+  said: Said,
+  onClick: (cx: Context) => void,
+): NativeElement {
+  const board = boardNow();
+  if (said.door || board?.place?.at === id) return withLayer(id, el, said, onClick);
+  board?.add({ id, group: said.group, across: said.across });
+  return el;
 }
 
 /** Where a press on `controlAt` was; a click tells only that there was one. */
@@ -106,12 +139,12 @@ export function controlAt(
   el: NativeElement,
   onClick: (x: number, y: number, cx: Context) => void,
 ): NativeElement {
-  const onPress = pressed;
+  const board = boardNow();
   return el
     .id(id)
     .on_mouse_down("left", (e, cx) => {
       cx.stop_propagation();
-      onPress?.();
+      board?.press(null);
       const { local_position: at, bounds } = e;
       pressedAt = at && bounds ? { id, x: at.x / bounds.width, y: at.y / bounds.height } : null;
     })

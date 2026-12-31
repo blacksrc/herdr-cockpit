@@ -7,7 +7,8 @@ import { h_flex, v_flex } from "gpui-base";
 import type { Co2Agent, Co2Model, Co2View, Figure } from "../core/co2.ts";
 import { hoverText } from "../core/format.ts";
 import { aloud, control } from "./controls.ts";
-import { bar, dayBars, listOf, sectionTitle } from "./parts.ts";
+import type { Lines } from "./lines.ts";
+import { bar, dayBars, sectionTitle } from "./parts.ts";
 import type { Palette } from "./theme.ts";
 import { HERO_LIFT, RADIUS, SPACE, TEXT } from "./tokens.ts";
 
@@ -143,91 +144,70 @@ function agentLine(a: Co2Agent, p: Palette, focus: (pane: string) => void): Nati
     : control(
         id,
         line.hover((s) => s.bg(p.hover)),
-        { name: `${said} Go to it`, role: "link" },
+        { name: `${said} Go to it`, role: "link", group: "co2-agents" },
         () => focus(pane),
       );
 }
 
-/** Today's agents, up to `most` in sight, with the ones that are closed under them. */
-function agents(
-  list: readonly Co2Agent[],
-  p: Palette,
-  most: number | null,
-  focus: (pane: string) => void,
-): NativeElement {
-  const open = list.filter((a) => a.pane !== null);
-  const rest = list.filter((a) => a.pane === null);
-  return (
-    v_flex()
-      .id("co2-agents")
-      .when(most === null, (el) => el.flex_none())
-      .when(most !== null, (el) => el.flex_initial().min_h(0))
-      // Room around a line's highlight, with its text in line with the page's.
-      .mx(-SPACE.md)
-      .child(div().flex_none().px(SPACE.md).pb(SPACE.xs).child(sectionTitle("Agents today", p)))
-      .child(
-        listOf(
-          "co2-agent-rows",
-          open.map((a) => agentLine(a, p, focus)),
-          ROW_H,
-          most,
-        ),
-      )
-      .children(rest.map((a) => agentLine(a, p, focus)))
-  );
-}
-
-/** The CO₂ page's body. */
+/** The CO₂ page. */
 export function renderCo2(
+  lines: Lines,
   m: Co2Model,
   width: number,
   p: Palette,
-  most: number | null,
   focus: (pane: string) => void,
-): NativeElement {
+): void {
   const v = m.view;
   if (v === null) {
     const text =
       m.state === "counting"
         ? "Reading the last month of Claude Code's transcripts, once. That can take a few minutes; your numbers show here when it's done."
         : "There's nothing to count yet. Once Claude Code has answered you, its CO₂ shows here.";
-    return div()
-      .id("co2-empty")
-      .text_size(TEXT.body)
-      .text_color(p.muted)
-      .whitespace_normal()
-      .child(text)
-      .child(aloud("empty", "paragraph", text));
-  }
-  return v_flex()
-    .id("co2-body")
-    .when(most === null, (el) => el.flex_none())
-    .when(most !== null, (el) => el.flex_initial().min_h(0))
-    .gap(20)
-    .child(hero(v, p))
-    .child(days(v, width, p))
-    .child(figures("co2-totals", v.totals, true, p))
-    .when(v.comparisons.length > 0, (el) =>
-      el.child(
-        v_flex()
-          .flex_none()
-          .gap(SPACE.sm)
-          .child(sectionTitle("Today is about the same as", p))
-          .child(figures("co2-same", v.comparisons, false, p)),
-      ),
-    )
-    .when(v.agents.length > 0, (el) => el.child(agents(v.agents, p, most, focus)))
-    .child(
+    lines.add(
       div()
-        .id("co2-note")
-        .flex_none()
-        .pt(SPACE.lg)
-        .border_t(1)
-        .border_color(p.border)
-        .text_size(TEXT.meta)
-        .text_color(p.dim)
+        .id("co2-empty")
+        .text_size(TEXT.body)
+        .text_color(p.muted)
         .whitespace_normal()
-        .child(v.note)
-        .child(aloud("note", "paragraph", v.note)),
+        .child(text)
+        .child(aloud("empty", "paragraph", text)),
     );
+    return;
+  }
+  lines.add(hero(v, p));
+  lines.add(days(v, width, p));
+  lines.add(figures("co2-totals", v.totals, true, p));
+  if (v.comparisons.length > 0)
+    lines.add(
+      v_flex()
+        .gap(SPACE.sm)
+        .child(sectionTitle("Today is about the same as", p))
+        .child(figures("co2-same", v.comparisons, false, p)),
+    );
+  if (v.agents.length > 0) {
+    // Room around a line's highlight, with its text in line with the page's.
+    const reach = SPACE.md;
+    const closed = v.agents.filter((a) => a.pane === null);
+    lines.list({
+      id: "co2-agents",
+      head: div().px(reach).pb(SPACE.xs).child(sectionTitle("Agents today", p)),
+      items: v.agents.filter((a) => a.pane !== null),
+      row: (a) => agentLine(a, p, focus),
+      height: ROW_H,
+      reach,
+    });
+    for (const a of closed) lines.add(agentLine(a, p, focus), 0, reach);
+  }
+  lines.add(
+    div()
+      .id("co2-note")
+      .pt(SPACE.lg)
+      .border_t(1)
+      .border_color(p.border)
+      .text_size(TEXT.meta)
+      .text_color(p.dim)
+      .whitespace_normal()
+      .child(v.note)
+      .child(aloud("note", "paragraph", v.note)),
+  );
 }

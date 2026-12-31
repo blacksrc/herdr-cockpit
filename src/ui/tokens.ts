@@ -20,8 +20,8 @@ export const TEXT = {
   strip: 11.8,
 } as const;
 
-/** Spacing, px. */
-export const SPACE = { xs: 4, sm: 6, md: 8, lg: 12, xl: 16 } as const;
+/** Spacing, px; `section` is between a page's sections. */
+export const SPACE = { xs: 4, sm: 6, md: 8, lg: 12, xl: 16, section: 20 } as const;
 
 /** Corner radii, px. `window` is the inside of Herdr's own frame around the panel. */
 export const RADIUS = { sm: 4, md: 6, lg: 8, window: 7 } as const;

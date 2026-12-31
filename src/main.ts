@@ -8,16 +8,19 @@
 //   long as Cockpit isn't in the layout.
 // All copies share the Hub, which reads Claude Code's numbers.
 
-import {
-  div,
-  View,
-  type AsyncContext,
-  type Context,
-  type FocusHandle,
-  type NativeElement,
-} from "gpui-kit";
+import { div, View, type AsyncContext, type Context, type NativeElement } from "gpui-kit";
 import type { Props } from "gpui-shell";
-import { checking, closeOverlay, nextCommand, openOverlay, props, run, settings } from "herdr";
+import {
+  checking,
+  closeOverlay,
+  focused,
+  window as herdrWindow,
+  nextCommand,
+  openOverlay,
+  props,
+  run,
+  settings,
+} from "herdr";
 import { paths } from "./host/env.ts";
 import { hub, type HubView, type Role } from "./host/hub.ts";
 import {
@@ -76,7 +79,9 @@ import {
 } from "./ui/panel.ts";
 import { renderSettings, type SettingsActions } from "./ui/settings.ts";
 import { renderStrip } from "./ui/strip.ts";
-import { withPresses } from "./ui/controls.ts";
+import { calm } from "./ui/controls.ts";
+import { Board, drawFor, type Memory } from "./ui/keyboard.ts";
+import { menuItem } from "./ui/parts.ts";
 import { palette, readable, type Palette } from "./ui/theme.ts";
 import { SIZE } from "./ui/tokens.ts";
 import { glideMs, type CockpitConfig, type Place } from "./core/config.ts";
@@ -119,6 +124,8 @@ const HANDOVER_MS = 1000;
  * without asking: the second click of a double one mustn't get to it.
  */
 const DOUBLE_CLICK_MS = 400;
+/** A dialog can't take the keyboard before it shows, this long after it opened. */
+const DIALOG_MS = 60;
 /** How long the panel says what it typed into an agent, or where it opens now. */
 const NOTE_MS = 8000;
 /** How long the setup card and Settings say what adding or removing did. */
@@ -142,10 +149,8 @@ interface OpenPanel extends Shown {
   id: string;
   /** Where it was dragged to; null while it's above the status bar. */
   spot: Spot | null;
-  /** What takes the keyboard in its window, from when that shows. */
-  keys: FocusHandle | null;
-  /** The window before it had the keyboard, so this one should. */
-  takesKeys: boolean;
+  /** The copy that draws it, from when its window shows. */
+  copy: Cockpit | null;
 }
 /** Null while it's closed. */
 let panel: OpenPanel | null = null;
@@ -164,6 +169,8 @@ const side: {
   /** It couldn't be added to the layout: windows it is, until Settings says otherwise. */
   failed: boolean;
 } = { copy: null, page: null, by: null, leaving: false, failed: false };
+/** The keyboard, for the panel that shows next: it takes over from one that had it, or opened for it. */
+let handed: Memory | null = null;
 /** The copies that are running, to find one that a reload has stopped. */
 const copies = new Copies<Cockpit>();
 /** When the panel's window last moved back into its place. */
@@ -258,7 +265,14 @@ function closeReplaced(ms = 0): void {
 function closeWindow(): void {
   if (panel !== null) closeOverlay(panel.id);
   panel = null;
+  handed = null;
   closeReplaced();
+}
+
+/** Gives the keyboard back to the terminal it came from, if there is one. */
+function toTerminal(): void {
+  const pane = focused()?.pane;
+  if (pane) run("pane.focus", { pane });
 }
 
 /** Goes to an agent's pane. The sample's agents have none. */
@@ -330,11 +344,13 @@ export default class Cockpit extends View implements HubView {
   private height: number | null = null;
   /** How tall Settings is with all of its content on screen; null until that was drawn. */
   private natural: number | null = null;
+  /** How tall each of its lines was drawn, window px. */
+  private lines: Array<number | undefined> = [];
   /**
-   * Has the keyboard once you've clicked in the panel's window, never before:
-   * it opens without taking your keys from the terminal. Esc closes it then.
+   * The keyboard, when it's in this panel: after its key, and in a window after
+   * a click. It opens without taking your keys from the terminal.
    */
-  private keys: FocusHandle | null = null;
+  private board: Board | null = null;
   /** Where the page's corner was when a press that may drag the window began. */
   private pressedFrom: Corner | null = null;
   /** The top bar's open dropdown, if any, and how wide the agent's name before them was drawn. */
@@ -375,13 +391,21 @@ export default class Cockpit extends View implements HubView {
         page: this.page,
         by: null,
         spot: null,
-        keys: null,
-        takesKeys: false,
+        copy: null,
       };
     }
     // One that opened unseen only gets measured, and is gone a moment later.
     if (checking() || this.unseen) return;
-    if (this.inWindow) this.keys = cx.focus_handle();
+    if (this.role === "panel") {
+      const board = new Board(cx, this.inWindow, (cx) => this.escape(cx));
+      this.board = board;
+      if (this.atSide) this.takeOver();
+      else if (!this.inWindow)
+        cx.spawn(async (cx) => {
+          await cx.sleep(DIALOG_MS);
+          board.come(this.door);
+        });
+    }
     readUi(cx);
 
     cx.spawn(async (cx) => {
@@ -437,6 +461,7 @@ export default class Cockpit extends View implements HubView {
       this.lookForRequests(cx);
       closeReplaced(HANDOVER_MS);
       this.refit();
+      this.board?.tick(herdrWindow()?.active !== false);
     });
     // Reset countdowns and "updated … ago" are text that ages.
     cx.timer.every(this.role === "strip" ? 30_000 : 5000, (cx) => cx.notify());
@@ -478,6 +503,12 @@ export default class Cockpit extends View implements HubView {
 
   /** Commands from keys.json, the palette or `herdr-app do cockpit.<command>`. */
   private command(c: string, cx: AsyncContext): void {
+    // Herdr's own keys from pane to pane got here. There's nothing for them in the status bar.
+    if (c === "focus") {
+      if (this.board === null) toTerminal();
+      else this.board.come(this.door);
+      return;
+    }
     // For an agent installing or removing Cockpit: works from the panel as well as the strip.
     if (c === "setup" || c === "remove") {
       if (c === "setup") this.addToStatusBar(cx);
@@ -493,7 +524,8 @@ export default class Cockpit extends View implements HubView {
       else this.show(page, cx);
     } else if (c === "panel") {
       if (this.role === "strip" || this.atSide) this.toggle(cx);
-    } else if (c === "demo") hub.toggleDemo();
+    } else if (c === "keys") this.toggleKeys(cx);
+    else if (c === "demo") hub.toggleDemo();
     else if (c === "update") updater.checkNow(true);
     else if (c === "whatsnew") this.whatsNew();
     else if (c === "connect" || c === "disconnect") {
@@ -514,6 +546,47 @@ export default class Cockpit extends View implements HubView {
   private toggle(cx: Context | AsyncContext): void {
     if (shown() !== null) this.shut();
     else this.show(lastPage, cx);
+  }
+
+  /** Takes the keyboard into the panel, which opens for it, or back to the terminal. */
+  private toggleKeys(cx: AsyncContext): void {
+    const open = (sideOpen() ? side.copy : panel?.copy) ?? (this.role === "panel" ? this : null);
+    if (open?.board?.memory) open.leaveKeys();
+    else if (open !== null) open.board?.come(open.door);
+    else {
+      if (shown() === null) this.show(lastPage, cx);
+      const place = { at: menuItem(lastPage), trail: [] };
+      if (side.copy === null || !opensAtSide()) handed = { place, last: null, stops: [] };
+      else side.copy.board?.come(place.at);
+    }
+  }
+
+  /** Where the keyboard comes in: at its page's name in the menu. */
+  private get door(): string {
+    const { page } = this;
+    return menuItem(isHomePage(page) ? page : "settings");
+  }
+
+  /** Takes over the keyboard from the panel before this one, if that had it. */
+  private takeOver(): void {
+    if (handed !== null) this.board?.take(handed);
+    handed = null;
+  }
+
+  /** Gives the keyboard back to the terminal, if this panel has it. */
+  private leaveKeys(): void {
+    if (this.board?.memory) this.board.leave(toTerminal);
+  }
+
+  /** Escape closes an open dropdown, or the window; at the side it goes back to the terminal. Herdr closes its dialogs by itself. */
+  private escape(cx: Context): boolean {
+    if (this.dropdown !== null) {
+      this.dropdown = null;
+      cx.notify();
+    } else if (this.inWindow) closeWindow();
+    else if (this.atSide) this.leaveKeys();
+    else return false;
+    return true;
   }
 
   /** A click on the status bar item for `page`. */
@@ -589,7 +662,9 @@ export default class Cockpit extends View implements HubView {
     leaveLogbook();
     const column = sideColumn(modName());
     if (column !== null && !column.hidden) {
+      const had = Boolean(side.copy?.board?.memory);
       run("layout.hide", { id: column.id });
+      if (had) toTerminal();
       hub.clearMessage();
       side.copy?.forget();
     }
@@ -607,6 +682,7 @@ export default class Cockpit extends View implements HubView {
   private dismiss(cx: Context): void {
     if (this.closing) return;
     this.closing = true;
+    this.leaveKeys();
     cx.notify();
     cx.spawn(async (cx) => {
       await cx.sleep(DOUBLE_CLICK_MS);
@@ -633,6 +709,8 @@ export default class Cockpit extends View implements HubView {
     if (this.atSide) side.page = page;
     else this.picked = page;
     this.natural = null;
+    this.lines = [];
+    this.board?.turn();
     cx.notify();
   }
 
@@ -660,9 +738,9 @@ export default class Cockpit extends View implements HubView {
       props: { role: "panel", page, window: true, at, height },
     });
     const spot = panel?.spot ?? null;
-    const takesKeys = panel?.keys?.is_focused() ?? panel?.takesKeys ?? false;
+    handed = (panel?.copy ?? this).board?.memory ?? handed;
     if (panel !== null) replaced.set(panel.id, Date.now());
-    panel = { id, page, by, spot, keys: null, takesKeys };
+    panel = { id, page, by, spot, copy: null };
   }
 
   /** Where a panel this tall, if there's room, belongs: just above the status bar, or where it was dragged. */
@@ -721,9 +799,9 @@ export default class Cockpit extends View implements HubView {
       return;
     }
     closeReplaced();
-    if (panel !== null && panel.keys === null) {
-      panel.keys = this.keys;
-      if (panel.takesKeys) this.keys?.focus();
+    if (panel !== null && panel.copy === null) {
+      panel.copy = this;
+      this.takeOver();
     }
     if (side.leaving) {
       side.leaving = false;
@@ -928,6 +1006,7 @@ export default class Cockpit extends View implements HubView {
       // Without Cockpit in the layout there's no side to go to yet: Add comes with one.
       if (column === null && !inStatusBar(modName())) return;
       Object.assign(side, { page: this.page, by: null, leaving: false });
+      handed = this.board?.memory ?? null;
       this.addSide(cx, (ok) => {
         if (ok) closeWindow();
       });
@@ -1111,12 +1190,16 @@ export default class Cockpit extends View implements HubView {
   }
 
   override render(_cx: Context): NativeElement {
+    drawFor(this.board);
     const cfg = hub.shownConfig();
     const p = palette(glideMs(cfg.animation), cfg.display.colorBlind);
     // At the side the panel is part of the layout, on the terminals' own ground.
     // (A theme can have black terminals and dark text, as Herdr's Windows 98 has.)
     if (this.atSide && readable(p.background, p.foreground)) p.popover = p.chrome = p.background;
-    if (this.closing) return div().size_full().bg(p.popover);
+    if (this.closing) {
+      const el = calm(div().relative().size_full().bg(p.popover));
+      return this.board?.held(el) ?? el;
+    }
     this.lookAround();
     // Sizes come in window px.
     const zoom = this.zoom();
@@ -1128,7 +1211,7 @@ export default class Cockpit extends View implements HubView {
     };
 
     if (this.role === "strip") {
-      return renderStrip(
+      const strip = renderStrip(
         hub.model(),
         cfg,
         p,
@@ -1139,30 +1222,37 @@ export default class Cockpit extends View implements HubView {
         },
         net.light(hub.config.net.light),
         dotFor(cfg),
-      ).on_size_change(onSize);
+      );
+      return calm(strip).on_size_change(onSize);
     }
     // A dialog turns its pages by itself.
     if (panel?.id === this.overlay) panel.page = this.page;
-    const { page, keys } = this;
-    const el = withPresses(
-      () => keys?.focus(),
-      () => (isHomePage(page) ? this.homePage(page, cfg, p) : this.settingsPage(page, p)),
-    );
-    const keyed =
-      keys === null
-        ? el
-        : el.track_focus(keys).on_key_down((e, cx) => {
-            if (e.keystroke !== "escape") return;
-            cx.stop_propagation();
-            if (this.dropdown === null) closeWindow();
-            this.dropdown = null;
-            cx.notify();
-          });
-    return keyed
+    const { page, board } = this;
+    const build = (): NativeElement =>
+      isHomePage(page) ? this.homePage(page, cfg, p) : this.settingsPage(page, p);
+    const el = board?.draw({ ring: p.accent, ground: p.popover }, build) ?? build();
+    return (this.inWindow ? this.dragged(el, FRAME * zoom) : calm(el))
       .when(this.unseen, (it) => it.invisible())
+      .on_size_change((size, cx) => {
+        onSize(size, cx);
+        const height = size.height / zoom;
+        if (this.atSide) {
+          // The page fills the column, so it's drawn for how tall that is.
+          if (height !== this.height) cx.notify();
+          this.height = height;
+          return;
+        }
+        if (this.dropdown === null) this.height = height;
+        this.measured(cx);
+      });
+  }
+
+  /** Finds out where the window went when it's dragged by `el`; `frame` is what's around that, window px. */
+  private dragged(el: NativeElement, frame: number): NativeElement {
+    return el
       .on_mouse_down("left", (e) => {
         // Presses on the panel's controls stop before they get here.
-        this.pressedFrom = this.inWindow ? cornerOf(e) : null;
+        this.pressedFrom = cornerOf(e);
       })
       .on_mouse_up("left", () => {
         this.pressedFrom = null;
@@ -1175,21 +1265,8 @@ export default class Cockpit extends View implements HubView {
         // after it tells that the window went elsewhere, and where to.
         const at = cornerOf(e);
         if (at === null || Math.abs(at.x - from.x) + Math.abs(at.y - from.y) <= 2) return;
-        const frame = FRAME * zoom;
         this.at = { x: at.x - frame, y: at.y - frame };
         if (panel !== null) panel.spot = { x: this.at.x, bottom: this.at.y + e.bounds.height };
-      })
-      .on_size_change((size, cx) => {
-        onSize(size, cx);
-        const height = size.height / zoom;
-        if (this.atSide) {
-          // The page fills the column, so it's drawn for how tall that is.
-          if (height !== this.height) cx.notify();
-          this.height = height;
-          return;
-        }
-        if (this.dropdown === null) this.height = height;
-        this.measured(cx);
       });
   }
 
@@ -1232,8 +1309,14 @@ export default class Cockpit extends View implements HubView {
         height: this.settingsHeight(),
         room: this.room(),
         scrolls: this.natural !== null && this.natural > this.room(),
-        measured: (content, cx) => {
-          const natural = Math.ceil(content / zoom) + BARS;
+        measured: (line, height, count, cx) => {
+          const { lines } = this;
+          lines.length = count;
+          lines[line] = height;
+          // The rest of them are told in a moment.
+          if (lines.includes(undefined)) return;
+          const content = lines.reduce<number>((sum, h) => sum + (h ?? 0), 0);
+          const natural = Math.ceil(content / zoom - 0.01) + BARS;
           if (natural === this.natural) return;
           this.natural = natural;
           cx.notify();

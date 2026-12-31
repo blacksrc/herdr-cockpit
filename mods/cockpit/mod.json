@@ -2,6 +2,7 @@
   "place": "none",
   "version": "0.13.0",
   "title": "Cockpit",
+  "focusable": true,
   "overlay": {
     "kind": "dialog",
     "width": 460
@@ -24,6 +25,11 @@
       "title": "Cockpit: settings",
       "command": "cockpit.settings",
       "words": "cockpit configure connect"
+    },
+    {
+      "title": "Cockpit: use the keyboard",
+      "command": "cockpit.keys",
+      "words": "keyboard keys focus tab arrows accessibility screen reader"
     },
     {
       "title": "Cockpit: network",

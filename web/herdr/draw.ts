@@ -14,6 +14,7 @@ import {
   Control,
   El,
   MOUSE,
+  undrawn,
   type KeyEventIn,
   type PointerEventIn,
   type Size,
@@ -181,8 +182,9 @@ function swing(node: HTMLElement, me: Drawn): void {
 
 function watchSize(node: HTMLElement, me: Drawn, listener: Listener): void {
   me.size = "";
-  new ResizeObserver(() => {
-    const { offsetWidth: width, offsetHeight: height } = node;
+  new ResizeObserver(([entry]) => {
+    // To a fraction of a pixel, since the lines of a page are added up.
+    const { inlineSize: width = 0, blockSize: height = 0 } = entry?.borderBoxSize[0] ?? {};
     const now = `${width} ${height}`;
     if (now === me.size || !node.isConnected) return;
     me.size = now;
@@ -202,6 +204,7 @@ function mark(node: HTMLElement, name: string, was: string | null, now: string |
 
 /** Says what a control is, its name and whether it's on, or the text of one that's only read out. */
 function tell(node: HTMLElement, el: Control): void {
+  undrawn.delete(el);
   const role = ROLES[el.kind];
   if (role === undefined) {
     if (el.kind === "heading") node.role = "heading";

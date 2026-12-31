@@ -6,7 +6,8 @@ import { div, type Color, type Context, type NativeElement } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { hoverText } from "../core/format.ts";
 import type { YearAsk, YearDay, YearMonth, YearView } from "../core/logbook-year.ts";
-import { aloud, controlAt } from "./controls.ts";
+import { aloud, controlAt, oneOfMany } from "./controls.ts";
+import type { Lines } from "./lines.ts";
 import { button, sectionTitle } from "./parts.ts";
 import { mix, type Palette } from "./theme.ts";
 import { SPACE, TEXT } from "./tokens.ts";
@@ -27,13 +28,16 @@ interface Look {
   steps: readonly Color[];
   /** Before the logbook began. */
   unknown: Color;
+  /** The day where the keyboard comes in: the picked one, or today. */
+  door: string | undefined;
   p: Palette;
   onAsk: OnAsk;
 }
 
 /** One color, more of it for more use, so it reads the same on a dark theme and a light one. */
-function lookOf(width: number, p: Palette, onAsk: OnAsk): Look {
+function lookOf(v: YearView, width: number, p: Palette, onAsk: OnAsk): Look {
   const room = width - (IN_ROW - 1) * MONTH_GAP - IN_ROW * 6 * DAY_GAP;
+  const days = v.months.flatMap((m) => m.days);
   return {
     size: Math.min(MOST, Math.floor(room / (IN_ROW * 7))),
     steps: [
@@ -41,14 +45,17 @@ function lookOf(width: number, p: Palette, onAsk: OnAsk): Look {
       ...[0.3, 0.52, 0.76, 1].map((t) => mix(p.popover, p.accent, t)),
     ],
     unknown: mix(p.popover, p.muted, 0.08),
+    door: (days.find((d) => d.picked) ?? days.at(-1))?.key,
     p,
     onAsk,
   };
 }
 
-function day(d: YearDay, { size, steps, unknown, p }: Look): NativeElement {
+function day(d: YearDay, look: Look): NativeElement {
+  const { size, steps, unknown, door, p } = look;
+  const id = `log-day-${d.key}`;
   const square = div()
-    .id(`log-day-${d.key}`)
+    .id(id)
     .size(size)
     .rounded(3)
     .bg((d.known ? steps[d.level] : null) ?? unknown)
@@ -57,15 +64,30 @@ function day(d: YearDay, { size, steps, unknown, p }: Look): NativeElement {
     d.today || d.picked
       ? square.border_1().border_color(d.picked ? p.foreground : p.muted)
       : square;
-  return opens(d) ? ringed.cursor_pointer() : ringed;
+  return oneOfMany(
+    id,
+    opens(d) ? ringed.cursor_pointer() : ringed,
+    {
+      name: d.picked ? `${d.tip} Picked.` : d.tip,
+      group: "log-year",
+      across: 7,
+      door: d.key === door,
+      bare: true,
+    },
+    (cx) => pick(d, look, cx),
+  );
 }
 
 /** Whether a click on a day does something: one without use has nothing more to show. */
 const opens = (d: YearDay): boolean => d.level > 0 || d.picked;
 
+function pick(d: YearDay, { onAsk }: Look, cx: Context): void {
+  if (opens(d)) onAsk({ day: d.picked ? null : d.key }, cx);
+}
+
 /** A month: its name, and its days in weeks. The whole takes the clicks, since a handler for each day is slow. */
 function month(m: YearMonth, look: Look): NativeElement {
-  const { size, p, onAsk } = look;
+  const { size, p } = look;
   const step = size + DAY_GAP;
   // A pixel more than seven days, so rounding never moves one to the next line.
   const wide = 7 * step - DAY_GAP + 1;
@@ -87,50 +109,44 @@ function month(m: YearMonth, look: Look): NativeElement {
       controlAt(`log-month-${m.key}`, weeks, (x, y, cx) => {
         const at = Math.floor((y * high) / step) * 7 + Math.floor((x * wide) / step) - m.lead;
         const d = m.days[at];
-        if (d && opens(d)) onAsk({ day: d.picked ? null : d.key }, cx);
+        if (d) pick(d, look, cx);
       }),
     );
 }
 
 /** The calendars under their title, with a button for all twelve months or only four; `whole` is null without that choice. */
 export function renderYear(
+  lines: Lines,
   v: YearView,
   whole: boolean | null,
   width: number,
   p: Palette,
   onAsk: OnAsk,
-): NativeElement {
-  const look = lookOf(width, p, onAsk);
-  const rows: YearMonth[][] = [];
-  for (let i = 0; i < v.months.length; i += IN_ROW) rows.push(v.months.slice(i, i + IN_ROW));
-  return v_flex()
-    .id("log-year")
-    .flex_none()
+): void {
+  const look = lookOf(v, width, p, onAsk);
+  const title = h_flex()
+    .pb(SPACE.md)
     .gap(SPACE.md)
-    .child(
-      h_flex()
-        .gap(SPACE.md)
-        .items_center()
-        .child(sectionTitle(v.title, p).flex_1().min_w(0).truncate())
-        .when(whole !== null, (el) =>
-          el.child(
-            button(
-              "log-whole",
-              whole ? "4 months" : "Whole year",
-              "quiet",
-              p,
-              (cx) => onAsk({ whole: !whole }, cx),
-              whole ? "Show the last 4 months" : "Show the whole year",
-            ),
-          ),
+    .items_center()
+    .child(sectionTitle(v.title, p).flex_1().min_w(0).truncate())
+    .when(whole !== null, (el) =>
+      el.child(
+        button(
+          "log-whole",
+          whole ? "4 months" : "Whole year",
+          "quiet",
+          p,
+          (cx) => onAsk({ whole: !whole }, cx),
+          whole ? "Show the last 4 months" : "Show the whole year",
         ),
-    )
-    .children(
-      rows.map((months) =>
-        h_flex()
-          .items_start()
-          .justify_between()
-          .children(months.map((m) => month(m, look))),
       ),
     );
+  for (let i = 0; i < v.months.length; i += IN_ROW) {
+    const row = h_flex()
+      .items_start()
+      .justify_between()
+      .children(v.months.slice(i, i + IN_ROW).map((m) => month(m, look)));
+    if (i === 0) lines.add(v_flex().child(title).child(row));
+    else lines.add(row, SPACE.md);
+  }
 }

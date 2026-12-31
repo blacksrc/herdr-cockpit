@@ -14,7 +14,8 @@ import {
 import { hoverText } from "../core/format.ts";
 import { dateSaid, laneSaid } from "../core/spoken.ts";
 import { aloud, control } from "./controls.ts";
-import { button, listOf, sectionTitle } from "./parts.ts";
+import type { Lines } from "./lines.ts";
+import { button, sectionTitle } from "./parts.ts";
 import { alpha, type Palette } from "./theme.ts";
 import { SPACE, TEXT } from "./tokens.ts";
 
@@ -37,6 +38,8 @@ const MOST_LANES = 14;
 const DAY_MIN = 6;
 /** The list's dates: "Tomorrow", "Thu 31 Dec". */
 const DATE_W = 74;
+/** Between two of them. */
+const ROW_GAP = 2;
 
 /** Where a day starts in lanes this wide: whole pixels, and no room left over at the end. */
 function dayLeft(index: number, across: number): number {
@@ -126,7 +129,7 @@ function lane(l: DatesLane, labelled: number, across: number, p: Palette): Nativ
     );
 }
 
-function chart(v: DatesView, width: number, most: number | null, p: Palette): NativeElement {
+function chart(v: DatesView, width: number, lines: Lines, p: Palette): NativeElement {
   const labelled = Math.max(LABEL_MIN, ...v.lanes.map((l) => l.label.length * LETTER_W));
   const left = labelled + SPACE.md;
   const across = Math.max(DAY_MIN * CHART_DAYS, width - left);
@@ -143,7 +146,7 @@ function chart(v: DatesView, width: number, most: number | null, p: Palette): Na
         .flex_initial()
         .min_h(0)
         .children(backdrop(v.weekends, left, across, p))
-        .child(listOf("dates-lanes", lanes, LANE_H, most)),
+        .child(lines.rows("dates-lanes", lanes, LANE_H, MOST_LANES)),
     )
     .child(
       // A date each week under the lanes, today's brighter.
@@ -220,18 +223,9 @@ function row(r: DatesRow, i: number, p: Palette, a: DatesActions): NativeElement
     : control(
         id,
         line.hover((st) => st.opacity(0.8)),
-        { name: `${said} Search the web for it`, role: "link" },
+        { name: `${said} Search the web for it`, role: "link", group: "dates", bare: true },
         () => a.open(url),
       );
-}
-
-function list(v: DatesView, p: Palette, a: DatesActions): NativeElement {
-  return v_flex()
-    .id("dates-list")
-    .flex_none()
-    .gap(2)
-    .child(div().pb(SPACE.xs).child(sectionTitle("Next dates", p)))
-    .children(v.list.map((r, i) => row(r, i, p, a)));
 }
 
 /** What to say, and a way to Settings, when there's nothing to show. */
@@ -251,28 +245,31 @@ function empty(text: string, p: Palette, a: DatesActions): NativeElement {
     .child(button("dates-settings", "Open Settings", "solid", p, (cx) => a.settings(cx)));
 }
 
-/** The Dates page's body. At the side (`fills`) it's as long as it needs to be. */
+/** The Dates page. */
 export function renderDates(
+  lines: Lines,
   v: DatesView,
   width: number,
-  fills: boolean,
   p: Palette,
   a: DatesActions,
-): NativeElement {
-  if (v.noCalendars) {
-    return empty(
-      "Pick the calendars you follow in Settings → Dates, or add dates of your own there. Birthdays of writers and artists, days off and flag days show here, four weeks ahead.",
-      p,
-      a,
-    );
+): void {
+  if (v.noCalendars || v.noKinds) {
+    const text = v.noCalendars
+      ? "Pick the calendars you follow in Settings → Dates, or add dates of your own there. Birthdays of writers and artists, days off and flag days show here, four weeks ahead."
+      : "Every kind of date is turned off in Settings → Dates.";
+    lines.add(empty(text, p, a));
+    return;
   }
-  if (v.noKinds) {
-    return empty("Every kind of date is turned off in Settings → Dates.", p, a);
+  lines.give(chart(v, width, lines, p));
+  for (const [i, r] of v.list.entries()) {
+    const el = row(r, i, p, a);
+    if (i > 0) lines.add(el, ROW_GAP);
+    else
+      lines.add(
+        v_flex()
+          .gap(SPACE.xs + ROW_GAP)
+          .child(sectionTitle("Next dates", p))
+          .child(el),
+      );
   }
-  return v_flex()
-    .id("dates-body")
-    .when(!fills, (el) => el.flex_initial().min_h(0))
-    .gap(20)
-    .child(chart(v, width, fills ? null : MOST_LANES, p))
-    .child(list(v, p, a));
 }

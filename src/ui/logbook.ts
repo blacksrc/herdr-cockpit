@@ -17,7 +17,8 @@ import {
 } from "../core/logbook-view.ts";
 import { logSaid } from "../core/spoken.ts";
 import { aloud, control } from "./controls.ts";
-import { bar, icon, listOf, sectionTitle, segmented, titleText } from "./parts.ts";
+import type { Lines } from "./lines.ts";
+import { bar, icon, sectionTitle, segmented, titleText } from "./parts.ts";
 import { alpha, type Palette } from "./theme.ts";
 import { RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
 import { renderYear } from "./year.ts";
@@ -85,7 +86,7 @@ function head(v: LogbookView, ask: Ask, p: Palette, a: LogbookActions): NativeEl
                 .flex_none()
                 .text_color(p.accent)
                 .hover((s) => s.opacity(0.8)),
-              "Back to all projects",
+              { name: "Back to all projects", back: true, bare: true },
               (cx) => a.ask({ project: null, all: false }, cx),
             ),
           )
@@ -173,44 +174,9 @@ function line(r: LogbookRow, width: number, p: Palette, a: LogbookActions): Nati
     : control(
         id,
         el.hover((s) => s.bg(p.hover)),
-        go.kind === "focus" ? { name: logSaid(r), role: "link" } : logSaid(r),
+        { name: logSaid(r), group: "log-rows", ...(go.kind === "focus" && { role: "link" }) },
         (cx) => a.go(go, cx),
       );
-}
-
-function rows(
-  v: LogbookView,
-  width: number,
-  p: Palette,
-  most: number | null,
-  a: LogbookActions,
-): NativeElement {
-  if (v.rows.length === 0)
-    return div()
-      .flex_none()
-      .text_size(TEXT.body)
-      .text_color(p.muted)
-      .child(v.empty)
-      .child(aloud("empty", "paragraph", v.empty));
-  const used = v.rows.filter((r) => r.go?.kind !== "all");
-  const rest = v.rows.filter((r) => r.go?.kind === "all");
-  const high = used[0]?.note === null ? SIZE.row : SIZE.row2;
-  return (
-    v_flex()
-      .when(most === null, (el) => el.flex_none())
-      .when(most !== null, (el) => el.flex_initial().min_h(0))
-      // Room around a line's highlight, with its text in line with the page's.
-      .mx(-SPACE.md)
-      .child(
-        listOf(
-          "log-rows",
-          used.map((r) => line(r, width, p, a)),
-          high,
-          most,
-        ),
-      )
-      .children(rest.map((r) => line(r, width, p, a)))
-  );
 }
 
 /** What would save the most, on the fuel saver's ground. */
@@ -230,33 +196,43 @@ function advice(tip: { save: string; how: string }, p: Palette): NativeElement {
     .child(div().text_size(TEXT.meta).text_color(p.foreground).whitespace_normal().child(tip.how));
 }
 
-/** The Logbook page's body. */
+/** The Logbook page. */
 export function renderLogbook(
+  lines: Lines,
   m: LogbookModel,
   ask: Ask,
   width: number,
   p: Palette,
-  most: number | null,
   a: LogbookActions,
-): NativeElement {
-  if (m.view === null) {
-    const text =
-      m.state === "counting"
-        ? "Reading the last month of Claude Code's transcripts, once. That can take a few minutes; where your use went shows here when it's done."
-        : "There's nothing in it yet. Once Claude Code has answered you, it shows here where your use went.";
-    return div()
-      .id("log-empty")
+): void {
+  const words = (id: string, text: string): NativeElement =>
+    div()
+      .id(id)
       .text_size(TEXT.body)
       .text_color(p.muted)
       .whitespace_normal()
       .child(text)
       .child(aloud("empty", "paragraph", text));
+  if (m.view === null) {
+    lines.add(
+      words(
+        "log-empty",
+        m.state === "counting"
+          ? "Reading the last month of Claude Code's transcripts, once. That can take a few minutes; where your use went shows here when it's done."
+          : "There's nothing in it yet. Once Claude Code has answered you, it shows here where your use went.",
+      ),
+    );
+    return;
   }
   const v = m.view;
-  // In a window the list of rows gives way on a short screen, and all around it.
-  const give = (el: NativeElement): NativeElement =>
-    most === null ? el.flex_none() : el.flex_initial().min_h(0);
-  const went = give(v_flex())
+  renderYear(lines, v.year, v.wider ? ask.whole : null, width, p, (change, cx) =>
+    a.ask(change.day === undefined ? change : { ...change, all: false }, cx),
+  );
+  // Room around a line's highlight, with its text in line with the page's.
+  const reach = SPACE.md;
+  const top = v_flex()
+    .px(reach)
+    .pb(SPACE.md)
     .gap(SPACE.md)
     .child(head(v, ask, p, a))
     .when(v.choice, (el) =>
@@ -268,22 +244,18 @@ export function renderLogbook(
           }),
         ),
       ),
-    )
-    .child(rows(v, width, p, most, a))
-    .when(v.tip !== null, (el) =>
-      el.child(
-        div()
-          .flex_none()
-          .pt(SPACE.md)
-          .child(advice(v.tip ?? { save: "", how: "" }, p)),
-      ),
     );
-  return give(v_flex().id("log-body"))
-    .gap(20)
-    .child(
-      renderYear(v.year, v.wider ? ask.whole : null, width, p, (change, cx) =>
-        a.ask(change.day === undefined ? change : { ...change, all: false }, cx),
-      ),
-    )
-    .child(went);
+  const used = v.rows.filter((r) => r.go?.kind !== "all");
+  const rest = v.rows.filter((r) => r.go?.kind === "all");
+  lines.list({
+    id: "log-rows",
+    head: top,
+    items: used,
+    row: (r) => line(r, width, p, a),
+    height: used[0]?.note === null ? SIZE.row : SIZE.row2,
+    reach,
+  });
+  for (const r of rest) lines.add(line(r, width, p, a), 0, reach);
+  if (v.rows.length === 0) lines.add(words("log-none", v.empty), 0);
+  if (v.tip !== null) lines.add(advice(v.tip, p), SPACE.xl);
 }
