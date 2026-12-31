@@ -3,7 +3,7 @@
 import { Background, PathBuilder, View, div as div$1, image, svg } from "gpui-kit";
 import { agents as agents$2, appHome, checking, closeOverlay, exec, focused, home, layout, layouts, nextCommand, notify, openOverlay, props, readTextFile, run, settings, shared, theme, watchFolder, window as window$1, writeTextFile } from "herdr";
 import * as fs from "fs/promises";
-import { Scrollbar, h_flex, v_flex } from "gpui-base";
+import { Button, Checkbox, Radio, Scrollbar, h_flex, v_flex } from "gpui-base";
 
 // src/core/paths.ts
 /** The folder of a module file, from a URL ("file:///…/main.js?v=3") or a plain path. */
@@ -21570,7 +21570,7 @@ function usedOn(day, folders, project) {
 	return used;
 }
 /** What a day used: "1.2M new tokens. shop-api 60%, website 30%, infra 8% and 2 more." */
-function told({ weight, tokens, parts }, project) {
+function told$1({ weight, tokens, parts }, project) {
 	const inIt = project === null ? "" : ` in ${project.name}`;
 	if (parts.length === 0) return `nothing used${inIt}.`;
 	const all = `${formatTokens(tokens)} new tokens`;
@@ -21612,10 +21612,14 @@ function yearView(b, folders, project, ask, now) {
 	const months = Array.from({ length: shown }, (_, i) => {
 		const { key: month, name, lead, count } = monthAt(shown - 1 - i);
 		const days = [];
+		let tokens = 0;
+		let busy = 0;
 		for (let date = 1; date <= count; date++) {
 			const key = `${month}-${pad2(date)}`;
 			if (key > today) break;
 			const its = used.get(key) ?? NOTHING$1;
+			tokens += its.tokens;
+			if (its.weight > 0) busy += 1;
 			const known = key >= first;
 			const day = `${WEEKDAYS[(lead + date) % 7] ?? ""} ${date} ${name}`;
 			days.push({
@@ -21624,14 +21628,16 @@ function yearView(b, folders, project, ask, now) {
 				known,
 				today: key === today,
 				picked: key === ask.day,
-				tip: `${day}${key === today ? ", today" : ""}: ${known ? told(its, project) : "before the logbook began."}`
+				tip: `${day}${key === today ? ", today" : ""}: ${known ? told$1(its, project) : "before the logbook began."}`
 			});
 		}
+		const on = `${busy} day${busy === 1 ? "" : "s"}`;
 		return {
 			key: month,
 			name,
 			lead,
-			days
+			days,
+			sum: `${name}: ${busy === 0 ? "nothing used" : `${formatTokens(tokens)} new tokens on ${on}`}`
 		};
 	});
 	const span = `the last ${shown} months`;
@@ -22196,6 +22202,201 @@ function demoLogbook(now) {
 	return last.book;
 }
 
+// src/core/spoken.ts
+/** Before and after a number with a unit, so a name such as "api-2m" stays as it is. */
+const BEFORE = String.raw`(?<=^|[\s(<$+−])`;
+const AFTER = String.raw`(?=$|[\s,.;:!?)/])`;
+const count$1 = (n, one) => `${n} ${one}${n === "1" ? "" : "s"}`;
+/** "2h 50m", "1h36m", "3d 4h", "45s": spelled out. */
+const TIME = new RegExp(String.raw`${BEFORE}(?:(\d+)d ?)?(?:(\d+)h ?)?(?:(\d+)m)?${AFTER}`, "g");
+const SECONDS = new RegExp(String.raw`${BEFORE}(\d+)s${AFTER}`, "g");
+const LARGE = new RegExp(String.raw`${BEFORE}(\d+(?:\.\d+)?)([kM])${AFTER}`, "g");
+/** Signs without a sound, or with a wrong one, and what's said for them; in this order. */
+const SIGNS = [
+	[/[▲▼◆✓✗↻↓↑›] ?/gu, ""],
+	[/≈ ?/g, "about "],
+	[/\/h\b/g, " per hour"],
+	[/ ?\/ ?min\b/g, " per minute"],
+	[/\bpts\b/g, "points"],
+	[/\bavg\b/g, "average"],
+	[/\bms\b/g, "milliseconds"],
+	[/\bMbit\/s/g, "megabits per second"],
+	[/\bGbit\/s/g, "gigabits per second"],
+	[/CO₂/g, "CO2"],
+	[/<(?=\d)/g, "less than "],
+	[/\s*·\s*/g, ", "],
+	[/…/g, ""],
+	[/\s+/g, " "]
+];
+/** Texts already put into words: most stay the same from one drawing to the next. */
+const known = /* @__PURE__ */ new Map();
+const KNOWN_MOST = 1e3;
+/** One of the panel's texts as it's read aloud. */
+function spoken(text) {
+	const before = known.get(text);
+	if (before !== void 0) return before;
+	if (known.size >= KNOWN_MOST) known.clear();
+	const said = inWords(text);
+	known.set(text, said);
+	return said;
+}
+function inWords(text) {
+	let said = text;
+	for (const [sign, word] of SIGNS) said = said.replace(sign, word);
+	return said.replace(TIME, (all, d, h, m) => {
+		const parts = [
+			d && count$1(d, "day"),
+			h && count$1(h, "hour"),
+			m && count$1(m, "minute")
+		];
+		return parts.some(Boolean) ? parts.filter(Boolean).join(" ") : all;
+	}).replace(SECONDS, (_all, s) => count$1(s, "second")).replace(LARGE, (_all, n, unit) => unit === "k" ? `${n} thousand` : `${n} million`).trim();
+}
+/** Parts of a sentence, without the ones that aren't there. */
+const listed = (...parts) => parts.filter(Boolean).join(", ");
+/** Sentences one after the other, each with a full stop. */
+const told = (...sentences) => sentences.filter((s) => Boolean(s)).map((s) => /[.!?]$/.test(s) ? s : `${s}.`).join(" ");
+/** The speed, with its limit: also the status bar's tooltip. */
+function speedSaid(t) {
+	if (t.perMin === null) return "Speed: waiting for Claude Code's transcripts";
+	const limit = t.limitLabel ? ` · speed limit ≈ ${t.limitLabel}` : t.learning ? " · learning the speed limit" : "";
+	return `Speed: ${t.label} ${t.unit}${limit}`;
+}
+/** A limit: what's left, against the glide path, until when. Also the status bar's tooltip. */
+function limitSaid(f) {
+	return [
+		`${f.title} limit: ${f.value}`,
+		f.glide ? `${f.glide.label.slice(2)} the glide path` : null,
+		f.range ? `range ${f.range.label} at this speed` : null,
+		f.reset,
+		f.note
+	].filter(Boolean).join(" · ");
+}
+/** The glide path chart. */
+function glideSaid(g) {
+	const which = g.span === "sevenDay" ? "week" : "5-hour window";
+	return told(`Glide path of the ${which} from ${g.openedLabel} to ${g.resetLabel}`, listed(`${formatPercent(g.usedPct)} used`, g.glide.label, g.usual?.text));
+}
+const STATUS = {
+	working: "working",
+	blocked: "waiting for you",
+	done: "done",
+	idle: "idle"
+};
+/** An agent's row: who it is and what it's doing, then what its columns say. */
+function agentSaid(r, columns) {
+	return told(listed(r.name, r.space === r.name ? null : `in ${r.space}`, r.model), r.doing?.text ?? listed(STATUS[r.status], r.hold?.label ?? (r.landing && "landing")), listed(...columns), !r.reporting && "not reporting yet");
+}
+/** What an agent's columns say, by their setting; null where the row has only a dash. */
+const COLUMNS_SAID = {
+	context: (r) => r.ctxPct !== null && `context ${formatPercent(r.ctxPct)} full`,
+	speed: (r) => r.speedPerMin !== null && `${formatTokens(r.speedPerMin)} tokens / min`,
+	share: (r) => r.share !== null && `${r.shareLabel} of this 5-hour window`,
+	cost: (r) => r.costUsd !== null && `$${r.costUsd.toFixed(2)}`,
+	lines: (r) => (r.linesAdded !== null || r.linesRemoved !== null) && `${r.linesAdded ?? 0} lines added and ${r.linesRemoved ?? 0} removed`,
+	cache: (r) => r.cache
+};
+/** A light and what it's about. Its name is in capitals, which could be spelled out. */
+function lightSaid({ label, detail }) {
+	return `${label.slice(0, 1)}${label.slice(1).toLowerCase()}: ${detail}`;
+}
+/** The lights that are dark, in one sentence: each by itself is a long way to nothing new. */
+function darkSaid(lights) {
+	const names = lights.filter((l) => !l.on).map((l) => l.label.toLowerCase());
+	return names.length === 0 ? "All lights are on" : `Lights that are off: ${names.join(", ")}`;
+}
+/** A calendar's next four weeks. */
+function laneSaid(l) {
+	return `${l.label}: ${l.marks.length === 0 ? "nothing in the next four weeks" : told(...l.marks.map((m) => m.tip))}`;
+}
+/** A date in the list. */
+function dateSaid(r) {
+	return told(`${r.date}: ${listed(r.name, r.about, r.aside)}`);
+}
+/** A project's line in the Logbook, or a conversation's. */
+function logSaid(r) {
+	return told(listed(r.name, r.label), listed(r.note, r.warn), r.tip);
+}
+
+// src/ui/controls.ts
+/** What a press on the controls being built now does besides. */
+let pressed = null;
+/** Runs `build`; a press on any control it makes calls `onPress` too, which won't see it otherwise. */
+function withPresses(onPress, build) {
+	pressed = onPress;
+	try {
+		return build();
+	} finally {
+		pressed = null;
+	}
+}
+/** A press with any mouse button would take the keyboard from the terminal. */
+const stop = (_e, cx) => cx.stop_propagation();
+/** The unseen control for one of ours: it has the name, and takes the clicks. */
+function layer$1(id, said, onClick) {
+	const onPress = pressed;
+	const { name, role, on, ticked, picked } = said;
+	const key = `key-${id}`;
+	const changed = (_now, cx) => onClick(cx);
+	return (on !== void 0 ? Checkbox.new(key).role("switch").checked(on).on_change(changed) : ticked !== void 0 ? Checkbox.new(key).checked(ticked).on_change(changed) : picked !== void 0 ? Radio.new(key).checked(picked).on_change(changed) : Button.new(key).role(role ?? "button").on_click((_e, cx) => {
+		cx.stop_propagation();
+		onClick(cx);
+	})).absolute().cursor_pointer().tab_stop(false).accessibility_label(spoken(name)).on_mouse_down("left", (_e, cx) => {
+		cx.stop_propagation();
+		onPress?.();
+	}).on_mouse_down("right", stop).on_mouse_down("middle", stop);
+}
+/**
+* Takes the clicks on `el` and stops the presses, so a press on it inside the
+* panel window clicks rather than drags the window.
+*/
+function catches(el, onClick) {
+	const onPress = pressed;
+	return el.cursor_pointer().on_mouse_down("left", (_e, cx) => {
+		cx.stop_propagation();
+		onPress?.();
+	}).on_click((_e, cx) => {
+		cx.stop_propagation();
+		onClick?.(cx);
+	});
+}
+/** Makes `el` a control, known by `id`: a click on it does something, and it has a name. */
+function control(id, el, said, onClick) {
+	const named = typeof said === "string" ? { name: said } : said;
+	return catches(el.id(id).relative(), onClick).child(layer$1(id, named, onClick).inset_0());
+}
+/** Where a press on `controlAt` was; a click tells only that there was one. */
+let pressedAt = null;
+/** A control made of many small parts: its click tells where in it the press was, 0–1 both ways. */
+function controlAt(id, el, onClick) {
+	const onPress = pressed;
+	return el.id(id).on_mouse_down("left", (e, cx) => {
+		cx.stop_propagation();
+		onPress?.();
+		const { local_position: at, bounds } = e;
+		pressedAt = at && bounds ? {
+			id,
+			x: at.x / bounds.width,
+			y: at.y / bounds.height
+		} : null;
+	}).on_click((_e, cx) => {
+		cx.stop_propagation();
+		if (pressedAt?.id === id) onClick(pressedAt.x, pressedAt.y, cx);
+		pressedAt = null;
+	});
+}
+/** A button for screen readers only, in the corner of something that takes clicks as a whole. */
+function unseen(id, name, onClick) {
+	return layer$1(id, { name }, onClick).top(0).left(0).size(1);
+}
+/**
+* Says `text` for the element it's put into. It's unseen, in that one's corner:
+* a plain element's own name never gets to a screen reader.
+*/
+function aloud(id, as, text) {
+	return Button.new(`said-${id}`).role(as).absolute().top(0).left(0).size(1).tab_stop(false).accessibility_label(spoken(text));
+}
+
 // src/core/bars.ts
 function unit(fraction) {
 	return Number.isFinite(fraction) ? Math.min(1, Math.max(0, fraction)) : 0;
@@ -22430,57 +22631,16 @@ function follow(el, property, p) {
 function icon(name, size, color) {
 	return svg(`mods/cockpit/icons/${name}.svg`).size(size).flex_none().text_color(color);
 }
-/** What a press on the controls being built now does besides. */
-let pressed = null;
-/** Runs `build`; a press on any control it makes calls `onPress` too, which won't see it otherwise. */
-function withPresses(onPress, build) {
-	pressed = onPress;
-	try {
-		return build();
-	} finally {
-		pressed = null;
-	}
+/** A square icon button, dim until hovered, as in Herdr's own lists. Its name is its tooltip, unless `said` says more. */
+function iconButton(id, name, tip, p, onClick, said = tip) {
+	return control(id, h_flex().flex_none().size(SIZE.iconButton).items_center().justify_center().rounded(RADIUS.md).text_color(p.muted).hover((s) => s.bg(p.hover).text_color(p.foreground)).tooltip(hoverText(tip)).child(svg(`mods/cockpit/icons/${name}.svg`).size(SIZE.icon).flex_none()), said, onClick);
 }
-/**
-* Makes an element a control: it takes the click and stops the press, so a
-* press on it inside the panel window clicks rather than drags the window.
-*/
-function control(el, onClick) {
-	const onPress = pressed;
-	return el.cursor_pointer().on_mouse_down("left", (_e, cx) => {
-		cx.stop_propagation();
-		onPress?.();
-	}).on_click((_e, cx) => {
-		cx.stop_propagation();
-		onClick(cx);
-	});
-}
-/** Where a press on `controlAt` was; a click tells only that there was one. */
-let pressedAt = null;
-/** A control made of many small parts: its click tells where in it the press was, 0–1 both ways. */
-function controlAt(id, el, onClick) {
-	const onPress = pressed;
-	return el.id(id).on_mouse_down("left", (e, cx) => {
-		cx.stop_propagation();
-		onPress?.();
-		const { local_position: at, bounds } = e;
-		pressedAt = at && bounds ? {
-			id,
-			x: at.x / bounds.width,
-			y: at.y / bounds.height
-		} : null;
-	}).on_click((_e, cx) => {
-		cx.stop_propagation();
-		if (pressedAt?.id === id) onClick(pressedAt.x, pressedAt.y, cx);
-		pressedAt = null;
-	});
-}
-/** A square icon button, dim until hovered, as in Herdr's own lists. */
-function iconButton(id, name, tip, p, onClick) {
-	return control(h_flex().id(id).flex_none().size(SIZE.iconButton).items_center().justify_center().rounded(RADIUS.md).text_color(p.muted).hover((s) => s.bg(p.hover).text_color(p.foreground)).tooltip(hoverText(tip)).child(svg(`mods/cockpit/icons/${name}.svg`).size(SIZE.icon).flex_none()), onClick);
+/** A section's title, or a word in its place that does something. */
+function titleText(text, p) {
+	return div$1().text_size(TEXT.section).font_medium().text_color(p.dim).child(text);
 }
 function sectionTitle(text, p) {
-	return div$1().text_size(TEXT.section).font_medium().text_color(p.dim).child(text);
+	return titleText(text, p).child(aloud(`title-${text}`, "heading", text));
 }
 function mono(text, size, color) {
 	return div$1().font_family(MONO).text_size(size).text_color(color).whitespace_nowrap().child(text);
@@ -22527,34 +22687,52 @@ function dayBars(id, days, width, height, p) {
 	const barW = Math.max(2, Math.floor((width - DAY_GAP$1 * (n - 1)) / n));
 	const pad = Math.max(0, Math.floor((width - n * barW - (n - 1) * DAY_GAP$1) / 2));
 	const row = (h) => h_flex().w(width).h(h).pl(pad).gap(DAY_GAP$1);
-	return v_flex().gap(SPACE.sm).child(row(height).id(`${id}-chart`).items_end().children(days.map((d, i) => v_flex().id(`${id}-bar-${i}`).flex_none().w(barW).h(height).justify_end().tooltip(hoverText(d.tip)).child(div$1().w(barW).h(d.fraction > 0 ? Math.max(2, Math.round(d.fraction * height)) : 1).rounded_t(2).bg(d.today ? p.accent : d.fraction > 0 ? alpha(p.accent, "73") : p.border))))).child(row(14).text_size(TEXT.micro).text_color(p.dim).children(days.map((d) => div$1().flex_none().w(barW).text_center().when(d.today, (el) => el.text_color(p.foreground).font_medium()).child(d.label))));
+	return v_flex().gap(SPACE.sm).child(row(height).id(`${id}-chart`).items_end().children(days.map((d, i) => v_flex().id(`${id}-bar-${i}`).flex_none().w(barW).h(height).justify_end().tooltip(hoverText(d.tip)).child(aloud(`${id}-day-${i}`, "list_item", d.tip)).child(div$1().w(barW).h(d.fraction > 0 ? Math.max(2, Math.round(d.fraction * height)) : 1).rounded_t(2).bg(d.today ? p.accent : d.fraction > 0 ? alpha(p.accent, "73") : p.border))))).child(row(14).text_size(TEXT.micro).text_color(p.dim).children(days.map((d) => div$1().flex_none().w(barW).text_center().when(d.today, (el) => el.text_color(p.foreground).font_medium()).child(d.label))));
 }
 /** A warning light, lit or dark; a lit one with something to do is a button. */
 function lightPill(l, p, act) {
 	const color = levelColor(p, l.level);
-	const box = h_flex().id(`light-${l.id}`).flex_none().h(20).px(SPACE.xs + 1).items_center().rounded(RADIUS.sm + 1).border_1().border_color(l.on ? alpha(color, "99") : p.border).when(l.on, (el) => el.bg(alpha(color, "22"))).text_size(TEXT.micro).font_semibold().text_color(l.on ? color : p.dim).tooltip(hoverText(l.detail)).child(l.label);
-	return act && l.on ? control(box.hover((st) => st.opacity(.8)), act) : box;
+	const id = `light-${l.id}`;
+	const said = lightSaid(l);
+	const box = h_flex().id(id).flex_none().h(20).px(SPACE.xs + 1).items_center().rounded(RADIUS.sm + 1).border_1().border_color(l.on ? alpha(color, "99") : p.border).when(l.on, (el) => el.bg(alpha(color, "22"))).text_size(TEXT.micro).font_semibold().text_color(l.on ? color : p.dim).tooltip(hoverText(l.detail)).child(l.label);
+	if (act && l.on) {
+		const role = l.action?.kind === "open" ? "link" : void 0;
+		return control(id, box.hover((st) => st.opacity(.8)), {
+			name: said,
+			...role && { role }
+		}, act);
+	}
+	return l.on ? box.child(aloud(id, "paragraph", said)) : box;
 }
-/** Solid for the one thing to do, quiet (outlined) for the rest, danger for undoing. */
-function button(id, label, kind, p, onClick) {
-	let el = h_flex().id(id).flex_none().h(SIZE.button).px(SPACE.lg).items_center().rounded(RADIUS.md).border_1().text_size(12).font_medium();
+/**
+* Solid for the one thing to do, quiet (outlined) for the rest, danger for
+* undoing. `said` is its name for who can't see what it stands beside.
+*/
+function button(id, label, kind, p, onClick, said = label) {
+	let el = h_flex().flex_none().h(SIZE.button).px(SPACE.lg).items_center().rounded(RADIUS.md).border_1().text_size(12).font_medium();
 	if (kind === "solid") el = el.bg(p.solid).border_color(p.solid).text_color(p.solidForeground).hover((s) => s.opacity(.88));
 	else if (kind === "danger") el = el.bg(alpha(p.crit, "1f")).border_color(alpha(p.crit, "66")).text_color(p.crit).hover((s) => s.bg(alpha(p.crit, "33")));
 	else el = el.border_color(p.input).text_color(p.foreground).hover((s) => s.bg(p.hover));
-	return control(el.child(label), onClick);
+	return control(id, el.child(label), said, onClick);
 }
-/** An on/off switch; its knob slides natively. */
-function toggle(id, on, p, onClick) {
-	return control(div$1().id(id).relative().flex_none().w(30).h(18).rounded(9).bg(on ? p.accent : p.raised).border_1().border_color(on ? p.accent : p.input), onClick).child(div$1().absolute().top(1).left(on ? 13 : 1).size(14).rounded(7).bg(on ? p.accentForeground : p.muted).when(p.glide > 0, (el) => el.transition("left", {
+/** An on/off switch for `what`; its knob slides natively. */
+function toggle(id, what, on, p, onClick) {
+	return control(id, div$1().flex_none().w(30).h(18).rounded(9).bg(on ? p.accent : p.raised).border_1().border_color(on ? p.accent : p.input).child(div$1().id("knob").absolute().top(1).left(on ? 13 : 1).size(14).rounded(7).bg(on ? p.accentForeground : p.muted).when(p.glide > 0, (el) => el.transition("left", {
 		duration: 140,
 		easing: "ease-out"
-	})));
+	}))), {
+		name: what,
+		on
+	}, onClick);
 }
-/** A row of choices, one of them picked. */
-function segmented(id, choices, value, p, onPick) {
+/** A row of choices for `what`, one of them picked. */
+function segmented(id, what, choices, value, p, onPick) {
 	return h_flex().id(id).flex_none().p(2).gap(2).rounded(RADIUS.md + 1).bg(p.raised).border_1().border_color(p.border).children(choices.map((c, i) => {
 		const on = c.value === value;
-		return control(h_flex().id(`${id}-${i}`).h(22).px(SPACE.md + 1).items_center().rounded(RADIUS.sm + 1).text_size(TEXT.meta + .5).when(on, (el) => el.bg(p.popover).text_color(p.foreground).font_medium()).when(!on, (el) => el.text_color(p.muted).hover((s) => s.text_color(p.foreground))).child(c.label), (cx) => onPick(c.value, cx));
+		return control(`${id}-${i}`, h_flex().h(22).px(SPACE.md + 1).items_center().rounded(RADIUS.sm + 1).text_size(TEXT.meta + .5).when(on, (el) => el.bg(p.popover).text_color(p.foreground).font_medium()).when(!on, (el) => el.text_color(p.muted).hover((s) => s.text_color(p.foreground))).child(c.label), {
+			name: `${what}: ${c.label}`,
+			picked: on
+		}, (cx) => onPick(c.value, cx));
 	}));
 }
 /** The box of a page: a window's, or one that `fills` the column at the side. */
@@ -22575,11 +22753,11 @@ function listOf(id, lines, height, most) {
 * buttons and × (null in a dialog, which closes with Esc).
 */
 function topBar(id, title, rest, close, p) {
-	return h_flex().id(id).flex_none().h(SIZE.header).pl(SIZE.pad).pr(SPACE.md + 2).gap(SPACE.md).items_center().border_b(1).border_color(p.border).child(title).children([...rest]).when(close !== null, (el) => el.child(iconButton("close-panel", "close", "Close", p, (cx) => close?.(cx))));
+	return h_flex().id(id).flex_none().h(SIZE.header).pl(SIZE.pad).pr(SPACE.md + 2).gap(SPACE.md).items_center().border_b(1).border_color(p.border).child(title).children([...rest]).when(close !== null, (el) => el.child(iconButton("close-panel", "close", "Close", p, (cx) => close?.(cx), "Close Cockpit")));
 }
 /** A top bar's title: the page's name, or on Claude's page the agent's. */
 function pageTitle(text) {
-	return div$1().text_size(TEXT.title).font_semibold().whitespace_nowrap().child(text);
+	return div$1().text_size(TEXT.title).font_semibold().whitespace_nowrap().child(text).child(aloud("page", "heading", text));
 }
 /** A top bar's small print at its right end: when a page last looked, or today's date. */
 function aside(text, p) {
@@ -22605,7 +22783,13 @@ function pageMenu(shown, updateWaiting, p, onPick) {
 		const on = page === shown;
 		const settings = page === "settings";
 		const name = PAGE_NAMES[page];
-		return control(h_flex().id(`menu-${page}`).relative().h_full().items_center().justify_center().text_size(TEXT.body).when(!settings, (it) => it.flex_1().child(name)).when(settings, (it) => it.flex_none().w(SIZE.menuGear).border_l(1).border_color(p.border).rounded_br(RADIUS.window).tooltip(hoverText(updateWaiting ? `${name}. ${UPDATE_WAITS}` : name)).child(gear(updateWaiting, p))).when(page === MENU[0], (it) => it.rounded_bl(RADIUS.window)).when(on, (it) => it.text_color(p.accent).font_medium()).when(!on, (it) => it.text_color(p.muted).hover((s) => s.bg(p.hover).text_color(p.foreground))).when(on, (it) => it.child(div$1().absolute().top(-1).left(0).w_full().h(2).bg(p.accent))), (cx) => onPick(page, cx));
+		const news = settings && updateWaiting ? `. ${UPDATE_WAITS}` : "";
+		const el = h_flex().h_full().items_center().justify_center().text_size(TEXT.body).when(!settings, (it) => it.flex_1().child(name)).when(settings, (it) => it.flex_none().w(SIZE.menuGear).border_l(1).border_color(p.border).rounded_br(RADIUS.window).tooltip(hoverText(`${name}${news}`)).child(gear(updateWaiting, p))).when(page === MENU[0], (it) => it.rounded_bl(RADIUS.window)).when(on, (it) => it.text_color(p.accent).font_medium()).when(!on, (it) => it.text_color(p.muted).hover((s) => s.bg(p.hover).text_color(p.foreground))).when(on, (it) => it.child(div$1().absolute().top(-1).left(0).w_full().h(2).bg(p.accent)));
+		const said = {
+			name: `${name}${on ? ", shown" : ""}${news}`,
+			role: "tab"
+		};
+		return control(`menu-${page}`, el, said, (cx) => onPick(page, cx));
 	};
 	return h_flex().id("panel-menu").flex_none().w_full().h(SIZE.menu).bg(p.chrome).rounded_b(RADIUS.window).border_t(1).border_color(p.border).children(MENU.map(item));
 }
@@ -22614,12 +22798,15 @@ function pageMenu(shown, updateWaiting, p, onPick) {
 * picking one does. `disabled` says why nothing can be picked right now instead.
 */
 function dropdown(id, width, title, rows, footer, disabled, p) {
-	return control(v_flex().id(id).w(width).p(SPACE.xs).gap(1).rounded(RADIUS.lg).bg(p.popover).border_1().border_color(p.input).shadow_lg().child(div$1().px(SPACE.md).pt(SPACE.xs).pb(SPACE.xs).text_size(TEXT.meta).text_color(p.dim).child(title)).children([...rows]).child(div$1().px(SPACE.md).pt(SPACE.xs + 2).pb(SPACE.xs).mt(2).border_t(1).border_color(p.border).text_size(TEXT.micro).text_color(disabled ? p.warn : p.dim).whitespace_normal().child(disabled ?? footer)), () => void 0);
+	return catches(v_flex().id(id).w(width).p(SPACE.xs).gap(1).rounded(RADIUS.lg).bg(p.popover).border_1().border_color(p.input).shadow_lg().child(div$1().px(SPACE.md).pt(SPACE.xs).pb(SPACE.xs).text_size(TEXT.meta).text_color(p.dim).child(title).child(aloud("title", "heading", title))).children([...rows]).child(div$1().px(SPACE.md).pt(SPACE.xs + 2).pb(SPACE.xs).mt(2).border_t(1).border_color(p.border).text_size(TEXT.micro).text_color(disabled ? p.warn : p.dim).whitespace_normal().child(disabled ?? footer).child(aloud("footer", "paragraph", disabled ?? footer))));
 }
 /** A dropdown's row, ticked when it's the current one; it can't be picked without `onPick`. */
 function dropdownRow(id, label, current, p, onPick) {
 	const row = h_flex().id(id).h(SIZE.row - 2).px(SPACE.md).gap(SPACE.md).items_center().rounded(RADIUS.md).text_size(TEXT.body).text_color(onPick === null ? p.dim : p.foreground).when(current, (el) => el.bg(p.selected)).child(div$1().flex_1().min_w(0).truncate().child(label)).child(div$1().w(12).flex_none().text_color(p.accent).child(current ? "✓" : ""));
-	return onPick === null ? row : control(row.hover((st) => st.bg(p.hover)), onPick);
+	return onPick === null ? row : control(id, row.hover((st) => st.bg(p.hover)), {
+		name: label,
+		picked: current
+	}, onPick);
 }
 /** A polyline through `pts`, in pixels: open, or closed down to `baseY` for a fill. */
 function line$1(pts, stroke, baseY) {
@@ -22712,7 +22899,8 @@ function dot(color, size = 8) {
 function step$1(label, ok, p, tip) {
 	const mark = ok === true ? "✓" : ok === false ? "✗" : "?";
 	const color = ok === true ? p.ok : ok === false ? p.crit : p.dim;
-	return h_flex().id(`net-step-${label}`).flex_none().gap(3).items_center().tooltip(hoverText(tip)).child(div$1().text_color(p.muted).child(label)).child(div$1().text_color(color).font_semibold().child(mark));
+	const said = ok === true ? "yes" : ok === false ? "no" : "unknown";
+	return h_flex().id(`net-step-${label}`).flex_none().gap(3).items_center().tooltip(hoverText(tip)).child(aloud(label, "list_item", `${label}: ${said}. ${tip}`)).child(div$1().text_color(p.muted).child(label)).child(div$1().text_color(color).font_semibold().child(mark));
 }
 function status(info, p) {
 	const c = info.check;
@@ -22724,7 +22912,7 @@ function status(info, p) {
 		step$1("DNS", c.dns, p, c.dns === null ? "Not looked at without a connection." : c.dns ? "Names resolve to addresses." : "Names don't resolve."),
 		step$1("Internet", c.link ? c.internet : null, p, c.trace || c.trace6 ? "Cloudflare (1.1.1.1) answered over HTTPS." : c.internet ? "Cloudflare answered, though not at 1.1.1.1: this network seems to block that address." : "Cloudflare (1.1.1.1) didn't answer.")
 	] : [];
-	return v_flex().id("net-status").gap(SPACE.sm).child(h_flex().gap(SPACE.md).items_center().tooltip(hoverText(v.detail)).child(dot(color)).child(div$1().text_size(TEXT.body).font_medium().text_color(p.foreground).child(v.text))).when(steps.length > 0, (el) => el.child(h_flex().pl(16).gap(SPACE.lg + 2).text_size(TEXT.meta).children(steps))).when(v.level === "crit" || v.level === "warn", (el) => el.child(div$1().pl(16).text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(v.detail)));
+	return v_flex().id("net-status").gap(SPACE.sm).child(h_flex().gap(SPACE.md).items_center().tooltip(hoverText(v.detail)).child(aloud("online", "paragraph", told(v.text, v.detail))).child(dot(color)).child(div$1().text_size(TEXT.body).font_medium().text_color(p.foreground).child(v.text))).when(steps.length > 0, (el) => el.child(h_flex().pl(16).gap(SPACE.lg + 2).text_size(TEXT.meta).children(steps))).when(v.level === "crit" || v.level === "warn", (el) => el.child(div$1().pl(16).text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(v.detail)));
 }
 /** The scale's end for the speed bars: a round number above the faster of the two. */
 function barTop(mbps) {
@@ -22744,7 +22932,8 @@ function barTop(mbps) {
 }
 function speedRow(id, arrow, label, mbps, top, width, color, p) {
 	const barW = Math.max(80, width - 24 - 76 - 88);
-	return h_flex().id(id).h(22).gap(SPACE.md).items_center().child(div$1().w(16).text_size(TEXT.title).text_color(p.muted).child(arrow)).child(div$1().w(72).text_size(TEXT.meta).text_color(p.muted).child(label)).child(bar(`${id}-bar`, barW, BAR_H, mbps === null ? 0 : Math.min(1, mbps / top), color, p)).child(div$1().flex_1().min_w(0).font_family(MONO).text_size(TEXT.body).text_color(mbps === null ? p.dim : p.foreground).child(mbps === null ? "—" : formatMbps(mbps)));
+	const value = mbps === null ? "—" : formatMbps(mbps);
+	return h_flex().id(id).h(22).gap(SPACE.md).items_center().child(aloud(id, "paragraph", `${label}: ${mbps === null ? "not measured" : value}`)).child(div$1().w(16).text_size(TEXT.title).text_color(p.muted).child(arrow)).child(div$1().w(72).text_size(TEXT.meta).text_color(p.muted).child(label)).child(bar(`${id}-bar`, barW, BAR_H, mbps === null ? 0 : Math.min(1, mbps / top), color, p)).child(div$1().flex_1().min_w(0).font_family(MONO).text_size(TEXT.body).text_color(mbps === null ? p.dim : p.foreground).child(value));
 }
 function speedTest(info, width, p, a) {
 	const run = info.run;
@@ -22757,16 +22946,18 @@ function speedTest(info, width, p, a) {
 		r?.busyMs != null ? `when busy ${formatMs(r.busyMs)}` : null
 	].filter(Boolean).join(" · ");
 	const note = !run ? `Download, upload and latency against Cloudflare's servers: ${TEST_SIZE}${info.connection?.metered ? ", on a metered connection" : ""}.` : run.phase === "done" ? `${formatClock(r?.at ? r.at / 1e3 : 0, info.clock)} · used ${formatBytes(r?.bytes ?? 0)} · Cloudflare` : phaseText(run);
-	const runButton = info.testing ? div$1().id("net-test").flex_none().px(SPACE.lg).text_size(12).text_color(p.dim).child(label) : button("net-test", label, run ? "quiet" : "solid", p, (cx) => a.runTest(cx));
-	return v_flex().id("net-speed").gap(SPACE.xs).child(h_flex().items_center().child(sectionTitle("Speed test", p)).child(div$1().flex_1()).child(info.noCurl ? div$1() : runButton)).when(run !== null, (el) => el.child(speedRow("net-down", "↓", "Download", r?.downMbps ?? null, top, width, p.accent, p)).child(speedRow("net-up", "↑", "Upload", r?.upMbps ?? null, top, width, p.done, p))).when(latency !== "", (el) => el.child(div$1().pl(24).text_size(TEXT.meta).text_color(p.muted).child(latency))).child(div$1().pl(run ? 24 : 0).text_size(TEXT.meta).text_color(run?.phase === "failed" ? p.crit : p.dim).whitespace_normal().child(info.noCurl ? "The speed test needs curl, which isn't installed." : note));
+	const under = info.noCurl ? "The speed test needs curl, which isn't installed." : note;
+	const runButton = info.testing ? div$1().id("net-test").flex_none().px(SPACE.lg).text_size(12).text_color(p.dim).child(label) : button("net-test", label, run ? "quiet" : "solid", p, (cx) => a.runTest(cx), run ? "Run the speed test again" : "Run the speed test");
+	return v_flex().id("net-speed").gap(SPACE.xs).child(h_flex().items_center().child(sectionTitle("Speed test", p)).child(div$1().flex_1()).child(info.noCurl ? div$1() : runButton)).when(run !== null, (el) => el.child(speedRow("net-down", "↓", "Download", r?.downMbps ?? null, top, width, p.accent, p)).child(speedRow("net-up", "↑", "Upload", r?.upMbps ?? null, top, width, p.done, p))).when(latency !== "", (el) => el.child(div$1().pl(24).text_size(TEXT.meta).text_color(p.muted).child(latency).child(aloud("latency", "paragraph", latency)))).child(div$1().pl(run ? 24 : 0).text_size(TEXT.meta).text_color(run?.phase === "failed" ? p.crit : p.dim).whitespace_normal().child(under).child(aloud("test", "paragraph", under)));
 }
 function stats(name, s, color, p) {
 	const words = s.avg === null && s.loss === null ? "—" : `${s.avg === null ? "no answer" : formatMs(s.avg)}${s.loss ? ` · ${Math.round(s.loss * 100)}% lost` : ""}`;
-	return h_flex().flex_none().gap(SPACE.xs + 1).items_center().child(div$1().w(10).h(2).bg(color)).child(div$1().text_color(p.muted).child(name)).child(div$1().text_color(s.loss ? p.warn : p.foreground).child(words));
+	return h_flex().flex_none().gap(SPACE.xs + 1).items_center().child(aloud(name, "paragraph", `Ping to the ${name}: ${words === "—" ? "nothing yet" : words}`)).child(div$1().w(10).h(2).bg(color)).child(div$1().text_color(p.muted).child(name)).child(div$1().text_color(s.loss ? p.warn : p.foreground).child(words));
 }
 function pings(info, width, p) {
 	const samples = info.ping.samples;
-	return v_flex().id("net-ping").gap(SPACE.sm).child(h_flex().items_center().gap(SPACE.lg).child(sectionTitle("Ping", p)).child(div$1().flex_1()).text_size(TEXT.meta).child(stats("router", info.ping.router, p.muted, p)).child(stats("internet", info.ping.internet, p.accent, p))).child(samples.length === 0 || info.ping.unavailable ? div$1().h(CHART_H$1).text_size(TEXT.meta).text_color(p.dim).whitespace_normal().child(info.ping.unavailable ? "This system doesn't let Cockpit ping: the ping command is missing or not allowed." : info.testing ? "Paused while the speed test runs." : "Starting…") : pingChart({
+	const none = info.ping.unavailable ? "This system doesn't let Cockpit ping: the ping command is missing or not allowed." : info.testing ? "Paused while the speed test runs." : "Starting…";
+	return v_flex().id("net-ping").gap(SPACE.sm).child(h_flex().items_center().gap(SPACE.lg).child(sectionTitle("Ping", p)).child(div$1().flex_1()).text_size(TEXT.meta).child(stats("router", info.ping.router, p.muted, p)).child(stats("internet", info.ping.internet, p.accent, p))).child(samples.length === 0 || info.ping.unavailable ? div$1().h(CHART_H$1).text_size(TEXT.meta).text_color(p.dim).whitespace_normal().child(none).child(aloud("ping", "paragraph", none)) : pingChart({
 		id: "net-ping-chart",
 		width,
 		height: CHART_H$1,
@@ -22780,10 +22971,10 @@ function pings(info, width, p) {
 }
 /** A row of the connection's details; a value that's an address copies on click. */
 function row$1(id, label, value, p, opts = {}) {
-	const text = div$1().id(`${id}-value`).min_w(0).truncate().text_color(opts.dim ? p.dim : p.foreground).child(value);
+	const text = div$1().min_w(0).truncate().text_color(opts.dim ? p.dim : p.foreground).child(value);
 	const copy = opts.copy;
 	const a = opts.a;
-	return h_flex().id(id).h(22).gap(SPACE.md).items_center().text_size(TEXT.body).child(div$1().flex_none().w(LABEL_W$1).text_size(TEXT.meta).text_color(p.muted).child(label)).child(copy && a ? control(text.hover((s) => s.text_color(p.accent)).tooltip("Click to copy"), (cx) => a.copy(copy, cx)) : text).when(opts.extra !== void 0, (el) => el.child(opts.extra ?? div$1()));
+	return h_flex().id(id).h(22).gap(SPACE.md).items_center().text_size(TEXT.body).child(div$1().flex_none().w(LABEL_W$1).text_size(TEXT.meta).text_color(p.muted).child(label)).child(copy && a ? control(`${id}-value`, text.hover((s) => s.text_color(p.accent)).tooltip("Click to copy"), `${label}: ${value}. Copy it`, (cx) => a.copy(copy, cx)) : text.child(aloud(id, "paragraph", `${label}: ${value === "•••••••••" ? "hidden" : value}`))).when(opts.extra !== void 0, (el) => el.child(opts.extra ?? div$1()));
 }
 function linkWords(c) {
 	const rate = c.rateMbps === null ? null : c.rateMbps >= 1e3 ? `${c.rateMbps / 1e3} Gbit/s` : `${Math.round(c.rateMbps)} Mbit/s`;
@@ -22797,7 +22988,7 @@ function linkWords(c) {
 }
 function external(label, t, info, p, a, id) {
 	const hidden = info.hideIp && !info.revealed;
-	const toggle = control(div$1().id(`${id}-reveal`).flex_none().text_size(TEXT.meta).text_color(p.dim).hover((s) => s.text_color(p.foreground)).child(hidden ? "show" : "hide"), (cx) => a.reveal(cx));
+	const toggle = control(`${id}-reveal`, div$1().flex_none().text_size(TEXT.meta).text_color(p.dim).hover((s) => s.text_color(p.foreground)).child(hidden ? "show" : "hide"), `${hidden ? "Show" : "Hide"} the external address`, (cx) => a.reveal(cx));
 	return row$1(id, label, hidden ? MASK : `${t.ip}${t.loc ? ` · ${t.loc}` : ""}`, p, {
 		...hidden ? {} : { copy: t.ip },
 		a,
@@ -22838,7 +23029,10 @@ function connection(info, p, a) {
 }
 /** The Network page's body. */
 function renderNetwork(info, width, p, a) {
-	if (!info.supported) return div$1().id("net-unsupported").text_size(TEXT.body).text_color(p.muted).whitespace_normal().child("The Network page works on Linux and macOS for now.");
+	if (!info.supported) {
+		const text = "The Network page works on Linux and macOS for now.";
+		return div$1().id("net-unsupported").text_size(TEXT.body).text_color(p.muted).whitespace_normal().child(text).child(aloud("unsupported", "paragraph", text));
+	}
 	return v_flex().id("net-body").gap(20).child(status(info, p)).child(speedTest(info, width, p, a)).when(info.ping.on, (el) => el.child(pings(info, width, p))).child(connection(info, p, a));
 }
 /** The top bar's right side on the Network page: when it last looked. */
@@ -22945,11 +23139,11 @@ const ROW_H = 26;
 const BAR_W = 150;
 const GRAMS_W = 44;
 function hero(v, p) {
-	return h_flex().id("co2-today").flex_none().items_end().gap(SPACE.sm).tooltip(hoverText(v.todayTip)).child(div$1().text_size(TEXT.hero).font_semibold().child(`≈ ${v.today}`)).child(div$1().pb(HERO_LIFT).text_size(TEXT.meta).text_color(p.muted).child("today"));
+	return h_flex().id("co2-today").flex_none().items_end().gap(SPACE.sm).tooltip(hoverText(v.todayTip)).child(aloud("today", "paragraph", `Today: ≈ ${v.today}. ${v.todayTip}`)).child(div$1().text_size(TEXT.hero).font_semibold().child(`≈ ${v.today}`)).child(div$1().pb(HERO_LIFT).text_size(TEXT.meta).text_color(p.muted).child("today"));
 }
 function days(v, width, p) {
 	const { average } = v;
-	return v_flex().id("co2-days").flex_none().gap(SPACE.sm).child(h_flex().items_end().justify_between().child(sectionTitle("Last 14 days", p)).when(average !== null, (el) => el.child(div$1().id("co2-average").text_size(TEXT.meta).text_color(p.muted).tooltip(hoverText(average?.tip ?? "")).child(average?.text ?? "")))).child(dayBars("co2", v.bars.map((b) => ({
+	return v_flex().id("co2-days").flex_none().gap(SPACE.sm).child(h_flex().items_end().justify_between().child(sectionTitle("Last 14 days", p)).when(average !== null, (el) => el.child(div$1().id("co2-average").text_size(TEXT.meta).text_color(p.muted).tooltip(hoverText(average?.tip ?? "")).child(average?.text ?? "").child(aloud("average", "paragraph", `${average?.text ?? ""}. ${average?.tip ?? ""}`))))).child(dayBars("co2", v.bars.map((b) => ({
 		...b,
 		fraction: b.grams / v.max
 	})), width, CHART_H, p));
@@ -22959,15 +23153,20 @@ function figures(id, list, wordsFirst, p) {
 	return h_flex().id(id).flex_none().justify_between().gap(SPACE.md).children(list.map((f, i) => {
 		const words = div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_nowrap().child(f.label);
 		const value = div$1().text_size(TEXT.body).font_medium().whitespace_nowrap().child(f.value);
-		return v_flex().id(`${id}-${i}`).flex_none().gap(1).tooltip(hoverText(f.tip)).children(wordsFirst ? [words, value] : [value, words]);
+		return v_flex().id(`${id}-${i}`).flex_none().gap(1).tooltip(hoverText(f.tip)).children(wordsFirst ? [words, value] : [value, words]).child(aloud(`${id}-${i}`, "list_item", `${wordsFirst ? `${f.label}: ${f.value}` : `${f.value} ${f.label}`}. ${f.tip}`));
 	}));
 }
 /** A line of the list; clicking an agent's jumps to it, as on Claude's page. */
 function agentLine(a, p, focus) {
 	const { pane } = a;
 	const color = pane === null ? p.muted : p.foreground;
-	const line = h_flex().id(`co2-agent-${a.address ?? "rest"}`).flex_none().h(ROW_H).px(SPACE.md).gap(SPACE.lg).items_center().rounded(RADIUS.lg).tooltip(hoverText(a.tip)).child(div$1().flex_1().min_w(0).truncate().text_size(TEXT.body).text_color(color).child(a.name)).child(bar(`co2-bar-${a.address ?? "rest"}`, BAR_W, 5, a.fraction, pane === null ? p.dim : p.accent, p)).child(div$1().flex_none().w(GRAMS_W).text_right().whitespace_nowrap().text_size(TEXT.body).text_color(color).child(a.value));
-	return pane === null ? line : control(line.hover((s) => s.bg(p.hover)), () => focus(pane));
+	const id = `co2-agent-${a.address ?? "rest"}`;
+	const said = `${a.name}: ${a.value}. ${a.tip}`;
+	const line = h_flex().id(id).flex_none().h(ROW_H).px(SPACE.md).gap(SPACE.lg).items_center().rounded(RADIUS.lg).tooltip(hoverText(a.tip)).child(div$1().flex_1().min_w(0).truncate().text_size(TEXT.body).text_color(color).child(a.name)).child(bar(`co2-bar-${a.address ?? "rest"}`, BAR_W, 5, a.fraction, pane === null ? p.dim : p.accent, p)).child(div$1().flex_none().w(GRAMS_W).text_right().whitespace_nowrap().text_size(TEXT.body).text_color(color).child(a.value));
+	return pane === null ? line.child(aloud(id, "list_item", said)) : control(id, line.hover((s) => s.bg(p.hover)), {
+		name: `${said} Go to it`,
+		role: "link"
+	}, () => focus(pane));
 }
 /** Today's agents, up to `most` in sight, with the ones that are closed under them. */
 function agents$1(list, p, most, focus) {
@@ -22978,8 +23177,11 @@ function agents$1(list, p, most, focus) {
 /** The CO₂ page's body. */
 function renderCo2(m, width, p, most, focus) {
 	const v = m.view;
-	if (v === null) return div$1().id("co2-empty").text_size(TEXT.body).text_color(p.muted).whitespace_normal().child(m.state === "counting" ? "Reading the last month of Claude Code's transcripts, once. That can take a few minutes; your numbers show here when it's done." : "There's nothing to count yet. Once Claude Code has answered you, its CO₂ shows here.");
-	return v_flex().id("co2-body").when(most === null, (el) => el.flex_none()).when(most !== null, (el) => el.flex_initial().min_h(0)).gap(20).child(hero(v, p)).child(days(v, width, p)).child(figures("co2-totals", v.totals, true, p)).when(v.comparisons.length > 0, (el) => el.child(v_flex().flex_none().gap(SPACE.sm).child(sectionTitle("Today is about the same as", p)).child(figures("co2-same", v.comparisons, false, p)))).when(v.agents.length > 0, (el) => el.child(agents$1(v.agents, p, most, focus))).child(div$1().id("co2-note").flex_none().pt(SPACE.lg).border_t(1).border_color(p.border).text_size(TEXT.meta).text_color(p.dim).whitespace_normal().child(v.note));
+	if (v === null) {
+		const text = m.state === "counting" ? "Reading the last month of Claude Code's transcripts, once. That can take a few minutes; your numbers show here when it's done." : "There's nothing to count yet. Once Claude Code has answered you, its CO₂ shows here.";
+		return div$1().id("co2-empty").text_size(TEXT.body).text_color(p.muted).whitespace_normal().child(text).child(aloud("empty", "paragraph", text));
+	}
+	return v_flex().id("co2-body").when(most === null, (el) => el.flex_none()).when(most !== null, (el) => el.flex_initial().min_h(0)).gap(20).child(hero(v, p)).child(days(v, width, p)).child(figures("co2-totals", v.totals, true, p)).when(v.comparisons.length > 0, (el) => el.child(v_flex().flex_none().gap(SPACE.sm).child(sectionTitle("Today is about the same as", p)).child(figures("co2-same", v.comparisons, false, p)))).when(v.agents.length > 0, (el) => el.child(agents$1(v.agents, p, most, focus))).child(div$1().id("co2-note").flex_none().pt(SPACE.lg).border_t(1).border_color(p.border).text_size(TEXT.meta).text_color(p.dim).whitespace_normal().child(v.note).child(aloud("note", "paragraph", v.note)));
 }
 
 // src/ui/dates.ts
@@ -23011,7 +23213,7 @@ function mark(m, id, across, p) {
 	return v_flex().id(`dates-${id}-${m.index}`).absolute().top(0).left(dayLeft(m.index, across)).w(dayLeft(m.index + 1, across) - dayLeft(m.index, across)).h(LANE_H).items_center().justify_center().gap(1).tooltip(hoverText(m.tip)).children(Array.from({ length: Math.min(3, m.count) }, () => div$1().size(DOT).rounded(DOT / 2).bg(color)));
 }
 function lane(l, labelled, across, p) {
-	return h_flex().id(`dates-lane-${l.id}`).flex_none().h(LANE_H).items_center().gap(SPACE.md).child(div$1().id(`dates-label-${l.id}`).flex_none().w(labelled).truncate().text_size(TEXT.meta).text_color(p.muted).tooltip(l.tip).child(l.label)).child(div$1().relative().flex_none().w(across).h(LANE_H).child(div$1().absolute().left(0).top(LANE_H / 2).w(across).h(1).bg(p.border)).children(l.marks.map((m) => mark(m, l.id, across, p))));
+	return h_flex().id(`dates-lane-${l.id}`).flex_none().h(LANE_H).items_center().gap(SPACE.md).child(aloud(l.id, "image", laneSaid(l))).child(div$1().id(`dates-label-${l.id}`).flex_none().w(labelled).truncate().text_size(TEXT.meta).text_color(p.muted).tooltip(l.tip).child(l.label)).child(div$1().relative().flex_none().w(across).h(LANE_H).child(div$1().absolute().left(0).top(LANE_H / 2).w(across).h(1).bg(p.border)).children(l.marks.map((m) => mark(m, l.id, across, p))));
 }
 function chart(v, width, most, p) {
 	const labelled = Math.max(LABEL_MIN, ...v.lanes.map((l) => l.label.length * LETTER_W));
@@ -23022,16 +23224,21 @@ function chart(v, width, most, p) {
 }
 /** A date in the list; clicking one looks it up, unless it's one of your own that names no search. */
 function row(r, i, p, a) {
-	const line = h_flex().id(`dates-row-${i}`).h(22).gap(SPACE.md).items_center().text_size(TEXT.body).tooltip(hoverText(r.tip)).child(div$1().flex_none().w(DATE_W).text_size(TEXT.meta).text_color(r.today ? p.accent : p.muted).when(r.today, (el) => el.font_medium()).child(r.date)).child(h_flex().flex_1().min_w(0).gap(SPACE.xs).items_center().child(div$1().min_w(0).truncate().text_color(p.foreground).when(r.dayOff, (el) => el.font_medium()).child(r.name)).when(r.about !== null, (el) => el.child(div$1().flex_1().min_w(0).truncate().text_color(p.muted).child(`· ${r.about ?? ""}`)))).child(div$1().flex_none().text_size(TEXT.meta).text_color(p.dim).child(r.aside));
+	const id = `dates-row-${i}`;
+	const said = dateSaid(r);
+	const line = h_flex().id(id).h(22).gap(SPACE.md).items_center().text_size(TEXT.body).tooltip(hoverText(r.tip)).child(div$1().flex_none().w(DATE_W).text_size(TEXT.meta).text_color(r.today ? p.accent : p.muted).when(r.today, (el) => el.font_medium()).child(r.date)).child(h_flex().flex_1().min_w(0).gap(SPACE.xs).items_center().child(div$1().min_w(0).truncate().text_color(p.foreground).when(r.dayOff, (el) => el.font_medium()).child(r.name)).when(r.about !== null, (el) => el.child(div$1().flex_1().min_w(0).truncate().text_color(p.muted).child(`· ${r.about ?? ""}`)))).child(div$1().flex_none().text_size(TEXT.meta).text_color(p.dim).child(r.aside));
 	const url = r.url;
-	return url === null ? line : control(line.hover((st) => st.opacity(.8)), () => a.open(url));
+	return url === null ? line.child(aloud(id, "list_item", said)) : control(id, line.hover((st) => st.opacity(.8)), {
+		name: `${said} Search the web for it`,
+		role: "link"
+	}, () => a.open(url));
 }
 function list(v, p, a) {
 	return v_flex().id("dates-list").flex_none().gap(2).child(div$1().pb(SPACE.xs).child(sectionTitle("Next dates", p))).children(v.list.map((r, i) => row(r, i, p, a)));
 }
 /** What to say, and a way to Settings, when there's nothing to show. */
 function empty(text, p, a) {
-	return v_flex().id("dates-empty").gap(SPACE.lg).items_start().child(div$1().text_size(TEXT.body).text_color(p.muted).whitespace_normal().child(text)).child(button("dates-settings", "Open Settings", "solid", p, (cx) => a.settings(cx)));
+	return v_flex().id("dates-empty").gap(SPACE.lg).items_start().child(div$1().text_size(TEXT.body).text_color(p.muted).whitespace_normal().child(text).child(aloud("empty", "paragraph", text))).child(button("dates-settings", "Open Settings", "solid", p, (cx) => a.settings(cx)));
 }
 /** The Dates page's body. At the side (`fills`) it's as long as it needs to be. */
 function renderDates(v, width, fills, p, a) {
@@ -23079,7 +23286,7 @@ function month(m, look) {
 	const days = m.days.map((d) => day(d, look));
 	if (m.lead > 0) days.unshift(div$1().w(m.lead * step - DAY_GAP).h(size));
 	const weeks = h_flex().flex_wrap().w(wide).h(high).gap(DAY_GAP).children(days);
-	return v_flex().flex_none().gap(SPACE.xs).child(div$1().text_size(TEXT.meta).text_color(p.dim).child(m.name)).child(controlAt(`log-month-${m.key}`, weeks, (x, y, cx) => {
+	return v_flex().flex_none().gap(SPACE.xs).child(aloud(m.key, "image", m.sum)).child(div$1().text_size(TEXT.meta).text_color(p.dim).child(m.name)).child(controlAt(`log-month-${m.key}`, weeks, (x, y, cx) => {
 		const at = Math.floor(y * high / step) * 7 + Math.floor(x * wide / step) - m.lead;
 		const d = m.days[at];
 		if (d && opens(d)) onAsk({ day: d.picked ? null : d.key }, cx);
@@ -23090,7 +23297,7 @@ function renderYear(v, whole, width, p, onAsk) {
 	const look = lookOf(width, p, onAsk);
 	const rows = [];
 	for (let i = 0; i < v.months.length; i += IN_ROW) rows.push(v.months.slice(i, i + IN_ROW));
-	return v_flex().id("log-year").flex_none().gap(SPACE.md).child(h_flex().gap(SPACE.md).items_center().child(sectionTitle(v.title, p).flex_1().min_w(0).truncate()).when(whole !== null, (el) => el.child(button("log-whole", whole ? "4 months" : "Whole year", "quiet", p, (cx) => onAsk({ whole: !whole }, cx))))).children(rows.map((months) => h_flex().items_start().justify_between().children(months.map((m) => month(m, look)))));
+	return v_flex().id("log-year").flex_none().gap(SPACE.md).child(h_flex().gap(SPACE.md).items_center().child(sectionTitle(v.title, p).flex_1().min_w(0).truncate()).when(whole !== null, (el) => el.child(button("log-whole", whole ? "4 months" : "Whole year", "quiet", p, (cx) => onAsk({ whole: !whole }, cx), whole ? "Show the last 4 months" : "Show the whole year")))).children(rows.map((months) => h_flex().items_start().justify_between().children(months.map((m) => month(m, look)))));
 }
 
 // src/ui/logbook.ts
@@ -23099,7 +23306,7 @@ const BAR_SHARE = .34;
 const LABEL_W = 36;
 /** How far back it looks, or the one day picked in the year: a click lets go of that. */
 function spans(v, ask, p, a) {
-	if (v.day === null) return segmented("log-span", SPAN_CHOICES, ask.span, p, (value, cx) => {
+	if (v.day === null) return segmented("log-span", "Look back", SPAN_CHOICES, ask.span, p, (value, cx) => {
 		const span = SPAN_CHOICES.find((c) => c.value === value)?.value;
 		if (span) a.ask({
 			span,
@@ -23107,28 +23314,32 @@ function spans(v, ask, p, a) {
 		}, cx);
 	});
 	const back = SPAN_CHOICES.find((c) => c.value === ask.span)?.label ?? "";
-	return control(h_flex().id("log-day").flex_none().h(28).px(SPACE.lg).gap(SPACE.sm).items_center().rounded(RADIUS.md + 1).bg(p.raised).border_1().border_color(p.border).text_size(TEXT.meta + .5).font_medium().hover((s) => s.bg(p.hover)).tooltip(`Back to "${back}"`).child(v.day).child(icon("close", 11, p.muted)), (cx) => a.ask({
+	return control("log-day", h_flex().flex_none().h(28).px(SPACE.lg).gap(SPACE.sm).items_center().rounded(RADIUS.md + 1).bg(p.raised).border_1().border_color(p.border).text_size(TEXT.meta + .5).font_medium().hover((s) => s.bg(p.hover)).tooltip(`Back to "${back}"`).child(v.day).child(icon("close", 11, p.muted)), `Only ${v.day}. Back to "${back}"`, (cx) => a.ask({
 		day: null,
 		all: false
 	}, cx));
 }
 /** "Where it went", or the way back from one project; and when it looks at. */
 function head(v, ask, p, a) {
-	const title = v.project === null ? sectionTitle("Where it went", p).id("log-title").flex_1().min_w(0).tooltip(hoverText(HOW_WEIGHED)) : h_flex().flex_1().min_w(0).gap(SPACE.xs).child(control(sectionTitle("All projects", p).id("log-back").flex_none().text_color(p.accent).hover((s) => s.opacity(.8)), (cx) => a.ask({
+	const title = v.project === null ? sectionTitle("Where it went", p).id("log-title").flex_1().min_w(0).tooltip(hoverText(HOW_WEIGHED)) : h_flex().flex_1().min_w(0).gap(SPACE.xs).child(control("log-back", titleText("All projects", p).flex_none().text_color(p.accent).hover((s) => s.opacity(.8)), "Back to all projects", (cx) => a.ask({
 		project: null,
 		all: false
-	}, cx))).child(sectionTitle(`› ${v.project}`, p).min_w(0).truncate());
+	}, cx))).child(titleText(`› ${v.project}`, p).min_w(0).truncate().child(aloud("title", "heading", v.project)));
 	return h_flex().flex_none().gap(SPACE.md).items_center().child(title).child(spans(v, ask, p, a));
 }
 /** A project's line, or a conversation's with its second one. The last one has no bar: it shows the rest. */
 function line(r, width, p, a) {
 	const { go } = r;
 	const rest = go?.kind === "all";
-	const el = h_flex().id(`log-row-${r.id}`).flex_none().h(r.note === null ? SIZE.row : SIZE.row2).px(SPACE.md).gap(SPACE.lg).items_center().rounded(RADIUS.lg).tooltip(hoverText(r.tip)).child(v_flex().flex_1().min_w(0).child(div$1().truncate().text_size(TEXT.body).text_color(rest ? p.muted : p.foreground).child(r.name)).when(r.note !== null, (it) => it.child(h_flex().gap(SPACE.xs).min_w(0).text_size(TEXT.meta).text_color(p.dim).when(r.note !== "", (note) => note.child(div$1().min_w(0).truncate().child(r.warn === null ? r.note ?? "" : `${r.note ?? ""} ·`))).when(r.warn !== null, (note) => note.child(div$1().flex_none().whitespace_nowrap().text_color(p.warn).child(r.warn ?? "")))))).when(!rest, (it) => it.child(bar(`log-bar-${r.id}`, Math.round(width * BAR_SHARE), 5, r.fraction, p.accent, p))).child(div$1().flex_none().w(LABEL_W).text_right().whitespace_nowrap().text_size(TEXT.body).text_color(rest ? p.muted : p.foreground).child(r.label));
-	return go === null ? el : control(el.hover((s) => s.bg(p.hover)), (cx) => a.go(go, cx));
+	const id = `log-row-${r.id}`;
+	const el = h_flex().id(id).flex_none().h(r.note === null ? SIZE.row : SIZE.row2).px(SPACE.md).gap(SPACE.lg).items_center().rounded(RADIUS.lg).tooltip(hoverText(r.tip)).child(v_flex().flex_1().min_w(0).child(div$1().truncate().text_size(TEXT.body).text_color(rest ? p.muted : p.foreground).child(r.name)).when(r.note !== null, (it) => it.child(h_flex().gap(SPACE.xs).min_w(0).text_size(TEXT.meta).text_color(p.dim).when(r.note !== "", (note) => note.child(div$1().min_w(0).truncate().child(r.warn === null ? r.note ?? "" : `${r.note ?? ""} ·`))).when(r.warn !== null, (note) => note.child(div$1().flex_none().whitespace_nowrap().text_color(p.warn).child(r.warn ?? "")))))).when(!rest, (it) => it.child(bar(`log-bar-${r.id}`, Math.round(width * BAR_SHARE), 5, r.fraction, p.accent, p))).child(div$1().flex_none().w(LABEL_W).text_right().whitespace_nowrap().text_size(TEXT.body).text_color(rest ? p.muted : p.foreground).child(r.label));
+	return go === null ? el.child(aloud(id, "list_item", logSaid(r))) : control(id, el.hover((s) => s.bg(p.hover)), go.kind === "focus" ? {
+		name: logSaid(r),
+		role: "link"
+	} : logSaid(r), (cx) => a.go(go, cx));
 }
 function rows(v, width, p, most, a) {
-	if (v.rows.length === 0) return div$1().flex_none().text_size(TEXT.body).text_color(p.muted).child(v.empty);
+	if (v.rows.length === 0) return div$1().flex_none().text_size(TEXT.body).text_color(p.muted).child(v.empty).child(aloud("empty", "paragraph", v.empty));
 	const used = v.rows.filter((r) => r.go?.kind !== "all");
 	const rest = v.rows.filter((r) => r.go?.kind === "all");
 	const high = used[0]?.note === null ? SIZE.row : SIZE.row2;
@@ -23136,14 +23347,17 @@ function rows(v, width, p, most, a) {
 }
 /** What would save the most, on the fuel saver's ground. */
 function advice(tip, p) {
-	return v_flex().id("log-tip").flex_none().gap(2).px(SPACE.lg).py(SPACE.md).rounded(RADIUS.lg).bg(alpha(p.warn, "14")).border_1().border_color(alpha(p.warn, "40")).child(div$1().text_size(TEXT.body).font_medium().text_color(p.warn).child(tip.save)).child(div$1().text_size(TEXT.meta).text_color(p.foreground).whitespace_normal().child(tip.how));
+	return v_flex().id("log-tip").flex_none().gap(2).px(SPACE.lg).py(SPACE.md).rounded(RADIUS.lg).bg(alpha(p.warn, "14")).border_1().border_color(alpha(p.warn, "40")).child(aloud("tip", "paragraph", `${tip.save}. ${tip.how}`)).child(div$1().text_size(TEXT.body).font_medium().text_color(p.warn).child(tip.save)).child(div$1().text_size(TEXT.meta).text_color(p.foreground).whitespace_normal().child(tip.how));
 }
 /** The Logbook page's body. */
 function renderLogbook(m, ask, width, p, most, a) {
-	if (m.view === null) return div$1().id("log-empty").text_size(TEXT.body).text_color(p.muted).whitespace_normal().child(m.state === "counting" ? "Reading the last month of Claude Code's transcripts, once. That can take a few minutes; where your use went shows here when it's done." : "There's nothing in it yet. Once Claude Code has answered you, it shows here where your use went.");
+	if (m.view === null) {
+		const text = m.state === "counting" ? "Reading the last month of Claude Code's transcripts, once. That can take a few minutes; where your use went shows here when it's done." : "There's nothing in it yet. Once Claude Code has answered you, it shows here where your use went.";
+		return div$1().id("log-empty").text_size(TEXT.body).text_color(p.muted).whitespace_normal().child(text).child(aloud("empty", "paragraph", text));
+	}
 	const v = m.view;
 	const give = (el) => most === null ? el.flex_none() : el.flex_initial().min_h(0);
-	const went = give(v_flex()).gap(SPACE.md).child(head(v, ask, p, a)).when(v.choice, (el) => el.child(h_flex().child(segmented("log-by", BY_CHOICES, ask.by, p, (value, cx) => {
+	const went = give(v_flex()).gap(SPACE.md).child(head(v, ask, p, a)).when(v.choice, (el) => el.child(h_flex().child(segmented("log-by", "List", BY_CHOICES, ask.by, p, (value, cx) => {
 		const by = BY_CHOICES.find((c) => c.value === value)?.value;
 		if (by) a.ask({
 			by,
@@ -26050,8 +26264,8 @@ function levelText(p, level) {
 	return level === "ok" ? p.muted : level === "idle" ? p.dim : levelColor(p, level);
 }
 /** A word in the top bar that opens a dropdown. */
-function chip(id, text, open, tip, p, onClick) {
-	return control(h_flex().id(id).flex_none().px(5).py(2).gap(3).items_center().rounded(RADIUS.sm).text_size(TEXT.meta).text_color(open ? p.foreground : p.muted).when(open, (el) => el.bg(p.selected)).hover((s) => s.bg(p.hover).text_color(p.foreground)).tooltip(hoverText(tip)).child(text).child(div$1().text_size(TEXT.micro - 2).text_color(p.dim).child("▼")), onClick);
+function chip(id, text, open, tip, said, p, onClick) {
+	return control(id, h_flex().flex_none().px(5).py(2).gap(3).items_center().rounded(RADIUS.sm).text_size(TEXT.meta).text_color(open ? p.foreground : p.muted).when(open, (el) => el.bg(p.selected)).hover((s) => s.bg(p.hover).text_color(p.foreground)).tooltip(hoverText(tip)).child(text).child(div$1().text_size(TEXT.micro - 2).text_color(p.dim).child("▼")), said, onClick);
 }
 /**
 * Claude's top bar: whose model and effort these are, then both as dropdowns.
@@ -26065,9 +26279,9 @@ function claudeBar(m, p, state, a) {
 	const nameWidth = state.nameWidth ?? textWidth$1(name, TEXT.title);
 	const model = SIZE.pad + nameWidth + SPACE.md;
 	const effort = model + (modelText ? textWidth$1(modelText, TEXT.meta) + 10 + 3 + 6 + SPACE.xs : 0);
-	const title = div$1().id("header-agent").flex_initial().min_w(0).truncate().text_size(TEXT.title).font_semibold().when(t !== null, (el) => el.tooltip(hoverText(`${name}: the agent you're in, or the last to report`))).on_size_change((size, cx) => a.nameWidth(size.width, cx)).child(name);
+	const title = div$1().id("header-agent").flex_initial().min_w(0).truncate().text_size(TEXT.title).font_semibold().when(t !== null, (el) => el.tooltip(hoverText(`${name}: the agent you're in, or the last to report`))).on_size_change((size, cx) => a.nameWidth(size.width, cx)).child(name).child(aloud("page", "heading", t === null ? name : `${PAGE_NAMES.claude}: ${name}`));
 	const rest = [];
-	if (t !== null && (modelText !== null || effortText !== null)) rest.push(h_flex().flex_none().items_center().gap(SPACE.xs).when(modelText !== null, (el) => el.child(chip("header-model", modelText ?? "", state.dropdown === "model", `${name}'s model: click to change it`, p, (cx) => a.toggleDropdown(state.dropdown === "model" ? null : "model", cx)))).when(effortText !== null, (el) => el.child(chip("header-effort", effortText ?? "", state.dropdown === "effort", `${name}'s effort: click to change it`, p, (cx) => a.toggleDropdown(state.dropdown === "effort" ? null : "effort", cx)))), div$1().flex_1());
+	if (t !== null && (modelText !== null || effortText !== null)) rest.push(h_flex().flex_none().items_center().gap(SPACE.xs).when(modelText !== null, (el) => el.child(chip("header-model", modelText ?? "", state.dropdown === "model", `${name}'s model: click to change it`, `${name}'s model: ${modelText ?? ""}. Change it`, p, (cx) => a.toggleDropdown(state.dropdown === "model" ? null : "model", cx)))).when(effortText !== null, (el) => el.child(chip("header-effort", effortText ?? "", state.dropdown === "effort", `${name}'s effort: click to change it`, `${name}'s effort: ${m.header.effort ?? ""}. Change it`, p, (cx) => a.toggleDropdown(state.dropdown === "effort" ? null : "effort", cx)))), div$1().flex_1());
 	else {
 		const sub = [modelText, effortText].filter(Boolean).join(" · ");
 		if (sub !== "") rest.push(div$1().min_w(0).truncate().text_size(TEXT.meta).text_color(p.muted).child(sub));
@@ -26087,7 +26301,7 @@ function networkBar(checked, p, a) {
 	return topBar("panel-header", pageTitle(PAGE_NAMES.network), [
 		div$1().flex_1(),
 		...checked === null ? [] : [aside(checked, p)],
-		iconButton("net-refresh", "refresh", "Check again", p, (cx) => a.refresh(cx))
+		iconButton("net-refresh", "refresh", "Check again", p, (cx) => a.refresh(cx), "Check the network again")
 	], a.close, p);
 }
 /** The Dates page's top bar: today. */
@@ -26100,12 +26314,17 @@ function plainBar(page, p, a) {
 }
 /** A family of models: its name, for the newest there is, and each of its versions. */
 function familyRow(f, p, onPick) {
-	const word = (el, value, tip) => {
-		const at = el.id(`model-${f.key}-${value}`).flex_none().h(SIZE.row - 6).px(SPACE.sm).items_center().rounded(RADIUS.sm).tooltip(hoverText(`${tip}: /model ${value}`));
-		return onPick === null ? at : control(at.hover((s) => s.bg(p.hover).text_color(p.foreground)), (cx) => onPick(value, cx));
+	const word = (el, value, tip, said, picked) => {
+		const id = `model-${f.key}-${value}`;
+		const at = el.id(id).flex_none().h(SIZE.row - 6).px(SPACE.sm).items_center().rounded(RADIUS.sm).tooltip(hoverText(`${tip}: /model ${value}`));
+		return onPick === null ? at : control(id, at.hover((s) => s.bg(p.hover).text_color(p.foreground)), {
+			name: said,
+			picked
+		}, (cx) => onPick(value, cx));
 	};
+	const paid = f.credits ? ", on usage credits" : "";
 	const name = h_flex().w(56).text_size(TEXT.body).text_color(onPick === null ? p.dim : p.foreground).child(f.label);
-	return h_flex().id(`model-${f.key}`).min_h(SIZE.row - 2).px(2).items_center().child(word(name, f.key, `The newest ${f.label}, now and later`)).child(h_flex().id("versions").flex_1().min_w(0).flex_wrap().gap(2).children(f.versions.map((v) => word(h_flex().text_size(TEXT.section).text_color(onPick === null ? p.dim : v.current ? p.accent : p.muted).when(v.current, (el) => el.bg(p.selected).font_medium()).child(v.label), v.value, `${f.label} ${v.label}`)))).when(f.credits, (el) => el.child(div$1().id("credits").flex_none().pr(SPACE.sm).text_size(TEXT.micro).text_color(p.dim).tooltip(hoverText(`${f.label} runs on usage credits, billed separately from your plan`)).child("usage credits")));
+	return h_flex().id(`model-${f.key}`).min_h(SIZE.row - 2).px(2).items_center().child(word(name, f.key, `The newest ${f.label}, now and later`, `${f.label}, always the newest${paid}`, false)).child(h_flex().id("versions").flex_1().min_w(0).flex_wrap().gap(2).children(f.versions.map((v) => word(h_flex().text_size(TEXT.section).text_color(onPick === null ? p.dim : v.current ? p.accent : p.muted).when(v.current, (el) => el.bg(p.selected).font_medium()).child(v.label), v.value, `${f.label} ${v.label}`, `${f.label} ${v.label}${paid}`, v.current)))).when(f.credits, (el) => el.child(div$1().id("credits").flex_none().pr(SPACE.sm).text_size(TEXT.micro).text_color(p.dim).tooltip(hoverText(`${f.label} runs on usage credits, billed separately from your plan`)).child("usage credits")));
 }
 /** The open dropdown, under its word in the top bar. */
 function headerDropdown(kind, t, models, spots, width, p, a) {
@@ -26127,17 +26346,17 @@ function headerDropdown(kind, t, models, spots, width, p, a) {
 	return div$1().absolute().top(SIZE.header - 4).left(left).child(dropdown(`dropdown-${kind}`, wide, title, rows, footer, disabled, p));
 }
 function setupStep(id, done, doneText, title, hint, action, p) {
-	return h_flex().id(id).gap(SPACE.md).items_center().child(div$1().size(16).flex_none().rounded(8).text_size(TEXT.micro).text_center().when(done, (el) => el.bg(alpha(p.ok, "33")).text_color(p.ok).child("✓")).when(!done, (el) => el.border_1().border_color(p.input))).child(v_flex().flex_1().min_w(0).gap(1).child(div$1().text_size(TEXT.body).text_color(done ? p.muted : p.foreground).child(title)).child(div$1().text_size(TEXT.meta).text_color(p.dim).whitespace_normal().child(done ? doneText : hint))).when(!done, (el) => el.child(action));
+	return h_flex().id(id).gap(SPACE.md).items_center().child(div$1().size(16).flex_none().rounded(8).text_size(TEXT.micro).text_center().when(done, (el) => el.bg(alpha(p.ok, "33")).text_color(p.ok).child("✓")).when(!done, (el) => el.border_1().border_color(p.input))).child(v_flex().flex_1().min_w(0).gap(1).child(div$1().text_size(TEXT.body).text_color(done ? p.muted : p.foreground).child(title)).child(div$1().text_size(TEXT.meta).text_color(p.dim).whitespace_normal().child(done ? doneText : hint).child(aloud(id, "paragraph", `${title}: ${done ? doneText : `not yet. ${hint}`}`)))).when(!done, (el) => el.child(action));
 }
 function setupCard(m, s, p, a) {
 	const connected = m.connected === true;
-	return v_flex().id("panel-setup").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().items_center().child(div$1().flex_1().text_size(TEXT.body).font_medium().child("Set up Cockpit")).child(iconButton("hide-setup", "close", "Hide this card (Settings → General → Setup card)", p, (cx) => a.hideSetup(cx)))).child(setupStep("setup-strip", s.placed, "In your status bar.", "Put Cockpit in your status bar", `At its right end, next to Herdr's own.${s.side ? " A click there opens this at the side." : ""} On one of Herdr's layouts, in a copy of it.`, button("setup-add", s.busy ? "Adding…" : "Add", "solid", p, (cx) => {
+	return v_flex().id("panel-setup").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().items_center().child(div$1().flex_1().text_size(TEXT.body).font_medium().child("Set up Cockpit").child(aloud("setup", "heading", "Set up Cockpit"))).child(iconButton("hide-setup", "close", "Hide this card (Settings → General → Setup card)", p, (cx) => a.hideSetup(cx), "Hide the setup card. Settings, General brings it back"))).child(setupStep("setup-strip", s.placed, "In your status bar.", "Put Cockpit in your status bar", `At its right end, next to Herdr's own.${s.side ? " A click there opens this at the side." : ""} On one of Herdr's layouts, in a copy of it.`, button("setup-add", s.busy ? "Adding…" : "Add", "solid", p, (cx) => {
 		if (!s.busy) a.addToStatusBar(cx);
-	}), p)).child(setupStep("setup-connect", connected, "Claude Code reports to Cockpit.", "Connect Claude Code", "So Cockpit sees your limits and context. It shows the change to settings.json first.", button("setup-connect-button", "Connect…", s.placed ? "solid" : "quiet", p, (cx) => a.connect(cx)), p)).when(s.note !== null, (el) => el.child(div$1().text_size(TEXT.meta).text_color(s.note?.ok ? p.muted : p.crit).whitespace_normal().child(s.note?.text ?? "")));
+	}, s.busy ? "Adding Cockpit to your status bar" : "Add Cockpit to your status bar"), p)).child(setupStep("setup-connect", connected, "Claude Code reports to Cockpit.", "Connect Claude Code", "So Cockpit sees your limits and context. It shows the change to settings.json first.", button("setup-connect-button", "Connect…", s.placed ? "solid" : "quiet", p, (cx) => a.connect(cx), "Connect Claude Code"), p)).when(s.note !== null, (el) => el.child(div$1().text_size(TEXT.meta).text_color(s.note?.ok ? p.muted : p.crit).whitespace_normal().child(s.note?.text ?? "").child(aloud("setup-note", "paragraph", s.note?.text ?? ""))));
 }
 function rangeRow(m, p) {
 	if (!m.range) return null;
-	return div$1().id("panel-range").text_size(TEXT.meta).text_color(levelText(p, m.range.level)).tooltip(hoverText("Range: how long what's left of the 5-hour limit lasts at your current speed. Amber when that's before the reset, red under 30 minutes.")).child(m.range.text);
+	return div$1().id("panel-range").text_size(TEXT.meta).text_color(levelText(p, m.range.level)).tooltip(hoverText("Range: how long what's left of the 5-hour limit lasts at your current speed. Amber when that's before the reset, red under 30 minutes.")).child(m.range.text).child(aloud("range", "paragraph", m.range.text));
 }
 /** The speed on its scale: the plain bar, or a moving look. A click goes to the next one. */
 function speedBar(m, cfg, p, width, state, a) {
@@ -26164,19 +26383,21 @@ function speedBar(m, cfg, p, width, state, a) {
 		p
 	});
 	const scale = style === "heartbeat" ? tapeTicks("panel-ticks", width - 8, HEART_TICKS, p) : tapeTicks("panel-ticks", width, t.ticks, p);
-	return v_flex().gap(SPACE.xs).child(control(look.tooltip(cfg.speed.style === SURPRISE.id ? `Today's surprise: ${name}. Click for the next one.` : `${name}. Click for the next look.`), (cx) => a.nextStyle(cx))).child(limitFraction === null || style === "heartbeat" ? scale : scale.child(limitArrow("panel-limit", width, limitFraction, SIZE.limitArrow, 1 - SPACE.xs, p)));
+	const surprise = cfg.speed.style === SURPRISE.id;
+	return v_flex().gap(SPACE.xs).child(control("speed-look", div$1().w(width).tooltip(surprise ? `Today's surprise: ${name}. Click for the next one.` : `${name}. Click for the next look.`).child(look), `Look of the speed bar: ${surprise ? `today's surprise, ${name}` : name}. Next look`, (cx) => a.nextStyle(cx))).child(limitFraction === null || style === "heartbeat" ? scale : scale.child(limitArrow("panel-limit", width, limitFraction, SIZE.limitArrow, 1 - SPACE.xs, p)));
 }
 function speed(m, cfg, p, width, state, a) {
 	const t = m.tape;
 	const color = t.level === "crit" ? p.crit : t.level === "warn" ? p.warn : p.foreground;
 	const note = t.perMin === null ? div$1().text_color(p.dim).child("waiting for transcripts") : t.limitLabel ? div$1().text_color(p.crit).tooltip(hoverText("The speed that would use exactly what's left of the 5-hour limit by its reset.")).child(`speed limit ≈ ${t.limitLabel}`) : t.learning ? div$1().text_color(p.dim).tooltip(hoverText("It shows once the transcripts are read back to the start of the 5-hour window.")).child("learning the speed limit") : null;
 	const range = cfg.panel.range ? rangeRow(m, p) : null;
-	return v_flex().id("panel-speed").gap(SPACE.md).child(h_flex().items_end().gap(SPACE.sm).child(div$1().text_size(TEXT.hero).font_semibold().text_color(color).child(t.label)).child(div$1().pb(HERO_LIFT).text_size(TEXT.meta).text_color(p.muted).when(t.unitPending, (el) => el.tooltip(hoverText("The speed shows as a share of the 5-hour limit once the speed limit is learned."))).child(t.unit)).child(div$1().flex_1()).when(note !== null, (el) => el.child((note ?? div$1()).flex_none().pb(HERO_LIFT).text_size(TEXT.meta)))).child(speedBar(m, cfg, p, width, state, a)).when(range !== null, (el) => el.child(range ?? div$1()));
+	return v_flex().id("panel-speed").gap(SPACE.md).child(aloud("speed", "image", speedSaid(t))).child(h_flex().items_end().gap(SPACE.sm).child(div$1().text_size(TEXT.hero).font_semibold().text_color(color).child(t.label)).child(div$1().pb(HERO_LIFT).text_size(TEXT.meta).text_color(p.muted).when(t.unitPending, (el) => el.tooltip(hoverText("The speed shows as a share of the 5-hour limit once the speed limit is learned."))).child(t.unit)).child(div$1().flex_1()).when(note !== null, (el) => el.child((note ?? div$1()).flex_none().pb(HERO_LIFT).text_size(TEXT.meta)))).child(speedBar(m, cfg, p, width, state, a)).when(range !== null, (el) => el.child(range ?? div$1()));
 }
 function fuelColumn(f, p, width) {
 	const color = levelColor(p, f.level);
-	return v_flex().id(`panel-${f.id}`).flex_1().min_w(0).gap(SPACE.sm).child(h_flex().items_end().justify_between().child(div$1().text_size(TEXT.body).font_medium().child(f.title)).child(mono(f.value, TEXT.body, color))).child(bar(`panel-${f.id}-bar`, width, 6, f.fraction, color, p)).child(v_flex().gap(2).child(div$1().text_size(TEXT.meta).text_color(p.muted).truncate().child(f.reset ?? "")).when(f.note !== null, (el) => el.child(div$1().text_size(TEXT.meta).text_color(f.noteLevel === "idle" ? p.dim : levelColor(p, f.noteLevel)).truncate().child(f.note ?? ""))));
+	return v_flex().id(`panel-${f.id}`).flex_1().min_w(0).gap(SPACE.sm).child(aloud(f.id, "image", limitSaid(f))).child(h_flex().items_end().justify_between().child(div$1().text_size(TEXT.body).font_medium().child(f.title)).child(mono(f.value, TEXT.body, color))).child(bar(`panel-${f.id}-bar`, width, 6, f.fraction, color, p)).child(v_flex().gap(2).child(div$1().text_size(TEXT.meta).text_color(p.muted).truncate().child(f.reset ?? "")).when(f.note !== null, (el) => el.child(div$1().text_size(TEXT.meta).text_color(f.noteLevel === "idle" ? p.dim : levelColor(p, f.noteLevel)).truncate().child(f.note ?? ""))));
 }
+const FROM_STATUS_LINE = "Your 5-hour and 7-day limits come from Claude Code's status line.";
 function fuel(m, p, width, a) {
 	const cols = [m.fiveHour, m.sevenDay].filter((f) => f !== null);
 	if (cols.length > 0) {
@@ -26184,8 +26405,9 @@ function fuel(m, p, width, a) {
 		const colWidth = Math.floor((width - gap * (cols.length - 1)) / cols.length);
 		return h_flex().id("panel-fuel").items_start().gap(gap).children(cols.map((f) => fuelColumn(f, p, colWidth)));
 	}
-	if (m.connected === false) return h_flex().id("panel-fuel").gap(SPACE.lg).items_center().p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(icon("plug", SIZE.icon, p.accent)).child(div$1().flex_1().min_w(0).text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child("Your 5-hour and 7-day limits come from Claude Code's status line.")).child(button("panel-connect", "Connect…", "solid", p, (cx) => a.connect(cx)));
-	return div$1().id("panel-fuel").text_size(TEXT.meta).text_color(p.dim).child(m.connected === null ? "Looking for Claude Code…" : "Your limits show after Claude Code's next reply (Pro, Max and Ultra plans).");
+	if (m.connected === false) return h_flex().id("panel-fuel").gap(SPACE.lg).items_center().p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(icon("plug", SIZE.icon, p.accent)).child(div$1().flex_1().min_w(0).text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(FROM_STATUS_LINE).child(aloud("limits", "paragraph", FROM_STATUS_LINE))).child(button("panel-connect", "Connect…", "solid", p, (cx) => a.connect(cx), "Connect Claude Code"));
+	const waiting = m.connected === null ? "Looking for Claude Code…" : "Your limits show after Claude Code's next reply (Pro, Max and Ultra plans).";
+	return div$1().id("panel-fuel").text_size(TEXT.meta).text_color(p.dim).child(waiting).child(aloud("limits", "paragraph", waiting));
 }
 /** The chart's choices, picked with the switch beside its title. */
 const SPANS = [
@@ -26218,16 +26440,19 @@ const DAY_LABEL_MIN = 26;
 */
 function saverRow(s, p, a) {
 	const { model, effort, target } = s;
-	return h_flex().id("panel-saver").items_center().gap(SPACE.md).pl(SPACE.lg).pr(SPACE.sm).py(SPACE.sm).rounded(RADIUS.lg).bg(alpha(p.warn, "14")).border_1().border_color(alpha(p.warn, "40")).child(h_flex().id("saver-why").flex_1().min_w(0).gap(SPACE.sm).text_size(TEXT.meta).tooltip(hoverText(s.why)).child(div$1().flex_none().text_color(p.warn).child("Make it last:")).child(div$1().min_w(0).truncate().text_color(p.foreground).child(target.name))).when(model !== null, (el) => el.child(button("saver-model", model?.label ?? "", "quiet", p, (cx) => a.pick("model", model?.value ?? "", target, cx)).tooltip(hoverText(`Types /model ${model?.value ?? ""} into ${target.name}. ${model?.label ?? ""} costs less per token than ${model?.from ?? ""}, so your limit lasts longer. A new model starts its own prompt cache, so its next reply re-reads the whole context once.`)))).when(effort !== null, (el) => el.child(button("saver-effort", `Effort ${effort?.value ?? ""}`, "quiet", p, (cx) => a.pick("effort", effort?.value ?? "", target, cx)).tooltip(hoverText(`Types /effort ${effort?.value ?? ""} into ${target.name} (now ${effort?.from ?? ""}): less thinking in each reply, so fewer tokens. Its next reply may re-read the whole context once.`)))).child(iconButton("saver-hide", "close", `Hide until the ${s.limit} limit resets`, p, (cx) => a.hideSaver(s.key, cx)));
+	const cheaper = `Types /model ${model?.value ?? ""} into ${target.name}. ${model?.label ?? ""} costs less per token than ${model?.from ?? ""}, so your limit lasts longer. A new model starts its own prompt cache, so its next reply re-reads the whole context once.`;
+	const lighter = `Types /effort ${effort?.value ?? ""} into ${target.name} (now ${effort?.from ?? ""}): less thinking in each reply, so fewer tokens. Its next reply may re-read the whole context once.`;
+	const label = `Effort ${effort?.value ?? ""}`;
+	return h_flex().id("panel-saver").items_center().gap(SPACE.md).pl(SPACE.lg).pr(SPACE.sm).py(SPACE.sm).rounded(RADIUS.lg).bg(alpha(p.warn, "14")).border_1().border_color(alpha(p.warn, "40")).child(h_flex().id("saver-why").flex_1().min_w(0).gap(SPACE.sm).text_size(TEXT.meta).tooltip(hoverText(s.why)).child(aloud("saver", "paragraph", `Make it last: ${target.name}. ${s.why}`)).child(div$1().flex_none().text_color(p.warn).child("Make it last:")).child(div$1().min_w(0).truncate().text_color(p.foreground).child(target.name))).when(model !== null, (el) => el.child(button("saver-model", model?.label ?? "", "quiet", p, (cx) => a.pick("model", model?.value ?? "", target, cx), `${model?.label ?? ""}. ${cheaper}`).tooltip(hoverText(cheaper)))).when(effort !== null, (el) => el.child(button("saver-effort", label, "quiet", p, (cx) => a.pick("effort", effort?.value ?? "", target, cx), `${label}. ${lighter}`).tooltip(hoverText(lighter)))).child(iconButton("saver-hide", "close", `Hide until the ${s.limit} limit resets`, p, (cx) => a.hideSaver(s.key, cx)));
 }
 /** The chart's title row: the title, the switch (or the lone choice's name), and its mark on the right. */
 function spanHead(title, spans, span, p, a, after, mark) {
 	const many = spans.length > 1;
-	return h_flex().when(many, (el) => el.items_center()).when(!many, (el) => el.items_end()).justify_between().gap(SPACE.sm).child(h_flex().flex_1().min_w(0).when(many, (el) => el.items_center()).when(!many, (el) => el.items_end()).gap(SPACE.sm).child(div$1().flex_none().when(many, (el) => el.min_w(TITLE_W)).child(sectionTitle(title, p))).when(many, (el) => el.child(segmented("glide-span", spans, span, p, (v, cx) => a.glideSpan(v === "sevenDay" || v === "days" ? v : "fiveHour", cx)))).when(!many, (el) => el.child(div$1().flex_none().text_size(TEXT.meta).text_color(p.dim).child(SPAN_NAMES[span]))).when(after !== null, (el) => el.child(after ?? div$1()))).child(mark);
+	return h_flex().when(many, (el) => el.items_center()).when(!many, (el) => el.items_end()).justify_between().gap(SPACE.sm).child(h_flex().flex_1().min_w(0).when(many, (el) => el.items_center()).when(!many, (el) => el.items_end()).gap(SPACE.sm).child(div$1().flex_none().when(many, (el) => el.min_w(TITLE_W)).child(sectionTitle(title, p))).when(many, (el) => el.child(segmented("glide-span", "Chart", spans, span, p, (v, cx) => a.glideSpan(v === "sevenDay" || v === "days" ? v : "fiveHour", cx)))).when(!many, (el) => el.child(div$1().flex_none().text_size(TEXT.meta).text_color(p.dim).child(SPAN_NAMES[span]))).when(after !== null, (el) => el.child(after ?? div$1()))).child(mark);
 }
 /** Daily use: a bar a day for the last two weeks, today's brightest, each day's numbers on hover. */
 function daily(d, p, width, spans, a) {
-	return v_flex().id("panel-glide").gap(SPACE.sm).child(spanHead("Daily use", spans, "days", p, a, null, div$1().id("daily-mark").flex_none().text_size(TEXT.meta).text_color(p.muted).tooltip(hoverText(d.detail)).child(d.label))).child(dayBars("daily", d.bars.map((b) => ({
+	return v_flex().id("panel-glide").gap(SPACE.sm).child(spanHead("Daily use", spans, "days", p, a, null, div$1().id("daily-mark").flex_none().text_size(TEXT.meta).text_color(p.muted).tooltip(hoverText(d.detail)).child(d.label).child(aloud("daily", "paragraph", `${d.label}. ${d.detail}`)))).child(dayBars("daily", d.bars.map((b) => ({
 		...b,
 		fraction: b.tokens / d.max
 	})), width, CHART_HEIGHT, p));
@@ -26252,7 +26477,7 @@ function glide(m, p, width, pick, a, cfg) {
 	const usual = g.usual === null ? "" : `· ${g.usual.text}`;
 	const names = spans.length > 1 ? choicesWidth(spans.map((s) => s.label)) : 40;
 	const room = width - TITLE_W - names - gl.label.length * 6 - SPACE.sm * 3;
-	return v_flex().id("panel-glide").gap(SPACE.sm).child(spanHead("Glide path", spans, g.span, p, a, g.usual === null || !noteFits(usual, room) ? null : div$1().id("glide-usual").min_w(0).truncate().text_size(TEXT.meta).text_color(p.muted).tooltip(hoverText(g.usual.detail)).child(usual), div$1().id("glide-mark").flex_none().text_size(TEXT.meta).text_color(gl.level === "idle" ? p.muted : color).tooltip(hoverText(explain)).child(gl.label))).child(glideChart({
+	return v_flex().id("panel-glide").gap(SPACE.sm).child(spanHead("Glide path", spans, g.span, p, a, g.usual === null || !noteFits(usual, room) ? null : div$1().id("glide-usual").min_w(0).truncate().text_size(TEXT.meta).text_color(p.muted).tooltip(hoverText(g.usual.detail)).child(usual), div$1().id("glide-mark").flex_none().text_size(TEXT.meta).text_color(gl.level === "idle" ? p.muted : color).tooltip(hoverText(explain)).child(gl.label).child(aloud("glide", "image", `${glideSaid(g)} ${explain}`)))).child(glideChart({
 		id: weekly ? "glide-chart-week" : "glide-chart",
 		width,
 		height: CHART_HEIGHT,
@@ -26284,6 +26509,7 @@ function columns(cfg, p) {
 	const out = [];
 	if (c.context) out.push({
 		key: "context",
+		said: COLUMNS_SAID.context,
 		head: "context",
 		tip: "How full each agent's context window is.",
 		width: CTX_BAR + SPACE.md + PCT_W,
@@ -26294,6 +26520,7 @@ function columns(cfg, p) {
 	});
 	if (c.speed) out.push({
 		key: "speed",
+		said: COLUMNS_SAID.speed,
 		head: "speed",
 		tip: "Each agent's own tokens per minute.",
 		width: 46,
@@ -26301,6 +26528,7 @@ function columns(cfg, p) {
 	});
 	if (c.share) out.push({
 		key: "share",
+		said: COLUMNS_SAID.share,
 		head: "5h share",
 		tip: "Each agent's share of the tokens used in this 5-hour window so far. Closed sessions and Claude Code outside Herdr count in the total but have no row.",
 		width: SHARE_W,
@@ -26308,6 +26536,7 @@ function columns(cfg, p) {
 	});
 	if (c.cost) out.push({
 		key: "cost",
+		said: COLUMNS_SAID.cost,
 		head: "cost",
 		tip: "What each session would cost at API prices (Claude Code's estimate).",
 		width: 52,
@@ -26315,6 +26544,7 @@ function columns(cfg, p) {
 	});
 	if (c.lines) out.push({
 		key: "lines",
+		said: COLUMNS_SAID.lines,
 		head: "lines",
 		tip: "Lines each session added and removed.",
 		width: 80,
@@ -26322,6 +26552,7 @@ function columns(cfg, p) {
 	});
 	if (c.time) out.push({
 		key: "time",
+		said: (r) => r.apiMs !== null && `${formatDuration(r.apiMs / 1e3)} of work`,
 		head: "time",
 		tip: "How long Claude has spent generating in each session.",
 		width: 44,
@@ -26329,6 +26560,7 @@ function columns(cfg, p) {
 	});
 	if (c.cache) out.push({
 		key: "cache",
+		said: COLUMNS_SAID.cache,
 		head: "cache",
 		tip: "How long each agent's prompt cache stays warm.",
 		width: 74,
@@ -26362,13 +26594,18 @@ function agentRow(r, cols, connected, p, a) {
 		r.model,
 		r.hold ? `${r.hold.landed ? "landed before" : "stopped at"} the ${r.hold.limit} limit: ${r.hold.label.replace("landed, ", "")}` : r.landing ? "asked to finish its step before the limit" : null
 	].filter(Boolean).join(" · ");
-	return control(h_flex().id(`agent-${r.address}`).flex_none().h(doing ? SIZE.row2 : SIZE.row).px(SPACE.md).gap(SPACE.md).items_center().rounded(RADIUS.lg).when(r.focused, (el) => el.bg(p.selected)).hover((s) => s.bg(p.hover)).tooltip(hoverText(connected || r.reporting ? tip : `${tip} · not reporting yet`)).child(statusDot(r.status, p)).child(doing ? v_flex().flex_1().min_w(0).child(name).child(div$1().min_w(0).truncate().text_size(TEXT.meta).text_color(doing.level === "idle" ? p.muted : levelColor(p, doing.level)).child(doing.text)) : name.flex_1()).when(!doing && (r.hold !== null || r.landing), (el) => el.child(div$1().flex_none().text_size(TEXT.meta).text_color(p.warn).child(r.hold?.label ?? "landing"))).children(cols.map((c) => c.cell(r))), () => a.focusAgent(r.pane));
+	const said = agentSaid(r, cols.map((c) => c.said(r)));
+	return control(`agent-${r.address}`, h_flex().flex_none().h(doing ? SIZE.row2 : SIZE.row).px(SPACE.md).gap(SPACE.md).items_center().rounded(RADIUS.lg).when(r.focused, (el) => el.bg(p.selected)).hover((s) => s.bg(p.hover)).tooltip(hoverText(connected || r.reporting ? tip : `${tip} · not reporting yet`)).child(statusDot(r.status, p)).child(doing ? v_flex().flex_1().min_w(0).child(name).child(div$1().min_w(0).truncate().text_size(TEXT.meta).text_color(doing.level === "idle" ? p.muted : levelColor(p, doing.level)).child(doing.text)) : name.flex_1()).when(!doing && (r.hold !== null || r.landing), (el) => el.child(div$1().flex_none().text_size(TEXT.meta).text_color(p.warn).child(r.hold?.label ?? "landing"))).children(cols.map((c) => c.cell(r))), {
+		name: `${said} Go to it`,
+		role: "link"
+	}, () => a.focusAgent(r.pane));
 }
+const NO_AGENTS = "No Claude Code agent is running in Herdr.";
 function agents(m, cfg, p, most, a) {
 	const rows = m.agents;
 	const cols = columns(cfg, p);
 	const head = (c) => div$1().w(c.width).flex_none().text_right().text_size(TEXT.meta).text_color(p.dim).tooltip(hoverText(c.tip)).child(c.head);
-	return v_flex().id("panel-agents").when(most === null, (el) => el.flex_none()).when(most !== null, (el) => el.flex_initial().min_h(0)).mx(-SPACE.md).gap(SPACE.xs).child(h_flex().px(SPACE.md).gap(SPACE.md).items_end().child(h_flex().flex_1().min_w(0).items_end().gap(SPACE.sm).child(sectionTitle("Agents", p)).when(rows.length > 0, (el) => el.child(div$1().text_size(TEXT.meta).text_color(p.dim).child(String(rows.length))))).when(rows.length > 0, (el) => el.children(cols.map(head)))).when(rows.length === 0, (el) => el.child(h_flex().flex_none().h(SIZE.row).px(SPACE.md).items_center().text_size(TEXT.body).text_color(p.dim).child("No Claude Code agent is running in Herdr."))).when(rows.length > 0, (el) => el.child(listOf("agents-rows", rows.map((r) => agentRow(r, cols, m.connected === true, p, a)), cfg.agents.doing ? SIZE.row2 : SIZE.row, most)));
+	return v_flex().id("panel-agents").when(most === null, (el) => el.flex_none()).when(most !== null, (el) => el.flex_initial().min_h(0)).mx(-SPACE.md).gap(SPACE.xs).child(h_flex().px(SPACE.md).gap(SPACE.md).items_end().child(h_flex().flex_1().min_w(0).items_end().gap(SPACE.sm).child(sectionTitle("Agents", p)).when(rows.length > 0, (el) => el.child(div$1().text_size(TEXT.meta).text_color(p.dim).child(String(rows.length))))).when(rows.length > 0, (el) => el.children(cols.map(head)))).when(rows.length === 0, (el) => el.child(h_flex().flex_none().h(SIZE.row).px(SPACE.md).items_center().text_size(TEXT.body).text_color(p.dim).child(NO_AGENTS).child(aloud("agents", "paragraph", NO_AGENTS)))).when(rows.length > 0, (el) => el.child(listOf("agents-rows", rows.map((r) => agentRow(r, cols, m.connected === true, p, a)), cfg.agents.doing ? SIZE.row2 : SIZE.row, most)));
 }
 /**
 * For a few seconds after typing into an agent: what was typed, or why it
@@ -26376,10 +26613,10 @@ function agents(m, cfg, p, most, a) {
 * height; only the toast itself takes clicks.
 */
 function noteToast(note, p) {
-	return h_flex().absolute().left(0).bottom(SIZE.menu + SPACE.md).w_full().px(SIZE.pad).justify_center().child(h_flex().id("agent-note").min_w(0).min_h(NOTE_HEIGHT).max_h(NOTE_MAX).overflow_hidden().px(SPACE.lg).py(SPACE.sm).items_center().rounded(RADIUS.lg).bg(p.popover).border_1().border_color(note.error ? alpha(p.crit, "99") : p.border).shadow_lg().tooltip(hoverText(note.text)).child(div$1().min_w(0).whitespace_normal().text_size(TEXT.meta).text_color(note.error ? p.crit : p.foreground).child(note.text)));
+	return h_flex().absolute().left(0).bottom(SIZE.menu + SPACE.md).w_full().px(SIZE.pad).justify_center().child(h_flex().id("agent-note").min_w(0).min_h(NOTE_HEIGHT).max_h(NOTE_MAX).overflow_hidden().px(SPACE.lg).py(SPACE.sm).items_center().rounded(RADIUS.lg).bg(p.popover).border_1().border_color(note.error ? alpha(p.crit, "99") : p.border).shadow_lg().tooltip(hoverText(note.text)).child(div$1().min_w(0).whitespace_normal().text_size(TEXT.meta).text_color(note.error ? p.crit : p.foreground).child(note.text).child(aloud("note", "paragraph", note.text))));
 }
 function lightsFooter(lights, p, a) {
-	return h_flex().id("panel-lights").flex_none().flex_wrap().gap(SPACE.xs).px(SIZE.pad).py(SPACE.md + 2).border_t(1).border_color(p.border).children(lights.map((l) => {
+	return h_flex().id("panel-lights").flex_none().flex_wrap().gap(SPACE.xs).px(SIZE.pad).py(SPACE.md + 2).border_t(1).border_color(p.border).child(aloud("lights", "paragraph", darkSaid(lights))).children(lights.map((l) => {
 		const action = l.action;
 		return lightPill(l, p, action ? () => a.act(action) : void 0);
 	}));
@@ -26399,15 +26636,19 @@ function renderPanel(m, cfg, warnings, p, state, a) {
 	const saver = m.saver !== null && m.saver.key !== state.hiddenSaver ? m.saver : null;
 	const rangeAlone = !cfg.panel.speed && cfg.panel.range ? rangeRow(m, p) : null;
 	const most = state.fills ? null : 6;
+	const problem = `config.json has ${warnings.length === 1 ? "a problem" : `${warnings.length} problems`}: see Settings`;
 	return pageBox("cockpit-panel", state.fills, p).relative().when(!state.fills, (el) => el.max_h(state.maxHeight)).when(state.dropdown !== null, (el) => el.min_h(Math.min(DROPDOWN_ROOM, state.maxHeight))).child(net ? networkBar(net.checked, p, a) : dates ? datesBar(dates.view.today, p, a) : co2 || log ? plainBar(state.page, p, a) : top.el).child(v_flex().id(`panel-body-${state.page}`).when(!state.fills, (el) => el.flex_initial().overflow_hidden()).when(state.fills, (el) => el.flex_1().overflow_y_scrollbar()).min_h(0).px(SIZE.pad).pt(SIZE.pad).pb(SIZE.pad).gap(20).when(net !== null, (el) => el.child(net ? renderNetwork(net.info, inner, p, net.actions) : div$1())).when(dates !== null, (el) => el.child(dates ? renderDates(dates.view, inner, state.fills, p, dates.actions) : div$1())).when(co2, (el) => el.child(renderCo2(m.co2, inner, p, most, (pane) => a.focusAgent(pane)))).when(log !== null, (el) => el.child(log ? renderLogbook(log.model, log.ask, inner, p, most, log.actions) : div$1())).when(claude && state.setup !== null, (el) => el.child(setupCard(m, state.setup ?? {
 		placed: true,
 		side: false,
 		note: null,
 		busy: false
-	}, p, a))).when(claude && cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner, state, a))).when(claude && rangeAlone !== null, (el) => el.child(rangeAlone ?? div$1())).when(claude && cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a))).when(claude && saver !== null, (el) => el.child(saver ? saverRow(saver, p, a) : div$1())).when(claude && glideSection !== null, (el) => el.child(glideSection ?? div$1())).when(claude && cfg.panel.agents, (el) => el.child(agents(m, cfg, p, most, a))).when(claude && warnings.length > 0, (el) => el.child(control(div$1().id("panel-warnings").self_start().text_size(TEXT.meta).text_color(p.warn).hover((s) => s.opacity(.8)).child(`config.json has ${warnings.length === 1 ? "a problem" : `${warnings.length} problems`}: see Settings`), (cx) => a.go("settings", cx))))).when(lights.length > 0, (el) => el.child(lightsFooter(lights, p, a))).child(pageMenu(state.page, state.updateWaiting, p, (page, cx) => a.go(page, cx))).when(state.note !== null, (el) => el.child(noteToast(state.note ?? {
+	}, p, a))).when(claude && cfg.panel.speed, (el) => el.child(speed(m, cfg, p, inner, state, a))).when(claude && rangeAlone !== null, (el) => el.child(rangeAlone ?? div$1())).when(claude && cfg.panel.fuel, (el) => el.child(fuel(m, p, inner, a))).when(claude && saver !== null, (el) => el.child(saver ? saverRow(saver, p, a) : div$1())).when(claude && glideSection !== null, (el) => el.child(glideSection ?? div$1())).when(claude && cfg.panel.agents, (el) => el.child(agents(m, cfg, p, most, a))).when(claude && warnings.length > 0, (el) => el.child(control("panel-warnings", div$1().self_start().text_size(TEXT.meta).text_color(p.warn).hover((s) => s.opacity(.8)).child(problem), {
+		name: problem,
+		role: "link"
+	}, (cx) => a.go("settings", cx))))).when(lights.length > 0, (el) => el.child(lightsFooter(lights, p, a))).child(pageMenu(state.page, state.updateWaiting, p, (page, cx) => a.go(page, cx))).when(state.note !== null, (el) => el.child(noteToast(state.note ?? {
 		text: "",
 		error: false
-	}, p))).when(claude && state.dropdown !== null && target !== null, (el) => el.child(control(div$1().id("dropdown-backdrop").absolute().top(0).left(0).size_full(), (cx) => a.toggleDropdown(null, cx))).child(headerDropdown(state.dropdown ?? "model", target ?? NO_TARGET, m.header.models, top.spots, width, p, a)));
+	}, p))).when(claude && state.dropdown !== null && target !== null, (el) => el.child(catches(div$1().id("dropdown-backdrop").absolute().top(0).left(0).size_full(), (cx) => a.toggleDropdown(null, cx))).child(headerDropdown(state.dropdown ?? "model", target ?? NO_TARGET, m.header.models, top.spots, width, p, a)));
 }
 const NO_TARGET = {
 	terminal: "",
@@ -26451,37 +26692,48 @@ function styleTile(look, picked, moves, width, p, onPick) {
 		level: "ok",
 		p
 	}));
-	return control(v_flex().id(id).w(width).gap(SPACE.xs).items_center().tooltip(hoverText(look.about)).text_size(TEXT.meta).text_color(picked ? p.foreground : p.muted).when(picked, (el) => el.font_medium()).hover((s) => s.text_color(p.foreground)).child(div$1().relative().w(width).h(TILE_HEIGHT).child(picture).child(ring(picked, p))).child(look.name), onPick);
+	return control(id, v_flex().w(width).gap(SPACE.xs).items_center().tooltip(hoverText(look.about)).text_size(TEXT.meta).text_color(picked ? p.foreground : p.muted).when(picked, (el) => el.font_medium()).hover((s) => s.text_color(p.foreground)).child(div$1().relative().w(width).h(TILE_HEIGHT).child(picture).child(ring(picked, p))).child(look.name), {
+		name: `Speed bar: ${told(look.name, look.about)}`,
+		picked
+	}, onPick);
 }
 /** Another look every day: a row under the looks, as wide as one of theirs. */
 function surpriseRow(today, picked, width, p, onPick) {
 	const { id, name, about } = SURPRISE;
 	const note = picked ? `today it's ${styleInfo(today).name}` : "another look every day";
-	return control(h_flex().id(`style-${id}`).relative().w(width).h(TILE_HEIGHT).gap(SPACE.md).items_center().justify_center().rounded(RADIUS.md).bg(p.hover).tooltip(hoverText(about)).text_size(TEXT.meta).text_color(picked ? p.foreground : p.muted).hover((s) => s.text_color(p.foreground)).child(icon("question", SIZE.icon, picked ? p.accent : p.muted)).child(h_flex().gap(SPACE.xs).child(div$1().when(picked, (el) => el.font_medium()).child(name)).child(div$1().text_color(p.dim).child(`· ${note}`))).child(ring(picked, p)), onPick);
+	return control(`style-${id}`, h_flex().w(width).h(TILE_HEIGHT).gap(SPACE.md).items_center().justify_center().rounded(RADIUS.md).bg(p.hover).tooltip(hoverText(about)).text_size(TEXT.meta).text_color(picked ? p.foreground : p.muted).hover((s) => s.text_color(p.foreground)).child(icon("question", SIZE.icon, picked ? p.accent : p.muted)).child(h_flex().gap(SPACE.xs).child(div$1().when(picked, (el) => el.font_medium()).child(name)).child(div$1().text_color(p.dim).child(`· ${note}`))).child(ring(picked, p)), {
+		name: `Speed bar: ${told(listed(name, note), about)}`,
+		picked
+	}, onPick);
 }
 /** The calendars: a small button each, since a row for each would be a very long page. */
 function calendarButtons(paths, cfg, p, a) {
 	const on = (path) => getAt(cfg, path) === true;
 	const picked = paths.filter(on).length;
-	return v_flex().id("calendars").py(SPACE.sm).gap(SPACE.md).child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(`${picked === 0 ? "None" : picked} picked. Hover one to see what's in it.`)).child(h_flex().flex_wrap().gap(SPACE.sm).children(paths.flatMap((path) => {
+	const sum = `${picked === 0 ? "None" : picked} picked.`;
+	return v_flex().id("calendars").py(SPACE.sm).gap(SPACE.md).child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(`${sum} Hover one to see what's in it.`).child(aloud("calendars", "paragraph", sum))).child(h_flex().flex_wrap().gap(SPACE.sm).children(paths.flatMap((path) => {
 		const f = fieldFor(path);
 		return f ? [calendarButton(f, on(path), p, (cx) => a.set(cx, path, !on(path)))] : [];
 	})));
 }
 /** One of them: tinted, with a line in the accent around it, while its calendar shows. */
 function calendarButton(f, on, p, onPick) {
-	return control(div$1().id(`set-${f.path}`).flex_none().px(SPACE.md + 2).py(SPACE.xs - 1).rounded(RADIUS.md).border_1().border_color(on ? p.accent : p.border).bg(on ? alpha(p.accent, "26") : p.raised).text_size(TEXT.meta + .5).text_color(on ? p.foreground : p.muted).whitespace_nowrap().tooltip(hoverText(f.help)).hover((s) => s.text_color(p.foreground)).child(f.label), onPick);
+	return control(`set-${f.path}`, div$1().flex_none().px(SPACE.md + 2).py(SPACE.xs - 1).rounded(RADIUS.md).border_1().border_color(on ? p.accent : p.border).bg(on ? alpha(p.accent, "26") : p.raised).text_size(TEXT.meta + .5).text_color(on ? p.foreground : p.muted).whitespace_nowrap().tooltip(hoverText(f.help)).hover((s) => s.text_color(p.foreground)).child(f.label), {
+		name: `${f.label} calendar: ${f.help}`,
+		ticked: on
+	}, onPick);
 }
 function fieldRow(f, info, inner, p, a) {
 	const cfg = info.config;
 	const value = getAt(cfg, f.path);
 	const row = h_flex().id(`row-${f.path}`).min_h(36).py(SPACE.sm).gap(SPACE.lg).items_center().tooltip(hoverText(f.help)).child(label(f, p));
-	if (f.control.kind === "switch") return row.child(toggle(`set-${f.path}`, value === true, p, (cx) => a.set(cx, f.path, value !== true)));
+	if (f.control.kind === "switch") return row.child(toggle(`set-${f.path}`, `${f.label}: ${f.hint ?? f.help}`, value === true, p, (cx) => a.set(cx, f.path, value !== true)));
 	if (f.control.kind === "choice") {
-		const choices = segmented(`set-${f.path}`, f.control.choices, value, p, (v, cx) => a.set(cx, f.path, v));
+		const choices = segmented(`set-${f.path}`, f.label, f.control.choices, value, p, (v, cx) => a.set(cx, f.path, v));
 		const labels = f.control.choices.map((c) => c.label);
-		if (stackChoices(f.label, f.hint, labels, inner)) return v_flex().id(`row-${f.path}`).py(SPACE.sm).gap(SPACE.md).tooltip(hoverText(f.help)).child(label(f, p)).child(h_flex().child(choices));
-		return row.child(choices);
+		const hint = f.hint === void 0 ? [] : [aloud(f.path, "paragraph", `${f.label}: ${f.hint}`)];
+		if (stackChoices(f.label, f.hint, labels, inner)) return v_flex().id(`row-${f.path}`).py(SPACE.sm).gap(SPACE.md).tooltip(hoverText(f.help)).children(hint).child(label(f, p)).child(h_flex().child(choices));
+		return row.children(hint).child(choices);
 	}
 	if (f.control.kind === "styles") {
 		const moves = cfg.animation !== "off";
@@ -26498,12 +26750,14 @@ function claudeCard(info, p, a) {
 	const explain = connected === true ? "Each session's status line passes through cockpit-tap, which saves its usage numbers for Cockpit and prints exactly what your own status line prints." : "Cockpit reads your 5-hour and 7-day limits from Claude Code's status line. Connecting puts a small pass-through in front of yours in settings.json; it looks the same, and a backup is kept.";
 	const pending = c.pending;
 	const line = (tag, text, none) => h_flex().gap(SPACE.md).items_end().child(div$1().w(36).flex_none().text_size(TEXT.meta).text_color(p.dim).child(tag)).child(mono(text ?? none, TEXT.meta, text ? p.foreground : p.dim).flex_1().min_w(0).truncate().tooltip(hoverText(text ?? none)));
-	return v_flex().id("claude-card").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().min_h(SIZE.button).gap(SPACE.md).items_center().child(div$1().size(8).flex_none().rounded(4).bg(connected === true ? p.ok : p.dim)).child(div$1().flex_1().min_w(0).text_size(TEXT.body).font_medium().child(status)).when(!pending && !c.busy && connected !== null, (el) => el.child(connected ? button("disconnect", "Disconnect…", "quiet", p, (cx) => a.prepare(cx, "disconnect")) : button("connect", "Connect…", "solid", p, (cx) => a.prepare(cx, "connect"))))).child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(explain)).when(pending !== null, (el) => el.child(v_flex().id("connect-preview").gap(SPACE.sm).p(SPACE.md + 2).rounded(RADIUS.md).bg(p.popover).child(div$1().text_size(TEXT.meta).text_color(p.muted).truncate().tooltip(pending?.path ?? "").child(`statusLine in ${pending?.path ?? ""}`)).child(line("now", pending?.before ?? null, "no status line")).child(line("after", pending?.after ?? null, "no status line")).child(h_flex().gap(SPACE.md).justify_end().pt(SPACE.xs).child(button("cancel", "Cancel", "quiet", p, (cx) => a.cancel(cx))).child(button("apply", pending?.action === "disconnect" ? "Disconnect" : "Connect", pending?.action === "disconnect" ? "danger" : "solid", p, (cx) => a.apply(cx)))))).when(c.message !== null, (el) => el.child(div$1().text_size(TEXT.meta).text_color(c.error ? p.crit : p.ok).whitespace_normal().child(c.message ?? "")));
+	return v_flex().id("claude-card").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().min_h(SIZE.button).gap(SPACE.md).items_center().child(div$1().size(8).flex_none().rounded(4).bg(connected === true ? p.ok : p.dim)).child(div$1().flex_1().min_w(0).text_size(TEXT.body).font_medium().child(status).child(aloud("claude", "paragraph", told(status, explain)))).when(!pending && !c.busy && connected !== null, (el) => el.child(connected ? button("disconnect", "Disconnect…", "quiet", p, (cx) => a.prepare(cx, "disconnect"), "Disconnect Claude Code. Shows the change first") : button("connect", "Connect…", "solid", p, (cx) => a.prepare(cx, "connect"), "Connect Claude Code. Shows the change first")))).child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(explain)).when(pending !== null, (el) => el.child(v_flex().id("connect-preview").gap(SPACE.sm).p(SPACE.md + 2).rounded(RADIUS.md).bg(p.popover).child(aloud("change", "paragraph", told(`The change to statusLine in ${pending?.path ?? ""}`, `Now: ${pending?.before ?? "no status line"}`, `After: ${pending?.after ?? "no status line"}`))).child(div$1().text_size(TEXT.meta).text_color(p.muted).truncate().tooltip(pending?.path ?? "").child(`statusLine in ${pending?.path ?? ""}`)).child(line("now", pending?.before ?? null, "no status line")).child(line("after", pending?.after ?? null, "no status line")).child(h_flex().gap(SPACE.md).justify_end().pt(SPACE.xs).child(button("cancel", "Cancel", "quiet", p, (cx) => a.cancel(cx), "Cancel this change")).child(button("apply", pending?.action === "disconnect" ? "Disconnect" : "Connect", pending?.action === "disconnect" ? "danger" : "solid", p, (cx) => a.apply(cx), `${pending?.action === "disconnect" ? "Disconnect" : "Connect"} Claude Code now`))))).when(c.message !== null, (el) => el.child(div$1().text_size(TEXT.meta).text_color(c.error ? p.crit : p.ok).whitespace_normal().child(c.message ?? "").child(aloud("claude-message", "paragraph", c.message ?? ""))));
 }
 function statusBarCard(s, p, a) {
-	return v_flex().id("status-bar-card").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().min_h(SIZE.button).gap(SPACE.md).items_center().child(div$1().size(8).flex_none().rounded(4).bg(s.placed ? p.ok : p.dim)).child(div$1().flex_1().min_w(0).text_size(TEXT.body).font_medium().child(s.placed ? "Cockpit is in your status bar" : "Cockpit isn't in your status bar")).child(s.placed ? button("remove-strip", "Remove", "quiet", p, (cx) => a.removeFromStatusBar(cx)) : button("add-strip", s.busy ? "Adding…" : "Add to status bar", "solid", p, (cx) => {
+	const status = s.placed ? "Cockpit is in your status bar" : "Cockpit isn't in your status bar";
+	const explain = s.placed ? `In the layout "${s.layout}". Remove puts its status bar back as it was; the panel still opens from the palette.` : "At its right end, next to Herdr's own status. On one of Herdr's own layouts, Cockpit goes into a copy of it.";
+	return v_flex().id("status-bar-card").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().min_h(SIZE.button).gap(SPACE.md).items_center().child(div$1().size(8).flex_none().rounded(4).bg(s.placed ? p.ok : p.dim)).child(div$1().flex_1().min_w(0).text_size(TEXT.body).font_medium().child(status).child(aloud("strip", "paragraph", told(status, explain)))).child(s.placed ? button("remove-strip", "Remove", "quiet", p, (cx) => a.removeFromStatusBar(cx), "Remove Cockpit from the status bar") : button("add-strip", s.busy ? "Adding…" : "Add to status bar", "solid", p, (cx) => {
 		if (!s.busy) a.addToStatusBar(cx);
-	}))).child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(s.placed ? `In the layout "${s.layout}". Remove puts its status bar back as it was; the panel still opens from the palette.` : "At its right end, next to Herdr's own status. On one of Herdr's own layouts, Cockpit goes into a copy of it.")).when(s.note !== null, (el) => el.child(div$1().text_size(TEXT.meta).text_color(s.note?.ok ? p.ok : p.crit).whitespace_normal().child(s.note?.text ?? "")));
+	}, s.busy ? "Adding Cockpit to the status bar" : "Add Cockpit to the status bar"))).child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(explain)).when(s.note !== null, (el) => el.child(div$1().text_size(TEXT.meta).text_color(s.note?.ok ? p.ok : p.crit).whitespace_normal().child(s.note?.text ?? "").child(aloud("strip-note", "paragraph", s.note?.text ?? ""))));
 }
 /** What the update card says, and its dot, for the updater's state. */
 function updateWords(u, cfg) {
@@ -26570,27 +26824,29 @@ function updateCard(u, cfg, p, a) {
 	const install = !u.dev && (u.status === "available" || u.status === "failed");
 	const notes = u.notesUrl !== null || u.latest !== null;
 	const dot = words.level === "ok" ? p.ok : words.level === "warn" ? p.warn : words.level === "crit" ? p.crit : p.dim;
-	return v_flex().id("update-card").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().min_h(SIZE.button).gap(SPACE.md).items_center().child(div$1().size(8).flex_none().rounded(4).bg(dot)).child(div$1().flex_1().min_w(0).text_size(TEXT.body).font_medium().child(words.title)).when(notes && !busy, (el) => el.child(button("whats-new", "What's new", "quiet", p, (cx) => a.whatsNew(cx)))).when(!busy, (el) => el.child(install ? button("update-now", u.status === "failed" ? "Try again" : "Update now", "solid", p, (cx) => a.checkUpdates(cx, true)) : button("check-updates", "Check now", "quiet", p, (cx) => a.checkUpdates(cx, false))))).child(div$1().text_size(TEXT.meta).text_color(words.level === "crit" ? p.crit : p.muted).whitespace_normal().child(words.line));
+	return v_flex().id("update-card").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().min_h(SIZE.button).gap(SPACE.md).items_center().child(div$1().size(8).flex_none().rounded(4).bg(dot)).child(div$1().flex_1().min_w(0).text_size(TEXT.body).font_medium().child(words.title).child(aloud("update", "paragraph", told(words.title, words.line)))).when(notes && !busy, (el) => el.child(button("whats-new", "What's new", "quiet", p, (cx) => a.whatsNew(cx), "What's new: opens the release notes in your browser"))).when(!busy, (el) => el.child(install ? button("update-now", u.status === "failed" ? "Try again" : "Update now", "solid", p, (cx) => a.checkUpdates(cx, true), u.status === "failed" ? "Try the update again" : "Update Cockpit now") : button("check-updates", "Check now", "quiet", p, (cx) => a.checkUpdates(cx, false), "Check for updates now")))).child(div$1().text_size(TEXT.meta).text_color(words.level === "crit" ? p.crit : p.muted).whitespace_normal().child(words.line));
 }
 /** Settings → Dates: where your own dates go, and what's wrong with them. */
 function ownDatesCard(o, p, a) {
 	const count = o.count === 0 ? "No dates in it that work yet." : o.count === 1 ? "One date in it." : `${o.count} dates in it.`;
-	const note = (id, text) => div$1().id(id).text_size(TEXT.meta).text_color(p.warn).whitespace_normal().child(text);
-	return v_flex().id("own-dates").gap(SPACE.md).child(sectionTitle("Your own dates", p)).child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child("Birthdays and other days of your own go in dates.json, next to config.json, and show as a lane called Mine. They stay on this computer, and edits apply at once.")).when(o.exists, (el) => el.child(mono(o.file, TEXT.meta, p.dim).truncate().tooltip(o.file)).child(h_flex().gap(SPACE.md).items_center().child(div$1().flex_1().min_w(0).text_size(TEXT.meta).text_color(p.muted).child(count)).child(button("copy-dates-path", o.copied ? "Copied" : "Copy path", "quiet", p, (cx) => a.copyDatesPath(cx))))).when(!o.exists, (el) => el.child(h_flex().child(button("create-dates", "Create dates.json", "quiet", p, (cx) => a.createDates(cx))))).when(o.problems.length > 0, (el) => el.child(v_flex().id("own-dates-problems").gap(SPACE.xs).child(div$1().text_size(TEXT.section).font_medium().text_color(p.warn).child("Problems in dates.json")).children(o.problems.map((w, i) => note(`own-dates-problem-${i}`, w)))));
+	const about = "Birthdays and other days of your own go in dates.json, next to config.json, and show as a lane called Mine. They stay on this computer, and edits apply at once.";
+	const note = (id, text) => div$1().id(id).text_size(TEXT.meta).text_color(p.warn).whitespace_normal().child(text).child(aloud(id, "list_item", text));
+	return v_flex().id("own-dates").gap(SPACE.md).child(sectionTitle("Your own dates", p)).child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(about).child(aloud("own-dates", "paragraph", told(about, o.exists && `${count} ${o.file}`)))).when(o.exists, (el) => el.child(mono(o.file, TEXT.meta, p.dim).truncate().tooltip(o.file)).child(h_flex().gap(SPACE.md).items_center().child(div$1().flex_1().min_w(0).text_size(TEXT.meta).text_color(p.muted).child(count)).child(button("copy-dates-path", o.copied ? "Copied" : "Copy path", "quiet", p, (cx) => a.copyDatesPath(cx), o.copied ? "Copied" : "Copy the path of dates.json")))).when(!o.exists, (el) => el.child(h_flex().child(button("create-dates", "Create dates.json", "quiet", p, (cx) => a.createDates(cx))))).when(o.problems.length > 0, (el) => el.child(v_flex().id("own-dates-problems").gap(SPACE.xs).child(div$1().text_size(TEXT.section).font_medium().text_color(p.warn).child("Problems in dates.json").child(aloud("title", "heading", "Problems in dates.json"))).children(o.problems.map((w, i) => note(`own-dates-problem-${i}`, w)))));
 }
 /** What's wrong in config.json: on the list, where the line about it on Claude's page leads, and on General. */
 function problems(warnings, p) {
-	return v_flex().id("warnings").gap(SPACE.xs).child(div$1().text_size(TEXT.section).font_medium().text_color(p.warn).child("Problems in config.json")).children(warnings.map((w, i) => div$1().id(`warning-${i}`).text_size(TEXT.meta).text_color(p.warn).whitespace_normal().child(w)));
+	return v_flex().id("warnings").gap(SPACE.xs).child(div$1().text_size(TEXT.section).font_medium().text_color(p.warn).child("Problems in config.json").child(aloud("title", "heading", "Problems in config.json"))).children(warnings.map((w, i) => div$1().id(`warning-${i}`).text_size(TEXT.meta).text_color(p.warn).whitespace_normal().child(w).child(aloud(`warning-${i}`, "list_item", w))));
 }
 /** General's foot: where the file is, what only it has, and Reset. */
 function fileNote(info, p, a) {
-	return v_flex().id("file-note").gap(SPACE.md).pt(SPACE.md).border_t(1).border_color(p.border).child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child("A few settings are only in config.json: Claude Code's folder, and how Cockpit learns the speed limit. Edits there apply at once. Reset keeps the old file as config.old.json.")).child(mono(info.configFile, TEXT.meta, p.dim).truncate().tooltip(info.configFile)).child(h_flex().child(button("reset", "Reset to defaults", "quiet", p, (cx) => a.reset(cx))));
+	const about = "A few settings are only in config.json: Claude Code's folder, and how Cockpit learns the speed limit. Edits there apply at once. Reset keeps the old file as config.old.json.";
+	return v_flex().id("file-note").gap(SPACE.md).pt(SPACE.md).border_t(1).border_color(p.border).child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(about).child(aloud("file", "paragraph", told(about, info.configFile)))).child(mono(info.configFile, TEXT.meta, p.dim).truncate().tooltip(info.configFile)).child(h_flex().child(button("reset", "Reset to defaults", "quiet", p, (cx) => a.reset(cx), "Reset all settings to their defaults")));
 }
 /** Settings' first page: its groups, each with a line on what's in it. */
 function groupList(info, p, a) {
 	return v_flex().children(SETTINGS_GROUPS.map((g, i) => {
 		const dot = g.id === "general" && info.updateWaiting;
-		return control(h_flex().id(`group-${g.id}`).px(SIZE.pad).py(SPACE.md).gap(SPACE.md).items_center().when(i > 0, (el) => el.border_t(1).border_color(p.border)).hover((s) => s.bg(p.hover)).when(dot, (el) => el.tooltip(hoverText(UPDATE_WAITS))).child(v_flex().flex_1().min_w(0).gap(2).child(div$1().text_size(TEXT.body).font_medium().child(g.label)).child(div$1().text_size(TEXT.meta).text_color(p.muted).child(g.about))).when(dot, (el) => el.child(updateDot(p))).child(icon("forward", SIZE.icon, p.dim)), (cx) => a.go(`settings/${g.id}`, cx));
+		return control(`group-${g.id}`, h_flex().px(SIZE.pad).py(SPACE.md).gap(SPACE.md).items_center().when(i > 0, (el) => el.border_t(1).border_color(p.border)).hover((s) => s.bg(p.hover)).when(dot, (el) => el.tooltip(hoverText(UPDATE_WAITS))).child(v_flex().flex_1().min_w(0).gap(2).child(div$1().text_size(TEXT.body).font_medium().child(g.label)).child(div$1().text_size(TEXT.meta).text_color(p.muted).child(g.about))).when(dot, (el) => el.child(updateDot(p))).child(icon("forward", SIZE.icon, p.dim)), told(listed(g.label, g.about), dot && "A Cockpit update is waiting"), (cx) => a.go(`settings/${g.id}`, cx));
 	})).when(info.warnings.length > 0, (el) => el.child(div$1().px(SIZE.pad).py(SIZE.pad).border_t(1).border_color(p.border).child(problems(info.warnings, p))));
 }
 /** One group: its settings by where they show, with the cards that belong there. */
@@ -26639,9 +26895,9 @@ function textWidth(text, isMono = false) {
 function dotItem(dot, full, p, a) {
 	const color = dot.today ? p.accent : p.dim;
 	const draw = (text, width) => {
-		let el = h_flex().id("strip-dates").flex_none().gap(5).items_center().text_color(color).tooltip(hoverText(dot.tip)).hover((st) => st.opacity(.8)).child(div$1().flex_none().size(6).rounded(3).bg(color)).child(text);
+		let el = h_flex().flex_none().gap(5).items_center().text_color(color).tooltip(hoverText(dot.tip)).hover((st) => st.opacity(.8)).child(div$1().flex_none().size(6).rounded(3).bg(color)).child(text);
 		if (width !== null) el = el.w(width);
-		return control(el, (cx) => a.open("dates", cx));
+		return control("strip-dates", el, dot.tip, (cx) => a.open("dates", cx));
 	};
 	const key = "light-dates";
 	const priority = PRIORITY.dates;
@@ -26672,18 +26928,12 @@ function fuelItem(f, p, cfg, withReset) {
 	const glide = cfg.strip.glide ? f.glide : null;
 	const range = cfg.strip.range ? f.range : null;
 	const reset = withReset && f.resetShort !== null ? `↻${f.resetShort}` : null;
-	const tip = [
-		`${f.title} limit: ${f.value}`,
-		f.glide ? `${f.glide.label.slice(2)} the glide path` : null,
-		f.range ? `range ${f.range.label} at this speed` : null,
-		f.reset,
-		f.note
-	].filter(Boolean).join(" · ");
+	const tip = limitSaid(f);
 	return {
 		key: f.id,
 		priority: f.id === "fiveHour" ? PRIORITY.fiveHour : PRIORITY.sevenDay,
 		width: textWidth(f.short) + INNER + 34 + INNER + textWidth(pct, true) + (glide ? 4 + textWidth("▲") : 0) + (range ? INNER + textWidth(range.label, true) : 0) + (reset ? INNER + textWidth(reset) : 0),
-		el: h_flex().id(`strip-${f.id}`).flex_none().gap(INNER).items_center().tooltip(hoverText(tip)).child(div$1().child(f.short)).child(bar(`strip-${f.id}-bar`, 34, 4, f.fraction, color, p)).child(h_flex().gap(4).items_center().child(mono(pct, TEXT.strip, f.level === "ok" ? p.foreground : color)).when(glide !== null, (el) => el.child(div$1().text_size(TEXT.strip - 2).text_color(glide?.mark === "on" ? p.ok : quietColor(p, glide?.level ?? "idle")).child(glide?.symbol ?? "")))).when(range !== null, (el) => el.child(mono(range?.label ?? "", TEXT.strip, quietColor(p, range?.level ?? "ok")))).when(reset !== null, (el) => el.child(div$1().text_color(p.dim).child(reset ?? "")))
+		el: h_flex().id(`strip-${f.id}`).flex_none().gap(INNER).items_center().tooltip(hoverText(tip)).child(aloud(f.id, "image", tip)).child(div$1().child(f.short)).child(bar(`strip-${f.id}-bar`, 34, 4, f.fraction, color, p)).child(h_flex().gap(4).items_center().child(mono(pct, TEXT.strip, f.level === "ok" ? p.foreground : color)).when(glide !== null, (el) => el.child(div$1().text_size(TEXT.strip - 2).text_color(glide?.mark === "on" ? p.ok : quietColor(p, glide?.level ?? "idle")).child(glide?.symbol ?? "")))).when(range !== null, (el) => el.child(mono(range?.label ?? "", TEXT.strip, quietColor(p, range?.level ?? "ok")))).when(reset !== null, (el) => el.child(div$1().text_color(p.dim).child(reset ?? "")))
 	};
 }
 function items(m, cfg, p, withResets, a, net, dot) {
@@ -26691,8 +26941,7 @@ function items(m, cfg, p, withResets, a, net, dot) {
 	const s = cfg.strip;
 	if (s.speed) {
 		const t = m.tape;
-		const limit = t.limitLabel ? ` · speed limit ≈ ${t.limitLabel}` : t.learning ? " · learning the speed limit" : "";
-		const tip = t.perMin === null ? "Speed: waiting for Claude Code's transcripts" : `Speed: ${t.label} ${t.unit}${limit}`;
+		const tip = speedSaid(t);
 		const color = t.level === "crit" ? p.crit : t.level === "warn" ? p.warn : p.foreground;
 		const gauge = tape({
 			id: "strip-tape",
@@ -26706,7 +26955,7 @@ function items(m, cfg, p, withResets, a, net, dot) {
 			key: "speed",
 			priority: PRIORITY.speed,
 			width: 71 + textWidth(t.label, true) + textWidth(t.shortUnit),
-			el: h_flex().id("strip-speed").flex_none().gap(INNER).items_center().tooltip(hoverText(tip)).child(icon("gauge", 13, p.muted)).child(t.limitFraction === null ? gauge : gauge.child(limitArrow("strip-limit", 46, t.limitFraction, SIZE.limitArrowSmall, 6, p))).child(h_flex().items_center().child(mono(t.label, TEXT.strip, color)).child(div$1().child(t.shortUnit)))
+			el: h_flex().id("strip-speed").flex_none().gap(INNER).items_center().tooltip(hoverText(tip)).child(aloud("speed", "image", tip)).child(icon("gauge", 13, p.muted)).child(t.limitFraction === null ? gauge : gauge.child(limitArrow("strip-limit", 46, t.limitFraction, SIZE.limitArrowSmall, 6, p))).child(h_flex().items_center().child(mono(t.label, TEXT.strip, color)).child(div$1().child(t.shortUnit)))
 		});
 	}
 	if (s.fiveHour && m.fiveHour) out.push(fuelItem(m.fiveHour, p, cfg, withResets && s.resetTimes));
@@ -26714,17 +26963,18 @@ function items(m, cfg, p, withResets, a, net, dot) {
 		key: "connect",
 		priority: PRIORITY.connect,
 		width: 17 + textWidth("connect Claude"),
-		el: control(h_flex().id("strip-connect").flex_none().gap(5).items_center().text_color(p.accent).hover((st) => st.opacity(.8)).tooltip("See your 5-hour and 7-day limits: connect Claude Code's status line").child(icon("plug", 12, p.accent)).child("connect Claude"), (cx) => a.open("settings/general", cx))
+		el: control("strip-connect", h_flex().flex_none().gap(5).items_center().text_color(p.accent).hover((st) => st.opacity(.8)).tooltip("See your 5-hour and 7-day limits: connect Claude Code's status line").child(icon("plug", 12, p.accent)).child("connect Claude"), "Connect Claude Code, to see your limits", (cx) => a.open("settings/general", cx))
 	});
 	if (s.sevenDay && m.sevenDay) out.push(fuelItem(m.sevenDay, p, cfg, withResets && s.resetTimes));
 	if (s.context && m.context) {
 		const c = m.context;
 		const pct = formatPercent(c.pct);
+		const tip = `Context${c.of ? ` of ${c.of}` : ""}: ${pct} full`;
 		out.push({
 			key: "context",
 			priority: PRIORITY.context,
 			width: textWidth("ctx") + 5 + textWidth(pct, true),
-			el: h_flex().id("strip-context").flex_none().gap(5).items_center().tooltip(`Context${c.of ? ` of ${c.of}` : ""}: ${pct} full`).child(div$1().child("ctx")).child(mono(pct, TEXT.strip, c.level === "ok" ? p.foreground : levelColor(p, c.level)))
+			el: h_flex().id("strip-context").flex_none().gap(5).items_center().tooltip(tip).child(aloud("context", "image", tip)).child(div$1().child("ctx")).child(mono(pct, TEXT.strip, c.level === "ok" ? p.foreground : levelColor(p, c.level)))
 		});
 	}
 	const co2 = cfg.co2.strip ? m.co2.view : null;
@@ -26733,7 +26983,7 @@ function items(m, cfg, p, withResets, a, net, dot) {
 		priority: PRIORITY.co2,
 		extra: true,
 		width: textWidth("CO₂") + 5 + textWidth(co2.today, true),
-		el: control(h_flex().id("strip-co2").flex_none().gap(5).items_center().tooltip(hoverText(`An estimate: ${co2.todayTip} Click for the CO₂ page.`)).hover((st) => st.opacity(.8)).child(div$1().child("CO₂")).child(h_flex().gap(3).children(co2.today.split(" ").map((t) => mono(t, TEXT.strip, p.foreground)))), (cx) => a.open("co2", cx))
+		el: control("strip-co2", h_flex().flex_none().gap(5).items_center().tooltip(hoverText(`An estimate: ${co2.todayTip} Click for the CO₂ page.`)).hover((st) => st.opacity(.8)).child(div$1().child("CO₂")).child(h_flex().gap(3).children(co2.today.split(" ").map((t) => mono(t, TEXT.strip, p.foreground)))), `CO₂ today: ${co2.today}. Opens the CO₂ page`, (cx) => a.open("co2", cx))
 	});
 	if (m.spare) {
 		const word = m.spare.label;
@@ -26741,7 +26991,7 @@ function items(m, cfg, p, withResets, a, net, dot) {
 			key: "light-spare",
 			priority: PRIORITY.light,
 			width: 11 + textWidth(word),
-			el: h_flex().id("strip-spare").flex_none().gap(5).items_center().tooltip(hoverText(m.spare.detail)).child(div$1().size(6).rounded(3).bg(p.ok)).child(div$1().text_color(p.ok).child(word))
+			el: h_flex().id("strip-spare").flex_none().gap(5).items_center().tooltip(hoverText(m.spare.detail)).child(aloud("spare", "paragraph", m.spare.detail)).child(div$1().size(6).rounded(3).bg(p.ok)).child(div$1().text_color(p.ok).child(word))
 		});
 	}
 	if (net) {
@@ -26751,21 +27001,23 @@ function items(m, cfg, p, withResets, a, net, dot) {
 			key: "light-net",
 			priority: PRIORITY.light,
 			width: 11 + textWidth(word),
-			el: control(h_flex().id("strip-light-net").flex_none().gap(5).items_center().tooltip(hoverText(`${net.detail} Click for the Network page.`)).hover((st) => st.opacity(.8)).child(div$1().size(6).rounded(3).bg(color)).child(div$1().text_color(color).child(word)), (cx) => a.open("network", cx))
+			el: control("strip-light-net", h_flex().flex_none().gap(5).items_center().tooltip(hoverText(`${net.detail} Click for the Network page.`)).hover((st) => st.opacity(.8)).child(div$1().size(6).rounded(3).bg(color)).child(div$1().text_color(color).child(word)), `Network: ${net.detail} Opens the Network page`, (cx) => a.open("network", cx))
 		});
 	}
 	if (dot) out.push(dotItem(dot, withResets, p, a));
 	if (s.lights) for (const l of m.lights.filter((x) => x.on)) {
 		const color = levelColor(p, l.level);
 		const word = l.value ? `${l.label.toLowerCase()} ${l.value}` : l.label.toLowerCase();
-		const pill = h_flex().id(`strip-light-${l.id}`).flex_none().gap(5).items_center().tooltip(hoverText(l.action ? `${l.detail} Click to ${l.action.kind === "open" ? "open the page" : "go there"}.` : l.detail)).child(div$1().size(6).rounded(3).bg(color)).child(div$1().text_color(color).child(word));
+		const id = `strip-light-${l.id}`;
+		const said = lightSaid(l);
+		const pill = h_flex().id(id).flex_none().gap(5).items_center().tooltip(hoverText(l.action ? `${l.detail} Click to ${l.action.kind === "open" ? "open the page" : "go there"}.` : l.detail)).child(div$1().size(6).rounded(3).bg(color)).child(div$1().text_color(color).child(word));
 		const action = l.action;
 		out.push({
 			key: `light-${l.id}`,
 			priority: PRIORITY.light,
 			width: 11 + textWidth(word),
 			...l.id === "context" ? { repeats: "context" } : {},
-			el: action ? control(pill.hover((st) => st.opacity(.8)), () => a.act(action)) : pill
+			el: action ? control(id, pill.hover((st) => st.opacity(.8)), said, () => a.act(action)) : pill.child(aloud(id, "paragraph", said))
 		});
 	}
 	return out;
@@ -26789,7 +27041,7 @@ function renderStrip(m, cfg, p, width, a, net = null, dot = null) {
 		...shown.length === 0 && !m.quiet ? [div$1().child("Cockpit")] : [],
 		...shown.map((i) => over > 0 && i.shrink ? i.shrink(Math.max(i.minWidth ?? 0, i.width - over)) : i.el)
 	];
-	return h_flex().id("cockpit-strip").size_full().justify_end().items_center().overflow_hidden().bg(p.chrome).border_t(1).border_color(p.border).text_size(TEXT.strip).text_color(p.muted).child(h_flex().id("cockpit-instruments").h_full().flex_none().pl(PAD).pr(PAD).gap(GAP).items_center().border_l(1).border_color(p.border).cursor_pointer().hover((st) => st.bg(p.hover)).on_click((_e, cx) => a.open("claude", cx)).children(content));
+	return h_flex().id("cockpit-strip").size_full().justify_end().items_center().overflow_hidden().bg(p.chrome).border_t(1).border_color(p.border).text_size(TEXT.strip).text_color(p.muted).child(h_flex().id("cockpit-instruments").h_full().flex_none().pl(PAD).pr(PAD).gap(GAP).items_center().border_l(1).border_color(p.border).cursor_pointer().hover((st) => st.bg(p.hover)).on_click((_e, cx) => a.open("claude", cx)).child(unseen("cockpit", "Open Cockpit", (cx) => a.open("claude", cx))).children(content));
 }
 
 // src/main.ts

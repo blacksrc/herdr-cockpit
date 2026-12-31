@@ -34,6 +34,8 @@ export interface YearMonth {
   lead: number;
   /** Up to today. */
   days: YearDay[];
+  /** The month in one sentence, for a screen reader. */
+  sum: string;
 }
 
 export interface YearView {
@@ -140,10 +142,14 @@ export function yearView(
   const months = Array.from({ length: shown }, (_, i): YearMonth => {
     const { key: month, name, lead, count } = monthAt(shown - 1 - i);
     const days: YearDay[] = [];
+    let tokens = 0;
+    let busy = 0;
     for (let date = 1; date <= count; date++) {
       const key = `${month}-${pad2(date)}`;
       if (key > today) break;
       const its = used.get(key) ?? NOTHING;
+      tokens += its.tokens;
+      if (its.weight > 0) busy += 1;
       const known = key >= first;
       const day = `${WEEKDAYS[(lead + date) % 7] ?? ""} ${date} ${name}`;
       days.push({
@@ -155,7 +161,9 @@ export function yearView(
         tip: `${day}${key === today ? ", today" : ""}: ${known ? told(its, project) : "before the logbook began."}`,
       });
     }
-    return { key: month, name, lead, days };
+    const on = `${busy} day${busy === 1 ? "" : "s"}`;
+    const sum = `${name}: ${busy === 0 ? "nothing used" : `${formatTokens(tokens)} new tokens on ${on}`}`;
+    return { key: month, name, lead, days, sum };
   });
   const span = `the last ${shown} months`;
   return {

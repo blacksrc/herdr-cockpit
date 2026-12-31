@@ -12,7 +12,9 @@ import {
   type DatesView,
 } from "../core/dates.ts";
 import { hoverText } from "../core/format.ts";
-import { button, control, listOf, sectionTitle } from "./parts.ts";
+import { dateSaid, laneSaid } from "../core/spoken.ts";
+import { aloud, control } from "./controls.ts";
+import { button, listOf, sectionTitle } from "./parts.ts";
 import { alpha, type Palette } from "./theme.ts";
 import { SPACE, TEXT } from "./tokens.ts";
 
@@ -92,6 +94,7 @@ function lane(l: DatesLane, labelled: number, across: number, p: Palette): Nativ
     .h(LANE_H)
     .items_center()
     .gap(SPACE.md)
+    .child(aloud(l.id, "image", laneSaid(l)))
     .child(
       div()
         .id(`dates-label-${l.id}`)
@@ -167,8 +170,10 @@ function chart(v: DatesView, width: number, most: number | null, p: Palette): Na
 
 /** A date in the list; clicking one looks it up, unless it's one of your own that names no search. */
 function row(r: DatesRow, i: number, p: Palette, a: DatesActions): NativeElement {
+  const id = `dates-row-${i}`;
+  const said = dateSaid(r);
   const line = h_flex()
-    .id(`dates-row-${i}`)
+    .id(id)
     .h(22)
     .gap(SPACE.md)
     .items_center()
@@ -211,9 +216,11 @@ function row(r: DatesRow, i: number, p: Palette, a: DatesActions): NativeElement
     .child(div().flex_none().text_size(TEXT.meta).text_color(p.dim).child(r.aside));
   const url = r.url;
   return url === null
-    ? line
+    ? line.child(aloud(id, "list_item", said))
     : control(
+        id,
         line.hover((st) => st.opacity(0.8)),
+        { name: `${said} Search the web for it`, role: "link" },
         () => a.open(url),
       );
 }
@@ -233,7 +240,14 @@ function empty(text: string, p: Palette, a: DatesActions): NativeElement {
     .id("dates-empty")
     .gap(SPACE.lg)
     .items_start()
-    .child(div().text_size(TEXT.body).text_color(p.muted).whitespace_normal().child(text))
+    .child(
+      div()
+        .text_size(TEXT.body)
+        .text_color(p.muted)
+        .whitespace_normal()
+        .child(text)
+        .child(aloud("empty", "paragraph", text)),
+    )
     .child(button("dates-settings", "Open Settings", "solid", p, (cx) => a.settings(cx)));
 }
 

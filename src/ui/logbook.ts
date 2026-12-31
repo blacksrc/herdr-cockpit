@@ -15,7 +15,9 @@ import {
   type LogbookRow,
   type LogbookView,
 } from "../core/logbook-view.ts";
-import { bar, control, icon, listOf, sectionTitle, segmented } from "./parts.ts";
+import { logSaid } from "../core/spoken.ts";
+import { aloud, control } from "./controls.ts";
+import { bar, icon, listOf, sectionTitle, segmented, titleText } from "./parts.ts";
 import { alpha, type Palette } from "./theme.ts";
 import { RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
 import { renderYear } from "./year.ts";
@@ -34,15 +36,15 @@ export interface LogbookActions {
 /** How far back it looks, or the one day picked in the year: a click lets go of that. */
 function spans(v: LogbookView, ask: Ask, p: Palette, a: LogbookActions): NativeElement {
   if (v.day === null) {
-    return segmented("log-span", SPAN_CHOICES, ask.span, p, (value, cx) => {
+    return segmented("log-span", "Look back", SPAN_CHOICES, ask.span, p, (value, cx) => {
       const span = SPAN_CHOICES.find((c) => c.value === value)?.value;
       if (span) a.ask({ span, all: false }, cx);
     });
   }
   const back = SPAN_CHOICES.find((c) => c.value === ask.span)?.label ?? "";
   return control(
+    "log-day",
     h_flex()
-      .id("log-day")
       .flex_none()
       .h(28)
       .px(SPACE.lg)
@@ -58,6 +60,7 @@ function spans(v: LogbookView, ask: Ask, p: Palette, a: LogbookActions): NativeE
       .tooltip(`Back to "${back}"`)
       .child(v.day)
       .child(icon("close", 11, p.muted)),
+    `Only ${v.day}. Back to "${back}"`,
     (cx) => a.ask({ day: null, all: false }, cx),
   );
 }
@@ -77,15 +80,21 @@ function head(v: LogbookView, ask: Ask, p: Palette, a: LogbookActions): NativeEl
           .gap(SPACE.xs)
           .child(
             control(
-              sectionTitle("All projects", p)
-                .id("log-back")
+              "log-back",
+              titleText("All projects", p)
                 .flex_none()
                 .text_color(p.accent)
                 .hover((s) => s.opacity(0.8)),
+              "Back to all projects",
               (cx) => a.ask({ project: null, all: false }, cx),
             ),
           )
-          .child(sectionTitle(`› ${v.project}`, p).min_w(0).truncate());
+          .child(
+            titleText(`› ${v.project}`, p)
+              .min_w(0)
+              .truncate()
+              .child(aloud("title", "heading", v.project)),
+          );
   return h_flex()
     .flex_none()
     .gap(SPACE.md)
@@ -98,8 +107,9 @@ function head(v: LogbookView, ask: Ask, p: Palette, a: LogbookActions): NativeEl
 function line(r: LogbookRow, width: number, p: Palette, a: LogbookActions): NativeElement {
   const { go } = r;
   const rest = go?.kind === "all";
+  const id = `log-row-${r.id}`;
   const el = h_flex()
-    .id(`log-row-${r.id}`)
+    .id(id)
     .flex_none()
     .h(r.note === null ? SIZE.row : SIZE.row2)
     .px(SPACE.md)
@@ -159,9 +169,11 @@ function line(r: LogbookRow, width: number, p: Palette, a: LogbookActions): Nati
         .child(r.label),
     );
   return go === null
-    ? el
+    ? el.child(aloud(id, "list_item", logSaid(r)))
     : control(
+        id,
         el.hover((s) => s.bg(p.hover)),
+        go.kind === "focus" ? { name: logSaid(r), role: "link" } : logSaid(r),
         (cx) => a.go(go, cx),
       );
 }
@@ -174,7 +186,12 @@ function rows(
   a: LogbookActions,
 ): NativeElement {
   if (v.rows.length === 0)
-    return div().flex_none().text_size(TEXT.body).text_color(p.muted).child(v.empty);
+    return div()
+      .flex_none()
+      .text_size(TEXT.body)
+      .text_color(p.muted)
+      .child(v.empty)
+      .child(aloud("empty", "paragraph", v.empty));
   const used = v.rows.filter((r) => r.go?.kind !== "all");
   const rest = v.rows.filter((r) => r.go?.kind === "all");
   const high = used[0]?.note === null ? SIZE.row : SIZE.row2;
@@ -208,6 +225,7 @@ function advice(tip: { save: string; how: string }, p: Palette): NativeElement {
     .bg(alpha(p.warn, "14"))
     .border_1()
     .border_color(alpha(p.warn, "40"))
+    .child(aloud("tip", "paragraph", `${tip.save}. ${tip.how}`))
     .child(div().text_size(TEXT.body).font_medium().text_color(p.warn).child(tip.save))
     .child(div().text_size(TEXT.meta).text_color(p.foreground).whitespace_normal().child(tip.how));
 }
@@ -222,16 +240,17 @@ export function renderLogbook(
   a: LogbookActions,
 ): NativeElement {
   if (m.view === null) {
+    const text =
+      m.state === "counting"
+        ? "Reading the last month of Claude Code's transcripts, once. That can take a few minutes; where your use went shows here when it's done."
+        : "There's nothing in it yet. Once Claude Code has answered you, it shows here where your use went.";
     return div()
       .id("log-empty")
       .text_size(TEXT.body)
       .text_color(p.muted)
       .whitespace_normal()
-      .child(
-        m.state === "counting"
-          ? "Reading the last month of Claude Code's transcripts, once. That can take a few minutes; where your use went shows here when it's done."
-          : "There's nothing in it yet. Once Claude Code has answered you, it shows here where your use went.",
-      );
+      .child(text)
+      .child(aloud("empty", "paragraph", text));
   }
   const v = m.view;
   // In a window the list of rows gives way on a short screen, and all around it.
@@ -243,7 +262,7 @@ export function renderLogbook(
     .when(v.choice, (el) =>
       el.child(
         h_flex().child(
-          segmented("log-by", BY_CHOICES, ask.by, p, (value, cx) => {
+          segmented("log-by", "List", BY_CHOICES, ask.by, p, (value, cx) => {
             const by = BY_CHOICES.find((c) => c.value === value)?.value;
             if (by) a.ask({ by, all: false }, cx);
           }),

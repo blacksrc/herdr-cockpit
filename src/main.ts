@@ -76,7 +76,7 @@ import {
 } from "./ui/panel.ts";
 import { renderSettings, type SettingsActions } from "./ui/settings.ts";
 import { renderStrip } from "./ui/strip.ts";
-import { withPresses } from "./ui/parts.ts";
+import { withPresses } from "./ui/controls.ts";
 import { palette, readable, type Palette } from "./ui/theme.ts";
 import { SIZE } from "./ui/tokens.ts";
 import { glideMs, type CockpitConfig, type Place } from "./core/config.ts";

@@ -10,7 +10,15 @@ import gear from "../../mods/cockpit/icons/gear.svg";
 import plug from "../../mods/cockpit/icons/plug.svg";
 import question from "../../mods/cockpit/icons/question.svg";
 import refresh from "../../mods/cockpit/icons/refresh.svg";
-import { El, type KeyEventIn, type PointerEventIn, type Size, type Styles } from "./elements.ts";
+import {
+  Control,
+  El,
+  MOUSE,
+  type KeyEventIn,
+  type PointerEventIn,
+  type Size,
+  type Styles,
+} from "./elements.ts";
 import { drawPath } from "./shapes.ts";
 
 const ICONS: Record<string, string> = {
@@ -23,6 +31,17 @@ const ICONS: Record<string, string> = {
   question,
   refresh,
 };
+
+/** The controls that are buttons on the web, and what each says it is there. The others are read out only. */
+const ROLES: Record<string, string> = {
+  button: "button",
+  checkbox: "checkbox",
+  link: "link",
+  radio: "radio",
+  switch: "switch",
+  tab: "button",
+};
+const isButton = (el: El): boolean => el instanceof Control && el.kind in ROLES;
 
 /** Who hears an element's events: the running copy of the view it belongs to. */
 export interface Listener {
@@ -82,6 +101,8 @@ function overClass(styles: Styles): string {
 
 function stylesOf(el: El): Styles {
   const styles = { ...el.styles };
+  // There for a screen reader, not to be seen.
+  if (el instanceof Control && !isButton(el)) styles["clip-path"] = "inset(50%)";
   if (el.glides.size > 0) styles.transition = [...el.glides.values()].join(", ");
   if (el.icon !== null) {
     const icon = `url("data:image/svg+xml,${encodeURIComponent(ICONS[el.icon] ?? "")}")`;
@@ -179,26 +200,48 @@ function mark(node: HTMLElement, name: string, was: string | null, now: string |
   else node.dataset[name] = now;
 }
 
+/** Says what a control is, its name and whether it's on, or the text of one that's only read out. */
+function tell(node: HTMLElement, el: Control): void {
+  const role = ROLES[el.kind];
+  if (role === undefined) {
+    if (el.kind === "heading") node.role = "heading";
+    if (node.textContent !== el.label) node.textContent = el.label;
+    return;
+  }
+  node.role = role;
+  node.ariaLabel = el.label;
+  node.ariaChecked = el.on === null ? null : String(el.on);
+}
+
 // ---- elements -----------------------------------------------------------------
 
-function create(listener: Listener): HTMLElement {
-  const node = document.createElement("div");
-  const handlers = (): El["handlers"] => drawn.get(node)?.el.handlers ?? {};
-  for (const type of ["click", "pointerdown", "pointerup", "pointermove"] as const)
+function create(el: El, listener: Listener): HTMLElement {
+  // A button gets Tab, Enter and Space from the browser.
+  const node: HTMLElement = document.createElement(isButton(el) ? "button" : "div");
+  const now = (): El | undefined => drawn.get(node)?.el;
+  for (const type of ["click", "pointerup", "pointermove"] as const)
     node.addEventListener(type, (e) => {
-      const then = handlers()[type];
+      const then = now()?.handlers[type];
       if (then) listener.clicked(then, e, node);
     });
+  node.addEventListener("pointerdown", (e) => {
+    const button = MOUSE[e.button];
+    const then = button && now()?.presses[button];
+    if (then) listener.clicked(then, e, node);
+  });
+  // As in Herdr, a click with the mouse leaves the keyboard where it is.
+  if (isButton(el)) node.addEventListener("mousedown", (e) => e.preventDefault());
+  // The other keys are the browser's: Tab goes from button to button, and leaves the demo too.
   node.addEventListener("keydown", (e) => {
-    const then = handlers().keydown;
-    if (then) listener.typed(then, e);
+    const then = now()?.handlers.keydown;
+    if (then && e.key === "Escape") listener.typed(then, e);
   });
   return node;
 }
 
 /** Draws `el` on the web element it had before, or on a new one, and returns that. */
 export function draw(before: HTMLElement | null, el: El, listener: Listener): HTMLElement {
-  const node = before ?? create(listener);
+  const node = before ?? create(el, listener);
   const me = drawn.get(node) ?? { el: new El(), styles: {}, swing: null, size: null };
   const old = me.el;
   me.el = el;
@@ -226,15 +269,30 @@ export function draw(before: HTMLElement | null, el: El, listener: Listener): HT
       playing = true;
       requestAnimationFrame(play);
     }
-  } else if (el.icon === null) drawKids(node, el, listener);
+  } else if (el instanceof Control) tell(node, el);
+  else if (el.icon === null) drawKids(node, el, listener);
   return node;
 }
 
 /** An element's name among its parent's: another kind of element gets a web element of its own. */
 function placeOf(kid: El | string, i: number): string {
   if (typeof kid === "string") return `text ${i}`;
-  const kind = kid.icon !== null ? "icon" : kid.painted !== null ? "paint" : "box";
+  const kind =
+    kid.icon !== null
+      ? "icon"
+      : kid.painted !== null
+        ? "paint"
+        : kid instanceof Control
+          ? kid.kind
+          : "box";
   return `${kind} ${kid.name ?? `at ${i}`}`;
+}
+
+/** A place for a text. Screen readers get the controls' names instead, as in Herdr. */
+function written(): HTMLElement {
+  const node = document.createElement("span");
+  node.ariaHidden = "true";
+  return node;
 }
 
 function drawKids(node: HTMLElement, el: El, listener: Listener): void {
@@ -247,7 +305,7 @@ function drawKids(node: HTMLElement, el: El, listener: Listener): void {
     old.delete(place);
     let now: ChildNode;
     if (typeof kid === "string") {
-      now = had ?? document.createTextNode(kid);
+      now = had ?? written();
       if (now.textContent !== kid) now.textContent = kid;
     } else now = draw(had instanceof HTMLElement ? had : null, kid, listener);
     places.set(now, place);

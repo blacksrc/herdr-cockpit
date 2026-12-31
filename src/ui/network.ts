@@ -18,7 +18,9 @@ import {
 } from "../core/net.ts";
 import { chartTop, PING_KEEP, type PingSample, type PingStats } from "../core/ping.ts";
 import { formatBytes, phaseText, type SpeedRun } from "../core/speedtest.ts";
-import { bar, button, control, pingChart, sectionTitle } from "./parts.ts";
+import { told } from "../core/spoken.ts";
+import { aloud, control } from "./controls.ts";
+import { bar, button, pingChart, sectionTitle } from "./parts.ts";
 import { alpha, levelColor, MONO, type Palette } from "./theme.ts";
 import { SPACE, TEXT } from "./tokens.ts";
 
@@ -71,12 +73,14 @@ function dot(color: Color, size = 8): NativeElement {
 function step(label: string, ok: boolean | null, p: Palette, tip: string): NativeElement {
   const mark = ok === true ? "✓" : ok === false ? "✗" : "?";
   const color = ok === true ? p.ok : ok === false ? p.crit : p.dim;
+  const said = ok === true ? "yes" : ok === false ? "no" : "unknown";
   return h_flex()
     .id(`net-step-${label}`)
     .flex_none()
     .gap(3)
     .items_center()
     .tooltip(hoverText(tip))
+    .child(aloud(label, "list_item", `${label}: ${said}. ${tip}`))
     .child(div().text_color(p.muted).child(label))
     .child(div().text_color(color).font_semibold().child(mark));
 }
@@ -126,6 +130,7 @@ function status(info: NetworkInfo, p: Palette): NativeElement {
         .gap(SPACE.md)
         .items_center()
         .tooltip(hoverText(v.detail))
+        .child(aloud("online", "paragraph", told(v.text, v.detail)))
         .child(dot(color))
         .child(div().text_size(TEXT.body).font_medium().text_color(p.foreground).child(v.text)),
     )
@@ -163,11 +168,13 @@ function speedRow(
   p: Palette,
 ): NativeElement {
   const barW = Math.max(80, width - 24 - 76 - 88);
+  const value = mbps === null ? "—" : formatMbps(mbps);
   return h_flex()
     .id(id)
     .h(22)
     .gap(SPACE.md)
     .items_center()
+    .child(aloud(id, "paragraph", `${label}: ${mbps === null ? "not measured" : value}`))
     .child(div().w(16).text_size(TEXT.title).text_color(p.muted).child(arrow))
     .child(div().w(72).text_size(TEXT.meta).text_color(p.muted).child(label))
     .child(bar(`${id}-bar`, barW, BAR_H, mbps === null ? 0 : Math.min(1, mbps / top), color, p))
@@ -178,7 +185,7 @@ function speedRow(
         .font_family(MONO)
         .text_size(TEXT.body)
         .text_color(mbps === null ? p.dim : p.foreground)
-        .child(mbps === null ? "—" : formatMbps(mbps)),
+        .child(value),
     );
 }
 
@@ -199,9 +206,17 @@ function speedTest(info: NetworkInfo, width: number, p: Palette, a: NetworkActio
     : run.phase === "done"
       ? `${formatClock(r?.at ? r.at / 1000 : 0, info.clock)} · used ${formatBytes(r?.bytes ?? 0)} · Cloudflare`
       : phaseText(run);
+  const under = info.noCurl ? "The speed test needs curl, which isn't installed." : note;
   const runButton = info.testing
     ? div().id("net-test").flex_none().px(SPACE.lg).text_size(12).text_color(p.dim).child(label)
-    : button("net-test", label, run ? "quiet" : "solid", p, (cx) => a.runTest(cx));
+    : button(
+        "net-test",
+        label,
+        run ? "quiet" : "solid",
+        p,
+        (cx) => a.runTest(cx),
+        run ? "Run the speed test again" : "Run the speed test",
+      );
   return v_flex()
     .id("net-speed")
     .gap(SPACE.xs)
@@ -218,7 +233,14 @@ function speedTest(info: NetworkInfo, width: number, p: Palette, a: NetworkActio
         .child(speedRow("net-up", "↑", "Upload", r?.upMbps ?? null, top, width, p.done, p)),
     )
     .when(latency !== "", (el) =>
-      el.child(div().pl(24).text_size(TEXT.meta).text_color(p.muted).child(latency)),
+      el.child(
+        div()
+          .pl(24)
+          .text_size(TEXT.meta)
+          .text_color(p.muted)
+          .child(latency)
+          .child(aloud("latency", "paragraph", latency)),
+      ),
     )
     .child(
       div()
@@ -226,7 +248,8 @@ function speedTest(info: NetworkInfo, width: number, p: Palette, a: NetworkActio
         .text_size(TEXT.meta)
         .text_color(run?.phase === "failed" ? p.crit : p.dim)
         .whitespace_normal()
-        .child(info.noCurl ? "The speed test needs curl, which isn't installed." : note),
+        .child(under)
+        .child(aloud("test", "paragraph", under)),
     );
 }
 
@@ -239,6 +262,9 @@ function stats(name: string, s: PingStats, color: Color, p: Palette): NativeElem
     .flex_none()
     .gap(SPACE.xs + 1)
     .items_center()
+    .child(
+      aloud(name, "paragraph", `Ping to the ${name}: ${words === "—" ? "nothing yet" : words}`),
+    )
     .child(div().w(10).h(2).bg(color))
     .child(div().text_color(p.muted).child(name))
     .child(
@@ -250,6 +276,11 @@ function stats(name: string, s: PingStats, color: Color, p: Palette): NativeElem
 
 function pings(info: NetworkInfo, width: number, p: Palette): NativeElement {
   const samples = info.ping.samples;
+  const none = info.ping.unavailable
+    ? "This system doesn't let Cockpit ping: the ping command is missing or not allowed."
+    : info.testing
+      ? "Paused while the speed test runs."
+      : "Starting…";
   return v_flex()
     .id("net-ping")
     .gap(SPACE.sm)
@@ -270,13 +301,8 @@ function pings(info: NetworkInfo, width: number, p: Palette): NativeElement {
             .text_size(TEXT.meta)
             .text_color(p.dim)
             .whitespace_normal()
-            .child(
-              info.ping.unavailable
-                ? "This system doesn't let Cockpit ping: the ping command is missing or not allowed."
-                : info.testing
-                  ? "Paused while the speed test runs."
-                  : "Starting…",
-            )
+            .child(none)
+            .child(aloud("ping", "paragraph", none))
         : pingChart({
             id: "net-ping-chart",
             width,
@@ -300,7 +326,6 @@ function row(
   opts: { copy?: string; extra?: NativeElement; dim?: boolean; a?: NetworkActions } = {},
 ): NativeElement {
   const text = div()
-    .id(`${id}-value`)
     .min_w(0)
     .truncate()
     .text_color(opts.dim ? p.dim : p.foreground)
@@ -316,10 +341,13 @@ function row(
     .child(div().flex_none().w(LABEL_W).text_size(TEXT.meta).text_color(p.muted).child(label))
     .child(
       copy && a
-        ? control(text.hover((s) => s.text_color(p.accent)).tooltip("Click to copy"), (cx) =>
-            a.copy(copy, cx),
+        ? control(
+            `${id}-value`,
+            text.hover((s) => s.text_color(p.accent)).tooltip("Click to copy"),
+            `${label}: ${value}. Copy it`,
+            (cx) => a.copy(copy, cx),
           )
-        : text,
+        : text.child(aloud(id, "paragraph", `${label}: ${value === MASK ? "hidden" : value}`)),
     )
     .when(opts.extra !== undefined, (el) => el.child(opts.extra ?? div()));
 }
@@ -353,13 +381,14 @@ function external(
 ): NativeElement {
   const hidden = info.hideIp && !info.revealed;
   const toggle = control(
+    `${id}-reveal`,
     div()
-      .id(`${id}-reveal`)
       .flex_none()
       .text_size(TEXT.meta)
       .text_color(p.dim)
       .hover((s) => s.text_color(p.foreground))
       .child(hidden ? "show" : "hide"),
+    `${hidden ? "Show" : "Hide"} the external address`,
     (cx) => a.reveal(cx),
   );
   return row(id, label, hidden ? MASK : `${t.ip}${t.loc ? ` · ${t.loc}` : ""}`, p, {
@@ -415,12 +444,14 @@ export function renderNetwork(
   a: NetworkActions,
 ): NativeElement {
   if (!info.supported) {
+    const text = "The Network page works on Linux and macOS for now.";
     return div()
       .id("net-unsupported")
       .text_size(TEXT.body)
       .text_color(p.muted)
       .whitespace_normal()
-      .child("The Network page works on Linux and macOS for now.");
+      .child(text)
+      .child(aloud("unsupported", "paragraph", text));
   }
   return v_flex()
     .id("net-body")

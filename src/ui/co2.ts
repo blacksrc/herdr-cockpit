@@ -6,7 +6,8 @@ import { div, type NativeElement } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import type { Co2Agent, Co2Model, Co2View, Figure } from "../core/co2.ts";
 import { hoverText } from "../core/format.ts";
-import { bar, control, dayBars, listOf, sectionTitle } from "./parts.ts";
+import { aloud, control } from "./controls.ts";
+import { bar, dayBars, listOf, sectionTitle } from "./parts.ts";
 import type { Palette } from "./theme.ts";
 import { HERO_LIFT, RADIUS, SPACE, TEXT } from "./tokens.ts";
 
@@ -23,6 +24,7 @@ function hero(v: Co2View, p: Palette): NativeElement {
     .items_end()
     .gap(SPACE.sm)
     .tooltip(hoverText(v.todayTip))
+    .child(aloud("today", "paragraph", `Today: ≈ ${v.today}. ${v.todayTip}`))
     .child(div().text_size(TEXT.hero).font_semibold().child(`≈ ${v.today}`))
     .child(div().pb(HERO_LIFT).text_size(TEXT.meta).text_color(p.muted).child("today"));
 }
@@ -45,7 +47,10 @@ function days(v: Co2View, width: number, p: Palette): NativeElement {
               .text_size(TEXT.meta)
               .text_color(p.muted)
               .tooltip(hoverText(average?.tip ?? ""))
-              .child(average?.text ?? ""),
+              .child(average?.text ?? "")
+              .child(
+                aloud("average", "paragraph", `${average?.text ?? ""}. ${average?.tip ?? ""}`),
+              ),
           ),
         ),
     )
@@ -85,7 +90,14 @@ function figures(
           .flex_none()
           .gap(1)
           .tooltip(hoverText(f.tip))
-          .children(wordsFirst ? [words, value] : [value, words]);
+          .children(wordsFirst ? [words, value] : [value, words])
+          .child(
+            aloud(
+              `${id}-${i}`,
+              "list_item",
+              `${wordsFirst ? `${f.label}: ${f.value}` : `${f.value} ${f.label}`}. ${f.tip}`,
+            ),
+          );
       }),
     );
 }
@@ -94,8 +106,10 @@ function figures(
 function agentLine(a: Co2Agent, p: Palette, focus: (pane: string) => void): NativeElement {
   const { pane } = a;
   const color = pane === null ? p.muted : p.foreground;
+  const id = `co2-agent-${a.address ?? "rest"}`;
+  const said = `${a.name}: ${a.value}. ${a.tip}`;
   const line = h_flex()
-    .id(`co2-agent-${a.address ?? "rest"}`)
+    .id(id)
     .flex_none()
     .h(ROW_H)
     .px(SPACE.md)
@@ -125,9 +139,11 @@ function agentLine(a: Co2Agent, p: Palette, focus: (pane: string) => void): Nati
         .child(a.value),
     );
   return pane === null
-    ? line
+    ? line.child(aloud(id, "list_item", said))
     : control(
+        id,
         line.hover((s) => s.bg(p.hover)),
+        { name: `${said} Go to it`, role: "link" },
         () => focus(pane),
       );
 }
@@ -171,16 +187,17 @@ export function renderCo2(
 ): NativeElement {
   const v = m.view;
   if (v === null) {
+    const text =
+      m.state === "counting"
+        ? "Reading the last month of Claude Code's transcripts, once. That can take a few minutes; your numbers show here when it's done."
+        : "There's nothing to count yet. Once Claude Code has answered you, its CO₂ shows here.";
     return div()
       .id("co2-empty")
       .text_size(TEXT.body)
       .text_color(p.muted)
       .whitespace_normal()
-      .child(
-        m.state === "counting"
-          ? "Reading the last month of Claude Code's transcripts, once. That can take a few minutes; your numbers show here when it's done."
-          : "There's nothing to count yet. Once Claude Code has answered you, its CO₂ shows here.",
-      );
+      .child(text)
+      .child(aloud("empty", "paragraph", text));
   }
   return v_flex()
     .id("co2-body")
@@ -210,6 +227,7 @@ export function renderCo2(
         .text_size(TEXT.meta)
         .text_color(p.dim)
         .whitespace_normal()
-        .child(v.note),
+        .child(v.note)
+        .child(aloud("note", "paragraph", v.note)),
     );
 }

@@ -13,7 +13,9 @@ import type { FuelModel, Level, LightAction, Model } from "../core/model.ts";
 import type { Page } from "../core/pages.ts";
 import type { NetLight } from "../host/net.ts";
 import type { DatesDot } from "../core/dates.ts";
-import { bar, control, icon, limitArrow, mono, tape } from "./parts.ts";
+import { lightSaid, limitSaid, speedSaid } from "../core/spoken.ts";
+import { aloud, control, unseen } from "./controls.ts";
+import { bar, icon, limitArrow, mono, tape } from "./parts.ts";
 import { levelColor, type Palette } from "./theme.ts";
 import { SIZE, TEXT } from "./tokens.ts";
 
@@ -71,7 +73,6 @@ function dotItem(dot: DatesDot, full: boolean, p: Palette, a: StripActions): Ite
   const color = dot.today ? p.accent : p.dim;
   const draw = (text: NativeElement, width: number | null): NativeElement => {
     let el = h_flex()
-      .id("strip-dates")
       .flex_none()
       .gap(5)
       .items_center()
@@ -81,7 +82,7 @@ function dotItem(dot: DatesDot, full: boolean, p: Palette, a: StripActions): Ite
       .child(div().flex_none().size(6).rounded(3).bg(color))
       .child(text);
     if (width !== null) el = el.w(width);
-    return control(el, (cx) => a.open("dates", cx));
+    return control("strip-dates", el, dot.tip, (cx) => a.open("dates", cx));
   };
   const key = "light-dates";
   const priority = PRIORITY.dates;
@@ -118,15 +119,7 @@ function fuelItem(f: FuelModel, p: Palette, cfg: CockpitConfig, withReset: boole
   const glide = cfg.strip.glide ? f.glide : null;
   const range = cfg.strip.range ? f.range : null;
   const reset = withReset && f.resetShort !== null ? `↻${f.resetShort}` : null;
-  const tip = [
-    `${f.title} limit: ${f.value}`,
-    f.glide ? `${f.glide.label.slice(2)} the glide path` : null,
-    f.range ? `range ${f.range.label} at this speed` : null,
-    f.reset,
-    f.note,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const tip = limitSaid(f);
   return {
     key: f.id,
     priority: f.id === "fiveHour" ? PRIORITY.fiveHour : PRIORITY.sevenDay,
@@ -145,6 +138,7 @@ function fuelItem(f: FuelModel, p: Palette, cfg: CockpitConfig, withReset: boole
       .gap(INNER)
       .items_center()
       .tooltip(hoverText(tip))
+      .child(aloud(f.id, "image", tip))
       .child(div().child(f.short))
       .child(bar(`strip-${f.id}-bar`, 34, 4, f.fraction, color, p))
       .child(
@@ -188,15 +182,7 @@ function items(
 
   if (s.speed) {
     const t = m.tape;
-    const limit = t.limitLabel
-      ? ` · speed limit ≈ ${t.limitLabel}`
-      : t.learning
-        ? " · learning the speed limit"
-        : "";
-    const tip =
-      t.perMin === null
-        ? "Speed: waiting for Claude Code's transcripts"
-        : `Speed: ${t.label} ${t.unit}${limit}`;
+    const tip = speedSaid(t);
     const color = t.level === "crit" ? p.crit : t.level === "warn" ? p.warn : p.foreground;
     const gauge = tape({
       id: "strip-tape",
@@ -216,6 +202,7 @@ function items(
         .gap(INNER)
         .items_center()
         .tooltip(hoverText(tip))
+        .child(aloud("speed", "image", tip))
         .child(icon("gauge", 13, p.muted))
         .child(
           t.limitFraction === null
@@ -243,8 +230,8 @@ function items(
       priority: PRIORITY.connect,
       width: 12 + 5 + textWidth("connect Claude"),
       el: control(
+        "strip-connect",
         h_flex()
-          .id("strip-connect")
           .flex_none()
           .gap(5)
           .items_center()
@@ -253,6 +240,7 @@ function items(
           .tooltip("See your 5-hour and 7-day limits: connect Claude Code's status line")
           .child(icon("plug", 12, p.accent))
           .child("connect Claude"),
+        "Connect Claude Code, to see your limits",
         (cx) => a.open("settings/general", cx),
       ),
     });
@@ -265,6 +253,7 @@ function items(
   if (s.context && m.context) {
     const c = m.context;
     const pct = formatPercent(c.pct);
+    const tip = `Context${c.of ? ` of ${c.of}` : ""}: ${pct} full`;
     out.push({
       key: "context",
       priority: PRIORITY.context,
@@ -274,7 +263,8 @@ function items(
         .flex_none()
         .gap(5)
         .items_center()
-        .tooltip(`Context${c.of ? ` of ${c.of}` : ""}: ${pct} full`)
+        .tooltip(tip)
+        .child(aloud("context", "image", tip))
         .child(div().child("ctx"))
         .child(mono(pct, TEXT.strip, c.level === "ok" ? p.foreground : levelColor(p, c.level))),
     });
@@ -289,8 +279,8 @@ function items(
       extra: true,
       width: textWidth("CO₂") + 5 + textWidth(co2.today, true),
       el: control(
+        "strip-co2",
         h_flex()
-          .id("strip-co2")
           .flex_none()
           .gap(5)
           .items_center()
@@ -303,6 +293,7 @@ function items(
               .gap(3)
               .children(co2.today.split(" ").map((t) => mono(t, TEXT.strip, p.foreground))),
           ),
+        `CO₂ today: ${co2.today}. Opens the CO₂ page`,
         (cx) => a.open("co2", cx),
       ),
     });
@@ -322,6 +313,7 @@ function items(
         .gap(5)
         .items_center()
         .tooltip(hoverText(m.spare.detail))
+        .child(aloud("spare", "paragraph", m.spare.detail))
         .child(div().size(6).rounded(3).bg(p.ok))
         .child(div().text_color(p.ok).child(word)),
     });
@@ -336,8 +328,8 @@ function items(
       priority: PRIORITY.light,
       width: 6 + 5 + textWidth(word),
       el: control(
+        "strip-light-net",
         h_flex()
-          .id("strip-light-net")
           .flex_none()
           .gap(5)
           .items_center()
@@ -345,6 +337,7 @@ function items(
           .hover((st) => st.opacity(0.8))
           .child(div().size(6).rounded(3).bg(color))
           .child(div().text_color(color).child(word)),
+        `Network: ${net.detail} Opens the Network page`,
         (cx) => a.open("network", cx),
       ),
     });
@@ -358,8 +351,10 @@ function items(
     for (const l of m.lights.filter((x) => x.on)) {
       const color = levelColor(p, l.level);
       const word = l.value ? `${l.label.toLowerCase()} ${l.value}` : l.label.toLowerCase();
+      const id = `strip-light-${l.id}`;
+      const said = lightSaid(l);
       const pill = h_flex()
-        .id(`strip-light-${l.id}`)
+        .id(id)
         .flex_none()
         .gap(5)
         .items_center()
@@ -380,10 +375,12 @@ function items(
         ...(l.id === "context" ? { repeats: "context" } : {}),
         el: action
           ? control(
+              id,
               pill.hover((st) => st.opacity(0.8)),
+              said,
               () => a.act(action),
             )
-          : pill,
+          : pill.child(aloud(id, "paragraph", said)),
       });
     }
   }
@@ -451,6 +448,7 @@ export function renderStrip(
         .cursor_pointer()
         .hover((st) => st.bg(p.hover))
         .on_click((_e, cx) => a.open("claude", cx))
+        .child(unseen("cockpit", "Open Cockpit", (cx) => a.open("claude", cx)))
         .children(content),
     );
 }

@@ -27,9 +27,10 @@ import {
 import type { ConnectState } from "../host/hub.ts";
 import type { UpdateInfo } from "../host/update.ts";
 import { formatMoment, hoverText } from "../core/format.ts";
+import { listed, told } from "../core/spoken.ts";
+import { aloud, control } from "./controls.ts";
 import {
   button,
-  control,
   icon,
   iconButton,
   mono,
@@ -190,8 +191,8 @@ function styleTile(
         }),
       );
   return control(
+    id,
     v_flex()
-      .id(id)
       .w(width)
       .gap(SPACE.xs)
       .items_center()
@@ -202,6 +203,7 @@ function styleTile(
       .hover((s) => s.text_color(p.foreground))
       .child(div().relative().w(width).h(TILE_HEIGHT).child(picture).child(ring(picked, p)))
       .child(look.name),
+    { name: `Speed bar: ${told(look.name, look.about)}`, picked },
     onPick,
   );
 }
@@ -217,9 +219,8 @@ function surpriseRow(
   const { id, name, about } = SURPRISE;
   const note = picked ? `today it's ${styleInfo(today).name}` : "another look every day";
   return control(
+    `style-${id}`,
     h_flex()
-      .id(`style-${id}`)
-      .relative()
       .w(width)
       .h(TILE_HEIGHT)
       .gap(SPACE.md)
@@ -243,6 +244,7 @@ function surpriseRow(
           .child(div().text_color(p.dim).child(`· ${note}`)),
       )
       .child(ring(picked, p)),
+    { name: `Speed bar: ${told(listed(name, note), about)}`, picked },
     onPick,
   );
 }
@@ -256,6 +258,7 @@ function calendarButtons(
 ): NativeElement {
   const on = (path: string): boolean => getAt(cfg, path) === true;
   const picked = paths.filter(on).length;
+  const sum = `${picked === 0 ? "None" : picked} picked.`;
   return v_flex()
     .id("calendars")
     .py(SPACE.sm)
@@ -265,7 +268,8 @@ function calendarButtons(
         .text_size(TEXT.meta)
         .text_color(p.muted)
         .whitespace_normal()
-        .child(`${picked === 0 ? "None" : picked} picked. Hover one to see what's in it.`),
+        .child(`${sum} Hover one to see what's in it.`)
+        .child(aloud("calendars", "paragraph", sum)),
     )
     .child(
       h_flex()
@@ -288,8 +292,8 @@ function calendarButton(
   onPick: (cx: Context) => void,
 ): NativeElement {
   return control(
+    `set-${f.path}`,
     div()
-      .id(`set-${f.path}`)
       .flex_none()
       .px(SPACE.md + 2)
       .py(SPACE.xs - 1)
@@ -303,6 +307,7 @@ function calendarButton(
       .tooltip(hoverText(f.help))
       .hover((s) => s.text_color(p.foreground))
       .child(f.label),
+    { name: `${f.label} calendar: ${f.help}`, ticked: on },
     onPick,
   );
 }
@@ -326,12 +331,15 @@ function fieldRow(
     .child(label(f, p));
   if (f.control.kind === "switch") {
     return row.child(
-      toggle(`set-${f.path}`, value === true, p, (cx) => a.set(cx, f.path, value !== true)),
+      toggle(`set-${f.path}`, `${f.label}: ${f.hint ?? f.help}`, value === true, p, (cx) =>
+        a.set(cx, f.path, value !== true),
+      ),
     );
   }
   if (f.control.kind === "choice") {
     const choices = segmented(
       `set-${f.path}`,
+      f.label,
       f.control.choices,
       value,
       p,
@@ -340,16 +348,18 @@ function fieldRow(
     // A wide row of choices squeezes its label into a column of short lines:
     // put it under the label instead.
     const labels = f.control.choices.map((c) => c.label);
+    const hint = f.hint === undefined ? [] : [aloud(f.path, "paragraph", `${f.label}: ${f.hint}`)];
     if (stackChoices(f.label, f.hint, labels, inner)) {
       return v_flex()
         .id(`row-${f.path}`)
         .py(SPACE.sm)
         .gap(SPACE.md)
         .tooltip(hoverText(f.help))
+        .children(hint)
         .child(label(f, p))
         .child(h_flex().child(choices));
     }
-    return row.child(choices);
+    return row.children(hint).child(choices);
   }
   if (f.control.kind === "styles") {
     const moves = cfg.animation !== "off";
@@ -427,12 +437,34 @@ function claudeCard(info: SettingsInfo, p: Palette, a: SettingsActions): NativeE
             .rounded(4)
             .bg(connected === true ? p.ok : p.dim),
         )
-        .child(div().flex_1().min_w(0).text_size(TEXT.body).font_medium().child(status))
+        .child(
+          div()
+            .flex_1()
+            .min_w(0)
+            .text_size(TEXT.body)
+            .font_medium()
+            .child(status)
+            .child(aloud("claude", "paragraph", told(status, explain))),
+        )
         .when(!pending && !c.busy && connected !== null, (el) =>
           el.child(
             connected
-              ? button("disconnect", "Disconnect…", "quiet", p, (cx) => a.prepare(cx, "disconnect"))
-              : button("connect", "Connect…", "solid", p, (cx) => a.prepare(cx, "connect")),
+              ? button(
+                  "disconnect",
+                  "Disconnect…",
+                  "quiet",
+                  p,
+                  (cx) => a.prepare(cx, "disconnect"),
+                  "Disconnect Claude Code. Shows the change first",
+                )
+              : button(
+                  "connect",
+                  "Connect…",
+                  "solid",
+                  p,
+                  (cx) => a.prepare(cx, "connect"),
+                  "Connect Claude Code. Shows the change first",
+                ),
           ),
         ),
     )
@@ -445,6 +477,17 @@ function claudeCard(info: SettingsInfo, p: Palette, a: SettingsActions): NativeE
           .p(SPACE.md + 2)
           .rounded(RADIUS.md)
           .bg(p.popover)
+          .child(
+            aloud(
+              "change",
+              "paragraph",
+              told(
+                `The change to statusLine in ${pending?.path ?? ""}`,
+                `Now: ${pending?.before ?? "no status line"}`,
+                `After: ${pending?.after ?? "no status line"}`,
+              ),
+            ),
+          )
           .child(
             div()
               .text_size(TEXT.meta)
@@ -460,7 +503,9 @@ function claudeCard(info: SettingsInfo, p: Palette, a: SettingsActions): NativeE
               .gap(SPACE.md)
               .justify_end()
               .pt(SPACE.xs)
-              .child(button("cancel", "Cancel", "quiet", p, (cx) => a.cancel(cx)))
+              .child(
+                button("cancel", "Cancel", "quiet", p, (cx) => a.cancel(cx), "Cancel this change"),
+              )
               .child(
                 button(
                   "apply",
@@ -468,6 +513,7 @@ function claudeCard(info: SettingsInfo, p: Palette, a: SettingsActions): NativeE
                   pending?.action === "disconnect" ? "danger" : "solid",
                   p,
                   (cx) => a.apply(cx),
+                  `${pending?.action === "disconnect" ? "Disconnect" : "Connect"} Claude Code now`,
                 ),
               ),
           ),
@@ -479,12 +525,17 @@ function claudeCard(info: SettingsInfo, p: Palette, a: SettingsActions): NativeE
           .text_size(TEXT.meta)
           .text_color(c.error ? p.crit : p.ok)
           .whitespace_normal()
-          .child(c.message ?? ""),
+          .child(c.message ?? "")
+          .child(aloud("claude-message", "paragraph", c.message ?? "")),
       ),
     );
 }
 
 function statusBarCard(s: PlacementInfo, p: Palette, a: SettingsActions): NativeElement {
+  const status = s.placed ? "Cockpit is in your status bar" : "Cockpit isn't in your status bar";
+  const explain = s.placed
+    ? `In the layout "${s.layout}". Remove puts its status bar back as it was; the panel still opens from the palette.`
+    : "At its right end, next to Herdr's own status. On one of Herdr's own layouts, Cockpit goes into a copy of it.";
   return v_flex()
     .id("status-bar-card")
     .gap(SPACE.md)
@@ -509,34 +560,40 @@ function statusBarCard(s: PlacementInfo, p: Palette, a: SettingsActions): Native
             .min_w(0)
             .text_size(TEXT.body)
             .font_medium()
-            .child(s.placed ? "Cockpit is in your status bar" : "Cockpit isn't in your status bar"),
+            .child(status)
+            .child(aloud("strip", "paragraph", told(status, explain))),
         )
         .child(
           s.placed
-            ? button("remove-strip", "Remove", "quiet", p, (cx) => a.removeFromStatusBar(cx))
-            : button("add-strip", s.busy ? "Adding…" : "Add to status bar", "solid", p, (cx) => {
-                if (!s.busy) a.addToStatusBar(cx);
-              }),
+            ? button(
+                "remove-strip",
+                "Remove",
+                "quiet",
+                p,
+                (cx) => a.removeFromStatusBar(cx),
+                "Remove Cockpit from the status bar",
+              )
+            : button(
+                "add-strip",
+                s.busy ? "Adding…" : "Add to status bar",
+                "solid",
+                p,
+                (cx) => {
+                  if (!s.busy) a.addToStatusBar(cx);
+                },
+                s.busy ? "Adding Cockpit to the status bar" : "Add Cockpit to the status bar",
+              ),
         ),
     )
-    .child(
-      div()
-        .text_size(TEXT.meta)
-        .text_color(p.muted)
-        .whitespace_normal()
-        .child(
-          s.placed
-            ? `In the layout "${s.layout}". Remove puts its status bar back as it was; the panel still opens from the palette.`
-            : "At its right end, next to Herdr's own status. On one of Herdr's own layouts, Cockpit goes into a copy of it.",
-        ),
-    )
+    .child(div().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(explain))
     .when(s.note !== null, (el) =>
       el.child(
         div()
           .text_size(TEXT.meta)
           .text_color(s.note?.ok ? p.ok : p.crit)
           .whitespace_normal()
-          .child(s.note?.text ?? ""),
+          .child(s.note?.text ?? "")
+          .child(aloud("strip-note", "paragraph", s.note?.text ?? "")),
       ),
     );
 }
@@ -625,9 +682,26 @@ function updateCard(
         .gap(SPACE.md)
         .items_center()
         .child(div().size(8).flex_none().rounded(4).bg(dot))
-        .child(div().flex_1().min_w(0).text_size(TEXT.body).font_medium().child(words.title))
+        .child(
+          div()
+            .flex_1()
+            .min_w(0)
+            .text_size(TEXT.body)
+            .font_medium()
+            .child(words.title)
+            .child(aloud("update", "paragraph", told(words.title, words.line))),
+        )
         .when(notes && !busy, (el) =>
-          el.child(button("whats-new", "What's new", "quiet", p, (cx) => a.whatsNew(cx))),
+          el.child(
+            button(
+              "whats-new",
+              "What's new",
+              "quiet",
+              p,
+              (cx) => a.whatsNew(cx),
+              "What's new: opens the release notes in your browser",
+            ),
+          ),
         )
         .when(!busy, (el) =>
           el.child(
@@ -638,8 +712,16 @@ function updateCard(
                   "solid",
                   p,
                   (cx) => a.checkUpdates(cx, true),
+                  u.status === "failed" ? "Try the update again" : "Update Cockpit now",
                 )
-              : button("check-updates", "Check now", "quiet", p, (cx) => a.checkUpdates(cx, false)),
+              : button(
+                  "check-updates",
+                  "Check now",
+                  "quiet",
+                  p,
+                  (cx) => a.checkUpdates(cx, false),
+                  "Check for updates now",
+                ),
           ),
         ),
     )
@@ -660,8 +742,16 @@ function ownDatesCard(o: OwnDatesInfo, p: Palette, a: SettingsActions): NativeEl
       : o.count === 1
         ? "One date in it."
         : `${o.count} dates in it.`;
+  const about =
+    "Birthdays and other days of your own go in dates.json, next to config.json, and show as a lane called Mine. They stay on this computer, and edits apply at once.";
   const note = (id: string, text: string) =>
-    div().id(id).text_size(TEXT.meta).text_color(p.warn).whitespace_normal().child(text);
+    div()
+      .id(id)
+      .text_size(TEXT.meta)
+      .text_color(p.warn)
+      .whitespace_normal()
+      .child(text)
+      .child(aloud(id, "list_item", text));
   return v_flex()
     .id("own-dates")
     .gap(SPACE.md)
@@ -671,9 +761,8 @@ function ownDatesCard(o: OwnDatesInfo, p: Palette, a: SettingsActions): NativeEl
         .text_size(TEXT.meta)
         .text_color(p.muted)
         .whitespace_normal()
-        .child(
-          "Birthdays and other days of your own go in dates.json, next to config.json, and show as a lane called Mine. They stay on this computer, and edits apply at once.",
-        ),
+        .child(about)
+        .child(aloud("own-dates", "paragraph", told(about, o.exists && `${count} ${o.file}`))),
     )
     .when(o.exists, (el) =>
       el.child(mono(o.file, TEXT.meta, p.dim).truncate().tooltip(o.file)).child(
@@ -682,8 +771,13 @@ function ownDatesCard(o: OwnDatesInfo, p: Palette, a: SettingsActions): NativeEl
           .items_center()
           .child(div().flex_1().min_w(0).text_size(TEXT.meta).text_color(p.muted).child(count))
           .child(
-            button("copy-dates-path", o.copied ? "Copied" : "Copy path", "quiet", p, (cx) =>
-              a.copyDatesPath(cx),
+            button(
+              "copy-dates-path",
+              o.copied ? "Copied" : "Copy path",
+              "quiet",
+              p,
+              (cx) => a.copyDatesPath(cx),
+              o.copied ? "Copied" : "Copy the path of dates.json",
             ),
           ),
       ),
@@ -705,7 +799,8 @@ function ownDatesCard(o: OwnDatesInfo, p: Palette, a: SettingsActions): NativeEl
               .text_size(TEXT.section)
               .font_medium()
               .text_color(p.warn)
-              .child("Problems in dates.json"),
+              .child("Problems in dates.json")
+              .child(aloud("title", "heading", "Problems in dates.json")),
           )
           .children(o.problems.map((w, i) => note(`own-dates-problem-${i}`, w))),
       ),
@@ -722,7 +817,8 @@ function problems(warnings: readonly string[], p: Palette): NativeElement {
         .text_size(TEXT.section)
         .font_medium()
         .text_color(p.warn)
-        .child("Problems in config.json"),
+        .child("Problems in config.json")
+        .child(aloud("title", "heading", "Problems in config.json")),
     )
     .children(
       warnings.map((w, i) =>
@@ -731,13 +827,16 @@ function problems(warnings: readonly string[], p: Palette): NativeElement {
           .text_size(TEXT.meta)
           .text_color(p.warn)
           .whitespace_normal()
-          .child(w),
+          .child(w)
+          .child(aloud(`warning-${i}`, "list_item", w)),
       ),
     );
 }
 
 /** General's foot: where the file is, what only it has, and Reset. */
 function fileNote(info: SettingsInfo, p: Palette, a: SettingsActions): NativeElement {
+  const about =
+    "A few settings are only in config.json: Claude Code's folder, and how Cockpit learns the speed limit. Edits there apply at once. Reset keeps the old file as config.old.json.";
   return v_flex()
     .id("file-note")
     .gap(SPACE.md)
@@ -749,12 +848,22 @@ function fileNote(info: SettingsInfo, p: Palette, a: SettingsActions): NativeEle
         .text_size(TEXT.meta)
         .text_color(p.muted)
         .whitespace_normal()
-        .child(
-          "A few settings are only in config.json: Claude Code's folder, and how Cockpit learns the speed limit. Edits there apply at once. Reset keeps the old file as config.old.json.",
-        ),
+        .child(about)
+        .child(aloud("file", "paragraph", told(about, info.configFile))),
     )
     .child(mono(info.configFile, TEXT.meta, p.dim).truncate().tooltip(info.configFile))
-    .child(h_flex().child(button("reset", "Reset to defaults", "quiet", p, (cx) => a.reset(cx))));
+    .child(
+      h_flex().child(
+        button(
+          "reset",
+          "Reset to defaults",
+          "quiet",
+          p,
+          (cx) => a.reset(cx),
+          "Reset all settings to their defaults",
+        ),
+      ),
+    );
 }
 
 /** Settings' first page: its groups, each with a line on what's in it. */
@@ -764,8 +873,8 @@ function groupList(info: SettingsInfo, p: Palette, a: SettingsActions): NativeEl
       SETTINGS_GROUPS.map((g, i) => {
         const dot = g.id === "general" && info.updateWaiting;
         return control(
+          `group-${g.id}`,
           h_flex()
-            .id(`group-${g.id}`)
             .px(SIZE.pad)
             .py(SPACE.md)
             .gap(SPACE.md)
@@ -783,6 +892,7 @@ function groupList(info: SettingsInfo, p: Palette, a: SettingsActions): NativeEl
             )
             .when(dot, (el) => el.child(updateDot(p)))
             .child(icon("forward", SIZE.icon, p.dim)),
+          told(listed(g.label, g.about), dot && UPDATE_WAITS),
           (cx) => a.go(`settings/${g.id}`, cx),
         );
       }),

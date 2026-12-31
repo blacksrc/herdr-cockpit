@@ -33,10 +33,18 @@ import {
   type SpeedStyle,
 } from "../core/scenes.ts";
 import {
+  agentSaid,
+  COLUMNS_SAID,
+  darkSaid,
+  glideSaid,
+  limitSaid,
+  speedSaid,
+} from "../core/spoken.ts";
+import { aloud, catches, control } from "./controls.ts";
+import {
   aside,
   bar,
   button,
-  control,
   dayBars,
   dropdown,
   dropdownRow,
@@ -170,12 +178,13 @@ function chip(
   text: string,
   open: boolean,
   tip: string,
+  said: string,
   p: Palette,
   onClick: (cx: Context) => void,
 ): NativeElement {
   return control(
+    id,
     h_flex()
-      .id(id)
       .flex_none()
       .px(5)
       .py(2)
@@ -194,6 +203,7 @@ function chip(
           .text_color(p.dim)
           .child("▼"),
       ),
+    said,
     onClick,
   );
 }
@@ -233,7 +243,8 @@ function claudeBar(
       el.tooltip(hoverText(`${name}: the agent you're in, or the last to report`)),
     )
     .on_size_change((size, cx) => a.nameWidth(size.width, cx))
-    .child(name);
+    .child(name)
+    .child(aloud("page", "heading", t === null ? name : `${PAGE_NAMES.claude}: ${name}`));
 
   const rest: NativeElement[] = [];
   const chips = t !== null && (modelText !== null || effortText !== null);
@@ -250,6 +261,7 @@ function claudeBar(
               modelText ?? "",
               state.dropdown === "model",
               `${name}'s model: click to change it`,
+              `${name}'s model: ${modelText ?? ""}. Change it`,
               p,
               (cx) => a.toggleDropdown(state.dropdown === "model" ? null : "model", cx),
             ),
@@ -262,6 +274,7 @@ function claudeBar(
               effortText ?? "",
               state.dropdown === "effort",
               `${name}'s effort: click to change it`,
+              `${name}'s effort: ${m.header.effort ?? ""}. Change it`,
               p,
               (cx) => a.toggleDropdown(state.dropdown === "effort" ? null : "effort", cx),
             ),
@@ -287,7 +300,14 @@ function networkBar(checked: string | null, p: Palette, a: PanelActions): Native
     [
       div().flex_1(),
       ...(checked === null ? [] : [aside(checked, p)]),
-      iconButton("net-refresh", "refresh", "Check again", p, (cx) => a.refresh(cx)),
+      iconButton(
+        "net-refresh",
+        "refresh",
+        "Check again",
+        p,
+        (cx) => a.refresh(cx),
+        "Check the network again",
+      ),
     ],
     a.close,
     p,
@@ -316,9 +336,10 @@ function familyRow(
   p: Palette,
   onPick: ((value: string, cx: Context) => void) | null,
 ): NativeElement {
-  const word = (el: NativeElement, value: string, tip: string) => {
+  const word = (el: NativeElement, value: string, tip: string, said: string, picked: boolean) => {
+    const id = `model-${f.key}-${value}`;
     const at = el
-      .id(`model-${f.key}-${value}`)
+      .id(id)
       .flex_none()
       .h(SIZE.row - 6)
       .px(SPACE.sm)
@@ -328,10 +349,13 @@ function familyRow(
     return onPick === null
       ? at
       : control(
+          id,
           at.hover((s) => s.bg(p.hover).text_color(p.foreground)),
+          { name: said, picked },
           (cx) => onPick(value, cx),
         );
   };
+  const paid = f.credits ? ", on usage credits" : "";
   const name = h_flex()
     .w(56)
     .text_size(TEXT.body)
@@ -342,7 +366,15 @@ function familyRow(
     .min_h(SIZE.row - 2)
     .px(2)
     .items_center()
-    .child(word(name, f.key, `The newest ${f.label}, now and later`))
+    .child(
+      word(
+        name,
+        f.key,
+        `The newest ${f.label}, now and later`,
+        `${f.label}, always the newest${paid}`,
+        false,
+      ),
+    )
     .child(
       h_flex()
         .id("versions")
@@ -360,6 +392,8 @@ function familyRow(
                 .child(v.label),
               v.value,
               `${f.label} ${v.label}`,
+              `${f.label} ${v.label}${paid}`,
+              v.current,
             ),
           ),
         ),
@@ -467,7 +501,8 @@ function setupStep(
             .text_size(TEXT.meta)
             .text_color(p.dim)
             .whitespace_normal()
-            .child(done ? doneText : hint),
+            .child(done ? doneText : hint)
+            .child(aloud(id, "paragraph", `${title}: ${done ? doneText : `not yet. ${hint}`}`)),
         ),
     )
     .when(!done, (el) => el.child(action));
@@ -484,7 +519,14 @@ function setupCard(m: Model, s: SetupState, p: Palette, a: PanelActions): Native
     .child(
       h_flex()
         .items_center()
-        .child(div().flex_1().text_size(TEXT.body).font_medium().child("Set up Cockpit"))
+        .child(
+          div()
+            .flex_1()
+            .text_size(TEXT.body)
+            .font_medium()
+            .child("Set up Cockpit")
+            .child(aloud("setup", "heading", "Set up Cockpit")),
+        )
         .child(
           iconButton(
             "hide-setup",
@@ -492,6 +534,7 @@ function setupCard(m: Model, s: SetupState, p: Palette, a: PanelActions): Native
             "Hide this card (Settings → General → Setup card)",
             p,
             (cx) => a.hideSetup(cx),
+            "Hide the setup card. Settings, General brings it back",
           ),
         ),
     )
@@ -502,9 +545,16 @@ function setupCard(m: Model, s: SetupState, p: Palette, a: PanelActions): Native
         "In your status bar.",
         "Put Cockpit in your status bar",
         `At its right end, next to Herdr's own.${s.side ? " A click there opens this at the side." : ""} On one of Herdr's layouts, in a copy of it.`,
-        button("setup-add", s.busy ? "Adding…" : "Add", "solid", p, (cx) => {
-          if (!s.busy) a.addToStatusBar(cx);
-        }),
+        button(
+          "setup-add",
+          s.busy ? "Adding…" : "Add",
+          "solid",
+          p,
+          (cx) => {
+            if (!s.busy) a.addToStatusBar(cx);
+          },
+          s.busy ? "Adding Cockpit to your status bar" : "Add Cockpit to your status bar",
+        ),
         p,
       ),
     )
@@ -515,8 +565,13 @@ function setupCard(m: Model, s: SetupState, p: Palette, a: PanelActions): Native
         "Claude Code reports to Cockpit.",
         "Connect Claude Code",
         "So Cockpit sees your limits and context. It shows the change to settings.json first.",
-        button("setup-connect-button", "Connect…", s.placed ? "solid" : "quiet", p, (cx) =>
-          a.connect(cx),
+        button(
+          "setup-connect-button",
+          "Connect…",
+          s.placed ? "solid" : "quiet",
+          p,
+          (cx) => a.connect(cx),
+          "Connect Claude Code",
         ),
         p,
       ),
@@ -527,7 +582,8 @@ function setupCard(m: Model, s: SetupState, p: Palette, a: PanelActions): Native
           .text_size(TEXT.meta)
           .text_color(s.note?.ok ? p.muted : p.crit)
           .whitespace_normal()
-          .child(s.note?.text ?? ""),
+          .child(s.note?.text ?? "")
+          .child(aloud("setup-note", "paragraph", s.note?.text ?? "")),
       ),
     );
 }
@@ -545,7 +601,8 @@ function rangeRow(m: Model, p: Palette): NativeElement | null {
         "Range: how long what's left of the 5-hour limit lasts at your current speed. Amber when that's before the reset, red under 30 minutes.",
       ),
     )
-    .child(m.range.text);
+    .child(m.range.text)
+    .child(aloud("range", "paragraph", m.range.text));
 }
 
 /** The speed on its scale: the plain bar, or a moving look. A click goes to the next one. */
@@ -577,15 +634,22 @@ function speedBar(
     style === "heartbeat"
       ? tapeTicks("panel-ticks", width - HEART_EDGE, HEART_TICKS, p)
       : tapeTicks("panel-ticks", width, t.ticks, p);
+  const surprise = cfg.speed.style === SURPRISE.id;
   return v_flex()
     .gap(SPACE.xs)
     .child(
+      // Around the look: that has an id of its own, a new one when it starts over.
       control(
-        look.tooltip(
-          cfg.speed.style === SURPRISE.id
-            ? `Today's surprise: ${name}. Click for the next one.`
-            : `${name}. Click for the next look.`,
-        ),
+        "speed-look",
+        div()
+          .w(width)
+          .tooltip(
+            surprise
+              ? `Today's surprise: ${name}. Click for the next one.`
+              : `${name}. Click for the next look.`,
+          )
+          .child(look),
+        `Look of the speed bar: ${surprise ? `today's surprise, ${name}` : name}. Next look`,
         (cx) => a.nextStyle(cx),
       ),
     )
@@ -635,6 +699,7 @@ function speed(
   return v_flex()
     .id("panel-speed")
     .gap(SPACE.md)
+    .child(aloud("speed", "image", speedSaid(t)))
     .child(
       h_flex()
         .items_end()
@@ -670,6 +735,7 @@ function fuelColumn(f: FuelModel, p: Palette, width: number): NativeElement {
     .flex_1()
     .min_w(0)
     .gap(SPACE.sm)
+    .child(aloud(f.id, "image", limitSaid(f)))
     .child(
       h_flex()
         .items_end()
@@ -700,6 +766,8 @@ function fuelColumn(f: FuelModel, p: Palette, width: number): NativeElement {
     );
 }
 
+const FROM_STATUS_LINE = "Your 5-hour and 7-day limits come from Claude Code's status line.";
+
 function fuel(m: Model, p: Palette, width: number, a: PanelActions): NativeElement {
   const cols = [m.fiveHour, m.sevenDay].filter((f): f is FuelModel => f !== null);
   if (cols.length > 0) {
@@ -727,19 +795,30 @@ function fuel(m: Model, p: Palette, width: number, a: PanelActions): NativeEleme
           .text_size(TEXT.meta)
           .text_color(p.muted)
           .whitespace_normal()
-          .child("Your 5-hour and 7-day limits come from Claude Code's status line."),
+          .child(FROM_STATUS_LINE)
+          .child(aloud("limits", "paragraph", FROM_STATUS_LINE)),
       )
-      .child(button("panel-connect", "Connect…", "solid", p, (cx) => a.connect(cx)));
+      .child(
+        button(
+          "panel-connect",
+          "Connect…",
+          "solid",
+          p,
+          (cx) => a.connect(cx),
+          "Connect Claude Code",
+        ),
+      );
   }
+  const waiting =
+    m.connected === null
+      ? "Looking for Claude Code…"
+      : "Your limits show after Claude Code's next reply (Pro, Max and Ultra plans).";
   return div()
     .id("panel-fuel")
     .text_size(TEXT.meta)
     .text_color(p.dim)
-    .child(
-      m.connected === null
-        ? "Looking for Claude Code…"
-        : "Your limits show after Claude Code's next reply (Pro, Max and Ultra plans).",
-    );
+    .child(waiting)
+    .child(aloud("limits", "paragraph", waiting));
 }
 
 /** The chart's choices, picked with the switch beside its title. */
@@ -768,6 +847,9 @@ const DAY_LABEL_MIN = 26;
  */
 function saverRow(s: SaverModel, p: Palette, a: PanelActions): NativeElement {
   const { model, effort, target } = s;
+  const cheaper = `Types /model ${model?.value ?? ""} into ${target.name}. ${model?.label ?? ""} costs less per token than ${model?.from ?? ""}, so your limit lasts longer. A new model starts its own prompt cache, so its next reply re-reads the whole context once.`;
+  const lighter = `Types /effort ${effort?.value ?? ""} into ${target.name} (now ${effort?.from ?? ""}): less thinking in each reply, so fewer tokens. Its next reply may re-read the whole context once.`;
+  const label = `Effort ${effort?.value ?? ""}`;
   return h_flex()
     .id("panel-saver")
     .items_center()
@@ -787,29 +869,32 @@ function saverRow(s: SaverModel, p: Palette, a: PanelActions): NativeElement {
         .gap(SPACE.sm)
         .text_size(TEXT.meta)
         .tooltip(hoverText(s.why))
+        .child(aloud("saver", "paragraph", `Make it last: ${target.name}. ${s.why}`))
         .child(div().flex_none().text_color(p.warn).child("Make it last:"))
         .child(div().min_w(0).truncate().text_color(p.foreground).child(target.name)),
     )
     .when(model !== null, (el) =>
       el.child(
-        button("saver-model", model?.label ?? "", "quiet", p, (cx) =>
-          a.pick("model", model?.value ?? "", target, cx),
-        ).tooltip(
-          hoverText(
-            `Types /model ${model?.value ?? ""} into ${target.name}. ${model?.label ?? ""} costs less per token than ${model?.from ?? ""}, so your limit lasts longer. A new model starts its own prompt cache, so its next reply re-reads the whole context once.`,
-          ),
-        ),
+        button(
+          "saver-model",
+          model?.label ?? "",
+          "quiet",
+          p,
+          (cx) => a.pick("model", model?.value ?? "", target, cx),
+          `${model?.label ?? ""}. ${cheaper}`,
+        ).tooltip(hoverText(cheaper)),
       ),
     )
     .when(effort !== null, (el) =>
       el.child(
-        button("saver-effort", `Effort ${effort?.value ?? ""}`, "quiet", p, (cx) =>
-          a.pick("effort", effort?.value ?? "", target, cx),
-        ).tooltip(
-          hoverText(
-            `Types /effort ${effort?.value ?? ""} into ${target.name} (now ${effort?.from ?? ""}): less thinking in each reply, so fewer tokens. Its next reply may re-read the whole context once.`,
-          ),
-        ),
+        button(
+          "saver-effort",
+          label,
+          "quiet",
+          p,
+          (cx) => a.pick("effort", effort?.value ?? "", target, cx),
+          `${label}. ${lighter}`,
+        ).tooltip(hoverText(lighter)),
       ),
     )
     .child(
@@ -851,7 +936,7 @@ function spanHead(
         )
         .when(many, (el) =>
           el.child(
-            segmented("glide-span", spans, span, p, (v, cx) =>
+            segmented("glide-span", "Chart", spans, span, p, (v, cx) =>
               a.glideSpan(v === "sevenDay" || v === "days" ? v : "fiveHour", cx),
             ),
           ),
@@ -891,7 +976,8 @@ function daily(
           .text_size(TEXT.meta)
           .text_color(p.muted)
           .tooltip(hoverText(d.detail))
-          .child(d.label),
+          .child(d.label)
+          .child(aloud("daily", "paragraph", `${d.label}. ${d.detail}`)),
       ),
     )
     .child(
@@ -976,7 +1062,8 @@ function glide(
           .text_size(TEXT.meta)
           .text_color(gl.level === "idle" ? p.muted : color)
           .tooltip(hoverText(explain))
-          .child(gl.label),
+          .child(gl.label)
+          .child(aloud("glide", "image", `${glideSaid(g)} ${explain}`)),
       ),
     )
     .child(
@@ -1054,6 +1141,8 @@ interface Column {
   tip: string;
   width: number;
   cell(r: AgentRow): NativeElement;
+  /** What a screen reader says of it; nothing for a dash. */
+  said(r: AgentRow): string | null | false | undefined;
 }
 
 function count(n: number): string {
@@ -1071,6 +1160,7 @@ function columns(cfg: CockpitConfig, p: Palette): Column[] {
   if (c.context) {
     out.push({
       key: "context",
+      said: COLUMNS_SAID.context,
       head: "context",
       tip: "How full each agent's context window is.",
       width: CTX_BAR + SPACE.md + PCT_W,
@@ -1098,6 +1188,7 @@ function columns(cfg: CockpitConfig, p: Palette): Column[] {
   if (c.speed) {
     out.push({
       key: "speed",
+      said: COLUMNS_SAID.speed,
       head: "speed",
       tip: "Each agent's own tokens per minute.",
       width: 46,
@@ -1111,6 +1202,7 @@ function columns(cfg: CockpitConfig, p: Palette): Column[] {
   if (c.share) {
     out.push({
       key: "share",
+      said: COLUMNS_SAID.share,
       head: "5h share",
       tip: "Each agent's share of the tokens used in this 5-hour window so far. Closed sessions and Claude Code outside Herdr count in the total but have no row.",
       width: SHARE_W,
@@ -1126,6 +1218,7 @@ function columns(cfg: CockpitConfig, p: Palette): Column[] {
   if (c.cost) {
     out.push({
       key: "cost",
+      said: COLUMNS_SAID.cost,
       head: "cost",
       tip: "What each session would cost at API prices (Claude Code's estimate).",
       width: 52,
@@ -1145,6 +1238,7 @@ function columns(cfg: CockpitConfig, p: Palette): Column[] {
   if (c.lines) {
     out.push({
       key: "lines",
+      said: COLUMNS_SAID.lines,
       head: "lines",
       tip: "Lines each session added and removed.",
       width: 80,
@@ -1173,6 +1267,7 @@ function columns(cfg: CockpitConfig, p: Palette): Column[] {
   if (c.time) {
     out.push({
       key: "time",
+      said: (r) => r.apiMs !== null && `${formatDuration(r.apiMs / 1000)} of work`,
       head: "time",
       tip: "How long Claude has spent generating in each session.",
       width: 44,
@@ -1186,6 +1281,7 @@ function columns(cfg: CockpitConfig, p: Palette): Column[] {
   if (c.cache) {
     out.push({
       key: "cache",
+      said: COLUMNS_SAID.cache,
       head: "cache",
       tip: "How long each agent's prompt cache stays warm.",
       width: 74,
@@ -1238,9 +1334,13 @@ function agentRow(
   ]
     .filter(Boolean)
     .join(" · ");
+  const said = agentSaid(
+    r,
+    cols.map((c) => c.said(r)),
+  );
   return control(
+    `agent-${r.address}`,
     h_flex()
-      .id(`agent-${r.address}`)
       .flex_none()
       .h(doing ? SIZE.row2 : SIZE.row)
       .px(SPACE.md)
@@ -1279,9 +1379,12 @@ function agentRow(
         ),
       )
       .children(cols.map((c) => c.cell(r))),
+    { name: `${said} Go to it`, role: "link" },
     () => a.focusAgent(r.pane),
   );
 }
+
+const NO_AGENTS = "No Claude Code agent is running in Herdr.";
 
 function agents(
   m: Model,
@@ -1338,7 +1441,8 @@ function agents(
           .items_center()
           .text_size(TEXT.body)
           .text_color(p.dim)
-          .child("No Claude Code agent is running in Herdr."),
+          .child(NO_AGENTS)
+          .child(aloud("agents", "paragraph", NO_AGENTS)),
       ),
     )
     .when(rows.length > 0, (el) =>
@@ -1388,7 +1492,8 @@ function noteToast(note: { text: string; error: boolean }, p: Palette): NativeEl
             .whitespace_normal()
             .text_size(TEXT.meta)
             .text_color(note.error ? p.crit : p.foreground)
-            .child(note.text),
+            .child(note.text)
+            .child(aloud("note", "paragraph", note.text)),
         ),
     );
 }
@@ -1405,6 +1510,7 @@ function lightsFooter(lights: readonly Light[], p: Palette, a: PanelActions): Na
       .py(SPACE.md + 2)
       .border_t(1)
       .border_color(p.border)
+      .child(aloud("lights", "paragraph", darkSaid(lights)))
       .children(
         lights.map((l) => {
           const action = l.action;
@@ -1439,6 +1545,7 @@ export function renderPanel(
   // shows, since Herdr sizes it to this: on a short screen its list of agents
   // gives way, and scrolls.
   const most = state.fills ? null : MAX_ROWS;
+  const problem = `config.json has ${warnings.length === 1 ? "a problem" : `${warnings.length} problems`}: see Settings`;
   return pageBox("cockpit-panel", state.fills, p)
     .relative()
     .when(!state.fills, (el) => el.max_h(state.maxHeight))
@@ -1492,15 +1599,14 @@ export function renderPanel(
         .when(claude && warnings.length > 0, (el) =>
           el.child(
             control(
+              "panel-warnings",
               div()
-                .id("panel-warnings")
                 .self_start()
                 .text_size(TEXT.meta)
                 .text_color(p.warn)
                 .hover((s) => s.opacity(0.8))
-                .child(
-                  `config.json has ${warnings.length === 1 ? "a problem" : `${warnings.length} problems`}: see Settings`,
-                ),
+                .child(problem),
+              { name: problem, role: "link" },
               (cx) => a.go("settings", cx),
             ),
           ),
@@ -1515,7 +1621,7 @@ export function renderPanel(
       el
         // A click anywhere else closes the dropdown.
         .child(
-          control(div().id("dropdown-backdrop").absolute().top(0).left(0).size_full(), (cx) =>
+          catches(div().id("dropdown-backdrop").absolute().top(0).left(0).size_full(), (cx) =>
             a.toggleDropdown(null, cx),
           ),
         )

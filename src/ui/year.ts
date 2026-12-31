@@ -6,7 +6,8 @@ import { div, type Color, type Context, type NativeElement } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { hoverText } from "../core/format.ts";
 import type { YearAsk, YearDay, YearMonth, YearView } from "../core/logbook-year.ts";
-import { button, controlAt, sectionTitle } from "./parts.ts";
+import { aloud, controlAt } from "./controls.ts";
+import { button, sectionTitle } from "./parts.ts";
 import { mix, type Palette } from "./theme.ts";
 import { SPACE, TEXT } from "./tokens.ts";
 
@@ -80,6 +81,7 @@ function month(m: YearMonth, look: Look): NativeElement {
   return v_flex()
     .flex_none()
     .gap(SPACE.xs)
+    .child(aloud(m.key, "image", m.sum))
     .child(div().text_size(TEXT.meta).text_color(p.dim).child(m.name))
     .child(
       controlAt(`log-month-${m.key}`, weeks, (x, y, cx) => {
@@ -112,8 +114,13 @@ export function renderYear(
         .child(sectionTitle(v.title, p).flex_1().min_w(0).truncate())
         .when(whole !== null, (el) =>
           el.child(
-            button("log-whole", whole ? "4 months" : "Whole year", "quiet", p, (cx) =>
-              onAsk({ whole: !whole }, cx),
+            button(
+              "log-whole",
+              whole ? "4 months" : "Whole year",
+              "quiet",
+              p,
+              (cx) => onAsk({ whole: !whole }, cx),
+              whole ? "Show the last 4 months" : "Show the whole year",
             ),
           ),
         ),

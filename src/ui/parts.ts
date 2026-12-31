@@ -17,6 +17,8 @@ import type { Choice } from "../core/config.ts";
 import { hoverText } from "../core/format.ts";
 import type { Level, Light } from "../core/model.ts";
 import { MENU, PAGE_NAMES, type MenuPage } from "../core/pages.ts";
+import { lightSaid } from "../core/spoken.ts";
+import { aloud, catches, control } from "./controls.ts";
 import { alpha, levelColor, MONO, type Palette } from "./theme.ts";
 import { RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
 
@@ -58,73 +60,18 @@ export function icon(name: IconName, size: number, color: Color): NativeElement 
   return svg(`mods/cockpit/icons/${name}.svg`).size(size).flex_none().text_color(color);
 }
 
-/** What a press on the controls being built now does besides. */
-let pressed: (() => void) | null = null;
-
-/** Runs `build`; a press on any control it makes calls `onPress` too, which won't see it otherwise. */
-export function withPresses<T>(onPress: () => void, build: () => T): T {
-  pressed = onPress;
-  try {
-    return build();
-  } finally {
-    pressed = null;
-  }
-}
-
-/**
- * Makes an element a control: it takes the click and stops the press, so a
- * press on it inside the panel window clicks rather than drags the window.
- */
-export function control(el: NativeElement, onClick: (cx: Context) => void): NativeElement {
-  const onPress = pressed;
-  return el
-    .cursor_pointer()
-    .on_mouse_down("left", (_e, cx) => {
-      cx.stop_propagation();
-      onPress?.();
-    })
-    .on_click((_e, cx) => {
-      cx.stop_propagation();
-      onClick(cx);
-    });
-}
-
-/** Where a press on `controlAt` was; a click tells only that there was one. */
-let pressedAt: { id: string; x: number; y: number } | null = null;
-
-/** A control made of many small parts: its click tells where in it the press was, 0–1 both ways. */
-export function controlAt(
-  id: string,
-  el: NativeElement,
-  onClick: (x: number, y: number, cx: Context) => void,
-): NativeElement {
-  const onPress = pressed;
-  return el
-    .id(id)
-    .on_mouse_down("left", (e, cx) => {
-      cx.stop_propagation();
-      onPress?.();
-      const { local_position: at, bounds } = e;
-      pressedAt = at && bounds ? { id, x: at.x / bounds.width, y: at.y / bounds.height } : null;
-    })
-    .on_click((_e, cx) => {
-      cx.stop_propagation();
-      if (pressedAt?.id === id) onClick(pressedAt.x, pressedAt.y, cx);
-      pressedAt = null;
-    });
-}
-
-/** A square icon button, dim until hovered, as in Herdr's own lists. */
+/** A square icon button, dim until hovered, as in Herdr's own lists. Its name is its tooltip, unless `said` says more. */
 export function iconButton(
   id: string,
   name: IconName,
   tip: string,
   p: Palette,
   onClick: (cx: Context) => void,
+  said = tip,
 ): NativeElement {
   return control(
+    id,
     h_flex()
-      .id(id)
       .flex_none()
       .size(SIZE.iconButton)
       .items_center()
@@ -134,12 +81,18 @@ export function iconButton(
       .hover((s) => s.bg(p.hover).text_color(p.foreground))
       .tooltip(hoverText(tip))
       .child(svg(`mods/cockpit/icons/${name}.svg`).size(SIZE.icon).flex_none()),
+    said,
     onClick,
   );
 }
 
-export function sectionTitle(text: string, p: Palette): NativeElement {
+/** A section's title, or a word in its place that does something. */
+export function titleText(text: string, p: Palette): NativeElement {
   return div().text_size(TEXT.section).font_medium().text_color(p.dim).child(text);
+}
+
+export function sectionTitle(text: string, p: Palette): NativeElement {
+  return titleText(text, p).child(aloud(`title-${text}`, "heading", text));
 }
 
 export function mono(text: string, size: number, color: Color): NativeElement {
@@ -339,6 +292,7 @@ export function dayBars(
               .h(height)
               .justify_end()
               .tooltip(hoverText(d.tip))
+              .child(aloud(`${id}-day-${i}`, "list_item", d.tip))
               .child(
                 div()
                   .w(barW)
@@ -369,8 +323,10 @@ export function dayBars(
 /** A warning light, lit or dark; a lit one with something to do is a button. */
 export function lightPill(l: Light, p: Palette, act?: (cx: Context) => void): NativeElement {
   const color = levelColor(p, l.level);
+  const id = `light-${l.id}`;
+  const said = lightSaid(l);
   const box = h_flex()
-    .id(`light-${l.id}`)
+    .id(id)
     .flex_none()
     .h(20)
     .px(SPACE.xs + 1)
@@ -384,26 +340,34 @@ export function lightPill(l: Light, p: Palette, act?: (cx: Context) => void): Na
     .text_color(l.on ? color : p.dim)
     .tooltip(hoverText(l.detail))
     .child(l.label);
-  return act && l.on
-    ? control(
-        box.hover((st) => st.opacity(0.8)),
-        act,
-      )
-    : box;
+  if (act && l.on) {
+    const role = l.action?.kind === "open" ? "link" : undefined;
+    return control(
+      id,
+      box.hover((st) => st.opacity(0.8)),
+      { name: said, ...(role && { role }) },
+      act,
+    );
+  }
+  // The dark ones are told together, in one sentence.
+  return l.on ? box.child(aloud(id, "paragraph", said)) : box;
 }
 
 export type ButtonKind = "solid" | "quiet" | "danger";
 
-/** Solid for the one thing to do, quiet (outlined) for the rest, danger for undoing. */
+/**
+ * Solid for the one thing to do, quiet (outlined) for the rest, danger for
+ * undoing. `said` is its name for who can't see what it stands beside.
+ */
 export function button(
   id: string,
   label: string,
   kind: ButtonKind,
   p: Palette,
   onClick: (cx: Context) => void,
+  said = label,
 ): NativeElement {
   let el = h_flex()
-    .id(id)
     .flex_none()
     .h(SIZE.button)
     .px(SPACE.lg)
@@ -430,43 +394,47 @@ export function button(
       .text_color(p.foreground)
       .hover((s) => s.bg(p.hover));
   }
-  return control(el.child(label), onClick);
+  return control(id, el.child(label), said, onClick);
 }
 
-/** An on/off switch; its knob slides natively. */
+/** An on/off switch for `what`; its knob slides natively. */
 export function toggle(
   id: string,
+  what: string,
   on: boolean,
   p: Palette,
   onClick: (cx: Context) => void,
 ): NativeElement {
   return control(
+    id,
     div()
-      .id(id)
-      .relative()
       .flex_none()
       .w(30)
       .h(18)
       .rounded(9)
       .bg(on ? p.accent : p.raised)
       .border_1()
-      .border_color(on ? p.accent : p.input),
+      .border_color(on ? p.accent : p.input)
+      .child(
+        div()
+          .id("knob")
+          .absolute()
+          .top(1)
+          .left(on ? 13 : 1)
+          .size(14)
+          .rounded(7)
+          .bg(on ? p.accentForeground : p.muted)
+          .when(p.glide > 0, (el) => el.transition("left", { duration: 140, easing: "ease-out" })),
+      ),
+    { name: what, on },
     onClick,
-  ).child(
-    div()
-      .absolute()
-      .top(1)
-      .left(on ? 13 : 1)
-      .size(14)
-      .rounded(7)
-      .bg(on ? p.accentForeground : p.muted)
-      .when(p.glide > 0, (el) => el.transition("left", { duration: 140, easing: "ease-out" })),
   );
 }
 
-/** A row of choices, one of them picked. */
+/** A row of choices for `what`, one of them picked. */
 export function segmented(
   id: string,
+  what: string,
   choices: readonly Choice[],
   value: unknown,
   p: Palette,
@@ -485,8 +453,8 @@ export function segmented(
       choices.map((c, i) => {
         const on = c.value === value;
         return control(
+          `${id}-${i}`,
           h_flex()
-            .id(`${id}-${i}`)
             .h(22)
             .px(SPACE.md + 1)
             .items_center()
@@ -495,6 +463,7 @@ export function segmented(
             .when(on, (el) => el.bg(p.popover).text_color(p.foreground).font_medium())
             .when(!on, (el) => el.text_color(p.muted).hover((s) => s.text_color(p.foreground)))
             .child(c.label),
+          { name: `${what}: ${c.label}`, picked: on },
           (cx) => onPick(c.value, cx),
         );
       }),
@@ -556,13 +525,20 @@ export function topBar(
     .child(title)
     .children([...rest])
     .when(close !== null, (el) =>
-      el.child(iconButton("close-panel", "close", "Close", p, (cx) => close?.(cx))),
+      el.child(
+        iconButton("close-panel", "close", "Close", p, (cx) => close?.(cx), "Close Cockpit"),
+      ),
     );
 }
 
 /** A top bar's title: the page's name, or on Claude's page the agent's. */
 export function pageTitle(text: string): NativeElement {
-  return div().text_size(TEXT.title).font_semibold().whitespace_nowrap().child(text);
+  return div()
+    .text_size(TEXT.title)
+    .font_semibold()
+    .whitespace_nowrap()
+    .child(text)
+    .child(aloud("page", "heading", text));
 }
 
 /** A top bar's small print at its right end: when a page last looked, or today's date. */
@@ -603,9 +579,8 @@ export function pageMenu(
     const on = page === shown;
     const settings = page === "settings";
     const name = PAGE_NAMES[page];
+    const news = settings && updateWaiting ? `. ${UPDATE_WAITS}` : "";
     const el = h_flex()
-      .id(`menu-${page}`)
-      .relative()
       .h_full()
       .items_center()
       .justify_center()
@@ -618,7 +593,7 @@ export function pageMenu(
           .border_l(1)
           .border_color(p.border)
           .rounded_br(RADIUS.window)
-          .tooltip(hoverText(updateWaiting ? `${name}. ${UPDATE_WAITS}` : name))
+          .tooltip(hoverText(`${name}${news}`))
           .child(gear(updateWaiting, p)),
       )
       .when(page === MENU[0], (it) => it.rounded_bl(RADIUS.window))
@@ -630,7 +605,9 @@ export function pageMenu(
         // Over the menu's top border.
         it.child(div().absolute().top(-1).left(0).w_full().h(2).bg(p.accent)),
       );
-    return control(el, (cx) => onPick(page, cx));
+    // Herdr doesn't pass on which of them is picked, so its name says it.
+    const said = { name: `${name}${on ? ", shown" : ""}${news}`, role: "tab" } as const;
+    return control(`menu-${page}`, el, said, (cx) => onPick(page, cx));
   };
   return h_flex()
     .id("panel-menu")
@@ -657,7 +634,7 @@ export function dropdown(
   disabled: string | null,
   p: Palette,
 ): NativeElement {
-  return control(
+  return catches(
     v_flex()
       .id(id)
       .w(width)
@@ -675,7 +652,8 @@ export function dropdown(
           .pb(SPACE.xs)
           .text_size(TEXT.meta)
           .text_color(p.dim)
-          .child(title),
+          .child(title)
+          .child(aloud("title", "heading", title)),
       )
       .children([...rows])
       .child(
@@ -689,9 +667,9 @@ export function dropdown(
           .text_size(TEXT.micro)
           .text_color(disabled ? p.warn : p.dim)
           .whitespace_normal()
-          .child(disabled ?? footer),
+          .child(disabled ?? footer)
+          .child(aloud("footer", "paragraph", disabled ?? footer)),
       ),
-    () => undefined,
   );
 }
 
@@ -724,7 +702,9 @@ export function dropdownRow(
   return onPick === null
     ? row
     : control(
+        id,
         row.hover((st) => st.bg(p.hover)),
+        { name: label, picked: current },
         onPick,
       );
 }

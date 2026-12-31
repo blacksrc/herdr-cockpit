@@ -3,8 +3,8 @@
 // of the Dates page, every group of settings, every look of the speed bar and
 // every theme. Fails on any error, on anything asked of another site, on a page
 // that's wider than its window, on a text without a size (Herdr's own size for it
-// doesn't follow its zoom), and on a hover text that isn't in lines (Herdr shows
-// it as it comes). `CHROME` names the browser, if it isn't one of the usual.
+// doesn't follow its zoom), on a hover text that isn't in lines (Herdr shows it as
+// it comes), and on a control without a name for screen readers. `CHROME` names the browser, if it isn't one of the usual.
 // Run by CI, and before the demo goes online: `node scripts/check-web.ts`.
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -171,14 +171,17 @@ const WINDOW = ".window";
 let place = SIDE;
 /** The part of the panel that Cockpit calls `id`. */
 const part = (id: string): string => `document.querySelector('${place} [data-id="${id}"]')`;
-const text = (id: string): Promise<string> => askText(`${part(id)}.textContent`);
+/** What an element shows: its texts, without those that are only for a screen reader. */
+const shown = (element: string): string =>
+  `[...(${element}?.querySelectorAll("[aria-hidden]") ?? [])].map((e) => e.textContent).join("")`;
+const text = (id: string): Promise<string> => askText(shown(part(id)));
 /** The names of the parts that start with `start`. */
 const all = (start: string, and = ""): Promise<string[]> =>
   askList(
     `[...document.querySelectorAll('${place} [data-id^="${start}"]${and}')].map((e) => e.dataset.id)`,
   );
 const titled = (title: string): string =>
-  `(${part("panel-header")} ?? ${part("settings-header")})?.textContent.startsWith(${JSON.stringify(title)})`;
+  `${shown(`(${part("panel-header")} ?? ${part("settings-header")})`)}.startsWith(${JSON.stringify(title)})`;
 /** One panel is open, in its place. Cockpit opens the next one before it closes this one. */
 const alone = (): string =>
   `document.querySelectorAll("${SIDE}, ${WINDOW}").length === 1 && !!document.querySelector("${place}")`;
@@ -186,9 +189,18 @@ const alone = (): string =>
 const sizeless = (): string =>
   `[...document.querySelectorAll("${place}, #strip")].flatMap((root) =>
     [...root.querySelectorAll("*")]
-      .filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()))
+      .filter((e) => e.ariaHidden && e.textContent.trim())
       .filter((e) => { while (e !== root && !e.style.fontSize) e = e.parentElement; return e === root; })
       .map((e) => e.textContent))`;
+/**
+ * What takes clicks, in the panel and the status bar, but has no button with a
+ * name in it. A day of the Logbook's year has none: its month says the sum.
+ */
+const nameless = (): string =>
+  `[...document.querySelectorAll("${place} .k, #strip .k")]
+    .filter((e) => e.style.cursor === "pointer" && !/^(log-day-2|dropdown-)/.test(e.dataset.id))
+    .filter((e) => !(e.matches("button") ? e : e.querySelector("button"))?.ariaLabel)
+    .map((e) => e.dataset.id ?? e.textContent)`;
 const hoverTexts = (): Promise<string[]> =>
   askList(`[...document.querySelectorAll("[data-tip]")].map((e) => e.dataset.tip)`);
 /** Clicks a part and waits until `then` is true, in the place the panel has by then. */
@@ -197,6 +209,8 @@ async function click(id: string, then: () => string, to = place): Promise<void> 
   place = to;
   await until(`what a click on ${id} shows`, `${alone()} && ${then()}`);
   for (const said of await askList(sizeless())) problems.add(`"${said}" has no text size`);
+  for (const control of await askList(nameless()))
+    problems.add(`${control} has no name for screen readers`);
   for (const said of await hoverTexts())
     if (said.split("\n").some((line) => hoverText(line) !== line))
       problems.add(`the hover text "${said}" isn't in lines`);
@@ -249,7 +263,7 @@ async function pickCalendar(): Promise<void> {
   if (before.includes(lane)) problems.add(`${lane} is there before it's picked`);
   await click("menu-settings", () => titled("Settings"));
   await click("group-dates", () => titled("Dates"));
-  const picked = `parseInt(${part("calendars")}.textContent)`;
+  const picked = `parseInt(${shown(part("calendars"))})`;
   const count = Number(await ask(picked));
   await click("set-calendars.czech", () => `${picked} === ${count + 1}`);
   const after = await lanes();
@@ -326,7 +340,7 @@ async function check(): Promise<string> {
   // With "Surprise me" they go through those that move: all but the plain bar.
   await click("menu-settings", () => titled("Settings"));
   await click("group-speed", () => titled("Speed"));
-  await click(surprise, () => `${part(surprise)}.textContent.includes("today it's")`);
+  await click(surprise, () => `${shown(part(surprise))}.includes("today it's")`);
   await click("menu-claude", () => `${bar}?.dataset.tip.startsWith("Today's surprise")`);
   const surprises = await turnLooks();
   if (surprises !== looks.length - 1) problems.add(`"Surprise me" has ${surprises} looks`);

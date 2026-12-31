@@ -28,10 +28,12 @@ export interface KeyEventIn {
 }
 export type Handler<E> = (event: E, cx: Context) => void;
 
+/** The mouse's buttons, in the order a browser numbers them. */
+export const MOUSE = ["left", "middle", "right"] as const;
+
 /** The web events a view can listen to, by the name of the call that asks for them. */
 interface Handlers {
   click: Handler<PointerEventIn>;
-  pointerdown: Handler<PointerEventIn>;
   pointerup: Handler<PointerEventIn>;
   pointermove: Handler<PointerEventIn>;
   keydown: Handler<KeyEventIn>;
@@ -54,6 +56,8 @@ export class El {
   over: Styles | null = null;
   kids: (El | string)[] = [];
   handlers: Partial<Handlers> = {};
+  /** What a press with each of the mouse's buttons does. */
+  presses: Partial<Record<(typeof MOUSE)[number], Handler<PointerEventIn>>> = {};
   glides = new Map<string, string>();
   /** Sides that spring to a new place, and how long that about takes, ms. */
   springs = new Map<string, number>();
@@ -127,8 +131,8 @@ export class El {
     this.handlers.click = then;
     return this;
   }
-  on_mouse_down(_button: "left", then: Handler<PointerEventIn>): this {
-    this.handlers.pointerdown = then;
+  on_mouse_down(button: (typeof MOUSE)[number], then: Handler<PointerEventIn>): this {
+    this.presses[button] = then;
     return this;
   }
   on_mouse_up(_button: "left", then: Handler<PointerEventIn>): this {
@@ -269,6 +273,40 @@ Object.setPrototypeOf(
     },
   }),
 );
+
+/** One of `gpui-base`'s own controls: only those have a name that gets to a screen reader. */
+export class Control extends El {
+  label = "";
+  /** Whether it's on, for one that can be. */
+  on: boolean | null = null;
+
+  constructor(
+    /** What it is: Herdr's word for it. */
+    public kind: string,
+  ) {
+    super();
+  }
+
+  role(kind: string): this {
+    this.kind = kind;
+    return this;
+  }
+  accessibility_label(text: string): this {
+    this.label = text;
+    return this;
+  }
+  checked(on: boolean): this {
+    this.on = on;
+    return this;
+  }
+  on_change(then: (on: boolean, cx: Context) => void): this {
+    return this.on_click((_e, cx) => then(this.on !== true, cx));
+  }
+  /** The browser's own Tab goes to every control. */
+  tab_stop(_is: boolean): this {
+    return this;
+  }
+}
 
 const styled = (styles: Styles): El => {
   const el = new El();

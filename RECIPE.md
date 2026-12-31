@@ -431,9 +431,10 @@ your use went, and settings for every item.
 - Agent status dots: working amber and pulsing, blocked red, done blue, idle a hollow ring.
 - Fills glide (native width transitions, and springs for what follows the speed and for the
   speed limit's arrow), as fast as the Bar animation setting says; with it off nothing moves
-  by itself, the working agents' dots neither. Nothing animates on a timer. Work pauses while the window is hidden (except for Resume at reset, above). The
-  speed and bars refresh at the Refresh every setting while an agent works (every 30 s when
-  none does); limits update the moment Claude Code reports them.
+  by itself, the working agents' dots neither. Nothing animates on a timer. Work pauses while
+  the window is hidden (except for Resume at reset, above). The speed and bars refresh at the
+  Refresh every setting while an agent works (every 30 s when none does); limits update the
+  moment Claude Code reports them.
 - A click on the strip opens the panel on the page of what was clicked: the gauges' is
   Claude, whatever page was shown last, the NET light's Network, the dates dot's Dates,
   today's CO₂'s is CO₂ and "connect Claude"'s Settings → General. A second click on the same
