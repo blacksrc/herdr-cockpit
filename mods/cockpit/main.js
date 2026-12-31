@@ -22191,15 +22191,15 @@ function sample(now) {
 	});
 	return b;
 }
-let last = null;
+let last$1 = null;
 /** The sample as of `now` (unix seconds), made once a day. */
 function demoLogbook(now) {
 	const day = dayKey(now);
-	if (last?.day !== day) last = {
+	if (last$1?.day !== day) last$1 = {
 		day,
 		book: sample(now)
 	};
-	return last.book;
+	return last$1.book;
 }
 
 // src/core/spoken.ts
@@ -27239,9 +27239,9 @@ function ring(picked, p) {
 	return div$1().absolute().inset_0().rounded(RADIUS.md).when(picked, (el) => el.border_2().border_color(p.accent)).when(!picked, (el) => el.border_1().border_color(p.border));
 }
 /** A look of the speed bar: a small picture of it, its name under it, and a ring around the picked one. */
-function styleTile(look, picked, moves, width, p, onPick) {
+function styleTile(look, picked, moves, width, p, stills, onPick) {
 	const id = `style-${look.id}`;
-	const picture = scene(look.id, {
+	const draw = () => scene(look.id, {
 		...SAMPLE,
 		id: `${id}-scene`,
 		width,
@@ -27257,6 +27257,7 @@ function styleTile(look, picked, moves, width, p, onPick) {
 		level: "ok",
 		p
 	}));
+	const picture = stills?.picture(look.id, `${width} ${picked && moves} ${JSON.stringify(p)}`, draw) ?? draw();
 	return control(id, v_flex().w(width).gap(SPACE.xs).items_center().tooltip(hoverText(look.about)).text_size(TEXT.meta).text_color(picked ? p.foreground : p.muted).when(picked, (el) => el.font_medium()).hover((s) => s.text_color(p.foreground)).child(div$1().relative().w(width).h(TILE_HEIGHT).child(picture).child(ring(picked, p))).child(look.name), {
 		name: `Speed bar: ${told(look.name, look.about)}`,
 		picked,
@@ -27310,7 +27311,7 @@ function fieldRow(f, info, inner, p, a) {
 		const between = SPACE.md * 3;
 		const width = Math.floor((inner - between) / TILES_A_ROW);
 		const whole = TILES_A_ROW * width + between;
-		return v_flex().id(`row-${f.path}`).py(SPACE.sm).gap(SPACE.md).child(h_flex().id(`about-${f.path}`).tooltip(hoverText(f.help)).child(label(f, p))).child(h_flex().flex_wrap().gap(SPACE.md).children(SPEED_STYLES.map((look) => styleTile(look, look.id === value, moves, width, p, (cx) => a.set(cx, f.path, look.id))))).child(surpriseRow(info.surprise, value === SURPRISE.id, whole, p, (cx) => a.set(cx, f.path, SURPRISE.id)));
+		return v_flex().id(`row-${f.path}`).py(SPACE.sm).gap(SPACE.md).child(h_flex().id(`about-${f.path}`).tooltip(hoverText(f.help)).child(label(f, p))).child(h_flex().flex_wrap().gap(SPACE.md).children(SPEED_STYLES.map((look) => styleTile(look, look.id === value, moves, width, p, info.stills, (cx) => a.set(cx, f.path, look.id))))).child(surpriseRow(info.surprise, value === SURPRISE.id, whole, p, (cx) => a.set(cx, f.path, SURPRISE.id)));
 	}
 	return null;
 }
@@ -27647,6 +27648,63 @@ function renderStrip(m, cfg, p, width, a, net = null, dot = null) {
 	return h_flex().id("cockpit-strip").size_full().justify_end().items_center().overflow_hidden().bg(p.chrome).border_t(1).border_color(p.border).text_size(TEXT.strip).text_color(p.muted).child(h_flex().id("cockpit-instruments").h_full().flex_none().pl(PAD).pr(PAD).gap(GAP).items_center().border_l(1).border_color(p.border).cursor_pointer().hover((st) => st.bg(p.hover)).on_click((_e, cx) => a.open("claude", cx)).child(unseen("cockpit", "Open Cockpit", (cx) => a.open("claude", cx))).children(content));
 }
 
+// src/ui/stills.ts
+/** Herdr's types take `cx.new` for something to call as `new cx(…)`. */
+const isMaker = (cx) => "new" in cx && typeof cx.new === "function";
+/** What the views that start next show. They only get a copy of their props, so it waits here for them. */
+const waiting = /* @__PURE__ */ new Map();
+let last = 0;
+/** A view of its own: Herdr draws it once, and again when it's told to. */
+var Picture = class extends View {
+	still;
+	init(props) {
+		const n = props?.still ?? 0;
+		this.still = waiting.get(n);
+		waiting.delete(n);
+	}
+	render() {
+		if (this.still === void 0) return div$1();
+		this.still.drawn = this.still.key;
+		return this.still.draw();
+	}
+};
+/** A copy's pictures, one for each of `ids`. Only its start can make them. */
+var Stills = class {
+	cx;
+	kept = /* @__PURE__ */ new Map();
+	constructor(cx, ids) {
+		this.cx = cx;
+		if (!isMaker(cx)) return;
+		for (const id of ids) {
+			const still = {
+				key: "",
+				draw: () => div$1(),
+				drawn: null
+			};
+			last += 1;
+			waiting.set(last, still);
+			this.kept.set(id, {
+				still,
+				view: cx.new(Picture, { still: last })
+			});
+		}
+	}
+	/** The picture `id`. It's drawn again only when `key` changes. */
+	picture(id, key, draw) {
+		const kept = this.kept.get(id);
+		if (kept === void 0) return draw();
+		const { still, view } = kept;
+		if (still.key !== key) {
+			still.key = key;
+			still.draw = draw;
+			Promise.resolve().then(() => {
+				if (still.drawn !== still.key) this.cx.notify(view);
+			});
+		}
+		return view;
+	}
+};
+
 // src/main.ts
 const PANEL_WIDTH = SIZE.panelWidth;
 /** Gaps between the panel window and the edges of Herdr's window: room for the status bar below it. */
@@ -27877,6 +27935,8 @@ var Cockpit = class extends View {
 	* a click. It opens without taking your keys from the terminal.
 	*/
 	board = null;
+	/** The looks' pictures in Settings. */
+	stills = null;
 	/** Where the page's corner was when a press that may drag the window began. */
 	pressedFrom = null;
 	/** The top bar's open dropdown, if any, and how wide the agent's name before them was drawn. */
@@ -27924,6 +27984,7 @@ var Cockpit = class extends View {
 		if (this.role === "panel") {
 			const board = new Board(cx, this.inWindow, (cx) => this.escape(cx));
 			this.board = board;
+			this.stills = new Stills(cx, SPEED_STYLES.map(({ id }) => id));
 			if (this.atSide) this.takeOver();
 			else if (!this.inWindow) cx.spawn(async (cx) => {
 				await cx.sleep(DIALOG_MS);
@@ -28755,6 +28816,7 @@ var Cockpit = class extends View {
 			update: updater.state,
 			updateWaiting: updater.waiting,
 			surprise: surpriseNow(),
+			stills: this.stills,
 			ownDates: {
 				file: paths().datesFile,
 				exists: hub.ownDates.exists,

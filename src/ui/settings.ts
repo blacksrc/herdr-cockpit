@@ -47,6 +47,7 @@ import {
   updateDot,
 } from "./parts.ts";
 import { scene } from "./scenes.ts";
+import type { Stills } from "./stills.ts";
 import { alpha, type Palette } from "./theme.ts";
 import { RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
 
@@ -105,6 +106,8 @@ export interface SettingsInfo {
   updateWaiting: boolean;
   /** What "Surprise me" shows today. */
   surprise: SpeedStyle;
+  /** Keeps the looks' pictures. */
+  stills: Stills | null;
   ownDates: OwnDatesInfo;
 }
 
@@ -162,10 +165,11 @@ function styleTile(
   moves: boolean,
   width: number,
   p: Palette,
+  stills: Stills | null,
   onPick: (cx: Context) => void,
 ): NativeElement {
   const id = `style-${look.id}`;
-  const picture =
+  const draw = (): NativeElement =>
     scene(look.id, {
       ...SAMPLE,
       id: `${id}-scene`,
@@ -191,6 +195,8 @@ function styleTile(
           p,
         }),
       );
+  const picture =
+    stills?.picture(look.id, `${width} ${picked && moves} ${JSON.stringify(p)}`, draw) ?? draw();
   return control(
     id,
     v_flex()
@@ -389,7 +395,7 @@ function fieldRow(
           .gap(SPACE.md)
           .children(
             SPEED_STYLES.map((look) =>
-              styleTile(look, look.id === value, moves, width, p, (cx) =>
+              styleTile(look, look.id === value, moves, width, p, info.stills, (cx) =>
                 a.set(cx, f.path, look.id),
               ),
             ),

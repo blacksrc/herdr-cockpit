@@ -52,6 +52,7 @@ import {
   holdMs,
   nextStyle,
   SceneMemory,
+  SPEED_STYLES,
   SURPRISE,
   surpriseOf,
   type SpeedStyle,
@@ -81,6 +82,7 @@ import { renderSettings, type SettingsActions } from "./ui/settings.ts";
 import { renderStrip } from "./ui/strip.ts";
 import { calm } from "./ui/controls.ts";
 import { Board, drawFor, type Memory } from "./ui/keyboard.ts";
+import { Stills } from "./ui/stills.ts";
 import { menuItem } from "./ui/parts.ts";
 import { palette, readable, type Palette } from "./ui/theme.ts";
 import { SIZE } from "./ui/tokens.ts";
@@ -351,6 +353,8 @@ export default class Cockpit extends View implements HubView {
    * a click. It opens without taking your keys from the terminal.
    */
   private board: Board | null = null;
+  /** The looks' pictures in Settings. */
+  private stills: Stills | null = null;
   /** Where the page's corner was when a press that may drag the window began. */
   private pressedFrom: Corner | null = null;
   /** The top bar's open dropdown, if any, and how wide the agent's name before them was drawn. */
@@ -399,6 +403,10 @@ export default class Cockpit extends View implements HubView {
     if (this.role === "panel") {
       const board = new Board(cx, this.inWindow, (cx) => this.escape(cx));
       this.board = board;
+      this.stills = new Stills(
+        cx,
+        SPEED_STYLES.map(({ id }) => id),
+      );
       if (this.atSide) this.takeOver();
       else if (!this.inWindow)
         cx.spawn(async (cx) => {
@@ -1293,6 +1301,7 @@ export default class Cockpit extends View implements HubView {
         update: updater.state,
         updateWaiting: updater.waiting,
         surprise: surpriseNow(),
+        stills: this.stills,
         ownDates: {
           file: paths().datesFile,
           exists: hub.ownDates.exists,

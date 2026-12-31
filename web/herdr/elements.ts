@@ -48,6 +48,11 @@ export interface Swing {
 
 const px = (v: Length): string => (typeof v === "number" ? `${v}px` : v);
 
+/** A view inside another one. A browser is quick: it's simply drawn with that one. */
+export class Kept {
+  constructor(readonly draw: () => El) {}
+}
+
 /* oxlint-disable typescript/no-unsafe-declaration-merging -- the loops at the end add what the interface says */
 export class El {
   name: string | null = null;
@@ -77,8 +82,8 @@ export class El {
     this.name = String(name);
     return this;
   }
-  child(kid: El | string | number): this {
-    this.kids.push(typeof kid === "number" ? String(kid) : kid);
+  child(kid: El | Kept | string | number): this {
+    this.kids.push(kid instanceof Kept ? kid.draw() : typeof kid === "number" ? String(kid) : kid);
     return this;
   }
   children(kids: Iterable<El | string>): this {

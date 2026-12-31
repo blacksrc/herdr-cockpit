@@ -2,14 +2,15 @@
 // asks for that, and passes it the clicks and keys.
 
 import { draw, keyEvent, pointerEvent, type Listener } from "./draw.ts";
-import { paintPath, undrawn, type El, type Size } from "./elements.ts";
+import { Kept, paintPath, undrawn, type El, type Size } from "./elements.ts";
 
 export interface Task {
   cancel(): void;
 }
 /** What a view can ask of Herdr while it's called. */
 export interface Context {
-  notify(): void;
+  notify(view?: Kept): void;
+  readonly new: (view: ViewClass, props: Props) => Kept;
   spawn(body: (cx: Context) => unknown): Task;
   sleep(ms: number): Promise<void>;
   readonly timer: { every(ms: number, then: (cx: Context) => void): Task };
@@ -39,6 +40,8 @@ export abstract class View {
   abstract render(cx: Context): El;
   close(_cx: Context): void {}
 }
+
+export type ViewClass = new () => View;
 
 // ---- the window -----------------------------------------------------------------
 
@@ -91,6 +94,11 @@ export class Copy implements Listener {
   ) {
     this.cx = {
       notify: () => this.notify(),
+      new: (Inner, given) => {
+        const view = new Inner();
+        view.init(given, this.cx);
+        return new Kept(() => view.render(this.cx));
+      },
       spawn: (body) => {
         Promise.resolve(this.run(() => body(this.cx))).catch(console.error);
         return { cancel() {} };
