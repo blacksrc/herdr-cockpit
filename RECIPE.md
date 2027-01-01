@@ -332,12 +332,13 @@ your use went, and settings for every item.
   - "The last 4 months" and a button "Whole year" (then "The last 12 months" and "4 months";
     the one used last is kept). Under it a small calendar for each month, four in a row: its
     name, then weeks from Monday, a square for each day up to today, 8 to 16 px as the width
-    allows, 2 px apart. (A window under 780 px has no room for the whole year, nor the
+    allows, 2 px apart. (A window under 800 px has no room for the whole year, nor the
     button.) One color, the theme's accent, in four steps by the square root of the day's
     use against the biggest day of the twelve months; gray without use, and fainter before
     the logbook began. Today has a thin ring. Its tooltip: "Mon 2 Nov: 1.2M new tokens.
     shop-api 60%, website 30%, infra 8% and 1 more." A click on a day with use rings it
-    brightly, and the rest of the page shows that day alone;
+    brightly, and the rest of the page shows that day alone. Under the calendars: "Click a
+    day to see only that one.", and the shades from "less" to "more";
   - "Where it went" and "Today | 7 days | 30 days" (the one used last is kept), or with a day
     picked "Tue 22 Dec ×" in their place, whose click goes back to them;
   - "Projects | Conversations", then a line each, the most first, with a bar against the
@@ -347,7 +348,8 @@ your use went, and settings for every item.
     counts with the project it was made from. A click on one shows only its conversations,
     with "All projects › shop-api" in place of the title and the switch, and only its days
     above ("shop-api, the last 4 months"). A day over a month old has only its projects:
-    "Conversations are kept for a month. Older days show projects only.";
+    "Conversations are kept for a month. Older days show projects only.". At a line's end a
+    small arrow when a click opens it, or a copy sign when it copies;
   - a conversation has a second line: its project, then when it was last used ("today",
     "Tue 22 Dec") or, in amber, what made it dear: "71% over 200k tokens" (that part of it
     went to messages sent while it was that long; from 25%) or "went cold 4 times" (from 2).
@@ -356,7 +358,10 @@ your use went, and settings for every item.
   - a tip, on the amber ground of the fuel saver, about the habit whose change would save the
     most: "Save up to 18%" with "Long conversations are read again for every message. …" (from
     10% of all use) or "After a long break the whole conversation is written to the cache
-    again. …" (from 5%). None for a single day;
+    again. …" (from 5%), then the conversation to begin with: one that's open now and has 2% or
+    more of it, with a button that goes there ("In “Search”, which is open now, it's 3%."), or
+    else the one with the most ("In “Checkout” alone it's 13%.") and a button for the list of
+    conversations. None for a single day;
   - or only a sentence while the past month is read, or without any use.
 - **No internet** (Settings → Status bar → Internet, off by default): "no internet",
   "offline" or "Wi-Fi sign-in" in the strip after two failed checks in a row; a Herdr toast

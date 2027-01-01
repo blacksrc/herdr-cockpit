@@ -14,11 +14,12 @@ import {
   type LogbookModel,
   type LogbookRow,
   type LogbookView,
+  type Tip,
 } from "../core/logbook-view.ts";
-import { logSaid } from "../core/spoken.ts";
+import { logSaid, told } from "../core/spoken.ts";
 import { aloud, control } from "./controls.ts";
 import type { Lines } from "./lines.ts";
-import { bar, icon, sectionTitle, segmented, titleText } from "./parts.ts";
+import { bar, button, icon, sectionTitle, segmented, titleText } from "./parts.ts";
 import { alpha, type Palette } from "./theme.ts";
 import { RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
 import { renderYear } from "./year.ts";
@@ -26,6 +27,8 @@ import { renderYear } from "./year.ts";
 /** A line's bar takes this much of the page's width; its share ("100%") stands beside it. */
 const BAR_SHARE = 0.34;
 const LABEL_W = 36;
+/** The sign at a line's end, px. */
+const SIGN = 12;
 
 export interface LogbookActions {
   /** One of the page's switches, or a project on its way in or out. */
@@ -104,6 +107,16 @@ function head(v: LogbookView, ask: Ask, p: Palette, a: LogbookActions): NativeEl
     .child(spans(v, ask, p, a));
 }
 
+/** What a click on a line does, at its end: it opens something, or copies. */
+function sign(go: Go | null, p: Palette): NativeElement {
+  const opens = go?.kind === "project" || go?.kind === "focus";
+  return opens
+    ? icon("forward", SIGN, p.dim)
+    : go?.kind === "copy"
+      ? icon("copy", SIGN, p.dim)
+      : div().flex_none().w(SIGN);
+}
+
 /** A project's line, or a conversation's with its second one. The last one has no bar: it shows the rest. */
 function line(r: LogbookRow, width: number, p: Palette, a: LogbookActions): NativeElement {
   const { go } = r;
@@ -113,8 +126,9 @@ function line(r: LogbookRow, width: number, p: Palette, a: LogbookActions): Nati
     .id(id)
     .flex_none()
     .h(r.note === null ? SIZE.row : SIZE.row2)
-    .px(SPACE.md)
-    .gap(SPACE.lg)
+    .pl(SPACE.md)
+    .pr(SPACE.xs)
+    .gap(SPACE.md)
     .items_center()
     .rounded(RADIUS.lg)
     .tooltip(hoverText(r.tip))
@@ -168,7 +182,8 @@ function line(r: LogbookRow, width: number, p: Palette, a: LogbookActions): Nati
         .text_size(TEXT.body)
         .text_color(rest ? p.muted : p.foreground)
         .child(r.label),
-    );
+    )
+    .child(sign(go, p));
   return go === null
     ? el.child(aloud(id, "list_item", logSaid(r)))
     : control(
@@ -179,21 +194,44 @@ function line(r: LogbookRow, width: number, p: Palette, a: LogbookActions): Nati
       );
 }
 
-/** What would save the most, on the fuel saver's ground. */
-function advice(tip: { save: string; how: string }, p: Palette): NativeElement {
-  return v_flex()
+/** What would save the most, on the fuel saver's ground, and where to begin. */
+function advice(tip: Tip, p: Palette, a: LogbookActions): NativeElement {
+  const { act } = tip;
+  const words = (text: string, color = p.foreground): NativeElement =>
+    div().text_size(TEXT.meta).text_color(color).whitespace_normal().child(text);
+  return h_flex()
     .id("log-tip")
     .flex_none()
-    .gap(2)
+    .items_center()
+    .gap(SPACE.lg)
     .px(SPACE.lg)
     .py(SPACE.md)
     .rounded(RADIUS.lg)
     .bg(alpha(p.warn, "14"))
     .border_1()
     .border_color(alpha(p.warn, "40"))
-    .child(aloud("tip", "paragraph", `${tip.save}. ${tip.how}`))
-    .child(div().text_size(TEXT.body).font_medium().text_color(p.warn).child(tip.save))
-    .child(div().text_size(TEXT.meta).text_color(p.foreground).whitespace_normal().child(tip.how));
+    .child(
+      v_flex()
+        .flex_1()
+        .min_w(0)
+        .gap(2)
+        .child(aloud("tip", "paragraph", told(tip.save, tip.how, tip.where)))
+        .child(div().text_size(TEXT.body).font_medium().text_color(p.warn).child(tip.save))
+        .child(words(tip.how))
+        .child(words(tip.where, p.muted)),
+    )
+    .when(act !== null, (el) =>
+      el.child(
+        button(
+          "log-act",
+          act?.label ?? "",
+          "quiet",
+          p,
+          (cx) => act && a.go(act.go, cx),
+          act?.said ?? "",
+        ),
+      ),
+    );
 }
 
 /** The Logbook page. */
@@ -257,5 +295,5 @@ export function renderLogbook(
   });
   for (const r of rest) lines.add(line(r, width, p, a), 0, reach);
   if (v.rows.length === 0) lines.add(words("log-none", v.empty), 0);
-  if (v.tip !== null) lines.add(advice(v.tip, p), SPACE.xl);
+  if (v.tip !== null) lines.add(advice(v.tip, p, a), SPACE.xl);
 }

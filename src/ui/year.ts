@@ -19,6 +19,10 @@ const DAY_GAP = 2;
 const MONTH_GAP = 14;
 /** The biggest a day gets, px, in a wide column. */
 const MOST = 16;
+/** A shade in the legend, px. */
+const SHADE = 8;
+const SHADES =
+  "The brighter a day, the more you used on it, next to your busiest day of the last 12 months.";
 
 type OnAsk = (change: Partial<YearAsk>, cx: Context) => void;
 
@@ -114,6 +118,33 @@ function month(m: YearMonth, look: Look): NativeElement {
     );
 }
 
+/** Under the calendars: that a day can be picked, and what its shade means. */
+function legend({ steps, p }: Look): NativeElement {
+  return h_flex()
+    .id("log-legend")
+    .items_center()
+    .gap(SPACE.xs)
+    .text_size(TEXT.micro)
+    .text_color(p.dim)
+    .child(div().flex_1().min_w(0).truncate().child("Click a day to see only that one."))
+    .child(
+      h_flex()
+        .id("log-shades")
+        .flex_none()
+        .items_center()
+        .gap(SPACE.xs)
+        .tooltip(hoverText(SHADES))
+        .child(aloud("shades", "paragraph", SHADES))
+        .child("less")
+        .child(
+          h_flex()
+            .gap(DAY_GAP)
+            .children(steps.map((color) => div().size(SHADE).rounded(2).bg(color))),
+        )
+        .child("more"),
+    );
+}
+
 /** The calendars under their title, with a button for all twelve months or only four; `whole` is null without that choice. */
 export function renderYear(
   lines: Lines,
@@ -149,4 +180,5 @@ export function renderYear(
     if (i === 0) lines.add(v_flex().child(title).child(row));
     else lines.add(row, SPACE.md);
   }
+  lines.add(legend(look), SPACE.md);
 }

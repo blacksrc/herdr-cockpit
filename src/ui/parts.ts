@@ -50,6 +50,7 @@ export type IconName =
   | "gauge"
   | "back"
   | "forward"
+  | "copy"
   | "plug"
   | "close"
   | "refresh"

@@ -22233,6 +22233,8 @@ const WARN_BREAKS = 2;
 /** What's worth a tip: that much of all use. */
 const TIP_LONG = .1;
 const TIP_COLD = .05;
+/** An open conversation with this much of it goes before a bigger one that's closed. */
+const TIP_OPEN = .02;
 /**
 * The biggest lines first, up to MOST_ROWS and one for the rest of `total`.
 * With `hidden` they're called that and a number.
@@ -22340,18 +22342,43 @@ function conversationLine(session, c, spent, folder, dir, inProject, around) {
 		go
 	};
 }
-/** The one habit whose change would save the most, if it's worth a word. */
-function tipOf(sum, total) {
-	const long = sum.long / total;
-	const cold = sum.cold / total;
-	if (long >= TIP_LONG && long >= cold) return {
-		save: `Save up to ${formatShare(long)}`,
-		how: "Long conversations are read again for every message. Start a new one for a new task, or type /compact."
-	};
-	if (cold < TIP_COLD) return null;
+const HABITS = {
+	long: "Long conversations are read again for every message. Start a new one for a new task, or type /compact.",
+	cold: "After a long break the whole conversation is written to the cache again. Type /compact before one, or start a new conversation after it."
+};
+/**
+* The one habit whose change would save the most, if it's worth a word, and the
+* conversation to begin with: one that's open now, since something can be done
+* about it, or else the one with the biggest part. `listed`: they're all on the
+* page already.
+*/
+function tipOf(talks, total, listed) {
+	const shareOf = (habit, of = talks) => of.reduce((sum, t) => sum + t.spent[habit], 0) / total;
+	const [long, cold] = [shareOf("long"), shareOf("cold")];
+	const habit = long >= TIP_LONG && long >= cold ? "long" : cold >= TIP_COLD ? "cold" : null;
+	if (habit === null) return null;
+	const biggest = (of) => of.toSorted((a, b) => b.spent[habit] - a.spent[habit])[0];
+	const open = biggest(talks.filter((t) => t.pane !== void 0));
+	const isOpen = open !== void 0 && shareOf(habit, [open]) >= TIP_OPEN;
+	const one = isOpen ? open : biggest(talks);
+	const name = one?.name ? `“${one.name}”` : "one conversation";
+	const share = formatShare(one ? shareOf(habit, [one]) : 0);
 	return {
-		save: `Save up to ${formatShare(cold)}`,
-		how: "After a long break the whole conversation is written to the cache again. Type /compact before one, or start a new conversation after it."
+		save: `Save up to ${formatShare(shareOf(habit))}`,
+		how: HABITS[habit],
+		where: `In ${name}${isOpen ? ", which is open now," : " alone"} it's ${share}.`,
+		act: isOpen && open.pane !== void 0 ? {
+			label: "Go to it",
+			said: `Go to ${open.name ?? "it"}`,
+			go: {
+				kind: "focus",
+				pane: open.pane
+			}
+		} : listed ? null : {
+			label: "Show them",
+			said: "Show the conversations",
+			go: { kind: "conversations" }
+		}
 	};
 }
 /** Said in place of a day's conversations once they're gone. */
@@ -22379,19 +22406,24 @@ function logbookModel(b, ask, around) {
 	const totals = totalsOf(b, folders, days);
 	const total = picked ? totals.get(picked.key)?.weight ?? 0 : [...totals.values()].reduce((sum, t) => sum + t.weight, 0);
 	const dirs = new Map(Object.values(b.projects).map((p) => [p.id, p.dir]));
-	const sum = nothingSpent();
+	const talked = [];
 	const lines = [];
 	for (const [session, c] of Object.entries(b.conversations)) {
 		const folder = folders.get(c.project);
 		if (picked && folder?.key !== picked.key) continue;
 		const spent = spentOn(c, days);
 		if (spent.all <= 0) continue;
-		sum.long += spent.long;
-		sum.cold += spent.cold;
+		const name = around.privacy ? null : c.title;
+		talked.push({
+			name,
+			spent,
+			pane: around.open.get(session)
+		});
 		const dir = dirs.get(c.project) ?? null;
 		lines.push(conversationLine(session, c, spent, folder, dir, picked !== null, around));
 	}
-	const rows = picked === null && (ask.by === "projects" || !talks) ? rowsOf([...totals.values()].map((t) => projectLine(t, around, day !== null, talks)), total, ask.all, null) : rowsOf(lines, total, ask.all, around.privacy ? "Conversation" : null);
+	const byProject = picked === null && (ask.by === "projects" || !talks);
+	const rows = byProject ? rowsOf([...totals.values()].map((t) => projectLine(t, around, day !== null, talks)), total, ask.all, null) : rowsOf(lines, total, ask.all, around.privacy ? "Conversation" : null);
 	return {
 		state: "ready",
 		view: {
@@ -22405,7 +22437,7 @@ function logbookModel(b, ask, around) {
 			choice: picked === null && talks,
 			rows,
 			empty: !talks ? LONG_AGO : day === null ? NOTHING[ask.span] : `Nothing used on ${day}.`,
-			tip: day !== null || ask.span === "today" || total <= 0 ? null : tipOf(sum, total)
+			tip: day !== null || ask.span === "today" || total <= 0 ? null : tipOf(talked, total, !byProject)
 		}
 	};
 }
@@ -24272,6 +24304,9 @@ const IN_ROW = 4;
 const DAY_GAP = 2;
 /** The biggest a day gets, px, in a wide column. */
 const MOST$1 = 16;
+/** A shade in the legend, px. */
+const SHADE = 8;
+const SHADES$1 = "The brighter a day, the more you used on it, next to your busiest day of the last 12 months.";
 /** One color, more of it for more use, so it reads the same on a dark theme and a light one. */
 function lookOf$1(v, width, p, onAsk) {
 	const room = width - 42 - 48;
@@ -24323,6 +24358,10 @@ function month(m, look) {
 		if (d) pick(d, look, cx);
 	}));
 }
+/** Under the calendars: that a day can be picked, and what its shade means. */
+function legend$1({ steps, p }) {
+	return h_flex().id("log-legend").items_center().gap(SPACE.xs).text_size(TEXT.micro).text_color(p.dim).child(div$1().flex_1().min_w(0).truncate().child("Click a day to see only that one.")).child(h_flex().id("log-shades").flex_none().items_center().gap(SPACE.xs).tooltip(hoverText(SHADES$1)).child(aloud("shades", "paragraph", SHADES$1)).child("less").child(h_flex().gap(DAY_GAP).children(steps.map((color) => div$1().size(SHADE).rounded(2).bg(color)))).child("more"));
+}
 /** The calendars under their title, with a button for all twelve months or only four; `whole` is null without that choice. */
 function renderYear(lines, v, whole, width, p, onAsk) {
 	const look = lookOf$1(v, width, p, onAsk);
@@ -24332,12 +24371,15 @@ function renderYear(lines, v, whole, width, p, onAsk) {
 		if (i === 0) lines.add(v_flex().child(title).child(row));
 		else lines.add(row, SPACE.md);
 	}
+	lines.add(legend$1(look), SPACE.md);
 }
 
 // src/ui/logbook.ts
 /** A line's bar takes this much of the page's width; its share ("100%") stands beside it. */
 const BAR_SHARE = .34;
 const LABEL_W = 36;
+/** The sign at a line's end, px. */
+const SIGN = 12;
 /** How far back it looks, or the one day picked in the year: a click lets go of that. */
 function spans(v, ask, p, a) {
 	if (v.day === null) return segmented("log-span", "Look back", SPAN_CHOICES, ask.span, p, (value, cx) => {
@@ -24365,21 +24407,27 @@ function head(v, ask, p, a) {
 	}, cx))).child(titleText(`› ${v.project}`, p).min_w(0).truncate().child(aloud("title", "heading", v.project)));
 	return h_flex().flex_none().gap(SPACE.md).items_center().child(title).child(spans(v, ask, p, a));
 }
+/** What a click on a line does, at its end: it opens something, or copies. */
+function sign(go, p) {
+	return go?.kind === "project" || go?.kind === "focus" ? icon("forward", SIGN, p.dim) : go?.kind === "copy" ? icon("copy", SIGN, p.dim) : div$1().flex_none().w(SIGN);
+}
 /** A project's line, or a conversation's with its second one. The last one has no bar: it shows the rest. */
 function line(r, width, p, a) {
 	const { go } = r;
 	const rest = go?.kind === "all";
 	const id = `log-row-${r.id}`;
-	const el = h_flex().id(id).flex_none().h(r.note === null ? SIZE.row : SIZE.row2).px(SPACE.md).gap(SPACE.lg).items_center().rounded(RADIUS.lg).tooltip(hoverText(r.tip)).child(v_flex().flex_1().min_w(0).child(div$1().truncate().text_size(TEXT.body).text_color(rest ? p.muted : p.foreground).child(r.name)).when(r.note !== null, (it) => it.child(h_flex().gap(SPACE.xs).min_w(0).text_size(TEXT.meta).text_color(p.dim).when(r.note !== "", (note) => note.child(div$1().min_w(0).truncate().child(r.warn === null ? r.note ?? "" : `${r.note ?? ""} ·`))).when(r.warn !== null, (note) => note.child(div$1().flex_none().whitespace_nowrap().text_color(p.warn).child(r.warn ?? "")))))).when(!rest, (it) => it.child(bar(`log-bar-${r.id}`, Math.round(width * BAR_SHARE), 5, r.fraction, p.accent, p))).child(div$1().flex_none().w(LABEL_W).text_right().whitespace_nowrap().text_size(TEXT.body).text_color(rest ? p.muted : p.foreground).child(r.label));
+	const el = h_flex().id(id).flex_none().h(r.note === null ? SIZE.row : SIZE.row2).pl(SPACE.md).pr(SPACE.xs).gap(SPACE.md).items_center().rounded(RADIUS.lg).tooltip(hoverText(r.tip)).child(v_flex().flex_1().min_w(0).child(div$1().truncate().text_size(TEXT.body).text_color(rest ? p.muted : p.foreground).child(r.name)).when(r.note !== null, (it) => it.child(h_flex().gap(SPACE.xs).min_w(0).text_size(TEXT.meta).text_color(p.dim).when(r.note !== "", (note) => note.child(div$1().min_w(0).truncate().child(r.warn === null ? r.note ?? "" : `${r.note ?? ""} ·`))).when(r.warn !== null, (note) => note.child(div$1().flex_none().whitespace_nowrap().text_color(p.warn).child(r.warn ?? "")))))).when(!rest, (it) => it.child(bar(`log-bar-${r.id}`, Math.round(width * BAR_SHARE), 5, r.fraction, p.accent, p))).child(div$1().flex_none().w(LABEL_W).text_right().whitespace_nowrap().text_size(TEXT.body).text_color(rest ? p.muted : p.foreground).child(r.label)).child(sign(go, p));
 	return go === null ? el.child(aloud(id, "list_item", logSaid(r))) : control(id, el.hover((s) => s.bg(p.hover)), {
 		name: logSaid(r),
 		group: "log-rows",
 		...go.kind === "focus" && { role: "link" }
 	}, (cx) => a.go(go, cx));
 }
-/** What would save the most, on the fuel saver's ground. */
-function advice(tip, p) {
-	return v_flex().id("log-tip").flex_none().gap(2).px(SPACE.lg).py(SPACE.md).rounded(RADIUS.lg).bg(alpha(p.warn, "14")).border_1().border_color(alpha(p.warn, "40")).child(aloud("tip", "paragraph", `${tip.save}. ${tip.how}`)).child(div$1().text_size(TEXT.body).font_medium().text_color(p.warn).child(tip.save)).child(div$1().text_size(TEXT.meta).text_color(p.foreground).whitespace_normal().child(tip.how));
+/** What would save the most, on the fuel saver's ground, and where to begin. */
+function advice(tip, p, a) {
+	const { act } = tip;
+	const words = (text, color = p.foreground) => div$1().text_size(TEXT.meta).text_color(color).whitespace_normal().child(text);
+	return h_flex().id("log-tip").flex_none().items_center().gap(SPACE.lg).px(SPACE.lg).py(SPACE.md).rounded(RADIUS.lg).bg(alpha(p.warn, "14")).border_1().border_color(alpha(p.warn, "40")).child(v_flex().flex_1().min_w(0).gap(2).child(aloud("tip", "paragraph", told(tip.save, tip.how, tip.where))).child(div$1().text_size(TEXT.body).font_medium().text_color(p.warn).child(tip.save)).child(words(tip.how)).child(words(tip.where, p.muted))).when(act !== null, (el) => el.child(button("log-act", act?.label ?? "", "quiet", p, (cx) => act && a.go(act.go, cx), act?.said ?? "")));
 }
 /** The Logbook page. */
 function renderLogbook(lines, m, ask, width, p, a) {
@@ -24413,7 +24461,7 @@ function renderLogbook(lines, m, ask, width, p, a) {
 	});
 	for (const r of rest) lines.add(line(r, width, p, a), 0, reach);
 	if (v.rows.length === 0) lines.add(words("log-none", v.empty), 0);
-	if (v.tip !== null) lines.add(advice(v.tip, p), SPACE.xl);
+	if (v.tip !== null) lines.add(advice(v.tip, p, a), SPACE.xl);
 }
 
 // src/core/looks.ts
@@ -28762,7 +28810,7 @@ const BARS = SIZE.header + SIZE.menu;
 /** Herdr's own frame around a window, on each side. */
 const FRAME = 1;
 /** How tall a window must be for the Logbook's whole year, and some lines under it. */
-const WHOLE_YEAR_ROOM = 780;
+const WHOLE_YEAR_ROOM = 800;
 /** A window this far off its place opens again in it, once a second at most. */
 const REFIT_PX = 4;
 const REFIT_MS = 1e3;
@@ -29788,6 +29836,10 @@ var Cockpit = class extends View {
 					all: false
 				}, cx);
 				else if (go.kind === "all") ask({ all: go.all }, cx);
+				else if (go.kind === "conversations") ask({
+					by: "conversations",
+					all: false
+				}, cx);
 				else if (go.kind === "copy") this.copy(go.command, "Copied the command that opens it again", cx);
 				else jumpTo(go.pane);
 			}

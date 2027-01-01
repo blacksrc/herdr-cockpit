@@ -7,15 +7,7 @@ import { formatDate, formatShare, formatTokens } from "./format.ts";
 import { dayKey, dayStart, lastDays, oldestKey } from "./history.ts";
 import { foldersOf, totalsOf, type Folder, type Total } from "./logbook-folders.ts";
 import { yearView, type YearAsk, type YearView } from "./logbook-year.ts";
-import {
-  BIG,
-  nothingSpent,
-  OTHERS,
-  spentOn,
-  type Conversation,
-  type Logbook,
-  type Spent,
-} from "./logbook.ts";
+import { BIG, OTHERS, spentOn, type Conversation, type Logbook, type Spent } from "./logbook.ts";
 
 /** How far back "Where it went" looks, in days with today's. */
 export const SPANS = { today: 1, week: 7, month: 30 } as const;
@@ -66,6 +58,7 @@ export interface Around {
 /** What a click on a line does. */
 export type Go =
   | { kind: "project"; project: string }
+  | { kind: "conversations" }
   | { kind: "focus"; pane: string }
   | { kind: "copy"; command: string }
   | { kind: "all"; all: boolean };
@@ -98,8 +91,17 @@ export interface LogbookView {
   rows: LogbookRow[];
   /** What to say without any. */
   empty: string;
-  /** "Save up to 18%", and how. */
-  tip: { save: string; how: string } | null;
+  /** "Save up to 18%", how, and where the most of it is. */
+  tip: Tip | null;
+}
+
+export interface Tip {
+  save: string;
+  how: string;
+  /** "In “Checkout” alone it's 9%." */
+  where: string;
+  /** What to do about it with a click: go to it, or see them all; null when they're listed already. */
+  act: { label: string; said: string; go: Go } | null;
 }
 
 /** Still reading the past month the first time, nothing to show yet, or the page. */
@@ -118,6 +120,8 @@ const WARN_BREAKS = 2;
 /** What's worth a tip: that much of all use. */
 const TIP_LONG = 0.1;
 const TIP_COLD = 0.05;
+/** An open conversation with this much of it goes before a bigger one that's closed. */
+const TIP_OPEN = 0.02;
 
 // ---- lines --------------------------------------------------------------------------------
 
@@ -259,20 +263,56 @@ function conversationLine(
   };
 }
 
-/** The one habit whose change would save the most, if it's worth a word. */
-function tipOf(sum: Spent, total: number): LogbookView["tip"] {
-  const long = sum.long / total;
-  const cold = sum.cold / total;
-  if (long >= TIP_LONG && long >= cold) {
-    return {
-      save: `Save up to ${formatShare(long)}`,
-      how: "Long conversations are read again for every message. Start a new one for a new task, or type /compact.",
-    };
-  }
-  if (cold < TIP_COLD) return null;
+/** A conversation as the tip sees it. */
+interface Talk {
+  name: string | null;
+  spent: Spent;
+  /** Where it's open in Herdr. */
+  pane: string | undefined;
+}
+
+const HABITS = {
+  long: "Long conversations are read again for every message. Start a new one for a new task, or type /compact.",
+  cold: "After a long break the whole conversation is written to the cache again. Type /compact before one, or start a new conversation after it.",
+};
+
+/**
+ * The one habit whose change would save the most, if it's worth a word, and the
+ * conversation to begin with: one that's open now, since something can be done
+ * about it, or else the one with the biggest part. `listed`: they're all on the
+ * page already.
+ */
+function tipOf(talks: readonly Talk[], total: number, listed: boolean): Tip | null {
+  const shareOf = (habit: "long" | "cold", of = talks): number =>
+    of.reduce((sum, t) => sum + t.spent[habit], 0) / total;
+  const [long, cold] = [shareOf("long"), shareOf("cold")];
+  const habit = long >= TIP_LONG && long >= cold ? "long" : cold >= TIP_COLD ? "cold" : null;
+  if (habit === null) return null;
+  const biggest = (of: readonly Talk[]): Talk | undefined =>
+    of.toSorted((a, b) => b.spent[habit] - a.spent[habit])[0];
+  const open = biggest(talks.filter((t) => t.pane !== undefined));
+  const isOpen = open !== undefined && shareOf(habit, [open]) >= TIP_OPEN;
+  const one = isOpen ? open : biggest(talks);
+  const name = one?.name ? `“${one.name}”` : "one conversation";
+  const share = formatShare(one ? shareOf(habit, [one]) : 0);
   return {
-    save: `Save up to ${formatShare(cold)}`,
-    how: "After a long break the whole conversation is written to the cache again. Type /compact before one, or start a new conversation after it.",
+    save: `Save up to ${formatShare(shareOf(habit))}`,
+    how: HABITS[habit],
+    where: `In ${name}${isOpen ? ", which is open now," : " alone"} it's ${share}.`,
+    act:
+      isOpen && open.pane !== undefined
+        ? {
+            label: "Go to it",
+            said: `Go to ${open.name ?? "it"}`,
+            go: { kind: "focus", pane: open.pane },
+          }
+        : listed
+          ? null
+          : {
+              label: "Show them",
+              said: "Show the conversations",
+              go: { kind: "conversations" },
+            },
   };
 }
 
@@ -301,15 +341,15 @@ export function logbookModel(b: Logbook | null, ask: Ask, around: Around): Logbo
 
   // A worktree's conversation opens again only in the worktree.
   const dirs = new Map(Object.values(b.projects).map((p) => [p.id, p.dir]));
-  const sum = nothingSpent();
+  const talked: Talk[] = [];
   const lines: Line[] = [];
   for (const [session, c] of Object.entries(b.conversations)) {
     const folder = folders.get(c.project);
     if (picked && folder?.key !== picked.key) continue;
     const spent = spentOn(c, days);
     if (spent.all <= 0) continue;
-    sum.long += spent.long;
-    sum.cold += spent.cold;
+    const name = around.privacy ? null : c.title;
+    talked.push({ name, spent, pane: around.open.get(session) });
     const dir = dirs.get(c.project) ?? null;
     lines.push(conversationLine(session, c, spent, folder, dir, picked !== null, around));
   }
@@ -332,7 +372,10 @@ export function logbookModel(b: Logbook | null, ask: Ask, around: Around): Logbo
       choice: picked === null && talks,
       rows,
       empty: !talks ? LONG_AGO : day === null ? NOTHING[ask.span] : `Nothing used on ${day}.`,
-      tip: day !== null || ask.span === "today" || total <= 0 ? null : tipOf(sum, total),
+      tip:
+        day !== null || ask.span === "today" || total <= 0
+          ? null
+          : tipOf(talked, total, !byProject),
     },
   };
 }

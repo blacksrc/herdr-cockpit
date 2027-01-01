@@ -250,6 +250,16 @@ describe("projects", () => {
   });
 });
 
+/** TWO with an open conversation that used so much (0–1) of everything while it was long. */
+const searching = (share: number): Logbook =>
+  book({
+    ...TWO,
+    conversations: {
+      ...TWO.conversations,
+      s4: talk("1", "Search", { all: 96, long: share * 1000 }),
+    },
+  });
+
 /** The tip after one conversation used 100. */
 function tip(spent: Partial<Spent>, span: Ask["span"] = "month"): LogbookView["tip"] {
   const conversations = { s1: talk("1", "One", { all: 100, ...spent }) };
@@ -268,6 +278,38 @@ describe("the tip", () => {
   it("says nothing about a single day", () => {
     expect(tip({ long: 50 }, "today")).toBeNull();
     expect(tip({ long: 50 }, "week")).not.toBeNull();
+  });
+
+  it("names the conversation with the biggest part, and leads to them all", () => {
+    expect(tip({ long: 18 })).toMatchObject({
+      where: "In “One” alone it's 18%.",
+      act: { label: "Show them", go: { kind: "conversations" } },
+    });
+    expect(view(TWO).tip?.where).toBe("In “Checkout” alone it's 20%.");
+    // They're all there already.
+    expect(view(TWO, { by: "conversations" }).tip?.act).toBeNull();
+    expect(view(TWO, { project: "/home/me/shop" }).tip?.act).toBeNull();
+  });
+
+  it("begins with one that's open, if that one matters", () => {
+    const open = new Map([["s4", "p7"]]);
+    expect(view(searching(0.03), {}, { open }).tip).toMatchObject({
+      save: "Save up to 23%",
+      where: "In “Search”, which is open now, it's 3%.",
+      act: { label: "Go to it", said: "Go to Search", go: { kind: "focus", pane: "p7" } },
+    });
+    expect(view(searching(0.03), { by: "conversations" }, { open }).tip?.act?.label).toBe(
+      "Go to it",
+    );
+    expect(view(searching(0.01), {}, { open }).tip?.where).toBe("In “Checkout” alone it's 20%.");
+  });
+
+  it("names none when names are hidden", () => {
+    expect(view(TWO, {}, { privacy: true }).tip?.where).toBe("In one conversation alone it's 20%.");
+    const open = new Map([["s1", "p1"]]);
+    const t = view(TWO, {}, { privacy: true, open }).tip;
+    expect(t?.where).toBe("In one conversation, which is open now, it's 20%.");
+    expect(t?.act?.said).toBe("Go to it");
   });
 
   it("is about one project's conversations inside it", () => {

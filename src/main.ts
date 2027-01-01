@@ -126,7 +126,7 @@ const BARS = SIZE.header + SIZE.menu;
 /** Herdr's own frame around a window, on each side. */
 const FRAME = 1;
 /** How tall a window must be for the Logbook's whole year, and some lines under it. */
-const WHOLE_YEAR_ROOM = 780;
+const WHOLE_YEAR_ROOM = 800;
 /** A window this far off its place opens again in it, once a second at most. */
 const REFIT_PX = 4;
 const REFIT_MS = 1000;
@@ -1218,6 +1218,7 @@ export default class Cockpit extends View implements HubView {
       go: (go, cx) => {
         if (go.kind === "project") ask({ project: go.project, all: false }, cx);
         else if (go.kind === "all") ask({ all: go.all }, cx);
+        else if (go.kind === "conversations") ask({ by: "conversations", all: false }, cx);
         else if (go.kind === "copy")
           this.copy(go.command, "Copied the command that opens it again", cx);
         else jumpTo(go.pane);

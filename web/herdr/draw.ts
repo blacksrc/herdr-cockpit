@@ -4,6 +4,7 @@
 
 import back from "../../mods/cockpit/icons/back.svg";
 import close from "../../mods/cockpit/icons/close.svg";
+import copy from "../../mods/cockpit/icons/copy.svg";
 import forward from "../../mods/cockpit/icons/forward.svg";
 import gauge from "../../mods/cockpit/icons/gauge.svg";
 import gear from "../../mods/cockpit/icons/gear.svg";
@@ -25,6 +26,7 @@ import { drawPath } from "./shapes.ts";
 const ICONS: Record<string, string> = {
   back,
   close,
+  copy,
   forward,
   gauge,
   gear,
