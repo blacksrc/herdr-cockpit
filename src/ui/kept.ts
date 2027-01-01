@@ -2,7 +2,8 @@
 // the clock, and shows an error over one that isn't done by then, also when
 // that's only because the computer is busy. So what takes long is drawn in
 // parts. Each is a view of its own, with 50 ms of its own, and it's drawn again
-// only when something in it has changed.
+// only when something in it has changed. (The engine's own pauses count as well:
+// src/core/memory.ts keeps them out of the drawings.)
 //
 // Herdr's rules for such views, as far as they aren't in its types:
 // - It misses a request that comes while it still draws a frame, which is more

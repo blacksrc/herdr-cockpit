@@ -791,6 +791,10 @@ your use went, and settings for every item.
   drawn again only when something in them changes. The speed bar's lists of frames are made with
   little work (slices of one string, no sine per block), once for each width and pace, and only
   what's in sight gets an element. A stopped drawing runs no `finally`.
+- The engine's own pauses count too: now and then QuickJS cleans up its memory, for 15 to
+  120 ms, whenever an object is made and there's half as much more than after the last time.
+  So a timer holds 16 MB for a moment each second while it makes one (`src/core/memory.ts`),
+  and the engine does it there, not in a drawing. It has 256 MB in all, with Herdr's own parts.
 - Herdr takes `cx.notify(view)` for such a part only from its panel's own clicks, timers and
   tasks, and throws in a task that another copy woke (the status bar's, which reads for both).
   It misses one that comes while it draws a frame. Make the views in `init` or in the panel's

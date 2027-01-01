@@ -60,6 +60,7 @@ import {
 } from "./core/scenes.ts";
 import { checkedWords, type NetworkActions, type NetworkInfo } from "./ui/network.ts";
 import { CALENDARS } from "./core/calendars/index.ts";
+import { makeRoom } from "./core/memory.ts";
 import {
   DATE_KINDS,
   datesDot,
@@ -446,6 +447,8 @@ export default class Cockpit extends View implements HubView {
       this.kept?.tick();
       if (!this.drawing.complete) cx.notify();
     });
+    // Here, so that it isn't in a drawing.
+    cx.timer.every(1000, makeRoom);
     // One that opened unseen only gets measured, and is gone a moment later.
     if (this.unseen) return;
     if (this.role === "panel") {
