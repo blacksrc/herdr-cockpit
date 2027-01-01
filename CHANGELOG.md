@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.15.0](https://github.com/blacksrc/herdr-cockpit/compare/v0.14.0...v0.15.0) (2027-01-01)
+
+
+### Features
+
+* an agent that waits for you comes first, with what it wants ([b856315](https://github.com/blacksrc/herdr-cockpit/commit/b856315182750df72ffd9b2f63118d973c5b5a5a))
+* Cockpit says at the top when your limit runs out, and the same time everywhere ([f76d3d9](https://github.com/blacksrc/herdr-cockpit/commit/f76d3d9b009da63ddc7b022f8307c9091addf6c9))
+* once a limit is used up, Cockpit says when you can go on, and who goes on by itself ([ab01476](https://github.com/blacksrc/herdr-cockpit/commit/ab01476ee931fafdab0955995ae406ec9bce10b0))
+* one page in Settings for the status bar, with ready sizes, and a right click hides what you don't want there ([475ee77](https://github.com/blacksrc/herdr-cockpit/commit/475ee77347fc2c6f336e294a70f92a9f9f3bce6c))
+* the first start in one place: what's left to do, in plain words, and Connect right there ([afc96ee](https://github.com/blacksrc/herdr-cockpit/commit/afc96ee14bab0ccd3e73881a9ed9d9704552a681))
+* warnings in words, and only those that are on ([3bb2ce3](https://github.com/blacksrc/herdr-cockpit/commit/3bb2ce35ba0802f28994b8d530cc5a7ea6e1fc05))
+* what a break costs: the price of going on with an agent whose cache is cold ([b44449e](https://github.com/blacksrc/herdr-cockpit/commit/b44449e01142c4cb6f3769261aaa097ab56ea5db))
+
+
+### Bug Fixes
+
+* a list opened right after another one has the keyboard too ([cb4884c](https://github.com/blacksrc/herdr-cockpit/commit/cb4884c5de48c07ba5f1b301203933a26390928f))
+* an agent is stale only when it works on for 10 minutes without reporting ([c07bf60](https://github.com/blacksrc/herdr-cockpit/commit/c07bf608660c34331c2b1dbd7376e8bc82df49b5))
+* Escape or a click anywhere else closes the lists of models and efforts ([d86180f](https://github.com/blacksrc/herdr-cockpit/commit/d86180fc48c55cf3b2ddf81ac93ffefa1efe31bf))
+* no more error bar over the panel when the computer is busy, and no second window after an update ([bf72ebf](https://github.com/blacksrc/herdr-cockpit/commit/bf72ebf3072f8c801dc1ec4dbb585381f634fff0))
+* switches in Settings that are on look on again ([ca3bc42](https://github.com/blacksrc/herdr-cockpit/commit/ca3bc4293dce47cbf4c404c3a4c2716a49fd5365))
+
 ## [0.14.0](https://github.com/blacksrc/herdr-cockpit/compare/v0.13.0...v0.14.0) (2026-12-31)
 
 
