@@ -37,10 +37,5 @@
   "engines": {
     "node": ">=24"
   },
-  "packageManager": "pnpm@10.31.0",
-  "pnpm": {
-    "ignoredBuiltDependencies": [
-      "lefthook"
-    ]
-  }
+  "packageManager": "pnpm@12.31.0"
 }

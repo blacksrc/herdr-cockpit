@@ -1,0 +1,3 @@
+# Lefthook's own install script does what our "prepare" does already.
+allowBuilds:
+  lefthook: false
