@@ -30,9 +30,9 @@ import {
 } from "../core/config.ts";
 import {
   expandHome,
-  isConnected,
   planConnect,
   planDisconnect,
+  statusLineOf,
   tapPathExpr,
 } from "../core/connect.ts";
 import { pad2 } from "../core/format.ts";
@@ -191,9 +191,19 @@ export interface ConnectState {
     before: string | null;
     after: string | null;
   } | null;
+  /** The exact change is on show; if not, it's about to be made. */
+  shown: boolean;
   message: string | null;
   error: boolean;
 }
+
+const QUIET: ConnectState = {
+  busy: false,
+  pending: null,
+  shown: false,
+  message: null,
+  error: false,
+};
 
 function isClaude(a: AgentInfo): boolean {
   return a.app === "claude-code" || a.program.key === "claude";
@@ -213,7 +223,9 @@ class Hub {
   connected: boolean | null = null;
   /** Since when this knows that it is, unix seconds. */
   private connectedAt = 0;
-  connect: ConnectState = { busy: false, pending: null, message: null, error: false };
+  /** Claude Code has a status line of the person's own. */
+  ownLine = false;
+  connect: ConnectState = QUIET;
 
   private configText: string | null = null;
   /** The person's own dates (dates.json): the "Mine" lane, what's wrong, whether the file is there. */
@@ -1508,9 +1520,10 @@ class Hub {
   private async checkConnected(cx: AsyncContext): Promise<void> {
     this.lastConnectCheck = Date.now();
     const text = await readSure(this.settingsFile(), cx);
-    const now = isConnected(text);
-    if (now === this.connected) return;
-    this.noteConnected(now);
+    const { connected, own } = statusLineOf(text);
+    if (connected === this.connected && own === this.ownLine) return;
+    this.ownLine = own;
+    this.noteConnected(connected);
     this.publish();
   }
   private noteConnected(now: boolean): void {
@@ -1523,9 +1536,9 @@ class Hub {
     return tapPathExpr(p.home, p.tapScript);
   }
 
-  /** Works out the change and shows it for confirmation. */
-  async prepare(action: "connect" | "disconnect"): Promise<void> {
-    this.connect = { busy: true, pending: null, message: null, error: false };
+  /** Works out the change, and shows it unless it's about to be made. */
+  async prepare(action: "connect" | "disconnect", shown = true): Promise<void> {
+    this.connect = { ...QUIET, busy: true };
     this.publish();
     const path = await this.realSettingsFile();
     const text = await readTextFile(path).catch(() => null);
@@ -1534,14 +1547,10 @@ class Hub {
       if (plan.reason === "already") this.noteConnected(true);
       if (plan.reason === "not-connected") this.noteConnected(false);
       const quiet = plan.reason === "already" || plan.reason === "not-connected";
-      this.connect = { busy: false, pending: null, message: plan.message, error: !quiet };
+      this.connect = { ...QUIET, message: plan.message, error: !quiet };
     } else {
-      this.connect = {
-        busy: false,
-        pending: { action, path, before: plan.before, after: plan.after },
-        message: null,
-        error: false,
-      };
+      const { before, after } = plan;
+      this.connect = { ...QUIET, pending: { action, path, before, after }, shown };
     }
     this.publish();
   }
@@ -1561,7 +1570,7 @@ class Hub {
   }
 
   cancel(): void {
-    this.connect = { busy: false, pending: null, message: null, error: false };
+    this.connect = QUIET;
     this.publish();
   }
 
@@ -1580,21 +1589,12 @@ class Hub {
       if (text !== null) await this.backUp(pending.path, text);
       await writeTextFile(pending.path, plan.text, text);
       this.noteConnected(pending.action === "connect");
-      this.connect = {
-        busy: false,
-        pending: null,
-        error: false,
-        message: this.connected
-          ? "Connected. Each Claude Code session reports at its next reply; its status line looks the same."
-          : "Disconnected. Your status line is back as it was.",
-      };
+      const message = this.connected
+        ? "Connected. Each Claude Code session reports at its next reply."
+        : "Disconnected. Your status line is back as it was.";
+      this.connect = { ...QUIET, message };
     } catch (e) {
-      this.connect = {
-        busy: false,
-        pending: null,
-        error: true,
-        message: `Nothing changed: ${errorText(e)}`,
-      };
+      this.connect = { ...QUIET, message: `Nothing changed: ${errorText(e)}`, error: true };
     }
     this.publish();
   }
@@ -1612,7 +1612,7 @@ class Hub {
 
   /** Connect or disconnect without asking: for `herdr-app do cockpit.connect`, run on the person's behalf. */
   async now(action: "connect" | "disconnect"): Promise<void> {
-    await this.prepare(action);
+    if (this.connect.pending?.action !== action) await this.prepare(action, false);
     if (this.connect.pending) await this.apply();
   }
 

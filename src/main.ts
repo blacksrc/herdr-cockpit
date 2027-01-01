@@ -80,6 +80,7 @@ import {
 } from "./ui/panel.ts";
 import { renderSettings, type SettingsActions } from "./ui/settings.ts";
 import { renderStrip } from "./ui/strip.ts";
+import type { ConnectActions } from "./ui/connect.ts";
 import { calm } from "./ui/controls.ts";
 import { Board, drawFor, type Memory } from "./ui/keyboard.ts";
 import { Stills } from "./ui/stills.ts";
@@ -130,7 +131,7 @@ const DOUBLE_CLICK_MS = 400;
 const DIALOG_MS = 60;
 /** How long the panel says what it typed into an agent, or where it opens now. */
 const NOTE_MS = 8000;
-/** How long the setup card and Settings say what adding or removing did. */
+/** How long the first steps and Settings say what adding or removing did. */
 const SETUP_NOTE_MS = 60_000;
 /** How long "Copied …" shows. */
 const FLASH_MS = 2500;
@@ -627,8 +628,10 @@ export default class Cockpit extends View implements HubView {
     if (column !== null) return;
     // The first time: this layout has Cockpit's strip, from before there was a column.
     this.addSide(cx, (ok) => {
-      if (ok) hub.say("Cockpit opens at the side now. For a window: Settings → General.");
-      else this.open(page, null, by);
+      if (!ok) this.open(page, null, by);
+      // While there are first steps to do, those tell it.
+      else if (this.setupState() === null)
+        hub.say("Cockpit opens at the side now. For a window: Settings → General.");
     });
   }
 
@@ -926,21 +929,26 @@ export default class Cockpit extends View implements HubView {
       },
       act: (action) => this.act(action),
       addToStatusBar: (cx) => this.addToStatusBar(cx),
-      connect: (cx) => {
-        hub.job(
-          this,
-          cx,
-          async (cx) => {
-            await hub.prepare("connect");
-            // Last: a page of another height closes this copy, and its work with it.
-            this.go("settings/general", cx);
-          },
-          () => hub.connectEnded(),
-        );
+      showSetup: (on, cx) => {
+        hub.job(this, cx, () => hub.setConfig("panel.setup", on));
       },
-      hideSetup: (cx) => {
-        hub.job(this, cx, () => hub.setConfig("panel.setup", false));
-      },
+      ...this.connecting(),
+    };
+  }
+
+  /** Connecting Claude Code, and disconnecting it. */
+  private connecting(): ConnectActions & Pick<SettingsActions, "apply"> {
+    const job = (cx: Context, work: () => Promise<void>) =>
+      hub.job(this, cx, work, () => hub.connectEnded());
+    return {
+      connect: (cx) =>
+        job(cx, async () => {
+          await hub.now("connect");
+          if (hub.connected) hub.say("Connected. Your limits come with Claude Code's next reply.");
+        }),
+      prepare: (cx, action) => job(cx, () => hub.prepare(action)),
+      apply: (cx) => job(cx, () => hub.apply()),
+      cancel: () => hub.cancel(),
     };
   }
 
@@ -1029,7 +1037,7 @@ export default class Cockpit extends View implements HubView {
     } else if (column !== null) this.setup(openInWindow, cx);
   }
 
-  /** The panel's setup card while something is left to set up, or null. */
+  /** The first steps on Claude's page while one is left, or null. */
   private setupState(): SetupState | null {
     if (hub.demo || !hub.config.panel.setup) return null;
     const placed = inStatusBar(modName());
@@ -1040,6 +1048,8 @@ export default class Cockpit extends View implements HubView {
       side: opensAtSide(),
       note: n && Date.now() - n.at < SETUP_NOTE_MS ? { text: n.text, ok: n.ok } : null,
       busy: hub.setupBusy,
+      connect: hub.connect,
+      own: hub.ownLine,
     };
   }
 
@@ -1175,23 +1185,7 @@ export default class Cockpit extends View implements HubView {
       go: (page, cx) => this.go(page, cx),
       set: (cx, path, value) => this.save(() => hub.setConfig(path, value), cx),
       reset: (cx) => this.save(() => hub.resetConfig(), cx),
-      prepare: (cx, action) => {
-        hub.job(
-          this,
-          cx,
-          () => hub.prepare(action),
-          () => hub.connectEnded(),
-        );
-      },
-      apply: (cx) => {
-        hub.job(
-          this,
-          cx,
-          () => hub.apply(),
-          () => hub.connectEnded(),
-        );
-      },
-      cancel: () => hub.cancel(),
+      ...this.connecting(),
       addToStatusBar: (cx) => this.addToStatusBar(cx),
       removeFromStatusBar: (cx) => this.takeOut(removeFromStatusBar, cx),
       checkUpdates: (cx, install) => {
@@ -1292,6 +1286,7 @@ export default class Cockpit extends View implements HubView {
         warnings: hub.warnings,
         connect: hub.connect,
         connected: hub.connected,
+        ownLine: hub.ownLine,
         configFile: paths().configFile,
         placement: {
           placed: inStatusBar(modName()),

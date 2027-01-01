@@ -28,6 +28,13 @@ import type { ConnectState } from "../host/hub.ts";
 import type { UpdateInfo } from "../host/update.ts";
 import { formatMoment, hoverText } from "../core/format.ts";
 import { listed, told } from "../core/spoken.ts";
+import {
+  changeBox,
+  CONNECT_WHY,
+  connectMessage,
+  connectParts,
+  type ConnectActions,
+} from "./connect.ts";
 import { aloud, control } from "./controls.ts";
 import { Lines } from "./lines.ts";
 import {
@@ -51,16 +58,15 @@ import type { Stills } from "./stills.ts";
 import { alpha, type Palette } from "./theme.ts";
 import { RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
 
-export interface SettingsActions {
+export interface SettingsActions extends ConnectActions {
   /** Shows another page: from the menu, a group, or the list of them. */
   go(page: Page, cx: Context): void;
   /** Null in a dialog, which closes with Esc. */
   close: ((cx: Context) => void) | null;
   set(cx: Context, path: string, value: unknown): void;
   reset(cx: Context): void;
-  prepare(cx: Context, action: "connect" | "disconnect"): void;
+  /** Makes the change that's on show. */
   apply(cx: Context): void;
-  cancel(cx: Context): void;
   addToStatusBar(cx: Context): void;
   removeFromStatusBar(cx: Context): void;
   /** Asks GitHub now; with `install`, installs a newer version too. */
@@ -97,6 +103,8 @@ export interface SettingsInfo {
   warnings: readonly string[];
   connect: ConnectState;
   connected: boolean | null;
+  /** Claude Code has a status line of the person's own. */
+  ownLine: boolean;
   configFile: string;
   placement: PlacementInfo;
   /** The group that's open; null for the list of them. */
@@ -411,7 +419,7 @@ function fieldRow(
 }
 
 function claudeCard(info: SettingsInfo, p: Palette, a: SettingsActions): NativeElement {
-  const { connect: c, connected } = info;
+  const { connect: c, connected, ownLine } = info;
   const status =
     connected === true
       ? "Claude Code is connected"
@@ -420,22 +428,9 @@ function claudeCard(info: SettingsInfo, p: Palette, a: SettingsActions): NativeE
         : "Looking for Claude Code…";
   const explain =
     connected === true
-      ? "Each session's status line passes through cockpit-tap, which saves its usage numbers for Cockpit and prints exactly what your own status line prints."
-      : "Cockpit reads your 5-hour and 7-day limits from Claude Code's status line. Connecting puts a small pass-through in front of yours in settings.json; it looks the same, and a backup is kept.";
-  const pending = c.pending;
-  const line = (tag: string, text: string | null, none: string) =>
-    h_flex()
-      .gap(SPACE.md)
-      .items_end()
-      .child(div().w(36).flex_none().text_size(TEXT.meta).text_color(p.dim).child(tag))
-      .child(
-        mono(text ?? none, TEXT.meta, text ? p.foreground : p.dim)
-          .flex_1()
-          .min_w(0)
-          .truncate()
-          .tooltip(hoverText(text ?? none)),
-      );
-
+      ? "Its status line goes through cockpit-tap, a small script that saves your limits and your agents' numbers for Cockpit and then prints exactly what yours prints."
+      : `Claude Code tells your limits only to its status line. ${CONNECT_WHY}`;
+  const leaving = c.shown && c.pending?.action === "disconnect";
   return v_flex()
     .id("claude-card")
     .gap(SPACE.md)
@@ -463,88 +458,41 @@ function claudeCard(info: SettingsInfo, p: Palette, a: SettingsActions): NativeE
             .child(status)
             .child(aloud("claude", "paragraph", told(status, explain))),
         )
-        .when(!pending && !c.busy && connected !== null, (el) =>
+        .when(connected === true && !leaving && !c.busy, (el) =>
           el.child(
-            connected
-              ? button(
-                  "disconnect",
-                  "Disconnect…",
-                  "quiet",
-                  p,
-                  (cx) => a.prepare(cx, "disconnect"),
-                  "Disconnect Claude Code. Shows the change first",
-                )
-              : button(
-                  "connect",
-                  "Connect…",
-                  "solid",
-                  p,
-                  (cx) => a.prepare(cx, "connect"),
-                  "Connect Claude Code. Shows the change first",
-                ),
+            button(
+              "disconnect",
+              "Disconnect…",
+              "quiet",
+              p,
+              (cx) => a.prepare(cx, "disconnect"),
+              "Disconnect Claude Code. Shows the change first",
+            ),
           ),
         ),
     )
     .child(div().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(explain))
-    .when(pending !== null, (el) =>
-      el.child(
-        v_flex()
-          .id("connect-preview")
-          .gap(SPACE.sm)
-          .p(SPACE.md + 2)
-          .rounded(RADIUS.md)
-          .bg(p.popover)
+    .when(connected === false, (el) => el.children(connectParts(c, ownLine, true, p.popover, p, a)))
+    .when(leaving, (el) =>
+      el.child(changeBox(c, ownLine, p.popover, p)).child(
+        h_flex()
+          .gap(SPACE.md)
+          .justify_end()
+          .child(button("cancel", "Cancel", "quiet", p, (cx) => a.cancel(cx), "Cancel this change"))
           .child(
-            aloud(
-              "change",
-              "paragraph",
-              told(
-                `The change to statusLine in ${pending?.path ?? ""}`,
-                `Now: ${pending?.before ?? "no status line"}`,
-                `After: ${pending?.after ?? "no status line"}`,
-              ),
+            button(
+              "apply",
+              "Disconnect",
+              "danger",
+              p,
+              (cx) => a.apply(cx),
+              "Disconnect Claude Code now",
             ),
-          )
-          .child(
-            div()
-              .text_size(TEXT.meta)
-              .text_color(p.muted)
-              .truncate()
-              .tooltip(pending?.path ?? "")
-              .child(`statusLine in ${pending?.path ?? ""}`),
-          )
-          .child(line("now", pending?.before ?? null, "no status line"))
-          .child(line("after", pending?.after ?? null, "no status line"))
-          .child(
-            h_flex()
-              .gap(SPACE.md)
-              .justify_end()
-              .pt(SPACE.xs)
-              .child(
-                button("cancel", "Cancel", "quiet", p, (cx) => a.cancel(cx), "Cancel this change"),
-              )
-              .child(
-                button(
-                  "apply",
-                  pending?.action === "disconnect" ? "Disconnect" : "Connect",
-                  pending?.action === "disconnect" ? "danger" : "solid",
-                  p,
-                  (cx) => a.apply(cx),
-                  `${pending?.action === "disconnect" ? "Disconnect" : "Connect"} Claude Code now`,
-                ),
-              ),
           ),
       ),
     )
-    .when(c.message !== null, (el) =>
-      el.child(
-        div()
-          .text_size(TEXT.meta)
-          .text_color(c.error ? p.crit : p.ok)
-          .whitespace_normal()
-          .child(c.message ?? "")
-          .child(aloud("claude-message", "paragraph", c.message ?? "")),
-      ),
+    .when(c.message !== null && (connected !== false || !c.error), (el) =>
+      el.child(connectMessage(c, p)),
     );
 }
 

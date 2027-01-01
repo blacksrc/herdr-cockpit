@@ -149,7 +149,7 @@ export async function addToStatusBar(
   if (inStatusBar(mod)) return { ok: true, text: "Cockpit is in your status bar already." };
   const where =
     addStrip(layout(), mod)?.where === "bottom"
-      ? "in a bar of its own along the bottom (your layout has no status bar)"
+      ? "in a bar of its own along the bottom"
       : "at the right end of your status bar";
   const change: Change = (tree) => {
     const placed = addStrip(tree, mod)?.tree ?? null;

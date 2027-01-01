@@ -14016,7 +14016,7 @@ const FIELDS = [
 	bool("strip.smart", false, "Smart strip", "One instrument instead of all of them: whichever matters most right now. The speed normally; the 5-hour fuel when it runs low; the context when it's nearly full. Warnings still show."),
 	bool("strip.quiet", false, "Quiet while idle", "While no agent is working, the status bar shows only the gauge icon and the warnings that are on."),
 	choice("panel.place", "side", "Cockpit opens", "At the side is a column next to your terminals, like Files and Changes: it can stay open while you work, and the terminals are narrower for as long. Drag its edge to make it wider or narrower. A window goes over the terminals, just above the status bar, and you can drag it anywhere.", [["side", "At the side"], ["window", "In a window"]], "Where you see its pages"),
-	bool("panel.setup", true, "Setup card", "A card at the top of the panel until Cockpit is in your status bar and Claude Code is connected, with a button for each. Hide it to set Cockpit up your own way."),
+	bool("panel.setup", true, "First steps", "On Claude's page, until Cockpit is in your status bar and Claude Code tells it your limits. Without them you see your speed and your agents."),
 	bool("panel.speed", true, "Speed tape", "The big speed readout and tape, with its scale and a red arrow at the speed limit."),
 	bool("panel.range", true, "When it runs out", "The big line at the top: when your limit runs out if you go on like this, or that it lasts until the reset. It goes by two speeds, half and half: your average since the 5-hour window opened, and your last 30 minutes. The weekly limit goes by your average day."),
 	bool("panel.fuel", true, "Fuel gauges", "The 5-hour and 7-day limits side by side, with their reset times."),
@@ -14873,12 +14873,19 @@ function planDisconnect(text) {
 		after: parsed.original
 	};
 }
-/** Whether settings.json's status line goes through cockpit-tap. */
-function isConnected(text) {
+/** settings.json's status line: whether it goes through cockpit-tap, and whether the person has one of their own. */
+function statusLineOf(text) {
 	const read = readSettings(text);
-	if (!read.ok) return false;
-	const line = read.root.statusLine;
-	return isObj$9(line) && typeof line.command === "string" && parseTapCommand(line.command).tap;
+	const line = read.ok ? read.root.statusLine : null;
+	const command = isObj$9(line) && typeof line.command === "string" ? line.command.trim() : "";
+	const tap = parseTapCommand(command);
+	return tap.tap ? {
+		connected: true,
+		own: tap.original !== null
+	} : {
+		connected: false,
+		own: command !== ""
+	};
 }
 /** Expands a leading ~ to the home folder. */
 function expandHome(path, home) {
@@ -17718,8 +17725,8 @@ function emptyLogbook() {
 	};
 }
 /** What Claude Code makes of a path to name its folder: a hash follows after 200 characters. */
-const MOST_LETTERS = 200;
-const folderOf = (dir) => dir.replace(/[^a-zA-Z0-9]/g, "-").slice(0, MOST_LETTERS);
+const MOST_LETTERS$1 = 200;
+const folderOf = (dir) => dir.replace(/[^a-zA-Z0-9]/g, "-").slice(0, MOST_LETTERS$1);
 /** The project of a transcript's folder. Agents go to other folders too, so only one with that name is its own. */
 function projectAt(b, folder, dirs) {
 	const ids = Object.values(b.projects).map((p) => Number(p.id));
@@ -17727,7 +17734,7 @@ function projectAt(b, folder, dirs) {
 		id: String(Math.max(0, ...ids) + 1),
 		dir: null
 	};
-	project.dir ??= dirs.find((d) => folderOf(d) === folder.slice(0, MOST_LETTERS)) ?? null;
+	project.dir ??= dirs.find((d) => folderOf(d) === folder.slice(0, MOST_LETTERS$1)) ?? null;
 	return project;
 }
 /** A session's conversation; one with only a title so far counts as used now. */
@@ -18354,6 +18361,13 @@ const KEEP_TURN_MS = 216e5;
 const KEEP_CALLS_MS = 2592e5;
 /** A limit this nearly used up keeps Cockpit reading while Herdr is hidden: an agent may stop at it. */
 const NEAR_LIMIT_PCT = 95;
+const QUIET = {
+	busy: false,
+	pending: null,
+	shown: false,
+	message: null,
+	error: false
+};
 function isClaude(a) {
 	return a.app === "claude-code" || a.program.key === "claude";
 }
@@ -18369,12 +18383,9 @@ var Hub = class {
 	connected = null;
 	/** Since when this knows that it is, unix seconds. */
 	connectedAt = 0;
-	connect = {
-		busy: false,
-		pending: null,
-		message: null,
-		error: false
-	};
+	/** Claude Code has a status line of the person's own. */
+	ownLine = false;
+	connect = QUIET;
 	configText = null;
 	/** The person's own dates (dates.json): the "Mine" lane, what's wrong, whether the file is there. */
 	ownDates = {
@@ -19435,9 +19446,10 @@ var Hub = class {
 	async checkConnected(cx) {
 		this.lastConnectCheck = Date.now();
 		const text = await readSure(this.settingsFile(), cx);
-		const now = isConnected(text);
-		if (now === this.connected) return;
-		this.noteConnected(now);
+		const { connected, own } = statusLineOf(text);
+		if (connected === this.connected && own === this.ownLine) return;
+		this.ownLine = own;
+		this.noteConnected(connected);
 		this.publish();
 	}
 	noteConnected(now) {
@@ -19448,13 +19460,11 @@ var Hub = class {
 		const p = paths();
 		return tapPathExpr(p.home, p.tapScript);
 	}
-	/** Works out the change and shows it for confirmation. */
-	async prepare(action) {
+	/** Works out the change, and shows it unless it's about to be made. */
+	async prepare(action, shown = true) {
 		this.connect = {
-			busy: true,
-			pending: null,
-			message: null,
-			error: false
+			...QUIET,
+			busy: true
 		};
 		this.publish();
 		const path = await this.realSettingsFile();
@@ -19465,22 +19475,23 @@ var Hub = class {
 			if (plan.reason === "not-connected") this.noteConnected(false);
 			const quiet = plan.reason === "already" || plan.reason === "not-connected";
 			this.connect = {
-				busy: false,
-				pending: null,
+				...QUIET,
 				message: plan.message,
 				error: !quiet
 			};
-		} else this.connect = {
-			busy: false,
-			pending: {
-				action,
-				path,
-				before: plan.before,
-				after: plan.after
-			},
-			message: null,
-			error: false
-		};
+		} else {
+			const { before, after } = plan;
+			this.connect = {
+				...QUIET,
+				pending: {
+					action,
+					path,
+					before,
+					after
+				},
+				shown
+			};
+		}
 		this.publish();
 	}
 	/** After a Connect or Disconnect job, even one cut short: not busy any more, and look again. */
@@ -19503,12 +19514,7 @@ var Hub = class {
 		};
 	}
 	cancel() {
-		this.connect = {
-			busy: false,
-			pending: null,
-			message: null,
-			error: false
-		};
+		this.connect = QUIET;
 		this.publish();
 	}
 	/** Applies the confirmed change: a backup first, then settings.json, only if it hasn't changed since. */
@@ -19527,18 +19533,16 @@ var Hub = class {
 			if (text !== null) await this.backUp(pending.path, text);
 			await writeTextFile(pending.path, plan.text, text);
 			this.noteConnected(pending.action === "connect");
+			const message = this.connected ? "Connected. Each Claude Code session reports at its next reply." : "Disconnected. Your status line is back as it was.";
 			this.connect = {
-				busy: false,
-				pending: null,
-				error: false,
-				message: this.connected ? "Connected. Each Claude Code session reports at its next reply; its status line looks the same." : "Disconnected. Your status line is back as it was."
+				...QUIET,
+				message
 			};
 		} catch (e) {
 			this.connect = {
-				busy: false,
-				pending: null,
-				error: true,
-				message: `Nothing changed: ${errorText(e)}`
+				...QUIET,
+				message: `Nothing changed: ${errorText(e)}`,
+				error: true
 			};
 		}
 		this.publish();
@@ -19560,7 +19564,7 @@ var Hub = class {
 	}
 	/** Connect or disconnect without asking: for `herdr-app do cockpit.connect`, run on the person's behalf. */
 	async now(action) {
-		await this.prepare(action);
+		if (this.connect.pending?.action !== action) await this.prepare(action, false);
 		if (this.connect.pending) await this.apply();
 	}
 	/** What the engine knows, for `herdr-app do cockpit.debug`: numbers only, no transcript text. */
@@ -20133,7 +20137,7 @@ async function addToStatusBar(mod, cx, width) {
 		ok: true,
 		text: "Cockpit is in your status bar already."
 	};
-	const where = addStrip(layout(), mod)?.where === "bottom" ? "in a bar of its own along the bottom (your layout has no status bar)" : "at the right end of your status bar";
+	const where = addStrip(layout(), mod)?.where === "bottom" ? "in a bar of its own along the bottom" : "at the right end of your status bar";
 	const change = (tree) => {
 		const placed = addStrip(tree, mod)?.tree ?? null;
 		return width === null ? placed : addSide(placed ?? tree, mod, width) ?? placed;
@@ -23856,6 +23860,38 @@ function checkedWords(check, clock) {
 	return check ? `checked ${formatClock(check.at / 1e3, clock)}` : null;
 }
 
+// src/ui/connect.ts
+const CONNECT_WHY = "This changes one line in Claude Code's settings. The old file is kept as a copy.";
+const NO_LINE = "no status line";
+/** A command can be a whole script: the tooltip has the rest. */
+const MOST_LETTERS = 320;
+function small(text, color) {
+	return div$1().text_size(TEXT.meta).text_color(color).whitespace_normal().child(text);
+}
+/** A box with what it's like now, and what it's like after. */
+function changeBox(state, own, ground, p) {
+	const exact = state.shown ? state.pending : null;
+	const line = (tag, text, color) => h_flex().gap(SPACE.md).items_start().child(small(tag, p.dim).w(34).flex_none()).child(exact === null || text === NO_LINE ? small(text, color).flex_1().min_w(0) : mono(text.slice(0, MOST_LETTERS) + (text.length > MOST_LETTERS ? "…" : ""), 10, color).id(`change-${tag}`).flex_1().min_w(0).whitespace_normal().tooltip(hoverText(text)));
+	const [now, after] = exact !== null ? [exact.before ?? NO_LINE, exact.after ?? NO_LINE] : own ? ["your own status line", "The same one, and Cockpit listens in. It looks just as before."] : [NO_LINE, "Cockpit listens in. Nothing new shows in your terminal."];
+	const where = exact === null ? null : `statusLine in ${exact.path}`;
+	return v_flex().id("connect-change").gap(SPACE.xs).p(SPACE.md + 2).rounded(RADIUS.md).bg(ground).child(aloud("change", "paragraph", told(where, `Now: ${now}`, `After: ${after}`))).when(where !== null, (el) => el.child(small(where ?? "", p.muted).pb(2))).child(line("now", now, p.muted)).child(line("after", after, p.foreground));
+}
+/** The change, its buttons, and what went wrong if it did. */
+function connectParts(state, own, solid, ground, p, a) {
+	const exact = state.shown && state.pending?.action === "connect";
+	return [
+		changeBox(state, own, ground, p),
+		h_flex().flex_wrap().gap(SPACE.md).items_center().child(button("connect", state.busy ? "Connecting…" : "Connect", solid ? "solid" : "quiet", p, (cx) => {
+			if (!state.busy) a.connect(cx);
+		}, state.busy ? "Connecting Claude Code" : "Connect Claude Code")).child(button("connect-exact", exact ? "Hide the exact change" : "Show the exact change", "quiet", p, (cx) => exact ? a.cancel(cx) : a.prepare(cx, "connect"))),
+		...state.message !== null && state.error ? [connectMessage(state, p)] : []
+	];
+}
+/** What came of it. */
+function connectMessage(state, p) {
+	return small(state.message ?? "", state.error ? p.crit : p.ok).child(aloud("claude-message", "paragraph", state.message ?? ""));
+}
+
 // src/ui/lines.ts
 var Lines = class {
 	shape;
@@ -27179,14 +27215,35 @@ function headerDropdown(kind, t, models, spots, width, p, a) {
 	const left = Math.max(SPACE.md, Math.min(width - wide - SPACE.md, spots[kind]));
 	return div$1().absolute().top(SIZE.header - 4).left(left).child(dropdown(`dropdown-${kind}`, wide, title, rows, footer, disabled, p));
 }
-function setupStep(id, done, doneText, title, hint, action, p) {
-	return h_flex().id(id).gap(SPACE.md).items_center().child(div$1().size(16).flex_none().rounded(8).text_size(TEXT.micro).text_center().when(done, (el) => el.bg(alpha(p.ok, "33")).text_color(p.ok).child("✓")).when(!done, (el) => el.border_1().border_color(p.input))).child(v_flex().flex_1().min_w(0).gap(1).child(div$1().text_size(TEXT.body).text_color(done ? p.muted : p.foreground).child(title)).child(div$1().text_size(TEXT.meta).text_color(p.dim).whitespace_normal().child(done ? doneText : hint).child(aloud(id, "paragraph", `${title}: ${done ? doneText : `not yet. ${hint}`}`)))).when(!done, (el) => el.child(action()));
+/** One of the first steps: its number, or a tick once it's done; what it does; and how. */
+function setupStep(id, done, n, title, hint, how, p) {
+	const mark = h_flex().size(18).flex_none().justify_center().items_center().rounded(9).text_size(TEXT.micro);
+	return h_flex().id(id).gap(SPACE.lg).items_start().child(done ? mark.bg(alpha(p.ok, "33")).text_color(p.ok).child("✓") : mark.bg(p.accent).text_color(p.accentForeground).font_semibold().child(String(n))).child(v_flex().flex_1().min_w(0).gap(SPACE.md).child(v_flex().gap(2).child(words(title, TEXT.body, done ? p.muted : p.foreground).when(!done, (el) => el.font_medium())).child(words(hint, TEXT.meta, done ? p.dim : p.muted)).child(aloud(id, "paragraph", told(`Step ${n}${done ? ", done" : ""}: ${title}`, hint)))).children(how));
 }
-function setupCard(m, s, p, a) {
-	const connected = m.connected === true;
-	return v_flex().id("panel-setup").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().items_center().child(div$1().flex_1().text_size(TEXT.body).font_medium().child("Set up Cockpit").child(aloud("setup", "heading", "Set up Cockpit"))).child(iconButton("hide-setup", "close", "Hide this card (Settings → General → Setup card)", p, (cx) => a.hideSetup(cx), "Hide the setup card. Settings, General brings it back"))).child(setupStep("setup-strip", s.placed, "In your status bar.", "Put Cockpit in your status bar", `At its right end, next to Herdr's own.${s.side ? " A click there opens this at the side." : ""} On one of Herdr's layouts, in a copy of it.`, () => button("setup-add", s.busy ? "Adding…" : "Add", "solid", p, (cx) => {
+/** How Cockpit gets into the status bar: the button, and what went wrong if it did. */
+function addParts(s, p, a) {
+	const problem = s.note?.ok === false ? s.note.text : null;
+	const add = button("setup-add", s.busy ? "Adding…" : "Add", "solid", p, (cx) => {
 		if (!s.busy) a.addToStatusBar(cx);
-	}, s.busy ? "Adding Cockpit to your status bar" : "Add Cockpit to your status bar"), p)).child(setupStep("setup-connect", connected, "Claude Code reports to Cockpit.", "Connect Claude Code", "So Cockpit sees your limits and context. It shows the change to settings.json first.", () => button("setup-connect-button", "Connect…", s.placed ? "solid" : "quiet", p, (cx) => a.connect(cx), "Connect Claude Code"), p)).when(s.note !== null, (el) => el.child(div$1().text_size(TEXT.meta).text_color(s.note?.ok ? p.muted : p.crit).whitespace_normal().child(s.note?.text ?? "").child(aloud("setup-note", "paragraph", s.note?.text ?? ""))));
+	}, s.busy ? "Adding Cockpit to your status bar" : "Add Cockpit to your status bar");
+	return [h_flex().child(add), ...problem === null ? [] : [words(problem, TEXT.meta, p.crit).child(aloud("setup-note", "paragraph", problem))]];
+}
+const ADD = "Put Cockpit in your status bar";
+function addHint(s) {
+	return `Your speed and limits, always in sight. A click on them opens this${s.side ? " at the side" : ""}. Herdr's own layouts stay as they are: Cockpit goes into a copy.`;
+}
+/** The first start, in one place: what's left to do, and what you get for it. */
+function setupSteps(s, p, a) {
+	const title = s.placed ? "One step left" : "Two steps left";
+	const then = "Then you see here when your limits run out.";
+	const added = s.note?.ok === true ? s.note.text : "A click on it opens and closes this.";
+	return v_flex().id("panel-setup").gap(SPACE.section).child(v_flex().gap(2).child(aloud("setup", "heading", told(title, then))).child(words(title, TEXT.hero, p.foreground).font_semibold()).child(words(then, TEXT.body, p.muted))).child(s.placed ? setupStep("setup-strip", true, 1, "Cockpit is in your status bar", added, [], p) : setupStep("setup-strip", false, 1, ADD, addHint(s), addParts(s, p, a), p)).child(setupStep("setup-connect", false, 2, "Let Claude Code tell Cockpit your limits", CONNECT_WHY, connectParts(s.connect, s.own, s.placed, p.raised, p, a), p)).child(h_flex().child(control("hide-setup", div$1().text_size(TEXT.meta).text_color(p.dim).hover((st) => st.text_color(p.foreground)).tooltip(hoverText(`Shows your speed and your agents without this. ${BACK}`)).child("Not now"), `Not now: hide the first steps. ${BACK}`, (cx) => a.showSetup(false, cx))));
+}
+const BACK = "Settings → General → First steps brings it back.";
+/** Claude Code is connected, but Cockpit isn't in this layout: a card over the rest of the page. */
+function addCard(s, p, a) {
+	const hint = addHint(s);
+	return v_flex().id("panel-setup").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().items_center().child(words(ADD, TEXT.body, p.foreground).flex_1().font_medium().child(aloud("setup", "paragraph", told(ADD, hint)))).child(iconButton("hide-setup", "close", `Hide this. ${BACK}`, p, (cx) => a.showSetup(false, cx)))).child(words(hint, TEXT.meta, p.muted)).children(addParts(s, p, a));
 }
 /** A text that wraps when the panel is narrow. */
 function words(text, size, color) {
@@ -27247,7 +27304,7 @@ function fuel(m, p, width, a, noted) {
 		const colWidth = Math.floor((width - gap * (cols.length - 1)) / cols.length);
 		return h_flex().id("panel-fuel").items_start().gap(gap).children(cols.map((f) => fuelColumn(f, p, colWidth, noted)));
 	}
-	if (m.connected === false) return h_flex().id("panel-fuel").gap(SPACE.lg).items_center().p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(icon("plug", SIZE.icon, p.accent)).child(div$1().flex_1().min_w(0).text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(FROM_STATUS_LINE).child(aloud("limits", "paragraph", FROM_STATUS_LINE))).child(button("panel-connect", "Connect…", "solid", p, (cx) => a.connect(cx), "Connect Claude Code"));
+	if (m.connected === false) return h_flex().id("panel-fuel").gap(SPACE.lg).items_center().p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(icon("plug", SIZE.icon, p.accent)).child(div$1().flex_1().min_w(0).text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(FROM_STATUS_LINE).child(aloud("limits", "paragraph", FROM_STATUS_LINE))).child(button("panel-connect", "Connect…", "solid", p, (cx) => a.showSetup(true, cx), "Connect Claude Code. Shows what that changes first"));
 	const waiting = m.connected === null ? "Looking for Claude Code…" : "Your limits show after Claude Code's next reply (Pro, Max and Ultra plans).";
 	return div$1().id("panel-fuel").text_size(TEXT.meta).text_color(p.dim).child(waiting).child(aloud("limits", "paragraph", waiting));
 }
@@ -27421,6 +27478,15 @@ function columns(cfg, p) {
 	});
 	return out;
 }
+const NO_COLUMNS = {
+	context: false,
+	speed: false,
+	share: false,
+	cost: false,
+	lines: false,
+	time: false,
+	cache: false
+};
 function statusDot(status, p) {
 	const dot = div$1().size(7).flex_none().rounded(4);
 	if (status === "idle") return dot.border(1.5).border_color(p.idle);
@@ -27486,9 +27552,23 @@ function lightsFooter(lights, p, a) {
 		return lightPill(l, p, action ? () => a.act(action) : void 0);
 	}));
 }
-/** Claude's page: what's left to set up, then each thing that's on in Settings. */
+/** Claude's page: what's left to set up, or each thing that's on in Settings. */
 function claudePage(lines, m, cfg, warnings, width, p, state, a) {
-	if (state.setup !== null) lines.add(setupCard(m, state.setup, p, a));
+	if (state.setup !== null) {
+		if (m.connected !== true) {
+			lines.add(setupSteps(state.setup, p, a));
+			const bare = {
+				...cfg.agents,
+				...NO_COLUMNS
+			};
+			if (cfg.panel.agents) agents(lines, m, {
+				...cfg,
+				agents: bare
+			}, p, a);
+			return;
+		}
+		lines.add(addCard(state.setup, p, a));
+	}
 	const top = cfg.panel.range ? m.outlook : null;
 	if (top !== null) lines.add(headline(top, p));
 	if (cfg.panel.speed) lines.add(speed(m, cfg, p, width, state, a));
@@ -27718,12 +27798,11 @@ function fieldRow(f, info, inner, p, a) {
 	return null;
 }
 function claudeCard(info, p, a) {
-	const { connect: c, connected } = info;
+	const { connect: c, connected, ownLine } = info;
 	const status = connected === true ? "Claude Code is connected" : connected === false ? "Claude Code isn't connected" : "Looking for Claude Code…";
-	const explain = connected === true ? "Each session's status line passes through cockpit-tap, which saves its usage numbers for Cockpit and prints exactly what your own status line prints." : "Cockpit reads your 5-hour and 7-day limits from Claude Code's status line. Connecting puts a small pass-through in front of yours in settings.json; it looks the same, and a backup is kept.";
-	const pending = c.pending;
-	const line = (tag, text, none) => h_flex().gap(SPACE.md).items_end().child(div$1().w(36).flex_none().text_size(TEXT.meta).text_color(p.dim).child(tag)).child(mono(text ?? none, TEXT.meta, text ? p.foreground : p.dim).flex_1().min_w(0).truncate().tooltip(hoverText(text ?? none)));
-	return v_flex().id("claude-card").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().min_h(SIZE.button).gap(SPACE.md).items_center().child(div$1().size(8).flex_none().rounded(4).bg(connected === true ? p.ok : p.dim)).child(div$1().flex_1().min_w(0).text_size(TEXT.body).font_medium().child(status).child(aloud("claude", "paragraph", told(status, explain)))).when(!pending && !c.busy && connected !== null, (el) => el.child(connected ? button("disconnect", "Disconnect…", "quiet", p, (cx) => a.prepare(cx, "disconnect"), "Disconnect Claude Code. Shows the change first") : button("connect", "Connect…", "solid", p, (cx) => a.prepare(cx, "connect"), "Connect Claude Code. Shows the change first")))).child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(explain)).when(pending !== null, (el) => el.child(v_flex().id("connect-preview").gap(SPACE.sm).p(SPACE.md + 2).rounded(RADIUS.md).bg(p.popover).child(aloud("change", "paragraph", told(`The change to statusLine in ${pending?.path ?? ""}`, `Now: ${pending?.before ?? "no status line"}`, `After: ${pending?.after ?? "no status line"}`))).child(div$1().text_size(TEXT.meta).text_color(p.muted).truncate().tooltip(pending?.path ?? "").child(`statusLine in ${pending?.path ?? ""}`)).child(line("now", pending?.before ?? null, "no status line")).child(line("after", pending?.after ?? null, "no status line")).child(h_flex().gap(SPACE.md).justify_end().pt(SPACE.xs).child(button("cancel", "Cancel", "quiet", p, (cx) => a.cancel(cx), "Cancel this change")).child(button("apply", pending?.action === "disconnect" ? "Disconnect" : "Connect", pending?.action === "disconnect" ? "danger" : "solid", p, (cx) => a.apply(cx), `${pending?.action === "disconnect" ? "Disconnect" : "Connect"} Claude Code now`))))).when(c.message !== null, (el) => el.child(div$1().text_size(TEXT.meta).text_color(c.error ? p.crit : p.ok).whitespace_normal().child(c.message ?? "").child(aloud("claude-message", "paragraph", c.message ?? ""))));
+	const explain = connected === true ? "Its status line goes through cockpit-tap, a small script that saves your limits and your agents' numbers for Cockpit and then prints exactly what yours prints." : `Claude Code tells your limits only to its status line. ${CONNECT_WHY}`;
+	const leaving = c.shown && c.pending?.action === "disconnect";
+	return v_flex().id("claude-card").gap(SPACE.md).p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(h_flex().min_h(SIZE.button).gap(SPACE.md).items_center().child(div$1().size(8).flex_none().rounded(4).bg(connected === true ? p.ok : p.dim)).child(div$1().flex_1().min_w(0).text_size(TEXT.body).font_medium().child(status).child(aloud("claude", "paragraph", told(status, explain)))).when(connected === true && !leaving && !c.busy, (el) => el.child(button("disconnect", "Disconnect…", "quiet", p, (cx) => a.prepare(cx, "disconnect"), "Disconnect Claude Code. Shows the change first")))).child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(explain)).when(connected === false, (el) => el.children(connectParts(c, ownLine, true, p.popover, p, a))).when(leaving, (el) => el.child(changeBox(c, ownLine, p.popover, p)).child(h_flex().gap(SPACE.md).justify_end().child(button("cancel", "Cancel", "quiet", p, (cx) => a.cancel(cx), "Cancel this change")).child(button("apply", "Disconnect", "danger", p, (cx) => a.apply(cx), "Disconnect Claude Code now")))).when(c.message !== null && (connected !== false || !c.error), (el) => el.child(connectMessage(c, p)));
 }
 function statusBarCard(s, p, a) {
 	const status = s.placed ? "Cockpit is in your status bar" : "Cockpit isn't in your status bar";
@@ -27977,7 +28056,7 @@ function items(m, cfg, p, withResets, a, net, dot) {
 		key: "connect",
 		priority: PRIORITY.connect,
 		width: 17 + textWidth("connect Claude"),
-		el: control("strip-connect", h_flex().flex_none().gap(5).items_center().text_color(p.accent).hover((st) => st.opacity(.8)).tooltip("See your 5-hour and 7-day limits: connect Claude Code's status line").child(icon("plug", 12, p.accent)).child("connect Claude"), "Connect Claude Code, to see your limits", (cx) => a.open("settings/general", cx))
+		el: control("strip-connect", h_flex().flex_none().gap(5).items_center().text_color(p.accent).hover((st) => st.opacity(.8)).tooltip("See your 5-hour and 7-day limits: connect Claude Code's status line").child(icon("plug", 12, p.accent)).child("connect Claude"), "Connect Claude Code, to see your limits", (cx) => a.open(cfg.panel.setup ? "claude" : "settings/general", cx))
 	});
 	if (s.sevenDay && m.sevenDay) out.push(fuelItem(m.sevenDay, p, cfg, withResets && s.resetTimes));
 	if (s.context && m.context) {
@@ -28144,7 +28223,7 @@ const DOUBLE_CLICK_MS = 400;
 const DIALOG_MS = 60;
 /** How long the panel says what it typed into an agent, or where it opens now. */
 const NOTE_MS = 8e3;
-/** How long the setup card and Settings say what adding or removing did. */
+/** How long the first steps and Settings say what adding or removing did. */
 const SETUP_NOTE_MS = 6e4;
 /** How long "Copied …" shows. */
 const FLASH_MS = 2500;
@@ -28587,8 +28666,8 @@ var Cockpit = class extends View {
 		hub.publish();
 		if (column !== null) return;
 		this.addSide(cx, (ok) => {
-			if (ok) hub.say("Cockpit opens at the side now. For a window: Settings → General.");
-			else this.open(page, null, by);
+			if (!ok) this.open(page, null, by);
+			else if (this.setupState() === null) hub.say("Cockpit opens at the side now. For a window: Settings → General.");
 		});
 	}
 	/** Puts the column at the side in the layout, open; `then` hears whether that worked. */
@@ -28869,15 +28948,23 @@ var Cockpit = class extends View {
 			},
 			act: (action) => this.act(action),
 			addToStatusBar: (cx) => this.addToStatusBar(cx),
-			connect: (cx) => {
-				hub.job(this, cx, async (cx) => {
-					await hub.prepare("connect");
-					this.go("settings/general", cx);
-				}, () => hub.connectEnded());
+			showSetup: (on, cx) => {
+				hub.job(this, cx, () => hub.setConfig("panel.setup", on));
 			},
-			hideSetup: (cx) => {
-				hub.job(this, cx, () => hub.setConfig("panel.setup", false));
-			}
+			...this.connecting()
+		};
+	}
+	/** Connecting Claude Code, and disconnecting it. */
+	connecting() {
+		const job = (cx, work) => hub.job(this, cx, work, () => hub.connectEnded());
+		return {
+			connect: (cx) => job(cx, async () => {
+				await hub.now("connect");
+				if (hub.connected) hub.say("Connected. Your limits come with Claude Code's next reply.");
+			}),
+			prepare: (cx, action) => job(cx, () => hub.prepare(action)),
+			apply: (cx) => job(cx, () => hub.apply()),
+			cancel: () => hub.cancel()
 		};
 	}
 	/** What the panel's × does; null in a dialog, which closes with Esc. */
@@ -28950,7 +29037,7 @@ var Cockpit = class extends View {
 			this.open(this.page);
 		} else if (column !== null) this.setup(openInWindow, cx);
 	}
-	/** The panel's setup card while something is left to set up, or null. */
+	/** The first steps on Claude's page while one is left, or null. */
 	setupState() {
 		if (hub.demo || !hub.config.panel.setup) return null;
 		const placed = inStatusBar(modName());
@@ -28963,7 +29050,9 @@ var Cockpit = class extends View {
 				text: n.text,
 				ok: n.ok
 			} : null,
-			busy: hub.setupBusy
+			busy: hub.setupBusy,
+			connect: hub.connect,
+			own: hub.ownLine
 		};
 	}
 	/** The note over the panel's foot: what was typed into an agent, or "Copied …". */
@@ -29128,13 +29217,7 @@ var Cockpit = class extends View {
 			go: (page, cx) => this.go(page, cx),
 			set: (cx, path, value) => this.save(() => hub.setConfig(path, value), cx),
 			reset: (cx) => this.save(() => hub.resetConfig(), cx),
-			prepare: (cx, action) => {
-				hub.job(this, cx, () => hub.prepare(action), () => hub.connectEnded());
-			},
-			apply: (cx) => {
-				hub.job(this, cx, () => hub.apply(), () => hub.connectEnded());
-			},
-			cancel: () => hub.cancel(),
+			...this.connecting(),
 			addToStatusBar: (cx) => this.addToStatusBar(cx),
 			removeFromStatusBar: (cx) => this.takeOut(removeFromStatusBar, cx),
 			checkUpdates: (cx, install) => {
@@ -29217,6 +29300,7 @@ var Cockpit = class extends View {
 			warnings: hub.warnings,
 			connect: hub.connect,
 			connected: hub.connected,
+			ownLine: hub.ownLine,
 			configFile: paths().configFile,
 			placement: {
 				placed: inStatusBar(modName()),

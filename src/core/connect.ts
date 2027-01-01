@@ -249,12 +249,15 @@ export function planDisconnect(text: string | null): Plan {
   return { ok: true, text: write(root), before: command, after: parsed.original };
 }
 
-/** Whether settings.json's status line goes through cockpit-tap. */
-export function isConnected(text: string | null): boolean {
+/** settings.json's status line: whether it goes through cockpit-tap, and whether the person has one of their own. */
+export function statusLineOf(text: string | null): { connected: boolean; own: boolean } {
   const read = readSettings(text);
-  if (!read.ok) return false;
-  const line = read.root.statusLine;
-  return isObj(line) && typeof line.command === "string" && parseTapCommand(line.command).tap;
+  const line = read.ok ? read.root.statusLine : null;
+  const command = isObj(line) && typeof line.command === "string" ? line.command.trim() : "";
+  const tap = parseTapCommand(command);
+  return tap.tap
+    ? { connected: true, own: tap.original !== null }
+    : { connected: false, own: command !== "" };
 }
 
 /** Expands a leading ~ to the home folder. */

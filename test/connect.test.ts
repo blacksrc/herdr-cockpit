@@ -3,12 +3,12 @@ import {
   type Plan,
   buildTapCommand,
   expandHome,
-  isConnected,
   parseTapCommand,
   planConnect,
   planDisconnect,
   shQuote,
   splitShellWords,
+  statusLineOf,
   tapPathExpr,
 } from "../src/core/connect.ts";
 
@@ -146,16 +146,18 @@ describe("planDisconnect", () => {
   it("restores the original command exactly", () => {
     const original = { type: "command", command: "bash -c 'echo \"$HOME\"'", padding: 1 };
     const connected = mustPlan(planConnect(settings({ statusLine: original }), PATH));
-    expect(isConnected(connected.text)).toBe(true);
+    expect(statusLineOf(connected.text)).toEqual({ connected: true, own: true });
     const back = mustPlan(planDisconnect(connected.text));
     expect(JSON.parse(back.text)).toEqual({ statusLine: original });
-    expect(isConnected(back.text)).toBe(false);
+    expect(statusLineOf(back.text)).toEqual({ connected: false, own: true });
   });
 
   it("removes the status line Cockpit added", () => {
     const connected = mustPlan(planConnect(settings({ model: "opus" }), PATH));
+    expect(statusLineOf(connected.text)).toEqual({ connected: true, own: false });
     const back = mustPlan(planDisconnect(connected.text));
     expect(JSON.parse(back.text)).toEqual({ model: "opus" });
+    expect(statusLineOf(back.text)).toEqual({ connected: false, own: false });
   });
 
   it("says when there's nothing to disconnect or the command was edited", () => {

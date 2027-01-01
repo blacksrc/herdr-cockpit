@@ -39,7 +39,7 @@ export interface StripActions {
   /**
    * Opens the panel on an item's page, or closes it at a second click: the
    * gauges' is Claude, today's CO₂'s is CO₂, the internet warning's Network, the dates
-   * dot's Dates and "connect Claude"'s Settings.
+   * dot's Dates and "connect Claude"'s the first steps.
    */
   open(page: Page, cx: Context): void;
   /** What a warning does when clicked: jump to an agent, or open a page. */
@@ -260,7 +260,7 @@ function items(
           .child(icon("plug", 12, p.accent))
           .child("connect Claude"),
         "Connect Claude Code, to see your limits",
-        (cx) => a.open("settings/general", cx),
+        (cx) => a.open(cfg.panel.setup ? "claude" : "settings/general", cx),
       ),
     });
   }

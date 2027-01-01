@@ -270,8 +270,8 @@ export const FIELDS: readonly Field[] = [
   bool(
     "panel.setup",
     true,
-    "Setup card",
-    "A card at the top of the panel until Cockpit is in your status bar and Claude Code is connected, with a button for each. Hide it to set Cockpit up your own way.",
+    "First steps",
+    "On Claude's page, until Cockpit is in your status bar and Claude Code tells it your limits. Without them you see your speed and your agents.",
   ),
   bool(
     "panel.speed",

@@ -18,10 +18,10 @@ With Herdr open, run:
 curl -fsSL https://github.com/blacksrc/herdr-cockpit/releases/latest/download/cockpit.tar.gz | tar -xz -C ~/.config/herdr-app/mods && sleep 2 && herdr-app do mod.open '{"name":"cockpit"}'
 ```
 
-Cockpit opens with two buttons: **Add** puts it in your status bar and at the side, and
-**Connect…** lets Claude Code report its limits to it (you see the change to
-`~/.claude/settings.json` first, and a backup is kept). If nothing opens, choose **Cockpit**
-in the command palette. It keeps itself up to date.
+Cockpit opens with two steps: **Add** puts it in your status bar and at the side, and
+**Connect** lets Claude Code tell it your limits. That changes one line in
+`~/.claude/settings.json`, which it can show you first, and keeps a copy of the old file. If
+nothing opens, choose **Cockpit** in the command palette. It keeps itself up to date.
 
 Or tell your Herdr agent: "Add the mod at github.com/blacksrc/herdr-cockpit".
 
@@ -225,7 +225,7 @@ from Claude Code's status line, and the models to pick from in Claude Code's own
 never reads credentials, and your numbers and dates never leave your computer. The Logbook
 also keeps the folders you worked in and your conversations' titles, in a file only you can
 read; Settings → Agents → Hide names leaves them out of what's shown.
-**Connect…** puts a small pass-through, `cockpit-tap`, in front of your own status-line
+**Connect** puts a small pass-through, `cockpit-tap`, in front of your own status-line
 command, which keeps printing what it did.
 
 It goes online only for these:

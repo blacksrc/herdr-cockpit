@@ -39,7 +39,7 @@ your use went, and settings for every item.
    pick it in Settings → General → Cockpit opens (`"panel": { "place": "window" }` in
    `config.json`). `herdr-app do cockpit.remove` takes all of it out again.
 4. Ask before connecting Claude Code. With their yes, run `herdr-app do cockpit.connect`,
-   or let them click Connect…, which previews the change to settings.json.
+   or let them click Connect on Claude's page, which says what it changes in settings.json.
 5. Offer `keys.json` (`ctrl-shift-g` opens the panel); ask before replacing a key they use.
 
 ## What you see
@@ -359,9 +359,15 @@ your use went, and settings for every item.
   "offline" or "Wi-Fi sign-in" in the strip after two failed checks in a row; a Herdr toast
   "Back online" when it's over. With the page closed its check is one HTTPS request a minute; the steps
   run only when that fails. Clicking it opens the Network page.
-- **Setup card** at the top of the panel until both are done: "Put Cockpit in your status
-  bar" with Add, and "Connect Claude Code" with Connect…; each turns into a tick. An ×
-  hides it (Settings → General → Setup card).
+- **First steps**: until Claude Code is connected, Claude's page is "Two steps left" ("One step
+  left" once Cockpit is in the layout) over "Then you see here when your limits run out.", the
+  steps, "Not now", and the agents without the numbers that aren't there yet. 1 is "Put
+  Cockpit in your status bar" with Add, and turns into a tick; 2 is "Let Claude Code tell
+  Cockpit your limits" with what that changes in plain words in a box (now: no status line, or
+  your own; after: Cockpit listens in, and it looks as before), Connect, and "Show the exact
+  change", which puts the two commands in the box. Connect works at once, and a note says so.
+  Once it's connected, a layout without Cockpit has only a small card with Add over the page.
+  "Not now" and the card's × hide them (Settings → General → First steps).
 - **Settings** (the menu's last page): a list of groups, one for each thing Cockpit shows,
   each a name, a line on what's in it and an arrow, with "Problems in config.json" under
   them. A group is a page of its own with an arrow back to the list before its name; Settings
@@ -388,12 +394,13 @@ your use went, and settings for every item.
     with Copy path, how many dates work, and "Problems in dates.json";
   - CO₂: today's in the status bar (off by default) and the power grid it's counted with (US,
     EU or World; any other number in config.json);
-  - General: Claude Code's connection with Connect…/Disconnect… and a preview of the change,
-    the status bar placement with Add or Remove, Cockpit opens (At the side, the default, or
-    In a window), Setup card, Updates, Look (clock, reset times, color-blind palette, bar
-    animation), Smart strip, Quiet while idle, Refresh every, and the config file's path with
-    "Reset to defaults". Reset keeps the old file as `config.old.json`, and so does the first
-    click in Settings when config.json has a mistake in it, since it writes the file anew.
+  - General: Claude Code's connection, with the same box and buttons as the first steps, or
+    Disconnect…, which shows its change before it happens; the status bar placement with Add
+    or Remove, Cockpit opens (At the side, the default, or In a window), First steps,
+    Updates, Look (clock, reset times, color-blind palette, bar animation), Smart strip,
+    Quiet while idle, Refresh every, and the config file's path with "Reset to defaults".
+    Reset keeps the old file as `config.old.json`, and so does the first click in Settings
+    when config.json has a mistake in it, since it writes the file anew.
 
 ## How it behaves
 
@@ -473,7 +480,7 @@ your use went, and settings for every item.
   moment Claude Code reports them.
 - A click on the strip opens the panel on the page of what was clicked: the gauges' is
   Claude, whatever page was shown last, the internet warning's Network, the dates dot's Dates,
-  today's CO₂'s is CO₂ and "connect Claude"'s Settings → General. A second click on the same
+  today's CO₂'s is CO₂ and "connect Claude"'s the first steps. A second click on the same
   item closes the panel, wherever the menu went since, and so does a click on an item whose
   page is already showing. "Cockpit" in the command palette and `cockpit.panel` open the page
   shown last.
@@ -488,7 +495,7 @@ your use went, and settings for every item.
   side or In a window moves the open panel there, on the page it was on.
 - "Cockpit" in the palette opens a dialog, since that's what Herdr does with a mod. With
   Cockpit in the layout that closes unseen and the panel shows in its place; before that it
-  has the setup card, and Add moves on to the column.
+  has the first steps, and Add moves on to the column.
 - A window opens without taking the keyboard from the terminal. A click anywhere in it
   takes it; Esc then closes an open dropdown, or else the window, and Herdr gives the
   keyboard back to the terminal. A page change hands it on to the new window. Clicking an
@@ -810,7 +817,7 @@ your use went, and settings for every item.
 - The Logbook's conversations add up to its projects, a click on a project shows its days and
   conversations, a click on a day shows that day alone, and a closed conversation's command
   opens it again in its folder.
-- Connect shows the change, writes a backup, and the person's status line still prints the
+- Connect says what it changes, writes a backup, and the person's status line still prints the
   same. Disconnect puts back the original command, byte for byte.
 - A newer release installs within a minute of Herdr starting, the mod reloads by itself,
   and the note says which version it updated to; a release whose sum doesn't match changes

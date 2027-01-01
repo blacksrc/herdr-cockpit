@@ -39,6 +39,8 @@ import {
   speedSaid,
   told,
 } from "../core/spoken.ts";
+import type { ConnectState } from "../host/hub.ts";
+import { CONNECT_WHY, connectParts, type ConnectActions } from "./connect.ts";
 import { aloud, catches, control } from "./controls.ts";
 import { boardNow } from "./keyboard.ts";
 import { Lines } from "./lines.ts";
@@ -89,7 +91,7 @@ export type DropdownKind = "model" | "effort";
 /** What the chart under the limits shows: a limit's glide path, or daily use. */
 export type GlideSpan = "fiveHour" | "sevenDay" | "days";
 
-export interface PanelActions {
+export interface PanelActions extends ConnectActions {
   /** Shows another page, from the menu. */
   go(page: Page, cx: Context): void;
   /** A click on the speed bar: its next look. */
@@ -111,10 +113,10 @@ export interface PanelActions {
   nameWidth(width: number, cx: Context): void;
   /** What a warning does when clicked. */
   act(action: LightAction): void;
-  /** The setup card's buttons; connecting shows the change in Settings first. */
+  /** The first steps' buttons. */
   addToStatusBar(cx: Context): void;
-  connect(cx: Context): void;
-  hideSetup(cx: Context): void;
+  /** Hides the steps, or brings them back. */
+  showSetup(on: boolean, cx: Context): void;
 }
 
 export interface SetupState {
@@ -125,6 +127,10 @@ export interface SetupState {
   /** What the last Add did, or why it couldn't. */
   note: { text: string; ok: boolean } | null;
   busy: boolean;
+  /** Where connecting Claude Code stands. */
+  connect: ConnectState;
+  /** Claude Code has a status line of the person's own. */
+  own: boolean;
 }
 
 export interface PanelState {
@@ -138,7 +144,7 @@ export interface PanelState {
   nameWidth: number | null;
   /** Over the panel's foot for a few seconds: what was typed into an agent, or why it couldn't be. */
   note: { text: string; error: boolean } | null;
-  /** The setup card, while there's something left to set up; null hides it. */
+  /** The first steps, while one is left; null hides them. */
   setup: SetupState | null;
   page: HomePage;
   /** The speed bar's look now: the picked one, or today's surprise. */
@@ -462,54 +468,135 @@ function headerDropdown(
 
 // ---- setup -------------------------------------------------------------------
 
+/** One of the first steps: its number, or a tick once it's done; what it does; and how. */
 function setupStep(
   id: string,
   done: boolean,
-  doneText: string,
+  n: number,
   title: string,
   hint: string,
-  action: () => NativeElement,
+  how: readonly NativeElement[],
   p: Palette,
 ): NativeElement {
+  const mark = h_flex()
+    .size(18)
+    .flex_none()
+    .justify_center()
+    .items_center()
+    .rounded(9)
+    .text_size(TEXT.micro);
   return h_flex()
     .id(id)
-    .gap(SPACE.md)
-    .items_center()
+    .gap(SPACE.lg)
+    .items_start()
     .child(
-      div()
-        .size(16)
-        .flex_none()
-        .rounded(8)
-        .text_size(TEXT.micro)
-        .text_center()
-        .when(done, (el) => el.bg(alpha(p.ok, "33")).text_color(p.ok).child("✓"))
-        .when(!done, (el) => el.border_1().border_color(p.input)),
+      done
+        ? mark.bg(alpha(p.ok, "33")).text_color(p.ok).child("✓")
+        : mark.bg(p.accent).text_color(p.accentForeground).font_semibold().child(String(n)),
     )
     .child(
       v_flex()
         .flex_1()
         .min_w(0)
-        .gap(1)
+        .gap(SPACE.md)
         .child(
-          div()
-            .text_size(TEXT.body)
-            .text_color(done ? p.muted : p.foreground)
-            .child(title),
+          v_flex()
+            .gap(2)
+            .child(
+              words(title, TEXT.body, done ? p.muted : p.foreground).when(!done, (el) =>
+                el.font_medium(),
+              ),
+            )
+            .child(words(hint, TEXT.meta, done ? p.dim : p.muted))
+            .child(
+              aloud(id, "paragraph", told(`Step ${n}${done ? ", done" : ""}: ${title}`, hint)),
+            ),
         )
-        .child(
+        .children(how),
+    );
+}
+
+/** How Cockpit gets into the status bar: the button, and what went wrong if it did. */
+function addParts(s: SetupState, p: Palette, a: PanelActions): NativeElement[] {
+  const problem = s.note?.ok === false ? s.note.text : null;
+  const add = button(
+    "setup-add",
+    s.busy ? "Adding…" : "Add",
+    "solid",
+    p,
+    (cx) => {
+      if (!s.busy) a.addToStatusBar(cx);
+    },
+    s.busy ? "Adding Cockpit to your status bar" : "Add Cockpit to your status bar",
+  );
+  return [
+    h_flex().child(add),
+    ...(problem === null
+      ? []
+      : [words(problem, TEXT.meta, p.crit).child(aloud("setup-note", "paragraph", problem))]),
+  ];
+}
+
+const ADD = "Put Cockpit in your status bar";
+
+function addHint(s: SetupState): string {
+  const where = s.side ? " at the side" : "";
+  return `Your speed and limits, always in sight. A click on them opens this${where}. Herdr's own layouts stay as they are: Cockpit goes into a copy.`;
+}
+
+/** The first start, in one place: what's left to do, and what you get for it. */
+function setupSteps(s: SetupState, p: Palette, a: PanelActions): NativeElement {
+  const title = s.placed ? "One step left" : "Two steps left";
+  const then = "Then you see here when your limits run out.";
+  const added = s.note?.ok === true ? s.note.text : "A click on it opens and closes this.";
+  return v_flex()
+    .id("panel-setup")
+    .gap(SPACE.section)
+    .child(
+      v_flex()
+        .gap(2)
+        .child(aloud("setup", "heading", told(title, then)))
+        .child(words(title, TEXT.hero, p.foreground).font_semibold())
+        .child(words(then, TEXT.body, p.muted)),
+    )
+    .child(
+      s.placed
+        ? setupStep("setup-strip", true, 1, "Cockpit is in your status bar", added, [], p)
+        : setupStep("setup-strip", false, 1, ADD, addHint(s), addParts(s, p, a), p),
+    )
+    .child(
+      setupStep(
+        "setup-connect",
+        false,
+        2,
+        "Let Claude Code tell Cockpit your limits",
+        CONNECT_WHY,
+        connectParts(s.connect, s.own, s.placed, p.raised, p, a),
+        p,
+      ),
+    )
+    .child(
+      h_flex().child(
+        control(
+          "hide-setup",
           div()
             .text_size(TEXT.meta)
             .text_color(p.dim)
-            .whitespace_normal()
-            .child(done ? doneText : hint)
-            .child(aloud(id, "paragraph", `${title}: ${done ? doneText : `not yet. ${hint}`}`)),
+            .hover((st) => st.text_color(p.foreground))
+            .tooltip(hoverText(`Shows your speed and your agents without this. ${BACK}`))
+            .child("Not now"),
+          `Not now: hide the first steps. ${BACK}`,
+          (cx) => a.showSetup(false, cx),
         ),
-    )
-    .when(!done, (el) => el.child(action()));
+      ),
+    );
 }
 
-function setupCard(m: Model, s: SetupState, p: Palette, a: PanelActions): NativeElement {
-  const connected = m.connected === true;
+const BACK = "Settings → General → First steps brings it back.";
+
+/** Claude Code is connected, but Cockpit isn't in this layout: a card over the rest of the page. */
+function addCard(s: SetupState, p: Palette, a: PanelActions): NativeElement {
+  const hint = addHint(s);
   return v_flex()
     .id("panel-setup")
     .gap(SPACE.md)
@@ -520,74 +607,19 @@ function setupCard(m: Model, s: SetupState, p: Palette, a: PanelActions): Native
       h_flex()
         .items_center()
         .child(
-          div()
+          words(ADD, TEXT.body, p.foreground)
             .flex_1()
-            .text_size(TEXT.body)
             .font_medium()
-            .child("Set up Cockpit")
-            .child(aloud("setup", "heading", "Set up Cockpit")),
+            .child(aloud("setup", "paragraph", told(ADD, hint))),
         )
         .child(
-          iconButton(
-            "hide-setup",
-            "close",
-            "Hide this card (Settings → General → Setup card)",
-            p,
-            (cx) => a.hideSetup(cx),
-            "Hide the setup card. Settings, General brings it back",
+          iconButton("hide-setup", "close", `Hide this. ${BACK}`, p, (cx) =>
+            a.showSetup(false, cx),
           ),
         ),
     )
-    .child(
-      setupStep(
-        "setup-strip",
-        s.placed,
-        "In your status bar.",
-        "Put Cockpit in your status bar",
-        `At its right end, next to Herdr's own.${s.side ? " A click there opens this at the side." : ""} On one of Herdr's layouts, in a copy of it.`,
-        () =>
-          button(
-            "setup-add",
-            s.busy ? "Adding…" : "Add",
-            "solid",
-            p,
-            (cx) => {
-              if (!s.busy) a.addToStatusBar(cx);
-            },
-            s.busy ? "Adding Cockpit to your status bar" : "Add Cockpit to your status bar",
-          ),
-        p,
-      ),
-    )
-    .child(
-      setupStep(
-        "setup-connect",
-        connected,
-        "Claude Code reports to Cockpit.",
-        "Connect Claude Code",
-        "So Cockpit sees your limits and context. It shows the change to settings.json first.",
-        () =>
-          button(
-            "setup-connect-button",
-            "Connect…",
-            s.placed ? "solid" : "quiet",
-            p,
-            (cx) => a.connect(cx),
-            "Connect Claude Code",
-          ),
-        p,
-      ),
-    )
-    .when(s.note !== null, (el) =>
-      el.child(
-        div()
-          .text_size(TEXT.meta)
-          .text_color(s.note?.ok ? p.muted : p.crit)
-          .whitespace_normal()
-          .child(s.note?.text ?? "")
-          .child(aloud("setup-note", "paragraph", s.note?.text ?? "")),
-      ),
-    );
+    .child(words(hint, TEXT.meta, p.muted))
+    .children(addParts(s, p, a));
 }
 
 // ---- the answer at the top, speed, limits, glide ---------------------------------
@@ -813,8 +845,8 @@ function fuel(m: Model, p: Palette, width: number, a: PanelActions, noted: boole
           "Connect…",
           "solid",
           p,
-          (cx) => a.connect(cx),
-          "Connect Claude Code",
+          (cx) => a.showSetup(true, cx),
+          "Connect Claude Code. Shows what that changes first",
         ),
       );
   }
@@ -1316,6 +1348,16 @@ function columns(cfg: CockpitConfig, p: Palette): Column[] {
   return out;
 }
 
+const NO_COLUMNS = {
+  context: false,
+  speed: false,
+  share: false,
+  cost: false,
+  lines: false,
+  time: false,
+  cache: false,
+};
+
 function statusDot(status: AgentStatus, p: Palette): NativeElement {
   const dot = div().size(7).flex_none().rounded(4);
   if (status === "idle") return dot.border(1.5).border_color(p.idle);
@@ -1530,7 +1572,7 @@ function lightsFooter(lights: readonly Light[], p: Palette, a: PanelActions): Na
     );
 }
 
-/** Claude's page: what's left to set up, then each thing that's on in Settings. */
+/** Claude's page: what's left to set up, or each thing that's on in Settings. */
 function claudePage(
   lines: Lines,
   m: Model,
@@ -1541,7 +1583,16 @@ function claudePage(
   state: PanelState,
   a: PanelActions,
 ): void {
-  if (state.setup !== null) lines.add(setupCard(m, state.setup, p, a));
+  if (state.setup !== null) {
+    if (m.connected !== true) {
+      lines.add(setupSteps(state.setup, p, a));
+      // No numbers come before that's done: just who's there.
+      const bare = { ...cfg.agents, ...NO_COLUMNS };
+      if (cfg.panel.agents) agents(lines, m, { ...cfg, agents: bare }, p, a);
+      return;
+    }
+    lines.add(addCard(state.setup, p, a));
+  }
   const top = cfg.panel.range ? m.outlook : null;
   if (top !== null) lines.add(headline(top, p));
   if (cfg.panel.speed) lines.add(speed(m, cfg, p, width, state, a));
