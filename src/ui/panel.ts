@@ -426,7 +426,7 @@ function headerDropdown(
   a: PanelActions,
 ): NativeElement {
   // While it's open, it has the keyboard to itself.
-  boardNow()?.only();
+  boardNow()?.list();
   const disabled =
     t.status === BLOCKED
       ? `${t.name} is waiting for you. Answer it first: Enter there would answer its question.`
@@ -1594,7 +1594,8 @@ export function renderPanel(
     )
     .when(top !== null && state.dropdown !== null && target !== null, (el) =>
       el
-        // A click anywhere else closes the dropdown.
+        // A click anywhere else closes the dropdown, in the panel or not.
+        .on_mouse_down_out((_e, cx) => a.toggleDropdown(null, cx))
         .child(
           catches(div().id("dropdown-backdrop").absolute().top(0).left(0).size_full(), (cx) =>
             a.toggleDropdown(null, cx),

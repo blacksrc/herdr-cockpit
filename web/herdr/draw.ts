@@ -216,6 +216,20 @@ function tell(node: HTMLElement, el: Control): void {
   node.ariaChecked = el.on === null ? null : String(el.on);
 }
 
+// ---- presses elsewhere ----------------------------------------------------------
+
+/** The elements that hear of a press anywhere but on them, and who listens for each. */
+const outside = new Map<HTMLElement, Listener>();
+const pressed = (e: PointerEvent): void => {
+  for (const [node, listener] of outside) {
+    const then = drawn.get(node)?.el.pressedOut;
+    if (!node.isConnected || !then) outside.delete(node);
+    else if (!(e.target instanceof Node && node.contains(e.target)))
+      listener.clicked(then, e, node);
+  }
+};
+document.addEventListener("pointerdown", pressed, { capture: true });
+
 // ---- elements -----------------------------------------------------------------
 
 function create(el: El, listener: Listener): HTMLElement {
@@ -264,6 +278,7 @@ export function draw(before: HTMLElement | null, el: El, listener: Listener): HT
   }
   swing(node, me);
   if (el.sized !== null && me.size === null) watchSize(node, me, listener);
+  if (el.pressedOut !== null) outside.set(node, listener);
 
   if (el.painted !== null) drawPath(node, el.painted.path, el.painted.paint);
   else if (el.reel !== null) {

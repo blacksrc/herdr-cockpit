@@ -61,8 +61,9 @@ export class El {
   over: Styles | null = null;
   kids: (El | string)[] = [];
   handlers: Partial<Handlers> = {};
-  /** What a press with each of the mouse's buttons does. */
+  /** What a press with each of the mouse's buttons does, and one anywhere else with any of them. */
   presses: Partial<Record<(typeof MOUSE)[number], Handler<PointerEventIn>>> = {};
+  pressedOut: Handler<PointerEventIn> | null = null;
   glides = new Map<string, string>();
   /** Sides that spring to a new place, and how long that about takes, ms. */
   springs = new Map<string, number>();
@@ -138,6 +139,10 @@ export class El {
   }
   on_mouse_down(button: (typeof MOUSE)[number], then: Handler<PointerEventIn>): this {
     this.presses[button] = then;
+    return this;
+  }
+  on_mouse_down_out(then: Handler<PointerEventIn>): this {
+    this.pressedOut = then;
     return this;
   }
   on_mouse_up(_button: "left", then: Handler<PointerEventIn>): this {

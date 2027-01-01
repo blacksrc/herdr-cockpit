@@ -401,7 +401,7 @@ export default class Cockpit extends View implements HubView {
     // One that opened unseen only gets measured, and is gone a moment later.
     if (checking() || this.unseen) return;
     if (this.role === "panel") {
-      const board = new Board(cx, this.inWindow, (cx) => this.escape(cx));
+      const board = new Board(cx, this.inWindow, (cx) => this.escape(cx), toTerminal);
       this.board = board;
       this.stills = new Stills(
         cx,
@@ -581,9 +581,11 @@ export default class Cockpit extends View implements HubView {
     handed = null;
   }
 
-  /** Gives the keyboard back to the terminal, if this panel has it. */
+  /** Gives the keyboard back to the terminal, if this panel has it. An open dropdown closes: it needs Escape. */
   private leaveKeys(): void {
-    if (this.board?.memory) this.board.leave(toTerminal);
+    if (!this.board?.memory) return;
+    this.dropdown = null;
+    this.board.leave();
   }
 
   /** Escape closes an open dropdown, or the window; at the side it goes back to the terminal. Herdr closes its dialogs by itself. */

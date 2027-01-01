@@ -91,6 +91,9 @@ export class Board {
   private cameAt = 0;
   /** It goes elsewhere in a moment: see `leave`. */
   private leaving = false;
+  /** A list is open over the page, and it's what the keyboard came in for: it goes back when that closes. */
+  private listing = false;
+  private lent = false;
   /** The last drawing wasn't stopped halfway. */
   private complete = true;
   /** Where Page Up or Page Down goes, from the page's top, px. */
@@ -102,12 +105,14 @@ export class Board {
 
   /**
    * `cx` is the one of `init`: Herdr makes handles only there. A click in a
-   * window brings the keyboard in. `onEscape` tells whether it did something.
+   * window brings the keyboard in. `onEscape` tells whether it did something;
+   * `onLeave` has Herdr send the keyboard elsewhere.
    */
   constructor(
     private readonly cx: AsyncContext,
     private readonly inWindow: boolean,
     private readonly onEscape: (cx: Context) => boolean,
+    private readonly onLeave: () => void,
   ) {
     this.keys = cx.focus_handle();
     this.scroll = ScrollHandle.new();
@@ -121,6 +126,7 @@ export class Board {
     this.look = look;
     this.complete = false;
     const before = this.stops;
+    const listed = this.listing;
     let el = this.built(build);
     if (this.place !== null) {
       const { at } = this.place;
@@ -133,7 +139,9 @@ export class Board {
     this.complete = true;
     this.edge = null;
     if (this.leaving) return this.held(el);
+    if (this.listing && !listed && !this.keys.is_focused()) this.lent = this.coming = true;
     if (this.coming) void Promise.resolve().then(() => this.arrive());
+    if (this.lent && !this.listing) void Promise.resolve().then(() => this.giveBack());
     return el
       .when(this.whole, (it) => it.track_focus(this.keys))
       .when(this.place !== null, (it) => it.child(this.awake()))
@@ -151,16 +159,24 @@ export class Board {
   }
 
   private built(build: () => NativeElement): NativeElement {
-    this.only();
+    this.start();
+    this.listing = false;
     const el = build();
     this.stops = this.sheet;
     return el;
   }
-
-  /** The controls built from now on are the only ones: a dropdown's, while it's open. */
-  only(): void {
+  private start(): void {
     this.sheet = [];
     this.lined = 0;
+  }
+
+  /**
+   * The controls built from now on are a list's, open over the page: the only
+   * ones. It gets the keyboard too, if a click opened it, so Escape closes it.
+   */
+  list(): void {
+    this.start();
+    this.listing = true;
   }
 
   /** A control is there. Returns whether the keyboard is on it. */
@@ -199,10 +215,17 @@ export class Board {
     this.cx.notify();
   }
 
+  /** The list that the keyboard came in for has closed. A click elsewhere may have taken it along. */
+  private giveBack(): void {
+    if (!this.lent || this.listing) return;
+    this.lent = false;
+    if (this.keys.is_focused()) this.leave();
+  }
+
   /** The keyboard is here, but not on a control: it's on the panel as a whole. */
   private get whole(): boolean {
     const { place, stops } = this;
-    return place === null ? this.inWindow : !stops.some((s) => s.id === place.at);
+    return place === null ? this.inWindow || this.lent : !stops.some((s) => s.id === place.at);
   }
 
   /**
@@ -273,11 +296,11 @@ export class Board {
   }
 
   /**
-   * Sends it elsewhere: `ask` has Herdr do that. Herdr takes a moment, and stays
-   * when the panel is drawn again meanwhile, as any key it hears has it do. So it
-   * stops to hear them first, and asks until the keyboard is gone.
+   * Sends it elsewhere. Herdr takes a moment for that, and stays when the panel
+   * is drawn again meanwhile, as any key it hears has it do. So it stops to
+   * hear them first, and asks until the keyboard is gone.
    */
-  leave(ask: () => void): void {
+  leave(): void {
     if (this.leaving) return;
     this.last = this.from;
     this.place = null;
@@ -286,7 +309,7 @@ export class Board {
     this.cx.notify();
     this.cx.spawn(async (cx) => {
       for (let i = 0; i < LEAVE_TRIES && this.leaving && this.keys.is_focused(); i++) {
-        ask();
+        this.onLeave();
         await cx.sleep(LEAVE_MS);
       }
       if (!this.leaving) return;
@@ -335,7 +358,9 @@ export class Board {
 
   private go(to: string | null): void {
     if (to === null) return;
-    this.place = { at: to, trail: this.from?.trail ?? [] };
+    // In a list that a click opened, the first key goes to where the keyboard comes in: see `settle`.
+    const first = this.listing && this.place === null ? this.last : null;
+    this.place = first ?? { at: to, trail: this.from?.trail ?? [] };
     this.stayAwake();
     this.reveal();
     this.cx.notify();

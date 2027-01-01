@@ -229,18 +229,21 @@ async function click(id: string, then: () => string, to = place): Promise<void> 
     if (said.split("\n").some((line) => hoverText(line) !== line))
       problems.add(`the hover text "${said}" isn't in lines`);
 }
-/** A press in the middle of a part, for what looks at where it was pressed. */
-async function press(id: string): Promise<void> {
-  const middle = `(({ x, y, width, height }) => [x + width / 2, y + height / 2])(${part(id)}.getBoundingClientRect())`;
+/** Where the middle of an element is, for the mouse. */
+async function middleOf(element: string): Promise<{ x?: number; y?: number }> {
+  const middle = `(({ x, y, width, height }) => [x + width / 2, y + height / 2])(${element}.getBoundingClientRect())`;
   const [x, y] = (await askList(middle)).map(Number);
+  return { x, y };
+}
+/** A press in the middle of an element, for what looks at where it was pressed. */
+async function press(element: string): Promise<void> {
+  const at = await middleOf(element);
   for (const type of ["mousePressed", "mouseReleased"])
-    await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+    await send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount: 1 });
 }
 /** Points at a part with a hover text of several lines: its label shows them as they are. */
 async function pointAt(id: string): Promise<void> {
-  const middle = `(({ x, y, width, height }) => [x + width / 2, y + height / 2])(${part(id)}.getBoundingClientRect())`;
-  const [x, y] = (await askList(middle)).map(Number);
-  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...(await middleOf(part(id))) });
   const tip = `document.getElementById("tip")`;
   await until(
     `the hover text of ${id}`,
@@ -253,6 +256,23 @@ async function pointAt(id: string): Promise<void> {
   if (Number(lines) !== said.split("\n").length)
     problems.add(`the hover text "${said}" shows in ${lines} lines`);
 }
+/** On Claude's page: what closes the open list of models, and of efforts. */
+async function openLists(): Promise<void> {
+  await click("menu-claude", () => titled(""));
+  for (const kind of ["model", "effort"]) {
+    const list = part(`dropdown-${kind}`);
+    const closers: Record<string, () => Promise<unknown>> = {
+      Escape: () => send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape" }),
+      "a press next to it": () => press(part("menu-claude")),
+      "a press outside the panel": () => press(`document.getElementById("term")`),
+    };
+    for (const [what, close] of Object.entries(closers)) {
+      await click(`header-${kind}`, () => `!!${list}`);
+      await close();
+      await until(`the end of the ${kind} list, by ${what}`, `!${list}`);
+    }
+  }
+}
 /** In the Logbook: all twelve months, a day of them by itself, and a project. */
 async function lookBack(): Promise<void> {
   await click("menu-logbook", () => titled("Logbook"));
@@ -260,7 +280,7 @@ async function lookBack(): Promise<void> {
   const months = `document.querySelectorAll('${place} [data-id^="log-month-"]').length`;
   await click("log-whole", () => `${months} === 12`);
   const [day = "a day with use"] = await all("log-day-", '[data-tip*="new tokens"]');
-  await press(day);
+  await press(part(day));
   await until(`the day that was pressed, ${day}`, `!!${part("log-day")}`);
   await click("log-day", () => `!${part("log-day")}`);
   const [project = "a project"] = await all("log-row-/");
@@ -316,6 +336,7 @@ async function check(): Promise<string> {
   const before = await askText(strip);
 
   const pages = await turnPages();
+  await openLists();
   await lookBack();
   await pickCalendar();
   await click("menu-settings", () => titled("Settings"));

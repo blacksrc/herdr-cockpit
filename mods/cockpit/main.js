@@ -22523,6 +22523,7 @@ var Board = class {
 	cx;
 	inWindow;
 	onEscape;
+	onLeave;
 	/** Has the keyboard while this copy does: tracked by the control it's on, or by the whole panel. */
 	keys;
 	/** What scrolls on the page. */
@@ -22547,6 +22548,9 @@ var Board = class {
 	cameAt = 0;
 	/** It goes elsewhere in a moment: see `leave`. */
 	leaving = false;
+	/** A list is open over the page, and it's what the keyboard came in for: it goes back when that closes. */
+	listing = false;
+	lent = false;
 	/** The last drawing wasn't stopped halfway. */
 	complete = true;
 	/** Where Page Up or Page Down goes, from the page's top, px. */
@@ -22557,12 +22561,14 @@ var Board = class {
 	active = true;
 	/**
 	* `cx` is the one of `init`: Herdr makes handles only there. A click in a
-	* window brings the keyboard in. `onEscape` tells whether it did something.
+	* window brings the keyboard in. `onEscape` tells whether it did something;
+	* `onLeave` has Herdr send the keyboard elsewhere.
 	*/
-	constructor(cx, inWindow, onEscape) {
+	constructor(cx, inWindow, onEscape, onLeave) {
 		this.cx = cx;
 		this.inWindow = inWindow;
 		this.onEscape = onEscape;
+		this.onLeave = onLeave;
 		this.keys = cx.focus_handle();
 		this.scroll = ScrollHandle.new();
 		bindTab(cx);
@@ -22572,6 +22578,7 @@ var Board = class {
 		this.look = look;
 		this.complete = false;
 		const before = this.stops;
+		const listed = this.listing;
 		let el = this.built(build);
 		if (this.place !== null) {
 			const { at } = this.place;
@@ -22584,7 +22591,9 @@ var Board = class {
 		this.complete = true;
 		this.edge = null;
 		if (this.leaving) return this.held(el);
+		if (this.listing && !listed && !this.keys.is_focused()) this.lent = this.coming = true;
 		if (this.coming) Promise.resolve().then(() => this.arrive());
+		if (this.lent && !this.listing) Promise.resolve().then(() => this.giveBack());
 		return el.when(this.whole, (it) => it.track_focus(this.keys)).when(this.place !== null, (it) => it.child(this.awake())).key_context(KEYS).on_action(NEXT, () => this.tab(1)).on_action(PREVIOUS, () => this.tab(-1)).on_key_down(({ keystroke }, cx) => {
 			if (keystroke === "escape" ? this.onEscape(cx) : this.key(keystroke)) cx.stop_propagation();
 		});
@@ -22594,15 +22603,23 @@ var Board = class {
 		return el.child(div$1().absolute().top(0).left(0).size(1).track_focus(this.keys));
 	}
 	built(build) {
-		this.only();
+		this.start();
+		this.listing = false;
 		const el = build();
 		this.stops = this.sheet;
 		return el;
 	}
-	/** The controls built from now on are the only ones: a dropdown's, while it's open. */
-	only() {
+	start() {
 		this.sheet = [];
 		this.lined = 0;
+	}
+	/**
+	* The controls built from now on are a list's, open over the page: the only
+	* ones. It gets the keyboard too, if a click opened it, so Escape closes it.
+	*/
+	list() {
+		this.start();
+		this.listing = true;
 	}
 	/** A control is there. Returns whether the keyboard is on it. */
 	add(stop) {
@@ -22637,10 +22654,16 @@ var Board = class {
 		this.stayAwake();
 		this.cx.notify();
 	}
+	/** The list that the keyboard came in for has closed. A click elsewhere may have taken it along. */
+	giveBack() {
+		if (!this.lent || this.listing) return;
+		this.lent = false;
+		if (this.keys.is_focused()) this.leave();
+	}
 	/** The keyboard is here, but not on a control: it's on the panel as a whole. */
 	get whole() {
 		const { place, stops } = this;
-		return place === null ? this.inWindow : !stops.some((s) => s.id === place.at);
+		return place === null ? this.inWindow || this.lent : !stops.some((s) => s.id === place.at);
 	}
 	/**
 	* Keeps the panel's names in a screen reader's sight while the keyboard is
@@ -22700,11 +22723,11 @@ var Board = class {
 		this.cx.notify();
 	}
 	/**
-	* Sends it elsewhere: `ask` has Herdr do that. Herdr takes a moment, and stays
-	* when the panel is drawn again meanwhile, as any key it hears has it do. So it
-	* stops to hear them first, and asks until the keyboard is gone.
+	* Sends it elsewhere. Herdr takes a moment for that, and stays when the panel
+	* is drawn again meanwhile, as any key it hears has it do. So it stops to
+	* hear them first, and asks until the keyboard is gone.
 	*/
-	leave(ask) {
+	leave() {
 		if (this.leaving) return;
 		this.last = this.from;
 		this.place = null;
@@ -22713,7 +22736,7 @@ var Board = class {
 		this.cx.notify();
 		this.cx.spawn(async (cx) => {
 			for (let i = 0; i < LEAVE_TRIES && this.leaving && this.keys.is_focused(); i++) {
-				ask();
+				this.onLeave();
 				await cx.sleep(LEAVE_MS);
 			}
 			if (!this.leaving) return;
@@ -22759,7 +22782,8 @@ var Board = class {
 	}
 	go(to) {
 		if (to === null) return;
-		this.place = {
+		const first = this.listing && this.place === null ? this.last : null;
+		this.place = first ?? {
 			at: to,
 			trail: this.from?.trail ?? []
 		};
@@ -26864,7 +26888,7 @@ function familyRow(f, p, onPick) {
 }
 /** The open dropdown, under its word in the top bar. */
 function headerDropdown(kind, t, models, spots, width, p, a) {
-	boardNow()?.only();
+	boardNow()?.list();
 	const disabled = t.status === BLOCKED ? `${t.name} is waiting for you. Answer it first: Enter there would answer its question.` : null;
 	const pick = disabled === null ? (value, cx) => a.pick(kind, value, t, cx) : null;
 	const types = `Types /${kind} <choice> into ${t.name}, as if you had. It takes effect from its next reply`;
@@ -27210,7 +27234,7 @@ function renderPanel(m, cfg, warnings, p, state, a) {
 	return pageBox("cockpit-panel", state.fills, p).relative().when(!state.fills, (el) => el.max_h(state.maxHeight)).when(state.dropdown !== null, (el) => el.min_h(Math.min(DROPDOWN_ROOM, state.maxHeight))).child(head).child(lines.into(v_flex().id(`panel-body-${state.page}`).when(!state.fills, (el) => el.flex_initial().overflow_hidden()).when(state.fills, (el) => el.flex_1().overflow_y_scrollbar()).min_h(0))).when(lights.length > 0, (el) => el.child(lightsFooter(lights, p, a))).child(pageMenu(state.page, state.updateWaiting, p, (page, cx) => a.go(page, cx))).when(state.note !== null, (el) => el.child(noteToast(state.note ?? {
 		text: "",
 		error: false
-	}, p))).when(top !== null && state.dropdown !== null && target !== null, (el) => el.child(catches(div$1().id("dropdown-backdrop").absolute().top(0).left(0).size_full(), (cx) => a.toggleDropdown(null, cx))).child(headerDropdown(state.dropdown ?? "model", target ?? NO_TARGET, m.header.models, top?.spots ?? {
+	}, p))).when(top !== null && state.dropdown !== null && target !== null, (el) => el.on_mouse_down_out((_e, cx) => a.toggleDropdown(null, cx)).child(catches(div$1().id("dropdown-backdrop").absolute().top(0).left(0).size_full(), (cx) => a.toggleDropdown(null, cx))).child(headerDropdown(state.dropdown ?? "model", target ?? NO_TARGET, m.header.models, top?.spots ?? {
 		model: 0,
 		effort: 0
 	}, width, p, a)));
@@ -27982,7 +28006,7 @@ var Cockpit = class extends View {
 		}
 		if (checking() || this.unseen) return;
 		if (this.role === "panel") {
-			const board = new Board(cx, this.inWindow, (cx) => this.escape(cx));
+			const board = new Board(cx, this.inWindow, (cx) => this.escape(cx), toTerminal);
 			this.board = board;
 			this.stills = new Stills(cx, SPEED_STYLES.map(({ id }) => id));
 			if (this.atSide) this.takeOver();
@@ -28136,9 +28160,11 @@ var Cockpit = class extends View {
 		if (handed !== null) this.board?.take(handed);
 		handed = null;
 	}
-	/** Gives the keyboard back to the terminal, if this panel has it. */
+	/** Gives the keyboard back to the terminal, if this panel has it. An open dropdown closes: it needs Escape. */
 	leaveKeys() {
-		if (this.board?.memory) this.board.leave(toTerminal);
+		if (!this.board?.memory) return;
+		this.dropdown = null;
+		this.board.leave();
 	}
 	/** Escape closes an open dropdown, or the window; at the side it goes back to the terminal. Herdr closes its dialogs by itself. */
 	escape(cx) {
