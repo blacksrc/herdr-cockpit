@@ -15597,6 +15597,38 @@ function outlookOf(five, seven, now, clock, stop = {
 	};
 }
 
+// src/core/why.ts
+const COUNTS = {
+	new: "New tokens leave out those read again from the cache.",
+	all: "All tokens count, also those read again from the cache.",
+	output: "Only the tokens Claude writes count."
+};
+/** What follows "over the last": "minute", "2 minutes", "90 seconds". */
+function stretch(sec) {
+	if (sec === 60) return "minute";
+	return sec % 60 === 0 ? `${sec / 60} minutes` : `${sec} seconds`;
+}
+/** `asShare`: as a part of the 5-hour limit per hour; "later" while that can't be told yet. */
+function speedWhy(speed, asShare) {
+	return [
+		asShare === true ? "How much of your 5-hour limit goes in an hour at this speed." : "How many tokens a minute you use.",
+		`All your Claude Code sessions together, over the last ${stretch(speed.windowSec)}.`,
+		COUNTS[speed.count],
+		asShare === "later" ? "It shows as a share of the 5-hour limit once the speed limit is learned (Settings → Speed)." : null
+	].filter(Boolean).join(" ");
+}
+/** A limit: how much is used, how much would be at an even pace, and when it resets. */
+function limitWhy(usedPct, resetsAt, windowSec, now, clock) {
+	if (resetsAt === null) return "Full again. Your next message opens a new window.";
+	const toReset = Math.max(0, resetsAt - now);
+	const when = formatWhen(resetsAt, now, clock);
+	const reset = `It resets ${when}${when.startsWith("in ") ? "" : `, in ${formatSpan(toReset)}`}.`;
+	if (usedPct >= 100) return `Used up. ${reset}`;
+	const left = Math.round(100 - usedPct);
+	const even = clamp(100 * (1 - toReset / windowSec), 0, 100);
+	return `${100 - left}% used, ${left}% left. At an even pace it would be ${formatPercent(even)} used by now. ${reset}`;
+}
+
 // src/core/speed.ts
 /** A set that forgets its oldest entries past `max`: message ids already counted. */
 var BoundedSet = class {
@@ -15951,8 +15983,8 @@ function tape$1(input, stopped) {
 			perMin,
 			label: value === null ? "–" : formatPctRate(value),
 			unit: "of the 5-hour limit per hour",
+			why: speedWhy(config.speed, true),
 			shortUnit: "/h",
-			unitPending: false,
 			fraction: value === null ? 0 : clamp(value / scale, 0, 1),
 			limitPerMin: limit,
 			limitFraction: limitPct === null ? null : clamp(limitPct / scale, 0, 1),
@@ -15969,8 +16001,8 @@ function tape$1(input, stopped) {
 		perMin,
 		label: perMin === null ? "–" : formatTokens(perMin),
 		unit: UNITS[config.speed.count],
+		why: speedWhy(config.speed, wantPct ? "later" : false),
 		shortUnit: "/min",
-		unitPending: wantPct,
 		fraction: perMin === null ? 0 : clamp(perMin / scale, 0, 1),
 		limitPerMin: limit,
 		limitFraction: limit === null ? null : clamp(limit / scale, 0, 1),
@@ -16036,6 +16068,7 @@ function fuel$1(id, input) {
 		resetsAt: w.resetsAt,
 		reset,
 		resetShort,
+		why: limitWhy(used, w.resetsAt, five ? FIVE_HOURS$1 : SEVEN_DAYS$1, now, style.clock),
 		forecast: used >= 100 ? null : forecast(id, input),
 		usedUp: used >= 100 && w.resetsAt !== null,
 		note: null,
@@ -27651,6 +27684,12 @@ function lookOf(t, p, width, state) {
 	};
 	return scene(state.look, spec, state.keep);
 }
+/** "Tide, look 2 of 16", or "Today's surprise: Tide". */
+function lookName(style, cfg) {
+	const { name } = styleInfo(style);
+	if (cfg.speed.style === SURPRISE.id) return `Today's surprise: ${name}`;
+	return `${name}, look ${SPEED_STYLES.findIndex((s) => s.id === style) + 1} of ${SPEED_STYLES.length}`;
+}
 /** The speed on its scale: the plain bar, or a moving look. A click goes to the next one. */
 function speedBar(m, cfg, p, width, state, a) {
 	const t = m.tape;
@@ -27672,8 +27711,8 @@ function speedBar(m, cfg, p, width, state, a) {
 function speed(m, cfg, p, width, state, a) {
 	const t = m.tape;
 	const color = t.level === "crit" ? p.crit : t.level === "warn" ? p.warn : p.foreground;
-	const note = t.perMin === null ? div$1().child("waiting for transcripts") : t.limitLabel ? div$1().tooltip(hoverText("The speed that would use exactly what's left of the 5-hour limit by its reset.")).child(`speed limit ≈ ${t.limitLabel}`) : t.learning ? div$1().tooltip(hoverText("It shows once the transcripts are read back to the start of the 5-hour window.")).child("learning the speed limit") : null;
-	return v_flex().id("panel-speed").gap(SPACE.md).child(aloud("speed", "image", speedSaid(t))).child(h_flex().items_end().gap(SPACE.sm).child(div$1().text_size(TEXT.body).font_semibold().text_color(color).child(t.label)).child(div$1().pb(BODY_LIFT).text_size(TEXT.meta).text_color(p.muted).when(t.unitPending, (el) => el.tooltip(hoverText("The speed shows as a share of the 5-hour limit once the speed limit is learned."))).child(t.unit)).child(div$1().flex_1()).when(note !== null, (el) => el.child((note ?? div$1()).flex_none().pb(BODY_LIFT).text_size(TEXT.meta).text_color(p.dim)))).child(speedBar(m, cfg, p, width, state, a));
+	const note = state.newLook ? div$1().text_color(p.accent).child(lookName(state.look, cfg)) : t.perMin === null ? div$1().child("waiting for transcripts") : t.limitLabel ? div$1().tooltip(hoverText("The speed that would use exactly what's left of the 5-hour limit by its reset.")).child(`speed limit ≈ ${t.limitLabel}`) : t.learning ? div$1().tooltip(hoverText("It shows once the transcripts are read back to the start of the 5-hour window.")).child("learning the speed limit") : null;
+	return v_flex().id("panel-speed").gap(SPACE.md).child(aloud("speed", "image", speedSaid(t))).child(h_flex().items_end().text_size(TEXT.meta).text_color(p.dim).child(h_flex().id("speed-now").items_end().gap(SPACE.sm).tooltip(hoverText(t.why)).child(div$1().text_size(TEXT.body).font_semibold().text_color(color).child(t.label)).child(div$1().pb(BODY_LIFT).text_color(p.muted).child(t.unit))).child(div$1().flex_1()).when(note !== null, (el) => el.child((note ?? div$1()).flex_none().pb(BODY_LIFT)))).child(speedBar(m, cfg, p, width, state, a));
 }
 /** Narrower than this, a limit's row has no room for "resets in", only for when. */
 const RESET_ROOM = 190;
@@ -27681,7 +27720,7 @@ const RESET_ROOM = 190;
 function fuelColumn(f, p, width, noted) {
 	const color = levelColor(p, f.level);
 	const reset = f.reset ?? "";
-	return v_flex().id(`panel-${f.id}`).flex_1().min_w(0).gap(SPACE.sm).child(aloud(f.id, "image", limitSaid(f))).child(h_flex().items_end().gap(SPACE.sm).child(div$1().flex_none().text_size(TEXT.body).font_medium().child(f.title)).child(div$1().flex_1().min_w(0).truncate().pb(BODY_LIFT).text_size(TEXT.meta).text_color(p.dim).child(width < RESET_ROOM ? reset.replace(/^resets (in )?| window$/g, "") : reset)).child(mono(f.value, TEXT.body, color).flex_none())).child(bar(`panel-${f.id}-bar`, width, 6, f.fraction, color, p)).when(!noted && f.note !== null, (el) => el.child(div$1().text_size(TEXT.meta).text_color(levelColor(p, f.noteLevel)).truncate().child(f.note ?? "")));
+	return v_flex().id(`panel-${f.id}`).flex_1().min_w(0).gap(SPACE.sm).tooltip(hoverText(f.why)).child(aloud(f.id, "image", limitSaid(f))).child(h_flex().items_end().gap(SPACE.sm).child(div$1().flex_none().text_size(TEXT.body).font_medium().child(f.title)).child(div$1().flex_1().min_w(0).truncate().pb(BODY_LIFT).text_size(TEXT.meta).text_color(p.dim).child(width < RESET_ROOM ? reset.replace(/^resets (in )?| window$/g, "") : reset)).child(mono(f.value, TEXT.body, color).flex_none())).child(bar(`panel-${f.id}-bar`, width, 6, f.fraction, color, p)).when(!noted && f.note !== null, (el) => el.child(div$1().text_size(TEXT.meta).text_color(levelColor(p, f.noteLevel)).truncate().child(f.note ?? "")));
 }
 const FROM_STATUS_LINE = "Your 5-hour and 7-day limits come from Claude Code's status line.";
 function fuel(m, p, width, a, noted) {
@@ -27800,7 +27839,7 @@ function glide(m, p, width, pick, a, cfg, keep) {
 	const showNow = nowX > 56 && nowX < width - 56;
 	const explain = weekly ? [`The even pace runs straight from nothing used when the week opens (${g.openedLabel}) to everything used at its reset (${g.resetLabel}). Above it you use more than that, below it less. The bright dashed line is where you get if you go on like this.`, g.curveNote].filter(Boolean).join(" ") : ["The even pace runs straight from nothing used when the window opens to everything used at its reset. Above it you use more than that, below it less. The bright dashed line is where you get if you go on like this.", g.usual?.detail].filter(Boolean).join(" ");
 	const days = g.days ?? [];
-	return v_flex().id("panel-glide").gap(SPACE.sm).child(spanHead("Glide path", spans, g.span, p, a, div$1().id("glide-mark").flex_none().tooltip(hoverText(explain)).when(width >= LEGEND_MIN, (el) => el.child(legend(g.ghost !== null, p))).child(aloud("glide", "image", `${glideSaid(g)} ${explain}`)))).child(div$1().w(width).h(CHART_HEIGHT).child(curve(g, p, width, keep))).child(weekly ? div$1().relative().w(width).h(14).text_size(TEXT.micro).text_color(p.dim).children(days.filter((d) => xOf(d.to) - xOf(d.from) >= DAY_LABEL_MIN).map((d) => div$1().absolute().top(0).left(xOf(d.from)).w(xOf(d.to) - xOf(d.from)).text_center().when(d.today, (el) => el.text_color(p.foreground).font_medium()).child(d.label))) : div$1().relative().w(width).h(14).text_size(TEXT.micro).text_color(p.dim).child(div$1().absolute().left(0).top(0).child(g.openedLabel)).when(showNow, (el) => el.child(div$1().absolute().left(nowX - 30).w(60).top(0).text_center().child("now"))).child(div$1().absolute().right(0).top(0).child(g.resetLabel)));
+	return v_flex().id("panel-glide").gap(SPACE.sm).child(spanHead("Glide path", spans, g.span, p, a, div$1().id("glide-mark").flex_none().tooltip(hoverText(explain)).when(width >= LEGEND_MIN, (el) => el.child(legend(g.ghost !== null, p))).child(aloud("glide", "image", `${glideSaid(g)} ${explain}`)))).child(div$1().w(width).h(CHART_HEIGHT).tooltip(hoverText(explain)).child(curve(g, p, width, keep))).child(weekly ? div$1().relative().w(width).h(14).text_size(TEXT.micro).text_color(p.dim).children(days.filter((d) => xOf(d.to) - xOf(d.from) >= DAY_LABEL_MIN).map((d) => div$1().absolute().top(0).left(xOf(d.from)).w(xOf(d.to) - xOf(d.from)).text_center().when(d.today, (el) => el.text_color(p.foreground).font_medium()).child(d.label))) : div$1().relative().w(width).h(14).text_size(TEXT.micro).text_color(p.dim).child(div$1().absolute().left(0).top(0).child(g.openedLabel)).when(showNow, (el) => el.child(div$1().absolute().left(nowX - 30).w(60).top(0).text_center().child("now"))).child(div$1().absolute().right(0).top(0).child(g.resetLabel)));
 }
 const CTX_BAR = 48;
 const PCT_W = 34;
@@ -28830,6 +28869,8 @@ const NOTE_MS = 8e3;
 const SETUP_NOTE_MS = 6e4;
 /** How long "Copied …" shows. */
 const FLASH_MS = 2500;
+/** For how long a new look of the speed bar shows its name. */
+const NAME_MS = 3500;
 /**
 * The page the panel showed last, the limit its glide chart shows, how many days
 * "Surprise me" is ahead, and the Logbook's switches, shared by every copy and
@@ -29056,6 +29097,8 @@ var Cockpit = class extends View {
 	flash = null;
 	/** When Settings copied the path of dates.json, for its button's "Copied". */
 	copiedAt = 0;
+	/** When a click changed the speed bar's look, for its name. */
+	newLookAt = 0;
 	/** What the speed bar's moving look is in the middle of, and that as of the last `redraw`. */
 	scene = new SceneMemory();
 	shown = null;
@@ -29554,14 +29597,17 @@ var Cockpit = class extends View {
 	panelActions() {
 		return {
 			go: (page, cx) => this.go(page, cx),
-			nextStyle: (cx) => {
+			nextStyle: (cx) => hub.job(this, cx, async (cx) => {
 				const { style } = hub.config.speed;
+				let saved = null;
 				if (style === SURPRISE.id) {
 					surprises += 1;
 					saveUi({ surprises });
-					this.redraw(cx);
-				} else hub.job(this, cx, () => hub.setConfig("speed.style", nextStyle(style)));
-			},
+				} else saved = hub.setConfig("speed.style", nextStyle(style));
+				this.newLookAt = Date.now();
+				this.showFor(NAME_MS, cx);
+				await saved;
+			}),
 			hideSaver: (key, cx) => {
 				hiddenSaver = key;
 				this.redraw(cx);
@@ -29763,9 +29809,13 @@ var Cockpit = class extends View {
 			error: false,
 			at: Date.now()
 		};
+		this.showFor(FLASH_MS, cx);
+	}
+	/** Draws now, and again once what shows only for a moment is over. */
+	showFor(ms, cx) {
 		this.redraw(cx);
 		cx.spawn(async (cx) => {
-			await cx.sleep(2600);
+			await cx.sleep(ms + 100);
 			this.redraw(cx);
 		});
 	}
@@ -29856,11 +29906,7 @@ var Cockpit = class extends View {
 			copyDatesPath: (cx) => {
 				cx.write_to_clipboard(paths().datesFile);
 				this.copiedAt = Date.now();
-				this.redraw(cx);
-				cx.spawn(async (cx) => {
-					await cx.sleep(2600);
-					this.redraw(cx);
-				});
+				this.showFor(FLASH_MS, cx);
 			},
 			close: this.closes,
 			go: (page, cx) => this.go(page, cx),
@@ -30100,6 +30146,7 @@ var Cockpit = class extends View {
 			setup: this.setupState(),
 			page,
 			...this.shown,
+			newLook: Date.now() - this.newLookAt < NAME_MS,
 			glideSpan,
 			hiddenSaver,
 			network: page === "network" ? this.network(cfg) : null,

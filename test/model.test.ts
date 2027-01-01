@@ -462,7 +462,8 @@ describe("speed unit", () => {
   it("stays in tokens until the speed limit is learned", () => {
     const cfg = withValue(DEFAULT_CONFIG, "speed.unit", "pctPerHour");
     const t = buildModel(input({ speed: { ...speed, tokensPerPct: null } }, cfg)).tape;
-    expect(t).toMatchObject({ label: "3k", shortUnit: "/min", unitPending: true });
+    expect(t).toMatchObject({ label: "3k", shortUnit: "/min" });
+    expect(t.why).toMatch(/shows as a share of the 5-hour limit once the speed limit is learned/);
   });
 });
 

@@ -61,6 +61,7 @@ import {
   type Outlook,
 } from "./outlook.ts";
 import { FIVE_HOURS, NEAR_LIMIT, SEVEN_DAYS, speedLimit } from "./pace.ts";
+import { limitWhy, speedWhy } from "./why.ts";
 import { scaleTicks } from "./speed.ts";
 import { STATUS_PAGE, type ServiceStatus } from "./status.ts";
 import type { LimitWindow, TapReading } from "./tap.ts";
@@ -167,10 +168,10 @@ export interface TapeModel {
   label: string;
   /** What the number is: "new tokens / min", or "of the 5-hour limit per hour". */
   unit: string;
+  /** What it counts, for its tooltip. */
+  why: string;
   /** What follows the number in the status bar: "/min" or "/h". */
   shortUnit: string;
-  /** % per hour was chosen, but shows only once the speed limit is learned. */
-  unitPending: boolean;
   fraction: number;
   limitPerMin: number | null;
   limitFraction: number | null;
@@ -214,6 +215,8 @@ export interface FuelModel {
   reset: string | null;
   /** "2h12m", "Thu", "07:20". */
   resetShort: string | null;
+  /** What's used and when it resets in whole sentences, for its tooltip. */
+  why: string;
   forecast: Forecast | null;
   /** Nothing goes until the reset (unless it costs extra). */
   usedUp: boolean;
@@ -559,8 +562,8 @@ function tape(input: ModelInput, stopped: boolean): TapeModel {
       perMin,
       label: value === null ? "–" : formatPctRate(value),
       unit: "of the 5-hour limit per hour",
+      why: speedWhy(config.speed, true),
       shortUnit: "/h",
-      unitPending: false,
       fraction: value === null ? 0 : clamp(value / scale, 0, 1),
       limitPerMin: limit,
       limitFraction: limitPct === null ? null : clamp(limitPct / scale, 0, 1),
@@ -577,8 +580,8 @@ function tape(input: ModelInput, stopped: boolean): TapeModel {
     perMin,
     label: perMin === null ? "–" : formatTokens(perMin),
     unit: UNITS[config.speed.count],
+    why: speedWhy(config.speed, wantPct ? "later" : false),
     shortUnit: "/min",
-    unitPending: wantPct,
     fraction: perMin === null ? 0 : clamp(perMin / scale, 0, 1),
     limitPerMin: limit,
     limitFraction: limit === null ? null : clamp(limit / scale, 0, 1),
@@ -663,6 +666,7 @@ function fuel(id: LimitId, input: ModelInput): FuelModel | null {
     resetsAt: w.resetsAt,
     reset,
     resetShort,
+    why: limitWhy(used, w.resetsAt, five ? FIVE_HOURS : SEVEN_DAYS, now, style.clock),
     forecast: used >= 100 ? null : forecast(id, input),
     usedUp: used >= 100 && w.resetsAt !== null,
     note: null,

@@ -107,9 +107,10 @@ your use went, and settings for every item.
     themselves then"; or in amber "Used up until 16:40" when agents go on and that costs extra
     (tokens still count 3 minutes later: usage credits, or an API key). Its tooltip says what
     the answer goes by;
-  - speed: the number and its unit in a row of small text, at its end the speed limit ("speed
-    limit ≈ 22k", none once a limit is used up) or "learning the speed limit", and the speed
-    bar under it;
+  - speed: the number and its unit in a row of small text (the tooltip says what counts, and
+    over what time), at its end the speed limit ("speed limit ≈ 22k", none once a limit is used
+    up) or "learning the speed limit", and the speed bar under it. After a click on that, the
+    new look's name stands there for 3.5 seconds ("Flight, look 3 of 16");
   - the speed bar (Settings → Speed → Speed bar; a click on it goes to the next look): a
     band across the panel, 36px high with 6px corners, filled up to the speed, with round tick
     labels under it and a small red arrow that points up at the speed limit's place between
@@ -171,7 +172,8 @@ your use went, and settings for every item.
     General → Bar animation off;
 
   - limits: 5-hour and 7-day side by side, each a line with its reset and its value ("65%
-    left") over a 6px bar. With the answer off (Settings → Limits → When it runs out), each
+    left") over a 6px bar, and as its tooltip "35% used, 65% left. At an even pace it would be
+    40% used by now. It resets at 16:39, in 3h." With the answer off (Settings → Limits → When it runs out), each
     has a line of its own for that under the bar;
   - fuel saver (Settings → Limits → Fuel saver, on): while a limit runs out before its
     reset (and isn't used up yet), a line in a faint amber box under the gauges: "Make it
@@ -188,7 +190,8 @@ your use went, and settings for every item.
     the window's opening to its reset: the dashed even pace, real use as a line with a light
     fill, a dot at now and a bright dashed line to where it ends if you go on like this (red
     when it runs out before the reset), with the times underneath; and faintly, your usual
-    window. The tooltip says how this one compares ("11 points more");
+    window. The chart's tooltip explains the lines, and says how this window compares ("11
+    points more");
   - the usual window: Cockpit samples the 5-hour limit as it's reported (when it moves,
     and every 5 minutes) into `data/cockpit/windows.json` (times, percentages and token
     counts only, the last 30 windows), and draws the median of the finished windows it saw

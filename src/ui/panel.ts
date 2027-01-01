@@ -27,6 +27,7 @@ import {
   energyOf,
   HEART_EDGE,
   HEART_TICKS,
+  SPEED_STYLES,
   styleInfo,
   SURPRISE,
   type SceneState,
@@ -152,6 +153,8 @@ export interface PanelState {
   page: HomePage;
   /** The speed bar's look now: the picked one, or today's surprise. */
   look: SpeedStyle;
+  /** A click just changed it: for a moment its name shows. */
+  newLook: boolean;
   /** What it's in the middle of, if it's a moving one. */
   scene: SceneState;
   /** What the chart shows, when there's more than one to pick from. */
@@ -671,6 +674,14 @@ function lookOf(
   return scene(state.look, spec, state.keep);
 }
 
+/** "Tide, look 2 of 16", or "Today's surprise: Tide". */
+function lookName(style: SpeedStyle, cfg: CockpitConfig): string {
+  const { name } = styleInfo(style);
+  if (cfg.speed.style === SURPRISE.id) return `Today's surprise: ${name}`;
+  const at = SPEED_STYLES.findIndex((s) => s.id === style) + 1;
+  return `${name}, look ${at} of ${SPEED_STYLES.length}`;
+}
+
 /** The speed on its scale: the plain bar, or a moving look. A click goes to the next one. */
 function speedBar(
   m: Model,
@@ -731,8 +742,9 @@ function speed(
 ): NativeElement {
   const t = m.tape;
   const color = t.level === "crit" ? p.crit : t.level === "warn" ? p.warn : p.foreground;
-  const note =
-    t.perMin === null
+  const note = state.newLook
+    ? div().text_color(p.accent).child(lookName(state.look, cfg))
+    : t.perMin === null
       ? div().child("waiting for transcripts")
       : t.limitLabel
         ? div()
@@ -758,28 +770,19 @@ function speed(
     .child(
       h_flex()
         .items_end()
-        .gap(SPACE.sm)
-        .child(div().text_size(TEXT.body).font_semibold().text_color(color).child(t.label))
+        .text_size(TEXT.meta)
+        .text_color(p.dim)
         .child(
-          div()
-            .pb(BODY_LIFT)
-            .text_size(TEXT.meta)
-            .text_color(p.muted)
-            .when(t.unitPending, (el) =>
-              el.tooltip(
-                hoverText(
-                  "The speed shows as a share of the 5-hour limit once the speed limit is learned.",
-                ),
-              ),
-            )
-            .child(t.unit),
+          h_flex()
+            .id("speed-now")
+            .items_end()
+            .gap(SPACE.sm)
+            .tooltip(hoverText(t.why))
+            .child(div().text_size(TEXT.body).font_semibold().text_color(color).child(t.label))
+            .child(div().pb(BODY_LIFT).text_color(p.muted).child(t.unit)),
         )
         .child(div().flex_1())
-        .when(note !== null, (el) =>
-          el.child(
-            (note ?? div()).flex_none().pb(BODY_LIFT).text_size(TEXT.meta).text_color(p.dim),
-          ),
-        ),
+        .when(note !== null, (el) => el.child((note ?? div()).flex_none().pb(BODY_LIFT))),
     )
     .child(speedBar(m, cfg, p, width, state, a));
 }
@@ -796,6 +799,7 @@ function fuelColumn(f: FuelModel, p: Palette, width: number, noted: boolean): Na
     .flex_1()
     .min_w(0)
     .gap(SPACE.sm)
+    .tooltip(hoverText(f.why))
     .child(aloud(f.id, "image", limitSaid(f)))
     .child(
       h_flex()
@@ -1171,6 +1175,7 @@ function glide(
       div()
         .w(width)
         .h(CHART_HEIGHT)
+        .tooltip(hoverText(explain))
         .child(curve(g, p, width, keep)),
     )
     .child(

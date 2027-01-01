@@ -146,6 +146,8 @@ const NOTE_MS = 8000;
 const SETUP_NOTE_MS = 60_000;
 /** How long "Copied …" shows. */
 const FLASH_MS = 2500;
+/** For how long a new look of the speed bar shows its name. */
+const NAME_MS = 3500;
 /**
  * The page the panel showed last, the limit its glide chart shows, how many days
  * "Surprise me" is ahead, and the Logbook's switches, shared by every copy and
@@ -391,6 +393,8 @@ export default class Cockpit extends View implements HubView {
   private flash: { text: string; error: boolean; at: number } | null = null;
   /** When Settings copied the path of dates.json, for its button's "Copied". */
   private copiedAt = 0;
+  /** When a click changed the speed bar's look, for its name. */
+  private newLookAt = 0;
   /** What the speed bar's moving look is in the middle of, and that as of the last `redraw`. */
   private readonly scene = new SceneMemory();
   private shown: Pick<PanelState, "look" | "scene"> | null = null;
@@ -947,14 +951,18 @@ export default class Cockpit extends View implements HubView {
   private panelActions(): PanelActions {
     return {
       go: (page, cx) => this.go(page, cx),
-      nextStyle: (cx) => {
-        const { style } = hub.config.speed;
-        if (style === SURPRISE.id) {
-          surprises += 1;
-          saveUi({ surprises });
-          this.redraw(cx);
-        } else hub.job(this, cx, () => hub.setConfig("speed.style", nextStyle(style)));
-      },
+      nextStyle: (cx) =>
+        hub.job(this, cx, async (cx) => {
+          const { style } = hub.config.speed;
+          let saved: Promise<void> | null = null;
+          if (style === SURPRISE.id) {
+            surprises += 1;
+            saveUi({ surprises });
+          } else saved = hub.setConfig("speed.style", nextStyle(style));
+          this.newLookAt = Date.now();
+          this.showFor(NAME_MS, cx);
+          await saved;
+        }),
       hideSaver: (key, cx) => {
         hiddenSaver = key;
         this.redraw(cx);
@@ -1170,9 +1178,14 @@ export default class Cockpit extends View implements HubView {
   private copy(text: string, said: string, cx: Context): void {
     cx.write_to_clipboard(text);
     this.flash = { text: said, error: false, at: Date.now() };
+    this.showFor(FLASH_MS, cx);
+  }
+
+  /** Draws now, and again once what shows only for a moment is over. */
+  private showFor(ms: number, cx: AsyncContext): void {
     this.redraw(cx);
     cx.spawn(async (cx) => {
-      await cx.sleep(FLASH_MS + 100);
+      await cx.sleep(ms + 100);
       this.redraw(cx);
     });
   }
@@ -1233,11 +1246,7 @@ export default class Cockpit extends View implements HubView {
       copyDatesPath: (cx) => {
         cx.write_to_clipboard(paths().datesFile);
         this.copiedAt = Date.now();
-        this.redraw(cx);
-        cx.spawn(async (cx) => {
-          await cx.sleep(FLASH_MS + 100);
-          this.redraw(cx);
-        });
+        this.showFor(FLASH_MS, cx);
       },
       close: this.closes,
       go: (page, cx) => this.go(page, cx),
@@ -1504,6 +1513,7 @@ export default class Cockpit extends View implements HubView {
         setup: this.setupState(),
         page,
         ...this.shown,
+        newLook: Date.now() - this.newLookAt < NAME_MS,
         glideSpan,
         hiddenSaver,
         network: page === "network" ? this.network(cfg) : null,
