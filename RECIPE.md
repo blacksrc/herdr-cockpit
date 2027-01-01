@@ -552,8 +552,11 @@ your use went, and settings for every item.
   old files back. Files the release doesn't have (Herdr's `gpui-kit.d.ts`, say) stay. A swap
   cut short is finished at the next start (`update.json` says one is under way; a lock in
   `update/swap.lock`, stale after 2 minutes, keeps two from running at once). The reload
-  then shows a Herdr note "Cockpit updated to 0.2.0" with the notes' first line; clicking it
-  opens the release page. A version that failed isn't tried again by itself for 6 hours. A
+  then shows a Herdr note "Cockpit updated to 0.2.0" with the first point of its notes and how
+  many more there are, a line for each version that was skipped (up to three, out of GitHub's
+  list of releases, asked for once more; only the newest one's first point without it, or with
+  "Check for updates" off); clicking it
+  opens the release's page, or the list of them after several. A version that failed isn't tried again by itself for 6 hours. A
   copy that's a link, a git checkout or the `mods/cockpit` folder of Cockpit's own
   repository never replaces itself (it still says when a version is out).
 - Settings' card says "Cockpit 0.2.0" and "Up to date · checked 14:02", "0.3.0 is out: …",

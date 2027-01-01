@@ -18,7 +18,10 @@ import {
   isRelease,
   MAX_SWAP_TRIES,
   LATEST_URL,
+  LIST_URL,
+  newsSince,
   parseRelease,
+  RELEASES_PAGE,
   RETRY_CHECK_MS,
   RETRY_INSTALL_MS,
   SUMS,
@@ -35,6 +38,12 @@ import { Jobs } from "./jobs.ts";
 
 /** Sent with every request to GitHub, which asks for one: a name, nothing about the person. */
 const USER_AGENT = "herdr-cockpit";
+/** How long GitHub may take to answer, s: when somebody waits for it, and for the news after an update. */
+const ANSWER_SEC = 20;
+const NEWS_SEC = 8;
+/** How long the note after an update shows: about one version, and about several. */
+const NOTE_MS = 10_000;
+const LONG_NOTE_MS = 20_000;
 
 export type UpdateStatus =
   | "starting"
@@ -145,6 +154,8 @@ async function download(url: string, to: string): Promise<boolean> {
 class Updater {
   private readonly jobs = new Jobs();
   private owner: object | null = null;
+  /** Settings let Cockpit ask GitHub by itself. */
+  private asks = false;
   private startedAt = 0;
   private started = false;
   /** A start whose reads failed (right after a reload, say) is tried again from this time. */
@@ -251,6 +262,7 @@ class Updater {
     if (checking()) return;
     if (this.owner !== null && this.owner !== view) return;
     this.owner = view;
+    this.asks = opts.check;
     if (this.busy) return;
     const run = (body: () => Promise<void>, end: () => void = () => {}) => {
       this.busy = true;
@@ -373,18 +385,26 @@ class Updater {
       error: failed ? failed.why : null,
       failedVersion: failed ? failed.version : null,
     });
-    if (u && fresh && !u.told) {
-      notify({
-        title: `Cockpit updated to ${u.to}`,
-        body: u.summary || "Click for what's new.",
-        level: "success",
-        timeout: 10_000,
-        action: { name: `${modName}.whatsnew` },
-      });
-      await this.change((s) => {
-        if (s.updated?.to === u.to) s.updated.told = true;
-      });
-    }
+    if (u && fresh && !u.told) await this.tell(u, modName);
+  }
+
+  /** Says once what an update brought, with the versions it skipped. */
+  private async tell(u: NonNullable<Saved["updated"]>, modName: string): Promise<void> {
+    const list = this.asks ? await this.getJson(LIST_URL, NEWS_SEC) : null;
+    const news = newsSince(list, u.from, u.to);
+    const several = news !== null && news.versions > 1;
+    const url = several ? RELEASES_PAGE : u.url;
+    this.set({ notesUrl: url });
+    notify({
+      title: `Cockpit updated to ${u.to}`,
+      body: news?.text || u.summary || "Click for what's new.",
+      level: "success",
+      timeout: several ? LONG_NOTE_MS : NOTE_MS,
+      action: { name: `${modName}.whatsnew` },
+    });
+    await this.change((s) => {
+      if (s.updated?.to === u.to) Object.assign(s.updated, { told: true, url });
+    });
   }
 
   /**
@@ -485,13 +505,13 @@ class Updater {
   }
 
   /** GitHub's answer as JSON; "missing" for a 404; null when it couldn't be read. */
-  private async getJson(url: string): Promise<unknown> {
+  private async getJson(url: string, seconds = ANSWER_SEC): Promise<unknown> {
     const r = await exec(
       "curl",
       [
         "-sS",
         "-m",
-        "20",
+        String(seconds),
         "-A",
         USER_AGENT,
         "-H",

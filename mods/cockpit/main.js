@@ -21164,6 +21164,8 @@ const net = new NetHub();
 // src/core/update.ts
 const REPO = "blacksrc/herdr-cockpit";
 const LATEST_URL = `https://api.github.com/repos/${REPO}/releases/latest`;
+/** The newest releases with their notes, for what's new after an update that skipped some. */
+const LIST_URL = `https://api.github.com/repos/${REPO}/releases?per_page=10`;
 const RELEASES_PAGE = `https://github.com/${REPO}/releases`;
 const ASSET = "cockpit.tar.gz";
 const SUMS = "SHA256SUMS";
@@ -21178,6 +21180,8 @@ const RETRY_INSTALL_MS = 216e5;
 const SWAP_WAIT_MS = 3e4;
 /** A check cut short (its copy closed) is made again this much later. */
 const CHECK_AGAIN_MS = 6e4;
+/** The note after an update has a line for so many versions, the newest ones. */
+const MOST_TOLD = 3;
 function isObj$1(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
@@ -21202,15 +21206,51 @@ function isNewer(latest, current) {
 	}
 	return false;
 }
-/** The first line of release notes worth showing: past headings, links and list marks. */
+/** What release notes say first, past headings, links and list marks, and how many more points they have. */
+function gistOf(notes) {
+	const [first, ...rest] = notes.split("\n").map((raw) => ({
+		point: /^\s*[-*]\s/.test(raw),
+		text: raw.replace(/^#+\s*/, "").replace(/^\s*[-*]\s+/, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\s*\(\s*[0-9a-f]{7,40}\s*\)\s*$/, "").replace(/\*\*/g, "").trim()
+	})).filter(({ text }) => text !== "" && !/^v?\d+\.\d+\.\d+/.test(text) && !/^(features|bug fixes|performance improvements|reverts|miscellaneous)$/i.test(text));
+	const text = first?.text ?? "";
+	return {
+		first: text.length > 90 ? `${text.slice(0, 89)}…` : text,
+		more: rest.filter((l) => l.point).length
+	};
+}
+/** The first line of release notes worth showing. */
 function summaryOf(notes) {
-	for (const raw of notes.split("\n")) {
-		const line = raw.replace(/^#+\s*/, "").replace(/^[-*]\s+/, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\s*\(\s*[0-9a-f]{7,40}\s*\)\s*$/, "").replace(/\*\*/g, "").trim();
-		if (line === "" || /^v?\d+\.\d+\.\d+/.test(line)) continue;
-		if (/^(features|bug fixes|performance improvements|reverts|miscellaneous)$/i.test(line)) continue;
-		return line.length > 90 ? `${line.slice(0, 89)}…` : line;
+	return gistOf(notes).first;
+}
+/**
+* What's new since version `from`, out of GitHub's list of releases: the first
+* piece of news and how many more there are, for each version up to `to` on a
+* line of its own. Null when the list doesn't have that one.
+*/
+function newsSince(list, from, to) {
+	const passed = (Array.isArray(list) ? list : []).filter(isObj$1).filter((r) => r.draft !== true && r.prerelease !== true).map((r) => {
+		const tag = typeof r.tag_name === "string" ? r.tag_name : "";
+		const { first, more } = gistOf(typeof r.body === "string" ? r.body : "");
+		const news = `${first || "small things"}${more === 0 ? "" : ` (and ${more} more)`}`;
+		return {
+			version: parseVersion(tag)?.join(".") ?? "",
+			news
+		};
+	}).filter((r) => r.version === to || isNewer(r.version, from) && isNewer(to, r.version)).toSorted((a, b) => isNewer(a.version, b.version) ? -1 : 1);
+	const versions = passed.length;
+	const [newest] = passed;
+	if (newest?.version !== to) return null;
+	if (versions === 1) {
+		const { news } = newest;
+		return {
+			text: `${news.charAt(0).toUpperCase()}${news.slice(1)}`,
+			versions
+		};
 	}
-	return "";
+	return {
+		text: [...passed.slice(0, MOST_TOLD).map((r) => `${r.version}: ${r.news}`), ...versions > MOST_TOLD ? ["and more"] : []].join("\n"),
+		versions
+	};
 }
 /**
 * The release GitHub calls latest, if Cockpit can install it: not a draft or
@@ -21344,6 +21384,12 @@ cd "$work" && rm -rf "$work/new" "$work/files"
 // src/host/update.ts
 /** Sent with every request to GitHub, which asks for one: a name, nothing about the person. */
 const USER_AGENT = "herdr-cockpit";
+/** How long GitHub may take to answer, s: when somebody waits for it, and for the news after an update. */
+const ANSWER_SEC = 20;
+const NEWS_SEC = 8;
+/** How long the note after an update shows: about one version, and about several. */
+const NOTE_MS$1 = 1e4;
+const LONG_NOTE_MS = 2e4;
 function isObj(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
@@ -21413,6 +21459,8 @@ async function download(url, to) {
 var Updater = class {
 	jobs = new Jobs();
 	owner = null;
+	/** Settings let Cockpit ask GitHub by itself. */
+	asks = false;
 	startedAt = 0;
 	started = false;
 	/** A start whose reads failed (right after a reload, say) is tried again from this time. */
@@ -21507,6 +21555,7 @@ var Updater = class {
 		if (checking()) return;
 		if (this.owner !== null && this.owner !== view) return;
 		this.owner = view;
+		this.asks = opts.check;
 		if (this.busy) return;
 		const run = (body, end = () => {}) => {
 			this.busy = true;
@@ -21609,18 +21658,28 @@ var Updater = class {
 			error: failed ? failed.why : null,
 			failedVersion: failed ? failed.version : null
 		});
-		if (u && fresh && !u.told) {
-			notify({
-				title: `Cockpit updated to ${u.to}`,
-				body: u.summary || "Click for what's new.",
-				level: "success",
-				timeout: 1e4,
-				action: { name: `${modName}.whatsnew` }
+		if (u && fresh && !u.told) await this.tell(u, modName);
+	}
+	/** Says once what an update brought, with the versions it skipped. */
+	async tell(u, modName) {
+		const list = this.asks ? await this.getJson(LIST_URL, NEWS_SEC) : null;
+		const news = newsSince(list, u.from, u.to);
+		const several = news !== null && news.versions > 1;
+		const url = several ? RELEASES_PAGE : u.url;
+		this.set({ notesUrl: url });
+		notify({
+			title: `Cockpit updated to ${u.to}`,
+			body: news?.text || u.summary || "Click for what's new.",
+			level: "success",
+			timeout: several ? LONG_NOTE_MS : NOTE_MS$1,
+			action: { name: `${modName}.whatsnew` }
+		});
+		await this.change((s) => {
+			if (s.updated?.to === u.to) Object.assign(s.updated, {
+				told: true,
+				url
 			});
-			await this.change((s) => {
-				if (s.updated?.to === u.to) s.updated.told = true;
-			});
-		}
+		});
 	}
 	/**
 	* Finishes a swap that was cut short or that another copy is busy with. A
@@ -21736,11 +21795,11 @@ var Updater = class {
 		await this.install(release, current);
 	}
 	/** GitHub's answer as JSON; "missing" for a 404; null when it couldn't be read. */
-	async getJson(url) {
+	async getJson(url, seconds = ANSWER_SEC) {
 		const r = await exec("curl", [
 			"-sS",
 			"-m",
-			"20",
+			String(seconds),
 			"-A",
 			USER_AGENT,
 			"-H",

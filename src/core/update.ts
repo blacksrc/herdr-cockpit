@@ -19,6 +19,8 @@
 
 export const REPO = "blacksrc/herdr-cockpit";
 export const LATEST_URL = `https://api.github.com/repos/${REPO}/releases/latest`;
+/** The newest releases with their notes, for what's new after an update that skipped some. */
+export const LIST_URL = `https://api.github.com/repos/${REPO}/releases?per_page=10`;
 export const RELEASES_PAGE = `https://github.com/${REPO}/releases`;
 export const ASSET = "cockpit.tar.gz";
 export const SUMS = "SHA256SUMS";
@@ -35,6 +37,8 @@ export const SWAP_WAIT_MS = 30_000;
 export const MAX_SWAP_TRIES = 3;
 /** A check cut short (its copy closed) is made again this much later. */
 export const CHECK_AGAIN_MS = 60_000;
+/** The note after an update has a line for so many versions, the newest ones. */
+const MOST_TOLD = 3;
 
 type Obj = Record<string, unknown>;
 
@@ -73,22 +77,68 @@ export interface Release {
   sums: string;
 }
 
-/** The first line of release notes worth showing: past headings, links and list marks. */
+/** What release notes say first, past headings, links and list marks, and how many more points they have. */
+function gistOf(notes: string): { first: string; more: number } {
+  const [first, ...rest] = notes
+    .split("\n")
+    .map((raw) => ({
+      point: /^\s*[-*]\s/.test(raw),
+      text: raw
+        .replace(/^#+\s*/, "")
+        .replace(/^\s*[-*]\s+/, "")
+        .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+        .replace(/\s*\(\s*[0-9a-f]{7,40}\s*\)\s*$/, "")
+        .replace(/\*\*/g, "")
+        .trim(),
+    }))
+    .filter(
+      ({ text }) =>
+        text !== "" &&
+        !/^v?\d+\.\d+\.\d+/.test(text) &&
+        !/^(features|bug fixes|performance improvements|reverts|miscellaneous)$/i.test(text),
+    );
+  const text = first?.text ?? "";
+  return {
+    first: text.length > 90 ? `${text.slice(0, 89)}…` : text,
+    more: rest.filter((l) => l.point).length,
+  };
+}
+
+/** The first line of release notes worth showing. */
 export function summaryOf(notes: string): string {
-  for (const raw of notes.split("\n")) {
-    const line = raw
-      .replace(/^#+\s*/, "")
-      .replace(/^[-*]\s+/, "")
-      .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-      .replace(/\s*\(\s*[0-9a-f]{7,40}\s*\)\s*$/, "")
-      .replace(/\*\*/g, "")
-      .trim();
-    if (line === "" || /^v?\d+\.\d+\.\d+/.test(line)) continue;
-    if (/^(features|bug fixes|performance improvements|reverts|miscellaneous)$/i.test(line))
-      continue;
-    return line.length > 90 ? `${line.slice(0, 89)}…` : line;
+  return gistOf(notes).first;
+}
+
+/**
+ * What's new since version `from`, out of GitHub's list of releases: the first
+ * piece of news and how many more there are, for each version up to `to` on a
+ * line of its own. Null when the list doesn't have that one.
+ */
+export function newsSince(
+  list: unknown,
+  from: string,
+  to: string,
+): { text: string; versions: number } | null {
+  const passed = (Array.isArray(list) ? list : [])
+    .filter(isObj)
+    .filter((r) => r.draft !== true && r.prerelease !== true)
+    .map((r) => {
+      const tag = typeof r.tag_name === "string" ? r.tag_name : "";
+      const { first, more } = gistOf(typeof r.body === "string" ? r.body : "");
+      const news = `${first || "small things"}${more === 0 ? "" : ` (and ${more} more)`}`;
+      return { version: parseVersion(tag)?.join(".") ?? "", news };
+    })
+    .filter((r) => r.version === to || (isNewer(r.version, from) && isNewer(to, r.version)))
+    .toSorted((a, b) => (isNewer(a.version, b.version) ? -1 : 1));
+  const versions = passed.length;
+  const [newest] = passed;
+  if (newest?.version !== to) return null;
+  if (versions === 1) {
+    const { news } = newest;
+    return { text: `${news.charAt(0).toUpperCase()}${news.slice(1)}`, versions };
   }
-  return "";
+  const lines = passed.slice(0, MOST_TOLD).map((r) => `${r.version}: ${r.news}`);
+  return { text: [...lines, ...(versions > MOST_TOLD ? ["and more"] : [])].join("\n"), versions };
 }
 
 /**

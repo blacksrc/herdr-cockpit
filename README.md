@@ -232,13 +232,13 @@ command, which keeps printing what it did.
 
 It goes online only for these:
 
-| For             | It asks                                                                                                                                        | When                                                                        |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| Updates         | api.github.com, and github.com for a new version                                                                                               | Once a day; Settings → General switches it off                              |
-| Network page    | Cloudflare's 1.1.1.1 (its answer has your external IP), cp.cloudflare.com if that fails, your DNS server, and pings to 1.1.1.1 and your router | While it's open: every 30 s, when your network changes, and a ping a second |
-| Speed test      | speed.cloudflare.com, about 60 MB                                                                                                              | When you click Run test                                                     |
-| No internet     | 1.1.1.1, and the rest of the Network page's checks if that fails                                                                               | Once a minute, if you turn it on                                            |
-| Claude's status | status.claude.com                                                                                                                              | Every 5 minutes, if you turn it on                                          |
+| For             | It asks                                                                                                                                        | When                                                                               |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Updates         | api.github.com, and github.com for a new version                                                                                               | Once a day, and for the news after an update; Settings → General switches both off |
+| Network page    | Cloudflare's 1.1.1.1 (its answer has your external IP), cp.cloudflare.com if that fails, your DNS server, and pings to 1.1.1.1 and your router | While it's open: every 30 s, when your network changes, and a ping a second        |
+| Speed test      | speed.cloudflare.com, about 60 MB                                                                                                              | When you click Run test                                                            |
+| No internet     | 1.1.1.1, and the rest of the Network page's checks if that fails                                                                               | Once a minute, if you turn it on                                                   |
+| Claude's status | status.claude.com                                                                                                                              | Every 5 minutes, if you turn it on                                                 |
 
 Clicking a date opens a Google search for it in your browser.
 

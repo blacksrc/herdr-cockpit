@@ -22,6 +22,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   isNewer,
   isRelease,
+  newsSince,
   parseRelease,
   parseVersion,
   sumFor,
@@ -124,6 +125,74 @@ describe("parseRelease", () => {
       "panel: stop the drag",
     );
     expect(summaryOf("")).toBe("");
+  });
+});
+
+/** Release notes with these points, as release-please writes them. */
+const notes = (version: string, ...points: string[]): string =>
+  [
+    `## [${version}](https://github.com/blacksrc/herdr-cockpit/compare/x...v${version}) (2027-01-01)`,
+    "",
+    "### Features",
+    "",
+    ...points.map(
+      (p) => `* ${p} ([95a02de](https://github.com/blacksrc/herdr-cockpit/commit/95a02de))`,
+    ),
+    "",
+  ].join("\n");
+const release = (version: string, ...points: string[]): Record<string, unknown> =>
+  answer({ tag_name: `v${version}`, body: notes(version, ...points) });
+
+describe("the news of an update", () => {
+  const LIST = [
+    release("0.5.0", "the newest"),
+    release("0.4.0", "a tape", "a chart", "a page"),
+    release("0.3.1", "a fix"),
+    release("0.3.0", "a logbook", "a landing"),
+    release("0.2.0", "tabs"),
+  ];
+
+  it("is the version's first point, and how many more it has", () => {
+    expect(newsSince(LIST, "0.3.1", "0.4.0")).toEqual({
+      text: "A tape (and 2 more)",
+      versions: 1,
+    });
+    expect(newsSince(LIST, "0.3.0", "0.3.1")).toEqual({ text: "A fix", versions: 1 });
+  });
+
+  it("has a line for each version it skipped", () => {
+    expect(newsSince(LIST.toReversed(), "0.3.0", "0.4.0")).toEqual({
+      text: "0.4.0: a tape (and 2 more)\n0.3.1: a fix",
+      versions: 2,
+    });
+    expect(newsSince(LIST, "0.1.0", "0.5.0")).toEqual({
+      text: "0.5.0: the newest\n0.4.0: a tape (and 2 more)\n0.3.1: a fix\nand more",
+      versions: 5,
+    });
+  });
+
+  it("leaves out drafts and pre-releases", () => {
+    const list = [
+      release("0.4.0", "a tape"),
+      { ...release("0.3.9", "not yet"), draft: true },
+      { ...release("0.3.8", "a try"), prerelease: true },
+      { ...release("0.3.7"), tag_name: "nightly" },
+    ];
+    expect(newsSince(list, "0.3.1", "0.4.0")?.versions).toBe(1);
+  });
+
+  it("counts the points of a list, not the words around it", () => {
+    const body = "This one is about speed.\n\n- faster\n- smoother\n\nThanks to all.";
+    expect(newsSince([answer({ body })], "0.1.0", "0.2.0")?.text).toBe(
+      "This one is about speed. (and 2 more)",
+    );
+    expect(newsSince([answer({ body: null })], "0.1.0", "0.2.0")?.text).toBe("Small things");
+  });
+
+  it("is nothing without the version itself", () => {
+    expect(newsSince(LIST, "0.5.0", "0.6.0")).toBeNull();
+    for (const odd of [null, "missing", {}, [], [null, 3]])
+      expect(newsSince(odd, "0.1.0", "0.2.0")).toBeNull();
   });
 });
 
