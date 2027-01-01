@@ -198,7 +198,6 @@ export class Kept {
     this.asking = false;
     this.now = part;
     part.inside = [];
-    part.drawn = null;
     try {
       return part.draw();
     } finally {
@@ -214,12 +213,14 @@ export class Kept {
     while (isMaker(cx) && this.store.length < count) {
       const drawing = new Drawing();
       last += 1;
-      waiting.set(last, () =>
-        drawing.draw(
+      waiting.set(last, () => {
+        // First of all: wherever Herdr stops it after this, that's known.
+        part.drawn = null;
+        return drawing.draw(
           () => this.show(part),
           () => this.told(part),
-        ),
-      );
+        );
+      });
       const part: Part = {
         view: cx.new(Picture, { part: last }),
         key: null,

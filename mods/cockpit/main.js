@@ -28928,7 +28928,6 @@ var Kept = class {
 		this.asking = false;
 		this.now = part;
 		part.inside = [];
-		part.drawn = null;
 		try {
 			return part.draw();
 		} finally {
@@ -28942,7 +28941,10 @@ var Kept = class {
 		while (isMaker(cx) && this.store.length < count) {
 			const drawing = new Drawing();
 			last += 1;
-			waiting.set(last, () => drawing.draw(() => this.show(part), () => this.told(part)));
+			waiting.set(last, () => {
+				part.drawn = null;
+				return drawing.draw(() => this.show(part), () => this.told(part));
+			});
 			const part = {
 				view: cx.new(Picture, { part: last }),
 				key: null,

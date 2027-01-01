@@ -103,11 +103,11 @@ class Place extends El {
     super();
   }
 }
-/** Runs `body`, which never ends, and stops it as Herdr does: no `catch` or `finally` in it hears of that. */
-function cutShort(body: () => void): void {
+/** Runs `body`, which never ends, and stops it after `ms`, as Herdr does: no `catch` or `finally` in it hears of that. */
+function cutShort(body: () => void, ms: number): void {
   Object.assign(globalThis, { cutShort: body });
   try {
-    runInThisContext("cutShort()", { timeout: 2 });
+    runInThisContext("cutShort()", { timeout: ms });
   } catch (error) {
     if (!String(error).includes("timed out")) throw error;
   }
@@ -129,6 +129,8 @@ class Herdr {
   /** How likely it is that a part's drawing is stopped. */
   stops = 0;
   private stopping = false;
+  /** That drawing has come to where it's stopped. */
+  private halfway = false;
   private readonly chance = dice(7);
   private readonly drawn = new Map<View, { render: () => El; shown: El | null }>();
   private readonly asked = new Set<View>();
@@ -156,7 +158,7 @@ class Herdr {
   private readonly keep: Keep = (id, on, body) =>
     this.kept.keep(id, on, () => {
       const el = body();
-      while (this.stopping && this.inside !== null) this.chance();
+      while (this.stopping && this.inside !== null) this.halfway = true;
       return el;
     });
 
@@ -200,14 +202,16 @@ class Herdr {
     if (known.shown === null || this.asked.has(view)) {
       this.asked.delete(view);
       this.drawings += 1;
-      this.inside = new Set();
       let shown = new El();
       const make = (): void => {
+        this.inside = new Set();
         shown = known.render();
       };
-      this.stopping = this.chance() < this.stops;
-      if (this.stopping) cutShort(make);
-      else make();
+      this.stopping = view !== this.panel && this.chance() < this.stops;
+      this.halfway = false;
+      if (!this.stopping) make();
+      // When the computer is busy, the time can be up before it's halfway. Then it's made once more.
+      for (let ms = 2; this.stopping && !this.halfway; ms *= 2) cutShort(make, ms);
       known.shown = shown;
       this.inside = null;
     }
@@ -230,7 +234,7 @@ class Herdr {
   /** Something has changed: the panel works that out, asks for its drawing, and gets it. `from` whose task? */
   async redraw(from: "panel" | "other" = "panel"): Promise<void> {
     this.phase = from;
-    this.kept.ahead(() => this.build(this.kept.keep));
+    this.kept.ahead(() => this.build(this.keep));
     this.cx.notify();
     await this.frame();
   }
