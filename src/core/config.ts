@@ -58,6 +58,7 @@ export interface CockpitConfig {
     lines: boolean;
     time: boolean;
     doing: boolean;
+    pr: boolean;
     sort: AgentSort;
   };
   lights: {
@@ -389,6 +390,12 @@ export const FIELDS: readonly Field[] = [
     true,
     "Now doing",
     'A second line under each agent\'s name: what it\'s doing right now ("editing hub.ts", "running pnpm test"), that it waits for you, or when it finished. Privacy mode leaves out file names and commands ("editing a file").',
+  ),
+  bool(
+    "agents.pr",
+    true,
+    "Pull request",
+    'The pull request of the branch an agent is on, at the end of its "Now doing" line, and how its review goes: "PR 42, changes requested". A click on it opens its page. Claude Code looks it up when GitHub\'s program "gh" is signed in, or GitLab\'s "glab".',
   ),
   choice(
     "agents.sort",
@@ -1001,6 +1008,7 @@ export const SETTINGS_GROUPS: ReadonlyArray<{
           "agents.lines",
           "agents.time",
           "agents.doing",
+          "agents.pr",
           "agents.sort",
         ],
       },

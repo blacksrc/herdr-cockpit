@@ -30,6 +30,20 @@ export interface CacheInfo {
   again: number | null;
 }
 
+/** How the review of a pull request goes. "pending": nobody has approved it, or asked for changes. */
+const REVIEWS = ["approved", "pending", "changes_requested", "draft"] as const;
+export type Review = (typeof REVIEWS)[number];
+
+/** The open pull request of the branch a session is on, or a merge request on GitLab. */
+export interface PullRequest {
+  kind: "PR" | "MR";
+  number: number;
+  /** Null when Claude Code doesn't say. */
+  review: Review | null;
+  /** Its page, when that's an https one. */
+  url: string | null;
+}
+
 export interface TapReading {
   sessionId: string;
   /** Herdr's terminal address (HC_TERMINAL_ID), or null outside Herdr. */
@@ -54,6 +68,7 @@ export interface TapReading {
   fiveHour: LimitWindow | null;
   sevenDay: LimitWindow | null;
   spend: SpendWindow | null;
+  pr: PullRequest | null;
 }
 
 type Obj = Record<string, unknown>;
@@ -83,6 +98,19 @@ function spend(v: unknown): SpendWindow | null {
   const o = obj(v);
   if (!w || !o) return null;
   return { ...w, usedUsd: num(o.used_usd), limitUsd: num(o.limit_usd), period: str(o.period) };
+}
+
+function pullRequest(v: unknown): PullRequest | null {
+  const o = obj(v);
+  const number = num(o?.number);
+  if (!o || number === null) return null;
+  const url = str(o.url);
+  return {
+    kind: o.kind === "mr" ? "MR" : "PR",
+    number,
+    review: REVIEWS.find((r) => r === o.review_state) ?? null,
+    url: url?.startsWith("https://") === true ? url : null,
+  };
 }
 
 export function parseTapFile(text: string): TapReading | null {
@@ -145,5 +173,6 @@ export function parseTapFile(text: string): TapReading | null {
     fiveHour: limitWindow(limits?.five_hour),
     sevenDay: limitWindow(limits?.seven_day),
     spend: spend(limits?.spend_limit),
+    pr: pullRequest(data.pr),
   };
 }

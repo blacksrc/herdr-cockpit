@@ -14061,6 +14061,7 @@ const FIELDS = [
 	bool("agents.lines", false, "Lines changed", "Lines each session added and removed (+1.2k −340), as Claude Code counts them."),
 	bool("agents.time", false, "Time", "How long Claude has spent generating in each session (its API time), not counting the time it waited for you."),
 	bool("agents.doing", true, "Now doing", "A second line under each agent's name: what it's doing right now (\"editing hub.ts\", \"running pnpm test\"), that it waits for you, or when it finished. Privacy mode leaves out file names and commands (\"editing a file\")."),
+	bool("agents.pr", true, "Pull request", "The pull request of the branch an agent is on, at the end of its \"Now doing\" line, and how its review goes: \"PR 42, changes requested\". A click on it opens its page. Claude Code looks it up when GitHub's program \"gh\" is signed in, or GitLab's \"glab\"."),
 	choice("agents.sort", "focus", "Sort by", "The agents' order: first who waits for you, then the focused one, those at work and idle ones; or by speed, 5-hour share or context (highest first); or by name.", [
 		["focus", "Who needs you"],
 		["speed", "Speed"],
@@ -14338,6 +14339,7 @@ const SETTINGS_GROUPS = [
 				"agents.lines",
 				"agents.time",
 				"agents.doing",
+				"agents.pr",
 				"agents.sort"
 			]
 		}, {
@@ -15617,6 +15619,62 @@ function outlookOf(five, seven, now, clock, stop = {
 	};
 }
 
+// src/core/pull.ts
+const GITHUB = {
+	approved: [
+		"approved",
+		"is approved",
+		"ok"
+	],
+	changes_requested: [
+		"changes requested",
+		"has a review that asks for changes",
+		"warn"
+	],
+	draft: [
+		"draft",
+		"is a draft",
+		"idle"
+	],
+	pending: [
+		null,
+		"is open and not approved yet",
+		"idle"
+	]
+};
+const WORDS = {
+	PR: GITHUB,
+	MR: {
+		...GITHUB,
+		approved: [
+			"ready to merge",
+			"is ready to merge",
+			"ok"
+		]
+	}
+};
+const NAMES = {
+	PR: "Pull request",
+	MR: "Merge request"
+};
+/** It's worth saying how old the state is from here on, seconds. */
+const OLD_SEC = 300;
+/** `at`: when Claude Code said so, unix seconds. */
+function pullOf({ kind, number, review, url }, at, now) {
+	const [word, sentence, level] = review === null ? [
+		null,
+		"is open",
+		"idle"
+	] : WORDS[kind][review];
+	const seen = now - at >= OLD_SEC ? ` (seen ${formatAgo(now - at)})` : "";
+	return {
+		label: word === null ? `${kind} ${number}` : `${kind} ${number}, ${word}`,
+		level,
+		detail: `${NAMES[kind]} ${number} ${sentence}${seen}.`,
+		url
+	};
+}
+
 // src/core/why.ts
 const COUNTS = {
 	new: "New tokens leave out those read again from the cache.",
@@ -16771,7 +16829,8 @@ function buildModel(input) {
 			ask: a.status === "blocked" ? askOf(a, config) : null,
 			hold: holdOf(a, config, now),
 			landing: isLanding(a),
-			doing: null
+			doing: null,
+			pr: r?.pr && config.agents.pr ? pullOf(r.pr, r.at, now) : null
 		};
 	});
 	const biggest = rows.reduce((best, r) => (r.share ?? 0) > (best?.share ?? 0) ? r : best, null);
@@ -17090,6 +17149,10 @@ const AGENTS = [
 			text: "editing routes.ts",
 			plain: "editing a file",
 			min: .4
+		},
+		pr: {
+			number: 42,
+			review: "changes_requested"
 		}
 	},
 	{
@@ -17154,6 +17217,10 @@ const AGENTS = [
 			text: "writing a reply",
 			plain: "writing a reply",
 			min: 19
+		},
+		pr: {
+			number: 39,
+			review: "approved"
 		}
 	}
 ];
@@ -17202,7 +17269,12 @@ function reading(i, a, now, limits) {
 			usedPct: USED_7D,
 			resetsAt: weekReset(now)
 		} : null,
-		spend: null
+		spend: null,
+		pr: a.pr ? {
+			...a.pr,
+			kind: "PR",
+			url: `https://example.com/pull/${a.pr.number}`
+		} : null
 	};
 }
 /** The sample week resets in 3.6 days. */
@@ -17676,6 +17748,13 @@ function agentName(a) {
 }
 
 // src/core/tap.ts
+/** How the review of a pull request goes. "pending": nobody has approved it, or asked for changes. */
+const REVIEWS = [
+	"approved",
+	"pending",
+	"changes_requested",
+	"draft"
+];
 function isObj$3(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
@@ -17706,6 +17785,18 @@ function spend(v) {
 		usedUsd: num$2(o.used_usd),
 		limitUsd: num$2(o.limit_usd),
 		period: str$2(o.period)
+	};
+}
+function pullRequest$1(v) {
+	const o = obj(v);
+	const number = num$2(o?.number);
+	if (!o || number === null) return null;
+	const url = str$2(o.url);
+	return {
+		kind: o.kind === "mr" ? "MR" : "PR",
+		number,
+		review: REVIEWS.find((r) => r === o.review_state) ?? null,
+		url: url?.startsWith("https://") === true ? url : null
 	};
 }
 function parseTapFile(text) {
@@ -17758,7 +17849,8 @@ function parseTapFile(text) {
 		} : null,
 		fiveHour: limitWindow(limits?.five_hour),
 		sevenDay: limitWindow(limits?.seven_day),
-		spend: spend(limits?.spend_limit)
+		spend: spend(limits?.spend_limit),
+		pr: pullRequest$1(data.pr)
 	};
 }
 
@@ -22918,6 +23010,8 @@ const SIGNS = [
 	[/\bMbit\/s/g, "megabits per second"],
 	[/\bGbit\/s/g, "gigabits per second"],
 	[/CO₂/g, "CO2"],
+	[/\bPR (?=\d)/g, "pull request "],
+	[/\bMR (?=\d)/g, "merge request "],
 	[/<(?=\d)/g, "less than "],
 	[/\s*·\s*/g, ", "],
 	[/…/g, ""],
@@ -22983,7 +23077,7 @@ const STATUS = {
 };
 /** An agent's row: who it is and what it's doing, then what its columns say. */
 function agentSaid(r, columns) {
-	return told(listed(r.name, r.space === r.name ? null : `in ${r.space}`, r.model), r.doing ? listed(r.doing.text, r.doing.time) : listed(r.ask ?? STATUS[r.status], r.hold?.label ?? (r.landing && "landing")), listed(...columns), !r.reported && "no numbers yet");
+	return told(listed(r.name, r.space === r.name ? null : `in ${r.space}`, r.model), r.doing ? listed(r.doing.text, r.doing.time) : listed(r.ask ?? STATUS[r.status], r.hold?.label ?? (r.landing && "landing")), r.pr?.label, listed(...columns), !r.reported && "no numbers yet");
 }
 /** What an agent's columns say, by their setting; null where the row has only a dash. */
 const COLUMNS_SAID = {
@@ -28042,6 +28136,21 @@ function statusDot(status, p) {
 	}
 	return dot.bg(status === "blocked" ? p.crit : p.done);
 }
+/** An agent's pull request. A click on it opens its page. */
+function pullRequest(id, pr, p, a) {
+	const { label, level, detail, url } = pr;
+	const el = div$1().flex_none().text_color(levelColor(p, level)).child(label);
+	if (url === null) return el.tooltip(hoverText(detail));
+	return control(`pr-${id}`, el.hover((s) => s.opacity(.8)).tooltip(hoverText(`${detail} A click opens it.`)), {
+		name: `${detail} Open it`,
+		role: "link",
+		group: "agents",
+		bare: true
+	}, () => a.act({
+		kind: "open",
+		url
+	}));
+}
 function agentRow(r, cols, connected, p, a) {
 	const quiet = r.status === "idle" && !r.focused;
 	const doing = r.doing;
@@ -28051,15 +28160,16 @@ function agentRow(r, cols, connected, p, a) {
 		r.name,
 		r.model,
 		r.ask,
-		r.hold ? `${r.hold.landed ? "landed before" : "stopped at"} the ${r.hold.limit} limit: ${r.hold.label.replace("landed, ", "")}` : r.landing ? "asked to finish its step before the limit" : null
+		r.hold ? `${r.hold.landed ? "landed before" : "stopped at"} the ${r.hold.limit} limit: ${r.hold.label.replace("landed, ", "")}` : r.landing ? "asked to finish its step before the limit" : null,
+		doing === null && r.pr?.label
 	].filter(Boolean).join(" · ");
 	const note = !r.reported && connected ? "Its numbers come with its next reply." : r.cacheDetail;
 	const said = agentSaid(r, cols.map((c) => c.said(r)));
-	return control(`agent-${r.address}`, h_flex().flex_none().h(doing ? SIZE.row2 : SIZE.row).px(SPACE.md).gap(SPACE.md).items_center().rounded(RADIUS.lg).when(r.focused, (el) => el.bg(p.selected)).hover((s) => s.bg(p.hover)).tooltip(hoverText(note === null ? tip : `${tip}. ${note}`)).child(statusDot(r.status, p)).child(doing ? v_flex().flex_1().min_w(0).child(h_flex().gap(SPACE.md).items_center().child(name.flex_1()).children(cols.map((c) => c.cell(r)))).child(h_flex().gap(SPACE.xs).text_size(TEXT.meta).text_color(doing.level === "idle" ? p.muted : levelColor(p, doing.level)).child(div$1().min_w(0).truncate().child(doing.text)).when(doing.time !== null, (el) => el.child(div$1().flex_none().child(`· ${doing.time}`)))) : name.flex_1()).when(!doing && (r.hold !== null || r.landing), (el) => el.child(div$1().flex_none().text_size(TEXT.meta).text_color(p.warn).child(r.hold?.label ?? "landing"))).when(!doing, (el) => el.children(cols.map((c) => c.cell(r)))), {
+	return control(`agent-${r.address}`, h_flex().flex_none().h(doing ? SIZE.row2 : SIZE.row).px(SPACE.md).gap(SPACE.md).items_center().rounded(RADIUS.lg).when(r.focused, (el) => el.bg(p.selected)).hover((s) => s.bg(p.hover)).tooltip(hoverText(note === null ? tip : `${tip}. ${note}`)), {
 		name: `${said} Go to it`,
 		role: "link",
 		group: "agents"
-	}, () => a.focusAgent(r.pane));
+	}, () => a.focusAgent(r.pane)).child(statusDot(r.status, p)).child(doing ? v_flex().flex_1().min_w(0).child(h_flex().gap(SPACE.md).items_center().child(name.flex_1()).children(cols.map((c) => c.cell(r)))).child(h_flex().gap(SPACE.xs).text_size(TEXT.meta).text_color(doing.level === "idle" ? p.muted : levelColor(p, doing.level)).child(div$1().min_w(0).truncate().child(doing.text)).when(doing.time !== null, (el) => el.child(div$1().flex_none().child(`· ${doing.time}`))).children(r.pr === null ? [] : [div$1().flex_1().min_w(SPACE.md), pullRequest(r.address, r.pr, p, a)])) : name.flex_1()).when(!doing && (r.hold !== null || r.landing), (el) => el.child(div$1().flex_none().text_size(TEXT.meta).text_color(p.warn).child(r.hold?.label ?? "landing"))).when(!doing, (el) => el.children(cols.map((c) => c.cell(r))));
 }
 const NO_AGENTS = "No Claude Code agent is running in Herdr.";
 function agents(lines, m, cfg, p, a) {

@@ -67,13 +67,15 @@ General → Cockpit opens.
   that waits for you is on top, with what it wants ("wants to run the tests"). Click an agent
   to jump to it, or the model or effort at the top to change them: every version your account
   can use is there.
+- **Pull requests:** an agent on a branch with an open pull request says how its review goes
+  ("PR 42, changes requested"), and a click there opens it. On GitLab it's a merge request.
 - **What a break costs:** Claude keeps a conversation in a cache for up to an hour. After a
   longer break your next message reads all of it again. "cold ≈ 3%" beside an agent means
   that this takes about 3% of your 5-hour limit, and a warning names the price a few minutes
   before.
-- **With an API key,** the top says what you spent today ("$9.40 today") and what a usual day
-  costs, each agent has its cost, and a break its price in dollars. They're Claude Code's own
-  estimates, at list prices.
+- **With an API key,** the top says what you spent today and what a usual day costs, each
+  agent has its cost, and a break its price in dollars. The status bar has "$9.40 today" in
+  place of the limits. They're Claude Code's own estimates, at list prices.
 - **Logbook:** your last four months or the whole year as a calendar, the more a day used
   the brighter; then where your use went, by project and by conversation, and the habit
   whose change would save you the most. Click a day to see only that one, a project for its

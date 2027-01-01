@@ -31,6 +31,7 @@ function reading(over: Partial<TapReading> = {}): TapReading {
     // Day 3 of 7 with 68% used: runs out on Saturday, before Tuesday's reset.
     sevenDay: { usedPct: 68, resetsAt: NOW + 4 * 86_400 },
     spend: null,
+    pr: null,
     ...over,
   };
 }
@@ -726,6 +727,27 @@ describe("Soft landing", () => {
 const act = (text: string, ago: number) => ({ t: NOW - ago, text, plain: "editing a file" });
 const doing = (over: Partial<AgentLite>, cfg: CockpitConfig = DEFAULT_CONFIG) =>
   buildModel(input({ agents: [agent(over)] }, cfg)).agents[0]?.doing;
+
+describe("pull request", () => {
+  const url = "https://github.com/dev/api/pull/42";
+  const pr = { kind: "PR", number: 42, review: "changes_requested", url } as const;
+  const of = (path: string | null, over: Partial<ModelInput> = {}) => {
+    const readings = [reading({ pr }), reading({ sessionId: "s0", at: NOW - 900, pr: null })];
+    const cfg = path === null ? DEFAULT_CONFIG : withValue(DEFAULT_CONFIG, path, false);
+    return buildModel(input({ readings, ...over }, cfg)).agents[0]?.pr;
+  };
+
+  it("is that of the session that runs in the agent's terminal now", () => {
+    expect(of(null)).toMatchObject({ label: "PR 42, changes requested", url });
+    expect(of(null, { agents: [agent({ address: "t2" })] })).toBeNull();
+    expect(of(null, { readings: [reading()] })).toBeNull();
+  });
+
+  it("can be turned off", () => {
+    expect(of("agents.pr")).toBeNull();
+    expect(of("agents.doing")).not.toBeNull();
+  });
+});
 
 describe("now doing", () => {
   it("says what a working agent does, and for how long past a minute", () => {

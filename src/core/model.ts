@@ -63,6 +63,7 @@ import {
   type Outlook,
 } from "./outlook.ts";
 import { FIVE_HOURS, NEAR_LIMIT, SEVEN_DAYS, speedLimit } from "./pace.ts";
+import { pullOf, type AgentPull } from "./pull.ts";
 import { limitWhy, speedWhy } from "./why.ts";
 import { scaleTicks } from "./speed.ts";
 import { STATUS_PAGE, type ServiceStatus } from "./status.ts";
@@ -337,6 +338,8 @@ export interface AgentRow {
   landing: boolean;
   /** The "now doing" line under its name; null with that setting off. */
   doing: Doing | null;
+  /** The pull request of the branch it's on; null without one, or with that setting off. */
+  pr: AgentPull | null;
 }
 
 export interface Doing {
@@ -1444,6 +1447,7 @@ export function buildModel(input: ModelInput): Model {
       hold: holdOf(a, config, now),
       landing: isLanding(a),
       doing: null,
+      pr: r?.pr && config.agents.pr ? pullOf(r.pr, r.at, now) : null,
     };
   });
   const biggest = rows.reduce<AgentRow | null>(

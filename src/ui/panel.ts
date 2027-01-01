@@ -23,6 +23,7 @@ import type {
 } from "../core/model.ts";
 import type { Outlook } from "../core/outlook.ts";
 import { PAGE_NAMES, type HomePage, type Page } from "../core/pages.ts";
+import type { AgentPull } from "../core/pull.ts";
 import type { Spent } from "../core/spent.ts";
 import {
   energyOf,
@@ -1444,6 +1445,19 @@ function statusDot(status: AgentStatus, p: Palette): NativeElement {
   return dot.bg(status === "blocked" ? p.crit : p.done);
 }
 
+/** An agent's pull request. A click on it opens its page. */
+function pullRequest(id: string, pr: AgentPull, p: Palette, a: PanelActions): NativeElement {
+  const { label, level, detail, url } = pr;
+  const el = div().flex_none().text_color(levelColor(p, level)).child(label);
+  if (url === null) return el.tooltip(hoverText(detail));
+  return control(
+    `pr-${id}`,
+    el.hover((s) => s.opacity(0.8)).tooltip(hoverText(`${detail} A click opens it.`)),
+    { name: `${detail} Open it`, role: "link", group: "agents", bare: true },
+    () => a.act({ kind: "open", url }),
+  );
+}
+
 function agentRow(
   r: AgentRow,
   cols: readonly Column[],
@@ -1469,6 +1483,7 @@ function agentRow(
       : r.landing
         ? "asked to finish its step before the limit"
         : null,
+    doing === null && r.pr?.label,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -1477,7 +1492,7 @@ function agentRow(
     r,
     cols.map((c) => c.said(r)),
   );
-  return control(
+  const row = control(
     `agent-${r.address}`,
     h_flex()
       .flex_none()
@@ -1488,47 +1503,54 @@ function agentRow(
       .rounded(RADIUS.lg)
       .when(r.focused, (el) => el.bg(p.selected))
       .hover((s) => s.bg(p.hover))
-      .tooltip(hoverText(note === null ? tip : `${tip}. ${note}`))
-      .child(statusDot(r.status, p))
-      .child(
-        doing
-          ? // Its name and numbers, and under them what it's doing (or the stop at a limit).
-            v_flex()
-              .flex_1()
-              .min_w(0)
-              .child(
-                h_flex()
-                  .gap(SPACE.md)
-                  .items_center()
-                  .child(name.flex_1())
-                  .children(cols.map((c) => c.cell(r))),
-              )
-              .child(
-                h_flex()
-                  .gap(SPACE.xs)
-                  .text_size(TEXT.meta)
-                  .text_color(doing.level === "idle" ? p.muted : levelColor(p, doing.level))
-                  .child(div().min_w(0).truncate().child(doing.text))
-                  .when(doing.time !== null, (el) =>
-                    el.child(div().flex_none().child(`· ${doing.time}`)),
-                  ),
-              )
-          : name.flex_1(),
-      )
-      // Without the second line, a stop at a usage limit says when it goes on here.
-      .when(!doing && (r.hold !== null || r.landing), (el) =>
-        el.child(
-          div()
-            .flex_none()
-            .text_size(TEXT.meta)
-            .text_color(p.warn)
-            .child(r.hold?.label ?? "landing"),
-        ),
-      )
-      .when(!doing, (el) => el.children(cols.map((c) => c.cell(r)))),
+      .tooltip(hoverText(note === null ? tip : `${tip}. ${note}`)),
     { name: `${said} Go to it`, role: "link", group: "agents" },
     () => a.focusAgent(r.pane),
   );
+  // What's in the row goes over the control that it is, so the pull request can be one of its own.
+  return row
+    .child(statusDot(r.status, p))
+    .child(
+      doing
+        ? // Its name and numbers, and under them what it's doing (or the stop at a limit).
+          v_flex()
+            .flex_1()
+            .min_w(0)
+            .child(
+              h_flex()
+                .gap(SPACE.md)
+                .items_center()
+                .child(name.flex_1())
+                .children(cols.map((c) => c.cell(r))),
+            )
+            .child(
+              h_flex()
+                .gap(SPACE.xs)
+                .text_size(TEXT.meta)
+                .text_color(doing.level === "idle" ? p.muted : levelColor(p, doing.level))
+                .child(div().min_w(0).truncate().child(doing.text))
+                .when(doing.time !== null, (el) =>
+                  el.child(div().flex_none().child(`· ${doing.time}`)),
+                )
+                .children(
+                  r.pr === null
+                    ? []
+                    : [div().flex_1().min_w(SPACE.md), pullRequest(r.address, r.pr, p, a)],
+                ),
+            )
+        : name.flex_1(),
+    )
+    // Without the second line, a stop at a usage limit says when it goes on here.
+    .when(!doing && (r.hold !== null || r.landing), (el) =>
+      el.child(
+        div()
+          .flex_none()
+          .text_size(TEXT.meta)
+          .text_color(p.warn)
+          .child(r.hold?.label ?? "landing"),
+      ),
+    )
+    .when(!doing, (el) => el.children(cols.map((c) => c.cell(r))));
 }
 
 const NO_AGENTS = "No Claude Code agent is running in Herdr.";

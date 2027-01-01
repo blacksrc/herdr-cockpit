@@ -59,6 +59,7 @@ const reading = (over: Partial<TapReading> = {}): TapReading => ({
   fiveHour: null,
   sevenDay: null,
   spend: null,
+  pr: null,
   ...over,
 });
 const agent: AgentLite = {

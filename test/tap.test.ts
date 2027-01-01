@@ -5,6 +5,7 @@ import { parseTapFile } from "../src/core/tap.ts";
 const statusline = readFileSync(new URL("./fixtures/statusline.json", import.meta.url), "utf8");
 const tapFile = (data: unknown, extra: Record<string, unknown> = {}) =>
   JSON.stringify({ v: 1, at: 1795807000, terminal: "t2f", data, ...extra });
+const pr = (v: unknown) => parseTapFile(tapFile({ session_id: "s1", pr: v }))?.pr;
 
 describe("parseTapFile", () => {
   it("reads what Claude Code's status line reports", () => {
@@ -30,7 +31,30 @@ describe("parseTapFile", () => {
       fiveHour: { usedPct: 42.5, resetsAt: 1795810800 },
       sevenDay: { usedPct: 68, resetsAt: 1796281200 },
       spend: null,
+      pr: null,
     });
+  });
+
+  it("reads the pull request of the branch", () => {
+    const url = "https://github.com/dev/api/pull/42";
+    expect(pr({ number: 42, url, review_state: "changes_requested" })).toEqual({
+      kind: "PR",
+      number: 42,
+      review: "changes_requested",
+      url,
+    });
+    expect(pr({ number: 7, url, review_state: "approved", kind: "mr" })).toMatchObject({
+      kind: "MR",
+      review: "approved",
+    });
+    // Claude Code may leave out the state, and add others one day.
+    expect(pr({ number: 42, url })?.review).toBeNull();
+    expect(pr({ number: 42, url, review_state: "dismissed" })?.review).toBeNull();
+    // Only an https page is opened.
+    expect(pr({ number: 42, url: "file:///etc/passwd" })?.url).toBeNull();
+    expect(pr({ number: 42 })?.url).toBeNull();
+    expect(pr({ url })).toBeNull();
+    expect(pr(undefined)).toBeNull();
   });
 
   it("handles the fields Claude Code leaves out early in a session", () => {

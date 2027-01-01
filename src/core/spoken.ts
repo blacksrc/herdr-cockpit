@@ -28,6 +28,8 @@ const SIGNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bMbit\/s/g, "megabits per second"],
   [/\bGbit\/s/g, "gigabits per second"],
   [/CO₂/g, "CO2"],
+  [/\bPR (?=\d)/g, "pull request "],
+  [/\bMR (?=\d)/g, "merge request "],
   [/<(?=\d)/g, "less than "],
   [/\s*·\s*/g, ", "],
   [/…/g, ""],
@@ -123,6 +125,7 @@ export function agentSaid(r: AgentRow, columns: readonly Part[]): string {
     r.doing
       ? listed(r.doing.text, r.doing.time)
       : listed(r.ask ?? STATUS[r.status], r.hold?.label ?? (r.landing && "landing")),
+    r.pr?.label,
     listed(...columns),
     !r.reported && "no numbers yet",
   );

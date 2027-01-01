@@ -263,6 +263,14 @@ your use went, and settings for every item.
     the first of its last message's tool calls without a result. Otherwise "finished 4m ago"
     or "idle for 25m", and a stop at a limit ("resumes 16:40") first. Privacy mode leaves out
     names ("editing a file", "wants to run a command"). Off: 28px one-line rows;
+  - pull request (on by default): at the right end of that second line, the open pull request
+    of the branch the agent is on, as its status line has it (`pr`): "PR 42, changes
+    requested" in amber, "PR 42, approved" in green, and dim "PR 42, draft" or only "PR 42"
+    while nothing is decided; on GitLab "MR 7, ready to merge". A click on it opens its page
+    (only an https one) and doesn't go to the agent, and the keyboard gets to it after its
+    row. Its tooltip says it in a sentence, with its age once the agent has been quiet for 5
+    minutes ("seen 2h ago"). The text on the left is cut short for it if need be. One-line
+    rows have it in their tooltip;
   - a footer with a divider above, only while a warning is on: each as a tinted pill in
     words ("Runs out early", "Waiting for you", "Context nearly full", "Cache going cold",
     "Fast mode", "Not reporting", "Runaway", "Stopped at the limit", "Trouble at Claude"),
@@ -661,9 +669,9 @@ your use went, and settings for every item.
     alias is, `billing: "usage_credits"` which cost extra. It's Claude Code's own file, not
     a documented one: without it (an API key, another provider) the dropdown shows the
     versions in `src/core/catalog.ts`.
-  - Status-line fields used: `rate_limits.five_hour`, `rate_limits.seven_day`,
+  - Status-line fields used: `rate_limits` (`five_hour`, `seven_day`, `spend_limit`),
     `context_window`, `prompt_cache`, `model`, `effort`, `fast_mode`, `cost` (USD, lines
-    added and removed, API time), `session_id`, `transcript_path`.
+    added and removed, API time), `pr`, `session_id`, `transcript_path`.
   - Trouble at Claude only: `fetch("https://status.claude.com/api/v2/summary.json")` every 5 minutes.
   - Network page: see above; curl when it's there, else `fetch` (timed as a whole, and no
     speed test).

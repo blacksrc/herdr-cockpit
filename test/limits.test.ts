@@ -41,6 +41,7 @@ function reading(
     fiveHour: five ? { usedPct: five[0], resetsAt: five[1] } : null,
     sevenDay: seven ? { usedPct: seven[0], resetsAt: seven[1] } : null,
     spend: null,
+    pr: null,
   };
 }
 

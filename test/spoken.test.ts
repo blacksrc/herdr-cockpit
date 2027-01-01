@@ -26,6 +26,8 @@ describe("spoken", () => {
     ["◆ on glide", "on glide"],
     ["15.1k new tokens / min", "15.1 thousand new tokens per minute"],
     ["avg 1.2M a day", "average 1.2 million a day"],
+    ["PR 42, approved", "pull request 42, approved"],
+    ["MR 7, draft", "merge request 7, draft"],
     ["resets in 2h 50m", "resets in 2 hours 50 minutes"],
     ["Range 1h36m at this speed", "Range 1 hour 36 minutes at this speed"],
     ["resets in 1d 1h", "resets in 1 day 1 hour"],
@@ -137,6 +139,10 @@ describe("sentences", () => {
     expect(agentSaid({ ...r, reported: false }, [])).toContain("no numbers yet.");
     const doing = { text: "running tests", time: "2m", level: "idle" as const };
     expect(agentSaid({ ...r, doing }, [])).toBe("api, in shop, Opus 5.6. running tests, 2m.");
+    const pr = { label: "PR 42, approved", level: "ok" as const, detail: "", url: null };
+    expect(agentSaid({ ...r, doing, pr }, ["$1.50"])).toBe(
+      "api, in shop, Opus 5.6. running tests, 2m. PR 42, approved. $1.50.",
+    );
     const ask = "wants to edit hub.ts";
     expect(agentSaid({ ...r, ask }, [])).toBe("api, in shop, Opus 5.6. wants to edit hub.ts.");
   });

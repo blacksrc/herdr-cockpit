@@ -20,7 +20,7 @@ import {
 import type { Phrase } from "./doing.ts";
 import type { AccountLimits } from "./limits.ts";
 import type { AgentLite, AgentStatus, ModelInput } from "./model.ts";
-import type { TapReading } from "./tap.ts";
+import type { Review, TapReading } from "./tap.ts";
 import type { Connection, OnlineCheck } from "./net.ts";
 import { PING_KEEP, type PingSample } from "./ping.ts";
 import { RECENT_MS, type FinishedRequest } from "./scenes.ts";
@@ -74,6 +74,8 @@ interface SampleAgent {
   doing: { text: string; plain: string; min: number };
   /** What it wants from you. */
   ask?: Phrase;
+  /** The pull request of its branch. */
+  pr?: { number: number; review: Review };
 }
 
 const AGENTS: readonly SampleAgent[] = [
@@ -87,6 +89,7 @@ const AGENTS: readonly SampleAgent[] = [
     waitingMin: 0,
     sharePct: 38,
     doing: { text: "editing routes.ts", plain: "editing a file", min: 0.4 },
+    pr: { number: 42, review: "changes_requested" },
   },
   {
     name: "landing-page",
@@ -132,6 +135,7 @@ const AGENTS: readonly SampleAgent[] = [
     waitingMin: 0,
     sharePct: 9,
     doing: { text: "writing a reply", plain: "writing a reply", min: 19 },
+    pr: { number: 39, review: "approved" },
   },
 ];
 
@@ -175,6 +179,7 @@ function reading(i: number, a: SampleAgent, now: number, limits: boolean): TapRe
     fiveHour: limits ? { usedPct: USED_5H, resetsAt: now + 2 * 3600 + 50 * 60 } : null,
     sevenDay: limits ? { usedPct: USED_7D, resetsAt: weekReset(now) } : null,
     spend: null,
+    pr: a.pr ? { ...a.pr, kind: "PR", url: `https://example.com/pull/${a.pr.number}` } : null,
   };
 }
 
