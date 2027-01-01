@@ -16743,6 +16743,8 @@ function buildModel(input) {
 // src/core/ping.ts
 /** Samples kept: three minutes at one a second. */
 const PING_KEEP = 180;
+/** So many lost pings, among those kept, are worth amber. */
+const LOSSY = 3;
 var PingSeries = class {
 	keep;
 	items = [];
@@ -16763,12 +16765,15 @@ var PingSeries = class {
 		const sent = this.items.map((s) => s[which]).filter((v) => v !== void 0);
 		if (sent.length === 0) return {
 			avg: null,
-			loss: null
+			loss: null,
+			lossy: false
 		};
 		const got = sent.filter((v) => v !== null);
+		const lost = sent.length - got.length;
 		return {
 			avg: got.length === 0 ? null : got.reduce((a, b) => a + b, 0) / got.length,
-			loss: (sent.length - got.length) / sent.length
+			loss: lost / sent.length,
+			lossy: lost >= LOSSY
 		};
 	}
 };
@@ -23872,7 +23877,7 @@ function speedTest(info, width, p, a) {
 }
 function stats(name, s, color, p) {
 	const words = s.avg === null && s.loss === null ? "—" : `${s.avg === null ? "no answer" : formatMs(s.avg)}${s.loss ? ` · ${Math.round(s.loss * 100)}% lost` : ""}`;
-	return h_flex().flex_none().gap(SPACE.xs + 1).items_center().child(aloud(name, "paragraph", `Ping to the ${name}: ${words === "—" ? "nothing yet" : words}`)).child(div$1().w(10).h(2).bg(color)).child(div$1().text_color(p.muted).child(name)).child(div$1().text_color(s.loss ? p.warn : p.foreground).child(words));
+	return h_flex().flex_none().gap(SPACE.xs + 1).items_center().child(aloud(name, "paragraph", `Ping to the ${name}: ${words === "—" ? "nothing yet" : words}`)).child(div$1().w(10).h(2).bg(color)).child(div$1().text_color(p.muted).child(name)).child(div$1().text_color(s.lossy ? p.warn : p.foreground).child(words));
 }
 function pings(info, width, p) {
 	const samples = info.ping.samples;

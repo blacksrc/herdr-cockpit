@@ -64,14 +64,25 @@ describe("PingSeries", () => {
     s.add({ t: 3, router: 4, internet: null });
     s.add({ t: 4, router: 6, internet: 30 });
     expect(s.samples.map((x) => x.t)).toEqual([2, 3, 4]);
-    expect(s.stats("router")).toEqual({ avg: 5, loss: 1 / 3 });
-    expect(s.stats("internet")).toEqual({ avg: 25, loss: 1 / 3 });
+    expect(s.stats("router")).toEqual({ avg: 5, loss: 1 / 3, lossy: false });
+    expect(s.stats("internet")).toEqual({ avg: 25, loss: 1 / 3, lossy: false });
   });
 
   it("leaves out a router never pinged", () => {
     const s = new PingSeries();
     s.add({ t: 1, router: undefined, internet: 12 });
-    expect(s.stats("router")).toEqual({ avg: null, loss: null });
+    expect(s.stats("router")).toEqual({ avg: null, loss: null, lossy: false });
+  });
+
+  it("worries about the third lost ping, not about one or two", () => {
+    const s = new PingSeries();
+    const lossy = [];
+    for (let t = 0; t < 60; t++) {
+      s.add({ t, router: 2, internet: t % 15 === 3 ? null : 20 });
+      if (t % 15 === 3) lossy.push(s.stats("internet").lossy);
+    }
+    expect(lossy).toEqual([false, false, true, true]);
+    expect(s.stats("router").lossy).toBe(false);
   });
 
   it("tops the chart above most pings, not the odd spike", () => {

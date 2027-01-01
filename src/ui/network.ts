@@ -270,7 +270,7 @@ function stats(name: string, s: PingStats, color: Color, p: Palette): NativeElem
     .child(div().text_color(p.muted).child(name))
     .child(
       div()
-        .text_color(s.loss ? p.warn : p.foreground)
+        .text_color(s.lossy ? p.warn : p.foreground)
         .child(words),
     );
 }

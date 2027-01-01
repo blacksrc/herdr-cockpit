@@ -276,7 +276,8 @@ your use went, and settings for every item.
     panel needn't stop it; the ping chart pauses meanwhile;
   - Ping (Settings → Network → Ping chart): one ping a second to the router and to
     1.1.1.1, the last 3 minutes, newest on the right; a gap and a red tick for a lost one,
-    also while there's no network at all; averages and losses above it. Only a system that
+    also while there's no network at all; averages and losses above it, amber from the third
+    lost one. Only a system that
     has no `ping`, or doesn't allow it, gets a note instead (tried again every 30 s);
   - Connection: Wi-Fi (name, signal, band, rate) or Ethernet (device, speed), Internal
     (IPv4, and v6 when global), External (Cloudflare's trace: address and country, dots

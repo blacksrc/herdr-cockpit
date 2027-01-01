@@ -18,7 +18,12 @@ export interface PingStats {
   avg: number | null;
   /** Share of pings lost, 0–1; null with none sent. */
   loss: number | null;
+  /** Enough of them were lost to worry: one or two are normal, above all on Wi-Fi. */
+  lossy: boolean;
 }
+
+/** So many lost pings, among those kept, are worth amber. */
+const LOSSY = 3;
 
 export class PingSeries {
   private readonly items: PingSample[] = [];
@@ -40,11 +45,13 @@ export class PingSeries {
 
   stats(which: "router" | "internet"): PingStats {
     const sent = this.items.map((s) => s[which]).filter((v) => v !== undefined);
-    if (sent.length === 0) return { avg: null, loss: null };
+    if (sent.length === 0) return { avg: null, loss: null, lossy: false };
     const got = sent.filter((v): v is number => v !== null);
+    const lost = sent.length - got.length;
     return {
       avg: got.length === 0 ? null : got.reduce((a, b) => a + b, 0) / got.length,
-      loss: (sent.length - got.length) / sent.length,
+      loss: lost / sent.length,
+      lossy: lost >= LOSSY,
     };
   }
 }
