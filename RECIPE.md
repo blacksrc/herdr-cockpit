@@ -108,7 +108,11 @@ your use went, and settings for every item.
     16:40" and "The 5-hour limit is used up. It resets in 52m, and 2 agents go on by
     themselves then"; or in amber "Used up until 16:40" when agents go on and that costs extra
     (tokens still count 3 minutes later: usage credits, or an API key). Its tooltip says what
-    the answer goes by;
+    the answer goes by. Under "Back at", dimmer, there's one of today's dates from the
+    calendars and kinds picked to read (Settings → Dates → While you wait): "While you wait:
+    the novelist Maria Edgeworth was born on this day in 1768.", or without a birthday "… today
+    is Kanelbullens dag (Cinnamon Bun Day)."; another every half hour when there are more, and
+    a click looks it up like one on the Dates page;
   - with an API key, which has no limits, the answer is "$9.40 today" ("Nothing spent today"),
     and under it "About $12 a day over the last 14 days" ("since Wed 25 Nov" until there are as
     many), or "Counted since 14:02" before there's a day to go by. A third line has a spend
@@ -427,7 +431,7 @@ your use went, and settings for every item.
     side by side, tinted with an accent border when picked; "3 picked. Hover one to see
     what's in it." above them), Kinds of date (Days off, Flag and national days, Traditions
     and food days (off by default), People's days, birthdays among them, and Culture days),
-    and Your own dates: Create dates.json, then the file's path with Copy path, how many
+    While you wait (on by default), and Your own dates: Create dates.json, then the file's path with Copy path, how many
     dates work, and "Problems in dates.json";
   - CO₂: the power grid it's counted with (US, EU or World; any other number in config.json);
   - General: Claude Code's connection, with the same box and buttons as the first steps, or
@@ -868,6 +872,8 @@ your use went, and settings for every item.
 - The Dates page shows a lane per calendar picked, all 36 of them too; a date added to
   `dates.json` shows in its Mine lane within a second, and one it can't read is named in
   Settings → Dates.
+- With a limit used up and a calendar picked that has a date today, a dim line under "Back
+  at" says who was born or which day it is, and a click looks it up.
 - The CO₂ page's agents add up to today's number, and another power grid picked in Settings →
   CO₂ changes the past days with it.
 - The Logbook's conversations add up to its projects, a click on a project shows its days and

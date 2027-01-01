@@ -65,10 +65,13 @@ import {
   datesDot,
   datesView,
   localDay,
+  readingAt,
+  toRead,
   type Calendar,
   type DateKind,
   type DatesDot,
   type DatesView,
+  type Reading,
 } from "./core/dates.ts";
 import type { DatesActions } from "./ui/dates.ts";
 import type { LogbookActions } from "./ui/logbook.ts";
@@ -206,6 +209,8 @@ const replaced = new Map<string, number>();
 let datesMemo: { key: string; view: DatesView } | null = null;
 /** The same for the status bar's dot. */
 let dotMemo: { key: string; dot: DatesDot | null } | null = null;
+/** And for what there is to read today. */
+let readMemo: { key: string; all: readonly Reading[] } | null = null;
 /** The Logbook's page, worked out again when it was counted or something else is asked. */
 let logMemo: { book: Logbook | null; key: string; model: LogbookModel } | null = null;
 
@@ -256,6 +261,14 @@ function dotFor(cfg: CockpitConfig): DatesDot | null {
   const { today, calendars, kinds, key } = datePicks(cfg);
   if (dotMemo?.key !== key) dotMemo = { key, dot: datesDot(calendars, kinds, today) };
   return dotMemo.dot;
+}
+
+/** One of today's dates, to read while there's nothing to do but wait for a limit's reset. */
+function readingFor(cfg: CockpitConfig): Reading | null {
+  if (!cfg.dates.wait || hub.model().outlook?.waiting !== true) return null;
+  const { today, calendars, kinds, key } = datePicks(cfg);
+  if (readMemo?.key !== key) readMemo = { key, all: toRead(calendars, kinds, today) };
+  return readingAt(readMemo.all, Date.now() / 1000);
 }
 
 /** Today's surprise, or a later one that a click asked for. */
@@ -1319,6 +1332,7 @@ export default class Cockpit extends View implements HubView {
     else if (page === "dates") this.dates(cfg);
     else if (page === "logbook") this.logbook(cfg);
     else if (kept !== null) {
+      if (page === "claude") readingFor(cfg);
       this.shown = this.look(cfg);
       kept.ahead(() => this.parts(cfg, kept.keep));
     }
@@ -1541,6 +1555,7 @@ export default class Cockpit extends View implements HubView {
         newLook: Date.now() - this.newLookAt < NAME_MS,
         glideSpan,
         hiddenSaver,
+        reading: page === "claude" ? readingFor(cfg) : null,
         network: page === "network" ? this.network(cfg) : null,
         dates: page === "dates" ? this.dates(cfg) : null,
         logbook: page === "logbook" ? this.logbook(cfg) : null,

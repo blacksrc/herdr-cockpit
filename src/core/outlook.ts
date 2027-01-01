@@ -18,6 +18,8 @@ export interface Outlook {
   more: { text: string; level: Level } | null;
   /** How Cockpit knows, for the tooltip. */
   why: string;
+  /** There's nothing to do but wait until then. */
+  waiting?: true;
 }
 
 const LIKE_THIS = "if you go on like this";
@@ -131,6 +133,7 @@ function usedUp(f: UsedUp, now: number, clock: Clock, stop: Stopped): Omit<Outlo
     level: "ok",
     detail: `The ${f.name} limit is used up. It ${resets}${then}`,
     why: WHY.back + (stop.resume ? WHY.resume : WHY.noResume),
+    waiting: true,
   };
 }
 

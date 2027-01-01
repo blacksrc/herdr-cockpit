@@ -146,7 +146,7 @@ World.
 They're about culture most of all: the birthdays of over 1,300 writers, artists, musicians,
 film makers and thinkers, and days such as Bloomsday and World Poetry Day. The Persian,
 Swedish and UK ones also have the days off, flag days and traditions. You pick which kinds
-show.
+show. And while a limit is used up, there's one of them to read: who was born on this day.
 
 <details>
 <summary><b>Your own dates:</b> birthdays and the like, in <code>dates.json</code></summary>

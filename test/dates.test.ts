@@ -26,6 +26,8 @@ import {
   OWN_DATES_EXAMPLE,
   ownCalendar,
   parseOwnDates,
+  readingAt,
+  toRead,
   untilLabel,
   type Calendar,
   type DateEntry,
@@ -89,6 +91,11 @@ function timesIn2028(entry: DateEntry): number {
 /** The Swedish dates of those kinds the Dates tab lists from 1 October 2026. */
 function octoberNames(kinds: DateKind[]): string[] {
   return datesView([SWEDISH], kinds, day("2026-10-01")).list.map((r) => r.name);
+}
+
+/** What there is to read on a day. */
+function texts(c: readonly Calendar[], date: string, kinds: readonly DateKind[] = DATE_KINDS) {
+  return toRead(c, kinds, day(date)).map((r) => r.text);
 }
 
 function hitOf(entry: DateEntry, cal: Calendar): DateHit {
@@ -658,6 +665,81 @@ describe("the status bar's dot", () => {
   it("names a date two calendars share once", () => {
     const mine = calendar([{ name: "Christmas Day", when: "12-25", kind: "dayOff" }], "mine");
     expect(datesDot([UK, mine], picked, christmas)?.word).toBe("Christmas Day today");
+  });
+});
+
+describe("what there is to read while you wait", () => {
+  const people: DateEntry[] = [
+    { name: "Maria Edgeworth", about: "novelist", born: 1768, when: "01-01", kind: "people" },
+    { name: "Lewis Carroll", about: "writer, Alice", born: 1832, when: "01-27", kind: "people" },
+    { name: "Adolphe Sax", about: "inventor of the saxophone", born: 1814, when: "11-06" },
+    { name: "Mum", born: 1958, when: "03-14" },
+  ];
+  it("says who was born on this day", () => {
+    const mine = ownCalendar(people);
+    expect(texts([calendar(people)], "2027-01-01")).toEqual([
+      "While you wait: the novelist Maria Edgeworth was born on this day in 1768.",
+    ]);
+    expect(texts([calendar(people)], "2027-01-27")).toEqual([
+      "While you wait: Lewis Carroll (writer, Alice) was born on this day in 1832.",
+    ]);
+    expect(texts([mine], "2027-11-06")).toEqual([
+      "While you wait: Adolphe Sax (inventor of the saxophone) was born on this day in 1814.",
+    ]);
+    expect(texts([mine], "2027-03-14")).toEqual([
+      "While you wait: Mum was born on this day in 1958.",
+    ]);
+  });
+
+  it("is another sort of day when nobody was, and of the kinds picked", () => {
+    expect(texts([SWEDISH], "2027-10-04")).toEqual([
+      "While you wait: today is Kanelbullens dag (Cinnamon Bun Day).",
+    ]);
+    expect(texts([SWEDISH], "2027-10-04", ["people"])).toEqual([]);
+    expect(texts([SWEDISH, calendar([{ ...people[0]!, when: "10-04" }])], "2027-10-04")).toEqual([
+      "While you wait: the novelist Maria Edgeworth was born on this day in 1768.",
+    ]);
+    expect(texts([], "2027-10-04")).toEqual([]);
+  });
+
+  it("names somebody in two calendars once, and looks them up on the web", () => {
+    const [one, ...more] = toRead(
+      [calendar(people, "a"), calendar(people, "b")],
+      DATE_KINDS,
+      day("2027-01-01"),
+    );
+    expect(more).toEqual([]);
+    expect(one?.url).toBe("https://www.google.com/search?q=Maria+Edgeworth+novelist");
+    expect(one?.tip).toContain("Click to look it up");
+    const own = toRead([ownCalendar(people)], [], day("2027-03-14"));
+    expect(own[0]).toMatchObject({ url: null, tip: "From your calendars (Settings → Dates)." });
+  });
+
+  it("goes on to the next one every half hour", () => {
+    const all = toRead(
+      [calendar([people[0]!, { ...people[1]!, when: "01-01" }])],
+      DATE_KINDS,
+      day("2027-01-01"),
+    );
+    const at = (min: number) => all.indexOf(readingAt(all, 1_798_761_600 + min * 60)!);
+    expect([0, 29, 30, 59, 60].map(at)).toEqual([0, 0, 1, 1, 0]);
+    expect(readingAt([], 1_798_761_600)).toBeNull();
+  });
+
+  it("reads well for everybody in the calendars", () => {
+    const from = day("2027-01-01");
+    const all = Array.from({ length: 365 }, (_, i) => toRead(CALENDARS, DATE_KINDS, from + i));
+    const odd = all
+      .flat()
+      .map((r) => r.text)
+      .filter(
+        (t) =>
+          !/^While you wait: (the [^,()]+|[^()]+ \([^()]+\)) was born on this day in \d{3,4}\.$/u.test(
+            t,
+          ) && !/^While you wait: today is [^()]+( \([^()]+\))?\.$/u.test(t),
+      );
+    expect(odd).toEqual([]);
+    expect(all.flat().length).toBeGreaterThan(1200);
   });
 });
 

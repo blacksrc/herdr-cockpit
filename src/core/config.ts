@@ -100,8 +100,8 @@ export interface CockpitConfig {
   pollSec: number;
   animation: Animation;
   net: { ping: boolean; light: boolean; hideIp: boolean };
-  /** The kinds of date the Dates page shows, and its dot in the status bar. */
-  dates: Record<DateKind, boolean> & { dot: boolean };
+  /** The kinds of date the Dates page shows, its dot in the status bar, and the one to read while you wait. */
+  dates: Record<DateKind, boolean> & { dot: boolean; wait: boolean };
   /** The calendars it shows, by id (see calendars/index.ts). */
   calendars: Record<string, boolean>;
   /** Today's CO₂ in the strip, and the power grid it's counted with, in grams of CO₂ per kWh. */
@@ -820,6 +820,12 @@ export const FIELDS: readonly Field[] = [
     'On the day of a date and the day before: "● Juldagen & Rudaki Day today". Hover for every date; click for the Dates page. Settings → Dates picks the calendars.',
     "Today's and tomorrow's from your calendars",
   ),
+  bool(
+    "dates.wait",
+    true,
+    "While you wait",
+    'While a limit is used up, one of today\'s dates to read, under the time you can go on: "While you wait: the novelist Maria Edgeworth was born on this day in 1768." Another one every half hour, if there are more. A click looks it up on the web.',
+  ),
 
   bool(
     "co2.strip",
@@ -1068,6 +1074,7 @@ export const SETTINGS_GROUPS: ReadonlyArray<{
         title: "Kinds of date",
         settings: DATE_KINDS.map((k) => `dates.${k}`),
       },
+      { title: "On Claude's page", settings: ["dates.wait"] },
     ],
   },
   {

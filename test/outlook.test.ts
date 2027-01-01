@@ -149,6 +149,7 @@ describe("the line at the top", () => {
         detail:
           "The 5-hour limit is used up. It resets in 52m, and 2 agents go on by themselves then",
         more: null,
+        waiting: true,
       });
       expect(line([100, 52 * 60], CALM, { agents: agents.slice(1) })?.detail).toBe(
         "The 5-hour limit is used up. It resets in 52m, and 1 agent goes on by itself then",
@@ -208,6 +209,8 @@ describe("the line at the top", () => {
         level: "warn",
         detail: "The 5-hour limit resets in 1h. What your agents use until then costs extra",
       });
+      expect(line(null, null, { limits: usedUpFor(600) })?.waiting).toBeUndefined();
+      expect(line([40, HOUR], CALM)?.waiting).toBeUndefined();
       // The speed's average still holds tokens from before.
       expect(line(null, null, { limits: usedUpFor(120) })?.title).toBe("Back at 13:00");
       const quiet = { perMin: 0, tokensPerPct: null, scaleMax: 2000 };

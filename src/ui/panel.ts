@@ -72,7 +72,7 @@ import {
   tapeTicks,
   topBar,
 } from "./parts.ts";
-import type { DatesView } from "../core/dates.ts";
+import type { DatesView, Reading } from "../core/dates.ts";
 import type { Ask, LogbookModel } from "../core/logbook-view.ts";
 import { renderCo2 } from "./co2.ts";
 import { renderDates, type DatesActions } from "./dates.ts";
@@ -163,6 +163,8 @@ export interface PanelState {
   glideSpan: GlideSpan;
   /** The fuel saver hidden with its ×, by its key, until that limit resets. */
   hiddenSaver: string | null;
+  /** One of today's dates, under the answer while that's to wait. */
+  reading: Reading | null;
   /** A Cockpit update waits for a click, or failed: a dot on Settings in the menu. */
   updateWaiting: boolean;
   /** The Network page's facts and controls, and when it last checked; null on the other pages. */
@@ -639,8 +641,21 @@ function words(text: string, size: number, color: Color): NativeElement {
   return div().text_size(size).text_color(color).whitespace_normal().child(text);
 }
 
+/** One of today's dates, to read until the limit is back. A click looks it up. */
+function dateToRead(r: Reading, p: Palette, a: PanelActions): NativeElement {
+  const { text, tip, url } = r;
+  const el = words(text, TEXT.body, p.dim).tooltip(hoverText(tip));
+  if (url === null) return el.child(aloud("reading", "paragraph", text));
+  return control(
+    "reading",
+    el.hover((s) => s.opacity(0.8)),
+    { name: `${text} Search the web for it`, role: "link", bare: true },
+    () => a.act({ kind: "open", url }),
+  );
+}
+
 /** What Cockpit is opened for: whether the limit lasts. */
-function headline(o: Outlook, p: Palette): NativeElement {
+function headline(o: Outlook, reading: Reading | null, p: Palette, a: PanelActions): NativeElement {
   const color = o.level === "ok" ? p.foreground : levelColor(p, o.level);
   return v_flex()
     .id("panel-outlook")
@@ -651,7 +666,8 @@ function headline(o: Outlook, p: Palette): NativeElement {
     .child(words(o.detail, TEXT.body, p.muted))
     .when(o.more !== null, (el) =>
       el.child(words(o.more?.text ?? "", TEXT.body, levelColor(p, o.more?.level ?? "ok"))),
-    );
+    )
+    .children(reading === null ? [] : [dateToRead(reading, p, a)]);
 }
 
 /** The speed bar in its look; null for the plain one. */
@@ -1692,7 +1708,7 @@ function claudePage(
     lines.add(addCard(state.setup, p, a));
   }
   const top = cfg.panel.range ? m.outlook : null;
-  if (top !== null) lines.add(headline(top, p));
+  if (top !== null) lines.add(headline(top, state.reading, p, a));
   if (cfg.panel.speed) lines.add(speed(m, cfg, p, width, state, a));
   // Without limits, what you spend stands at the top, or else in their place.
   if (cfg.panel.fuel && m.spent !== null && top === null) lines.add(spentLine(m.spent, p));

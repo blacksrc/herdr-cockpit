@@ -12860,6 +12860,36 @@ function datesDot(calendars, kinds, today) {
 		tip: tip.filter((t) => t !== null).join(" ")
 	};
 }
+/** For so long it's the same one, seconds. */
+const READ_SEC = 1800;
+/** "the novelist Maria Edgeworth", "Lewis Carroll (writer, Alice)". */
+function personOf({ name, about }) {
+	if (about === void 0) return name;
+	return /,| of /.test(about) ? `${name} (${about})` : `the ${about} ${name}`;
+}
+/** What there is to read today of the kinds picked: who was born, or else which day it is. */
+function toRead(calendars, kinds, today) {
+	const wanted = new Set(kinds);
+	const hits = datesBetween(calendars, today, today).filter((h) => shows(h, wanted));
+	const born = hits.filter((h) => h.entry.born !== void 0);
+	const texts = /* @__PURE__ */ new Map();
+	for (const hit of born.length > 0 ? born : hits) {
+		const { entry } = hit;
+		const what = entry.born === void 0 ? `today is ${titleOf(hit)}` : `${personOf(entry)} was born on this day in ${entry.born}`;
+		const url = searchUrl(hit);
+		if (texts.has(entry.name)) continue;
+		texts.set(entry.name, {
+			text: `While you wait: ${what}.`,
+			url,
+			tip: `From your calendars (Settings → Dates).${url === null ? "" : " Click to look it up on the web."}`
+		});
+	}
+	return [...texts.values()];
+}
+/** The one to read now: another one every half hour, if there are more. */
+function readingAt(all, now) {
+	return all[Math.floor(now / READ_SEC) % all.length] ?? null;
+}
 /** The fields a date in dates.json may have. */
 const OWN_FIELDS = [
 	"name",
@@ -14197,6 +14227,7 @@ const FIELDS = [
 	bool("dates.people", true, "People's days", "Birthdays and days of writers, artists, thinkers, royals and other famous people: Franz Kafka, Frida Kahlo, Hafez Day, the King's birthday."),
 	bool("dates.culture", true, "Culture days", "Days for books, art, music and languages: World Poetry Day, Bloomsday, Kalevalan päivä, Hangeul Day."),
 	bool("dates.dot", true, "Days", "On the day of a date and the day before: \"● Juldagen & Rudaki Day today\". Hover for every date; click for the Dates page. Settings → Dates picks the calendars.", "Today's and tomorrow's from your calendars"),
+	bool("dates.wait", true, "While you wait", "While a limit is used up, one of today's dates to read, under the time you can go on: \"While you wait: the novelist Maria Edgeworth was born on this day in 1768.\" Another one every half hour, if there are more. A click looks it up on the web."),
 	bool("co2.strip", false, "CO₂", "Today's estimate: \"CO₂ 41 g\". It goes first when there's no room. Click it for the CO₂ page.", "Today's estimate"),
 	numbers$2("co2.grid", GRIDS[0].grams, [0, 2e3], "Power grid", `How clean the electricity is where Claude runs. ${GRIDS.map((g) => `${g.label}: ${g.grams} g of CO₂ per kWh`).join(", ")}. Anthropic doesn't say where its data centres are, so Cockpit starts with the US average. The past days follow your choice too. For another number, set co2.grid in config.json.`, GRIDS.map((g) => [g.grams, g.label]), "Where Claude runs, not your home"),
 	bool("updates.check", true, "Check for updates", "Once a day Cockpit asks GitHub (api.github.com) for its newest release: one small request. Off, it only looks when you click Check now."),
@@ -14402,13 +14433,20 @@ const SETTINGS_GROUPS = [
 		id: "dates",
 		label: "Dates",
 		about: "Calendars and kinds of date",
-		parts: [{
-			title: "Calendars",
-			settings: CALENDARS.map((c) => `calendars.${c.id}`)
-		}, {
-			title: "Kinds of date",
-			settings: DATE_KINDS.map((k) => `dates.${k}`)
-		}]
+		parts: [
+			{
+				title: "Calendars",
+				settings: CALENDARS.map((c) => `calendars.${c.id}`)
+			},
+			{
+				title: "Kinds of date",
+				settings: DATE_KINDS.map((k) => `dates.${k}`)
+			},
+			{
+				title: "On Claude's page",
+				settings: ["dates.wait"]
+			}
+		]
 	},
 	{
 		id: "co2",
@@ -15559,7 +15597,8 @@ function usedUp(f, now, clock, stop) {
 		title: `Back ${at}`,
 		level: "ok",
 		detail: `The ${f.name} limit is used up. It ${resets}${then}`,
-		why: WHY$1.back + (stop.resume ? WHY$1.resume : WHY$1.noResume)
+		why: WHY$1.back + (stop.resume ? WHY$1.resume : WHY$1.noResume),
+		waiting: true
 	};
 }
 /** Null without limits. */
@@ -27849,10 +27888,24 @@ function addCard(s, p, a) {
 function words(text, size, color) {
 	return div$1().text_size(size).text_color(color).whitespace_normal().child(text);
 }
+/** One of today's dates, to read until the limit is back. A click looks it up. */
+function dateToRead(r, p, a) {
+	const { text, tip, url } = r;
+	const el = words(text, TEXT.body, p.dim).tooltip(hoverText(tip));
+	if (url === null) return el.child(aloud("reading", "paragraph", text));
+	return control("reading", el.hover((s) => s.opacity(.8)), {
+		name: `${text} Search the web for it`,
+		role: "link",
+		bare: true
+	}, () => a.act({
+		kind: "open",
+		url
+	}));
+}
 /** What Cockpit is opened for: whether the limit lasts. */
-function headline(o, p) {
+function headline(o, reading, p, a) {
 	const color = o.level === "ok" ? p.foreground : levelColor(p, o.level);
-	return v_flex().id("panel-outlook").gap(2).tooltip(hoverText(o.why)).child(aloud("outlook", "paragraph", outlookSaid(o))).child(words(o.title, TEXT.hero, color).font_semibold()).child(words(o.detail, TEXT.body, p.muted)).when(o.more !== null, (el) => el.child(words(o.more?.text ?? "", TEXT.body, levelColor(p, o.more?.level ?? "ok"))));
+	return v_flex().id("panel-outlook").gap(2).tooltip(hoverText(o.why)).child(aloud("outlook", "paragraph", outlookSaid(o))).child(words(o.title, TEXT.hero, color).font_semibold()).child(words(o.detail, TEXT.body, p.muted)).when(o.more !== null, (el) => el.child(words(o.more?.text ?? "", TEXT.body, levelColor(p, o.more?.level ?? "ok")))).children(reading === null ? [] : [dateToRead(reading, p, a)]);
 }
 /** The speed bar in its look; null for the plain one. */
 function lookOf(t, p, width, state) {
@@ -28222,7 +28275,7 @@ function claudePage(lines, m, cfg, warnings, width, p, state, a) {
 		lines.add(addCard(state.setup, p, a));
 	}
 	const top = cfg.panel.range ? m.outlook : null;
-	if (top !== null) lines.add(headline(top, p));
+	if (top !== null) lines.add(headline(top, state.reading, p, a));
 	if (cfg.panel.speed) lines.add(speed(m, cfg, p, width, state, a));
 	if (cfg.panel.fuel && m.spent !== null && top === null) lines.add(spentLine(m.spent, p));
 	if (cfg.panel.fuel && m.spent === null) lines.add(fuel(m, p, width, a, top !== null));
@@ -29147,6 +29200,8 @@ const replaced = /* @__PURE__ */ new Map();
 let datesMemo = null;
 /** The same for the status bar's dot. */
 let dotMemo = null;
+/** And for what there is to read today. */
+let readMemo = null;
 /** The Logbook's page, worked out again when it was counted or something else is asked. */
 let logMemo = null;
 /** Reads what the panel showed last, once per start; meanwhile tidies what the old way left. */
@@ -29193,6 +29248,16 @@ function dotFor(cfg) {
 		dot: datesDot(calendars, kinds, today)
 	};
 	return dotMemo.dot;
+}
+/** One of today's dates, to read while there's nothing to do but wait for a limit's reset. */
+function readingFor(cfg) {
+	if (!cfg.dates.wait || hub.model().outlook?.waiting !== true) return null;
+	const { today, calendars, kinds, key } = datePicks(cfg);
+	if (readMemo?.key !== key) readMemo = {
+		key,
+		all: toRead(calendars, kinds, today)
+	};
+	return readingAt(readMemo.all, Date.now() / 1e3);
 }
 /** Today's surprise, or a later one that a click asked for. */
 function surpriseNow() {
@@ -30200,6 +30265,7 @@ var Cockpit = class extends View {
 		else if (page === "dates") this.dates(cfg);
 		else if (page === "logbook") this.logbook(cfg);
 		else if (kept !== null) {
+			if (page === "claude") readingFor(cfg);
 			this.shown = this.look(cfg);
 			kept.ahead(() => this.parts(cfg, kept.keep));
 		}
@@ -30399,6 +30465,7 @@ var Cockpit = class extends View {
 			newLook: Date.now() - this.newLookAt < NAME_MS,
 			glideSpan,
 			hiddenSaver,
+			reading: page === "claude" ? readingFor(cfg) : null,
 			network: page === "network" ? this.network(cfg) : null,
 			dates: page === "dates" ? this.dates(cfg) : null,
 			logbook: page === "logbook" ? this.logbook(cfg) : null,

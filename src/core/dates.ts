@@ -624,6 +624,59 @@ export function datesDot(
   };
 }
 
+// ---- while you wait ----------------------------------------------------------
+
+/** One of today's dates, to read while a limit is used up. */
+export interface Reading {
+  /** "While you wait: the novelist Maria Edgeworth was born on this day in 1768." */
+  text: string;
+  /** Its web search; null for one of your own that names none. */
+  url: string | null;
+  tip: string;
+}
+
+/** For so long it's the same one, seconds. */
+const READ_SEC = 30 * 60;
+
+/** "the novelist Maria Edgeworth", "Lewis Carroll (writer, Alice)". */
+function personOf({ name, about }: DateEntry): string {
+  if (about === undefined) return name;
+  return /,| of /.test(about) ? `${name} (${about})` : `the ${about} ${name}`;
+}
+
+/** What there is to read today of the kinds picked: who was born, or else which day it is. */
+export function toRead(
+  calendars: readonly Calendar[],
+  kinds: readonly DateKind[],
+  today: number,
+): Reading[] {
+  const wanted = new Set(kinds);
+  const hits = datesBetween(calendars, today, today).filter((h) => shows(h, wanted));
+  const born = hits.filter((h) => h.entry.born !== undefined);
+  const texts = new Map<string, Reading>();
+  for (const hit of born.length > 0 ? born : hits) {
+    const { entry } = hit;
+    const what =
+      entry.born === undefined
+        ? `today is ${titleOf(hit)}`
+        : `${personOf(entry)} was born on this day in ${entry.born}`;
+    const url = searchUrl(hit);
+    // Somebody can be in more than one calendar.
+    if (texts.has(entry.name)) continue;
+    texts.set(entry.name, {
+      text: `While you wait: ${what}.`,
+      url,
+      tip: `From your calendars (Settings → Dates).${url === null ? "" : " Click to look it up on the web."}`,
+    });
+  }
+  return [...texts.values()];
+}
+
+/** The one to read now: another one every half hour, if there are more. */
+export function readingAt(all: readonly Reading[], now: number): Reading | null {
+  return all[Math.floor(now / READ_SEC) % all.length] ?? null;
+}
+
 // ---- your own dates ----------------------------------------------------------
 
 /** What dates.json gave: the "Mine" lane, and what's wrong with it. */

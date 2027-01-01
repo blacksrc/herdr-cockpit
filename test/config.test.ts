@@ -279,6 +279,7 @@ describe("dates settings", () => {
       people: true,
       culture: true,
       dot: true,
+      wait: true,
     });
   });
 
