@@ -5,6 +5,8 @@
 can use. They are copied here, unchanged, so the TypeScript build and CI can
 type-check Cockpit without a Herdr install.
 
-- From: herdr-app 0.1.18 (gpui-shell 0.7.1), 27 Nov 2026
+- From: herdr-app 0.1.21 (gpui-shell 0.7.1), 8 Dec 2026
+- Cockpit runs on Herdr 0.1.18 and later. What came after that may be missing there, so ask
+  before you use it: an agent's `since`, `terminalRows`, `terminal.send_key`, `layoutOptions`
 - License: Herdr is open source under the Apache License 2.0
 - Refresh after a Herdr update: `pnpm types:sync`, then `pnpm typecheck`
