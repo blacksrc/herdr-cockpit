@@ -138,8 +138,11 @@ export class Board {
     }
     this.complete = true;
     this.edge = null;
+    if (this.listing && !listed && (this.leaving || !this.keys.is_focused())) {
+      this.leaving = false;
+      this.lent = this.coming = true;
+    }
     if (this.leaving) return this.held(el);
-    if (this.listing && !listed && !this.keys.is_focused()) this.lent = this.coming = true;
     if (this.coming) void Promise.resolve().then(() => this.arrive());
     if (this.lent && !this.listing) void Promise.resolve().then(() => this.giveBack());
     return el

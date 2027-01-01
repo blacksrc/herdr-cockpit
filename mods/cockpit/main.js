@@ -22590,8 +22590,11 @@ var Board = class {
 		}
 		this.complete = true;
 		this.edge = null;
+		if (this.listing && !listed && (this.leaving || !this.keys.is_focused())) {
+			this.leaving = false;
+			this.lent = this.coming = true;
+		}
 		if (this.leaving) return this.held(el);
-		if (this.listing && !listed && !this.keys.is_focused()) this.lent = this.coming = true;
 		if (this.coming) Promise.resolve().then(() => this.arrive());
 		if (this.lent && !this.listing) Promise.resolve().then(() => this.giveBack());
 		return el.when(this.whole, (it) => it.track_focus(this.keys)).when(this.place !== null, (it) => it.child(this.awake())).key_context(KEYS).on_action(NEXT, () => this.tab(1)).on_action(PREVIOUS, () => this.tab(-1)).on_key_down(({ keystroke }, cx) => {
