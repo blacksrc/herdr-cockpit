@@ -94,8 +94,6 @@ export class Board {
   /** A list is open over the page, and it's what the keyboard came in for: it goes back when that closes. */
   private listing = false;
   private lent = false;
-  /** The last drawing wasn't stopped halfway. */
-  private complete = true;
   /** Where Page Up or Page Down goes, from the page's top, px. */
   private edge: number | null = null;
   /** Which end `awake` moves to, when that changed last, and whether Herdr's window is the active one. */
@@ -121,22 +119,23 @@ export class Board {
 
   // ---- drawing ----------------------------------------------------------------
 
-  /** Draws the panel, whose controls `build` makes. When the one with the keyboard is gone, that goes on to another. */
-  draw(look: Look, build: () => NativeElement): NativeElement {
+  /**
+   * Draws the panel, whose controls `build` makes. When the one with the
+   * keyboard is gone, that goes on to another, and it's built `again`.
+   */
+  draw(look: Look, build: (again: boolean) => NativeElement): NativeElement {
     this.look = look;
-    this.complete = false;
     const before = this.stops;
     const listed = this.listing;
-    let el = this.built(build);
+    let el = this.built(() => build(false));
     if (this.place !== null) {
       const { at } = this.place;
       this.place = settle(before, this.stops, this.place);
       if (this.place.at !== at) {
         this.reveal();
-        el = this.built(build);
+        el = this.built(() => build(true));
       }
     }
-    this.complete = true;
     this.edge = null;
     if (this.listing && !listed && (this.leaving || !this.keys.is_focused())) {
       this.leaving = false;
@@ -310,7 +309,7 @@ export class Board {
     this.coming = false;
     this.leaving = true;
     this.cx.notify();
-    this.cx.spawn(async (cx) => {
+    const ask = async (cx: AsyncContext): Promise<void> => {
       for (let i = 0; i < LEAVE_TRIES && this.leaving && this.keys.is_focused(); i++) {
         this.onLeave();
         await cx.sleep(LEAVE_MS);
@@ -319,13 +318,19 @@ export class Board {
       this.leaving = false;
       // There's nowhere else for it.
       if (this.keys.is_focused()) this.place = this.last;
-      cx.notify();
-    });
+      this.cx.notify();
+    };
+    // After a drawing it would end with the part of the panel that was drawn last (see src/ui/kept.ts).
+    this.cx.spawn(ask, { owner: null });
+  }
+
+  /** The panel closes, and there's nothing left to ask for. */
+  close(): void {
+    this.leaving = false;
   }
 
   /** Every second: has the keyboard gone elsewhere? Has Herdr's window become the `active` one, or another? */
   tick(active: boolean): void {
-    if (!this.complete) this.cx.notify();
     if (this.place === null || this.coming) return;
     if (!this.keys.is_focused()) {
       this.last = this.place;

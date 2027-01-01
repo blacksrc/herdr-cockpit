@@ -10,11 +10,14 @@ import { BEAT, fileOf, film, leap, roll, shine } from "../films.ts";
 import { follow } from "../parts.ts";
 import {
   band,
+  forEach,
   hills,
   HILLS,
   layer,
   layers,
+  part,
   softly,
+  STILL,
   tint,
   veil,
   type SceneSpec,
@@ -95,10 +98,15 @@ export function race(s: SceneSpec): NativeElement {
   const ground = over(s.behind, p.hover);
   const cloud = mix(ground, p.foreground, isLight(p) ? 0.35 : 0.85);
 
-  const scenery = (id: string, path: Path, strength: string, speed: "ground" | "near" | "far") =>
+  const scenery = (
+    id: string,
+    path: () => Path,
+    strength: string,
+    speed: "ground" | "near" | "far",
+  ) =>
     roll(s, { id, period: HILLS, beat: BEAT, step: (look) => wayOf(look)[speed] }, (look) =>
       window
-        .paint_path(path, alpha(tint(p, look.level), strength))
+        .paint_path(path(), alpha(tint(p, look.level), strength))
         .w(w + HILLS * z)
         .h(h),
     );
@@ -114,7 +122,7 @@ export function race(s: SceneSpec): NativeElement {
         .left((a.first ? STONE.from : STONE.to) * z)
         .size_full()
         .transition("left", { duration: STONE.ms, easing: "linear" })
-        .child(film(s, "stone", { x: 0, y: GROUND, size: 0.85 + 0.3 * a.size })),
+        .child(film(s, "stone", { look: STILL, x: 0, y: GROUND, size: 0.85 + 0.3 * a.size })),
     );
   /** A cloud of smoke when another one takes over: it comes with the one that leaves, and grows. */
   const smoke = ([0, 1] as const).map((i) => {
@@ -154,13 +162,18 @@ export function race(s: SceneSpec): NativeElement {
       .w(z)
       .h(h)
       .children(
-        layers(s, "dust", (look) => {
-          const { dust, tail } = wayOf(look);
-          const el = film(s, "dust", { look, x: -tail, y: GROUND, beat: BEAT, tint: () => cloud });
-          return dust > 0 ? [el.opacity(dust)] : [];
-        }),
+        layers(
+          s,
+          "dust",
+          (look) => {
+            const { dust, tail } = wayOf(look);
+            const at = { look, x: -tail, y: GROUND, beat: BEAT };
+            return dust > 0 ? [film(s, "dust", { ...at, tint: () => cloud }).opacity(dust)] : [];
+          },
+          [],
+        ),
       )
-      .children(running === "rocket" ? [] : state.accents.map(stone))
+      .children(running === "rocket" ? [] : forEach(s, "stone", (a) => [stone(a)]))
       .child(
         state.accents.reduce(
           (inner, a) => {
@@ -170,15 +183,20 @@ export function race(s: SceneSpec): NativeElement {
           box("runs")
             .top(0)
             .children(
-              layers(s, "runner", (look) => [
-                film(s, look.runner ?? "snail", {
-                  look,
-                  x: 0,
-                  y: GROUND,
-                  beat: BEAT,
-                  tint: (level) => tint(p, level),
-                }),
-              ]),
+              layers(
+                s,
+                "runner",
+                (look) => [
+                  film(s, look.runner ?? "snail", {
+                    look,
+                    x: 0,
+                    y: GROUND,
+                    beat: BEAT,
+                    tint: (level) => tint(p, level),
+                  }),
+                ],
+                [],
+              ),
             ),
         ),
       )
@@ -197,14 +215,17 @@ export function race(s: SceneSpec): NativeElement {
       .h(h - GROUND * z)
       .child(el);
   return band(s, [
-    ...scenery("far", hills(s, 34, 22, 0), "4d", "far"),
-    ...scenery("near", hills(s, 35, 11, 2), "4d", "near"),
-    ...scenery("grass", grass(s), "b0", "ground"),
+    ...scenery("far", () => hills(s, 34, 22, 0), "4d", "far"),
+    ...scenery("near", () => hills(s, 35, 11, 2), "4d", "near"),
+    ...scenery("grass", () => grass(s), "b0", "ground"),
     veil(s, awake ? x * z : 0),
     line("ground", div().size_full().bg(alpha(p.foreground, "24"))),
-    layer(s, "asleep", !awake)
-      .child(film(s, "shell", { x: 22, y: GROUND, tint: () => p.accent }))
-      .child(film(s, "zz", { x: 34, y: 18, tint: () => p.muted })),
+    layer(s, "asleep", !awake).child(
+      part(s, "asleep", [], () => [
+        film(s, "shell", { look: STILL, x: 22, y: GROUND, tint: () => p.accent }),
+        film(s, "zz", { look: STILL, x: 34, y: 18, tint: () => p.muted }),
+      ]),
+    ),
     layer(s, "awake", awake)
       .children(
         layers(s, "way", (look) => [

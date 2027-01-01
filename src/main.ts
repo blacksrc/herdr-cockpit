@@ -53,7 +53,6 @@ import {
   holdMs,
   nextStyle,
   SceneMemory,
-  SPEED_STYLES,
   SURPRISE,
   surpriseOf,
   type SpeedStyle,
@@ -73,19 +72,21 @@ import {
 import type { DatesActions } from "./ui/dates.ts";
 import type { LogbookActions } from "./ui/logbook.ts";
 import {
+  panelParts,
   renderPanel,
   type DropdownKind,
   type GlideSpan,
   type PanelActions,
+  type PanelState,
   type SetupState,
 } from "./ui/panel.ts";
-import { renderSettings, type SettingsActions } from "./ui/settings.ts";
+import { renderSettings, settingsParts, type SettingsActions } from "./ui/settings.ts";
 import { barItems, renderStrip } from "./ui/strip.ts";
 import type { ConnectActions } from "./ui/connect.ts";
 import type { BarInfo } from "./ui/bar.ts";
 import { calm } from "./ui/controls.ts";
 import { Board, drawFor, type Memory } from "./ui/keyboard.ts";
-import { Stills } from "./ui/stills.ts";
+import { Drawing, Kept, TICK_MS, unseen, type Keep } from "./ui/kept.ts";
 import { menuItem } from "./ui/parts.ts";
 import { palette, readable, type Palette } from "./ui/theme.ts";
 import { SIZE } from "./ui/tokens.ts";
@@ -206,16 +207,16 @@ let dotMemo: { key: string; dot: DatesDot | null } | null = null;
 let logMemo: { book: Logbook | null; key: string; model: LogbookModel } | null = null;
 
 /** Reads what the panel showed last, once per start; meanwhile tidies what the old way left. */
-function readUi(cx: AsyncContext): void {
+function readUi(cx: AsyncContext, then: () => void): void {
   if (uiRead) return;
-  cx.spawn(async (cx) => {
+  cx.spawn(async () => {
     const ui = await loadUi();
     // Another copy may have been faster. Not marked before: this one can be cut short.
     if (uiRead) return;
     uiRead = true;
     ({ panelTab: lastPage, glideSpan, surprises, ownBar } = ui);
     logAsk = { ...logAsk, span: ui.logSpan, by: ui.logBy, whole: ui.logWhole };
-    cx.notify();
+    then();
     await removeOldTabStores();
   });
 }
@@ -372,8 +373,11 @@ export default class Cockpit extends View implements HubView {
    * a click. It opens without taking your keys from the terminal.
    */
   private board: Board | null = null;
-  /** The looks' pictures in Settings. */
-  private stills: Stills | null = null;
+  /** The parts of the panel that take long to draw; null in the status bar, and while nobody sees this one. */
+  private kept: Kept | null = null;
+  private readonly drawing = new Drawing();
+  /** Has this copy drawn again, as it is: after a drawing that was stopped. */
+  private again = (): void => {};
   /** Where the page's corner was when a press that may drag the window began. */
   private pressedFrom: Corner | null = null;
   /** The top bar's open dropdown, if any, and how wide the agent's name before them was drawn. */
@@ -387,8 +391,9 @@ export default class Cockpit extends View implements HubView {
   private flash: { text: string; error: boolean; at: number } | null = null;
   /** When Settings copied the path of dates.json, for its button's "Copied". */
   private copiedAt = 0;
-  /** What the speed bar's moving look is in the middle of. */
+  /** What the speed bar's moving look is in the middle of, and that as of the last `redraw`. */
   private readonly scene = new SceneMemory();
+  private shown: Pick<PanelState, "look" | "scene"> | null = null;
 
   override init(_props: Props | undefined, cx: AsyncContext): void {
     const p: unknown = props();
@@ -417,15 +422,18 @@ export default class Cockpit extends View implements HubView {
         copy: null,
       };
     }
+    if (checking()) return;
+    this.again = () => cx.notify();
+    cx.timer.every(this.role === "strip" ? 1000 : TICK_MS, (cx) => {
+      this.kept?.tick();
+      if (!this.drawing.complete) cx.notify();
+    });
     // One that opened unseen only gets measured, and is gone a moment later.
-    if (checking() || this.unseen) return;
+    if (this.unseen) return;
     if (this.role === "panel") {
       const board = new Board(cx, this.inWindow, (cx) => this.escape(cx), toTerminal);
       this.board = board;
-      this.stills = new Stills(
-        cx,
-        SPEED_STYLES.map(({ id }) => id),
-      );
+      this.kept = new Kept(cx);
       if (this.atSide) this.takeOver();
       else if (!this.inWindow)
         cx.spawn(async (cx) => {
@@ -433,13 +441,12 @@ export default class Cockpit extends View implements HubView {
           board.come(this.door);
         });
     }
-    readUi(cx);
+    readUi(cx, () => this.redraw(cx));
 
     cx.spawn(async (cx) => {
       for (;;) {
         await hub.changed();
-        this.lookForRequests(cx);
-        cx.notify();
+        this.redraw(cx);
       }
     });
     // The updater's news is for the panel: Settings' card and the dot in the menu.
@@ -447,7 +454,7 @@ export default class Cockpit extends View implements HubView {
       cx.spawn(async (cx) => {
         for (;;) {
           await updater.changed();
-          cx.notify();
+          this.redraw(cx);
         }
       });
     }
@@ -461,13 +468,13 @@ export default class Cockpit extends View implements HubView {
           this.role === "strip"
             ? JSON.stringify(net.light(hub.config.net.light)) !== light
             : this.page === "network";
-        if (wanted) cx.notify();
+        if (wanted) this.redraw(cx);
       }
     });
     cx.spawn(async (cx) => {
       for (;;) {
         this.command(await nextCommand(), cx);
-        cx.notify();
+        this.redraw(cx);
       }
     });
     const tick = (cx: AsyncContext) => {
@@ -485,16 +492,19 @@ export default class Cockpit extends View implements HubView {
     // Every second: the hubs only work when their intervals have passed.
     cx.timer.every(1000, (cx) => {
       tick(cx);
+      // Not as soon as there's news: that comes from another copy, whose tasks can't ask for parts.
       this.lookForRequests(cx);
       closeReplaced(HANDOVER_MS);
+      this.closeLost();
       this.refit();
       this.board?.tick(herdrWindow()?.active !== false);
     });
     // Reset countdowns and "updated … ago" are text that ages.
-    cx.timer.every(this.role === "strip" ? 30_000 : 5000, (cx) => cx.notify());
+    cx.timer.every(this.role === "strip" ? 30_000 : 5000, (cx) => this.redraw(cx));
   }
 
   override close(): void {
+    this.board?.close();
     this.release();
     if (this.overlay === null || this.left) return;
     // Closed, not handed over to another window: what Settings said last is old news.
@@ -629,7 +639,7 @@ export default class Cockpit extends View implements HubView {
   private escape(cx: Context): boolean {
     if (this.dropdown !== null) {
       this.dropdown = null;
-      cx.notify();
+      this.redraw(cx);
     } else if (this.inWindow) closeWindow();
     else if (this.atSide) this.leaveKeys();
     else return false;
@@ -735,7 +745,7 @@ export default class Cockpit extends View implements HubView {
     if (this.closing) return;
     this.closing = true;
     this.leaveKeys();
-    cx.notify();
+    this.redraw(cx);
     cx.spawn(async (cx) => {
       await cx.sleep(DOUBLE_CLICK_MS);
       // Meanwhile the status bar may have turned it to another page.
@@ -763,7 +773,7 @@ export default class Cockpit extends View implements HubView {
     this.natural = null;
     this.lines = [];
     this.board?.turn();
-    cx.notify();
+    this.redraw(cx);
   }
 
   /**
@@ -841,9 +851,20 @@ export default class Cockpit extends View implements HubView {
     return Math.min(moves && opened !== null ? opened : natural, this.room());
   }
 
+  /**
+   * The mod was loaded again while one window took over from another: both are
+   * there again, and nothing knows that this one was about to close.
+   */
+  private closeLost(): void {
+    if (this.overlay !== null && this.left && !replaced.has(this.overlay))
+      closeOverlay(this.overlay);
+  }
+
   /** The page was laid out: puts its window in its place, now that its height is known. */
   private measured(cx: Context): void {
     const height = this.tall;
+    // One that opened to be measured has no timer to do this.
+    if (this.unseen) this.closeLost();
     // An open dropdown stretches a short panel for a moment.
     if (height === null || this.dropdown !== null || this.left || !this.inWindow) return;
     if (this.unseen) {
@@ -907,12 +928,12 @@ export default class Cockpit extends View implements HubView {
     // The heartbeat's line moves on by itself while there's a beat on it.
     const passes = look === "heartbeat" && requests.length > 0;
     if (cfg.animation === "off" || !(fresh || passes)) return;
-    cx.notify();
+    this.redraw(cx);
     if (!fresh) return;
     cx.spawn(async (cx) => {
       await cx.sleep(holdMs(look));
       this.scene.start();
-      cx.notify();
+      this.redraw(cx);
     });
   }
 
@@ -931,35 +952,35 @@ export default class Cockpit extends View implements HubView {
         if (style === SURPRISE.id) {
           surprises += 1;
           saveUi({ surprises });
-          cx.notify();
+          this.redraw(cx);
         } else hub.job(this, cx, () => hub.setConfig("speed.style", nextStyle(style)));
       },
       hideSaver: (key, cx) => {
         hiddenSaver = key;
-        cx.notify();
+        this.redraw(cx);
       },
       glideSpan: (span, cx) => {
         if (span === glideSpan) return;
         glideSpan = span;
         saveUi({ glideSpan: span });
-        cx.notify();
+        this.redraw(cx);
       },
       refresh: (cx) => {
         net.refresh();
-        cx.notify();
+        this.redraw(cx);
       },
       close: this.closes,
       focusAgent: jumpTo,
       toggleDropdown: (kind, cx) => {
         this.dropdown = kind;
-        cx.notify();
+        this.redraw(cx);
       },
       nameWidth: (width) => {
         this.nameWidth = width / this.zoom();
       },
       pick: (kind, value, target, cx) => {
         this.dropdown = null;
-        cx.notify();
+        this.redraw(cx);
         if (hub.demo) return;
         hub.job(this, cx, () => hub.typeInto(target.terminal, `/${kind} ${value}`, target.name));
       },
@@ -1134,11 +1155,11 @@ export default class Cockpit extends View implements HubView {
     const actions: NetworkActions = {
       runTest: (cx) => {
         if (!hub.demo) net.startTest();
-        cx.notify();
+        this.redraw(cx);
       },
       reveal: (cx) => {
         this.revealed = !this.revealed;
-        cx.notify();
+        this.redraw(cx);
       },
       copy: (text, cx) => this.copy(text, `Copied ${text}`, cx),
     };
@@ -1149,10 +1170,10 @@ export default class Cockpit extends View implements HubView {
   private copy(text: string, said: string, cx: Context): void {
     cx.write_to_clipboard(text);
     this.flash = { text: said, error: false, at: Date.now() };
-    cx.notify();
+    this.redraw(cx);
     cx.spawn(async (cx) => {
       await cx.sleep(FLASH_MS + 100);
-      cx.notify();
+      this.redraw(cx);
     });
   }
 
@@ -1190,7 +1211,7 @@ export default class Cockpit extends View implements HubView {
       logAsk = { ...logAsk, ...change };
       const { span, by, whole } = logAsk;
       if (!sameSwitches(logAsk, was)) saveUi({ logSpan: span, logBy: by, logWhole: whole });
-      cx.notify();
+      this.redraw(cx);
     };
     const actions: LogbookActions = {
       ask,
@@ -1211,10 +1232,10 @@ export default class Cockpit extends View implements HubView {
       copyDatesPath: (cx) => {
         cx.write_to_clipboard(paths().datesFile);
         this.copiedAt = Date.now();
-        cx.notify();
+        this.redraw(cx);
         cx.spawn(async (cx) => {
           await cx.sleep(FLASH_MS + 100);
-          cx.notify();
+          this.redraw(cx);
         });
       },
       close: this.closes,
@@ -1236,19 +1257,80 @@ export default class Cockpit extends View implements HubView {
       removeFromStatusBar: (cx) => this.takeOut(removeFromStatusBar, cx),
       checkUpdates: (cx, install) => {
         updater.checkNow(install);
-        cx.notify();
+        this.redraw(cx);
       },
       whatsNew: () => this.whatsNew(),
     };
   }
 
-  override render(_cx: Context): NativeElement {
-    drawFor(this.board);
+  /**
+   * Has this copy drawn again. A drawing gets 50 ms, so what there is to show is
+   * worked out here, and the parts that changed are asked for with it.
+   */
+  private redraw(cx: Pick<AsyncContext, "notify">): void {
+    try {
+      this.prepare();
+    } catch {
+      // The drawing fails at the same, and there Herdr shows what it is.
+    }
+    cx.notify();
+  }
+
+  private prepare(): void {
+    hub.freshen();
     const cfg = hub.shownConfig();
+    const { page, kept } = this;
+    if (this.role === "strip") dotFor(cfg);
+    else if (page === "dates") this.dates(cfg);
+    else if (page === "logbook") this.logbook(cfg);
+    else if (kept !== null) {
+      this.shown = this.look(cfg);
+      kept.ahead(() => this.parts(cfg, kept.keep));
+    }
+  }
+
+  /** The parts of the page, for `Kept.ahead`. */
+  private parts(cfg: CockpitConfig, keep: Keep): void {
+    const { page, width } = this;
+    const p = this.colors(cfg);
+    if (isHomePage(page)) {
+      const { look, scene } = this.shown ?? this.look(cfg);
+      panelParts(hub.model(), cfg, p, { page, width, look, scene, glideSpan, keep });
+    } else settingsParts(hub.config, this.settingsWidth, p, keep);
+  }
+
+  /** The speed bar's look now, and what it's in the middle of. */
+  private look(cfg: CockpitConfig): Pick<PanelState, "look" | "scene"> {
+    const { tape } = hub.model();
+    const moves = tape.moves && this.showsScene(cfg) && cfg.animation !== "off";
+    const look = lookNow(cfg);
+    const speed = { ...tape, energy: energyOf(tape) };
+    return { look, scene: this.scene.show(speed, moves, Date.now(), look) };
+  }
+
+  private colors(cfg: CockpitConfig): Palette {
     const p = palette(glideMs(cfg.animation), cfg.display.colorBlind);
     // At the side the panel is part of the layout, on the terminals' own ground.
     // (A theme can have black terminals and dark text, as Herdr's Windows 98 has.)
     if (this.atSide && readable(p.background, p.foreground)) p.popover = p.chrome = p.background;
+    return p;
+  }
+
+  private get settingsWidth(): number {
+    return this.width || SIZE.panelWidth - 2 * FRAME;
+  }
+
+  /** As little as possible is done in here: see `redraw`, and src/ui/kept.ts for what takes long to draw. */
+  override render(_cx: Context): NativeElement {
+    return this.drawing.draw(() => this.picture(), this.again);
+  }
+
+  private picture(): NativeElement {
+    drawFor(this.board);
+    // Herdr also draws this when something about its agents changes.
+    if (hub.outdated) hub.freshen();
+    const cfg = hub.shownConfig();
+    const p = this.colors(cfg);
     if (this.closing) {
       const el = calm(div().relative().size_full().bg(p.popover));
       return this.board?.held(el) ?? el;
@@ -1260,7 +1342,7 @@ export default class Cockpit extends View implements HubView {
       const width = size.width / zoom;
       if (Math.round(width) === Math.round(this.width)) return;
       this.width = width;
-      cx.notify();
+      this.redraw(cx);
     };
 
     if (this.role === "strip") {
@@ -1283,8 +1365,10 @@ export default class Cockpit extends View implements HubView {
     // A dialog turns its pages by itself.
     if (panel?.id === this.overlay) panel.page = this.page;
     const { page, board } = this;
-    const build = (): NativeElement =>
-      isHomePage(page) ? this.homePage(page, cfg, p) : this.settingsPage(page, p);
+    const build = (again = false): NativeElement => {
+      this.kept?.start(again);
+      return isHomePage(page) ? this.homePage(page, cfg, p) : this.settingsPage(page, p);
+    };
     const el = board?.draw({ ring: p.accent, ground: p.popover }, build) ?? build();
     return (this.inWindow ? this.dragged(el, FRAME * zoom) : calm(el))
       .when(this.unseen, (it) => it.invisible())
@@ -1293,7 +1377,7 @@ export default class Cockpit extends View implements HubView {
         const height = size.height / zoom;
         if (this.atSide) {
           // The page fills the column, so it's drawn for how tall that is.
-          if (height !== this.height) cx.notify();
+          if (height !== this.height) this.redraw(cx);
           this.height = height;
           return;
         }
@@ -1350,7 +1434,7 @@ export default class Cockpit extends View implements HubView {
         update: updater.state,
         updateWaiting: updater.waiting,
         surprise: surpriseNow(),
-        stills: this.stills,
+        keep: this.kept?.keep ?? unseen,
         ownDates: {
           file: paths().datesFile,
           exists: hub.ownDates.exists,
@@ -1362,7 +1446,7 @@ export default class Cockpit extends View implements HubView {
       p,
       this.settingsActions(),
       {
-        width: this.width || SIZE.panelWidth - 2 * FRAME,
+        width: this.settingsWidth,
         fills: this.atSide,
         height: this.settingsHeight(),
         room: this.room(),
@@ -1377,7 +1461,7 @@ export default class Cockpit extends View implements HubView {
           const natural = Math.ceil(content / zoom - 0.01) + BARS;
           if (natural === this.natural) return;
           this.natural = natural;
-          cx.notify();
+          this.redraw(cx);
           this.measured(cx);
         },
       },
@@ -1403,8 +1487,7 @@ export default class Cockpit extends View implements HubView {
     const m = hub.model();
     // The agent an open dropdown was for has gone, and the dropdown with it.
     if (m.header.target === null) this.dropdown = null;
-    const moves = m.tape.moves && this.showsScene(cfg) && cfg.animation !== "off";
-    const look = lookNow(cfg);
+    this.shown ??= this.look(cfg);
     return renderPanel(
       m,
       cfg,
@@ -1419,14 +1502,14 @@ export default class Cockpit extends View implements HubView {
         note: this.note(),
         setup: this.setupState(),
         page,
-        look,
-        scene: this.scene.show({ ...m.tape, energy: energyOf(m.tape) }, moves, Date.now(), look),
+        ...this.shown,
         glideSpan,
         hiddenSaver,
         network: page === "network" ? this.network(cfg) : null,
         dates: page === "dates" ? this.dates(cfg) : null,
         logbook: page === "logbook" ? this.logbook(cfg) : null,
         updateWaiting: updater.waiting,
+        keep: this.kept?.keep ?? unseen,
       },
       this.panelActions(),
     );

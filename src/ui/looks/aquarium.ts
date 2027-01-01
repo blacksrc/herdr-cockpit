@@ -4,19 +4,23 @@
 
 import { div, PathBuilder, svg, type Color, type NativeElement, type Path } from "gpui-kit";
 import { clamp } from "../../core/format.ts";
-import { FISH_KINDS, feast, REEF, school, TAILS, wag, type Fish } from "../../core/looks.ts";
+import { FISH_KINDS, feast, REEF, school, TAILS, wag } from "../../core/looks.ts";
 import type { Accent, Pace, SceneLook } from "../../core/scenes.ts";
 import { BEAT, fileOf, film, leap, type Place, roll, shine, slower, wander } from "../films.ts";
+import type { Child } from "../kept.ts";
 import { follow } from "../parts.ts";
 import {
   asItPasses,
   band,
+  forEach,
   hills,
   HILLS,
   layer,
   layers,
+  part,
   reachOf,
   softly,
+  STILL,
   tint,
   veil,
   type SceneSpec,
@@ -87,10 +91,10 @@ export function aquarium(s: SceneSpec): NativeElement {
   const chased = state.layers[state.front]?.level === "crit";
   const air = day ? mix(p.accent, "#ffffff", 0.2) : "#ffffff";
 
-  const goesBy = (id: string, path: Path, color: (look: SceneLook) => Color, spec: object) =>
+  const goesBy = (id: string, path: () => Path, color: (look: SceneLook) => Color, spec: object) =>
     roll(s, { id, period: HILLS, beat: rocky, step: () => 1, ...spec }, (look) =>
       window
-        .paint_path(path, color(look))
+        .paint_path(path(), color(look))
         .w(w + HILLS * z)
         .h(h),
     );
@@ -106,40 +110,51 @@ export function aquarium(s: SceneSpec): NativeElement {
         ),
     );
 
-  const fishes = school(wide);
   const end = Math.max(x, wide * reachOf(s));
-  const swims = (f: Fish, i: number): NativeElement => {
+  const fishes = school(wide).map((f, i) => {
     const near = chased ? Math.exp(-(((f.x - x + SHARK) / 40) ** 2)) : 0;
-    const y = clamp(f.y + near * (f.y > DEEP ? 14 : -14), 5, 31);
+    return {
+      f,
+      i,
+      deep: clamp(f.y + near * (f.y > DEEP ? 14 : -14), 5, 31),
+      shows: awake ? clamp((x - f.x - 14) / 20, 0, 1) : 0,
+      comes: f.x + 14 <= end,
+    };
+  });
+  const swims = ({ f, i, comes, deep, shows }: (typeof fishes)[number]): NativeElement => {
     const el = div()
       .id(`fish-at${i}`)
       .absolute()
       .left(f.x * z)
-      .top(y * z)
+      .top(deep * z)
       .w(z)
       .h(z)
-      .opacity(awake ? clamp((x - f.x - 14) / 20, 0, 1) : 0)
+      .opacity(shows)
       .children(
-        f.x + 14 > end
-          ? []
-          : layers(s, "swims", (look) => [
-              wander(
-                s,
-                look,
-                { places: drift(f.late), beat: BEAT, grain: 0.5 },
-                film(s, "fish", {
-                  id: `fish${i}`,
+        comes
+          ? layers(
+              s,
+              `fish${i}`,
+              (look) => [
+                wander(
+                  s,
                   look,
-                  x: 0,
-                  y: 0,
-                  size: f.size,
-                  beat: BEAT,
-                  order: wag(f.late).map(
-                    (way) => (f.kind + (look.level === "crit" ? FISH_KINDS : 0)) * TAILS + way,
-                  ),
-                }),
-              ),
-            ]),
+                  { places: drift(f.late), beat: BEAT, grain: 0.5 },
+                  film(s, "fish", {
+                    look,
+                    x: 0,
+                    y: 0,
+                    size: f.size,
+                    beat: BEAT,
+                    order: wag(f.late).map(
+                      (way) => (f.kind + (look.level === "crit" ? FISH_KINDS : 0)) * TAILS + way,
+                    ),
+                  }),
+                ),
+              ],
+              [],
+            )
+          : [],
       );
     return p.glide > 0
       ? el
@@ -148,8 +163,9 @@ export function aquarium(s: SceneSpec): NativeElement {
       : el;
   };
   /** They dash for the food, and come back; some are faster than others. */
-  const dashing = (group: number): NativeElement =>
-    state.accents.reduce(
+  const dashing = (group: number): Child => {
+    const some = fishes.filter(({ i }) => i % 3 === group);
+    return state.accents.reduce<Child>(
       (inner, a) =>
         leap(
           a,
@@ -162,13 +178,11 @@ export function aquarium(s: SceneSpec): NativeElement {
           },
           inner,
         ),
-      div()
-        .absolute()
-        .top(0)
-        .left(0)
-        .size_full()
-        .children(fishes.flatMap((f, i) => (i % 3 === group ? [swims(f, i)] : []))),
+      part(s, `shoal${group}`, [some, state.from, s.fraction, state.layers, state.front], () =>
+        some.map(swims),
+      ),
     );
+  };
   const crumbs = (a: Accent): NativeElement[] =>
     feast(a, wide * a.fraction).map((c, i) => {
       const [from, to] = c.bubble ? [31, 4] : [-1, 27];
@@ -199,24 +213,28 @@ export function aquarium(s: SceneSpec): NativeElement {
     .left(chased ? 0 : -(x + 40) * z)
     .size_full()
     .children(
-      layers(s, "chase", (look) =>
-        look.level === "crit"
-          ? [
-              wander(
-                s,
-                look,
-                { places: HUNTS, beat: BEAT, grain: 0.5 },
-                film(s, "shark", {
+      layers(
+        s,
+        "chase",
+        (look) =>
+          look.level === "crit"
+            ? [
+                wander(
+                  s,
                   look,
-                  x: -SHARK,
-                  y: DEEP,
-                  beat: BEAT,
-                  order: BITES,
-                  tint: () => p.crit,
-                }),
-              ),
-            ]
-          : [],
+                  { places: HUNTS, beat: BEAT, grain: 0.5 },
+                  film(s, "shark", {
+                    look,
+                    x: -SHARK,
+                    y: DEEP,
+                    beat: BEAT,
+                    order: BITES,
+                    tint: () => p.crit,
+                  }),
+                ),
+              ]
+            : [],
+        [],
       ),
     );
   const leader = follow(
@@ -237,25 +255,31 @@ export function aquarium(s: SceneSpec): NativeElement {
             .left(0)
             .size_full()
             .children(
-              layers(s, "leads", (look) => {
-                const scared = look.level === "crit";
-                const color = scared ? p.warn : tint(p, look.level);
-                return [
-                  wander(
-                    s,
-                    look,
-                    { places: BOBS, beat: BEAT, grain: 0.5 },
-                    film(s, "leader", {
+              layers(
+                s,
+                "leads",
+                (look) => {
+                  const scared = look.level === "crit";
+                  const color = scared ? p.warn : tint(p, look.level);
+                  return [
+                    wander(
+                      s,
                       look,
-                      x: -8,
-                      y: DEEP,
-                      beat: BEAT,
-                      order: wag(0).map((way) => way + (scared ? TAILS : 0)),
-                      tint: (_, part) => (part === "fins" ? mix(color, "#181d24", 0.28) : color),
-                    }),
-                  ),
-                ];
-              }),
+                      { places: BOBS, beat: BEAT, grain: 0.5 },
+                      film(s, "leader", {
+                        look,
+                        x: -8,
+                        y: DEEP,
+                        beat: BEAT,
+                        order: wag(0).map((way) => way + (scared ? TAILS : 0)),
+                        tint: (_, piece) =>
+                          piece === "fins" ? mix(color, "#181d24", 0.28) : color,
+                      }),
+                    ),
+                  ];
+                },
+                [],
+              ),
             ),
         ),
       ),
@@ -267,12 +291,22 @@ export function aquarium(s: SceneSpec): NativeElement {
     ...layers(s, "water", (look) => [
       softly(s, "water-lit", (x + 16) * z, tint(p, look.level), day ? "38" : "42"),
     ]),
-    ...goesBy("rays", rays(s), () => (day ? "#ffffff80" : "#ffffff0d"), {
-      period: RAYS,
-      beat: sunny,
-    }),
-    ...goesBy("rocks", hills(s, 36, 17, 2), (look) => alpha(tint(p, look.level), "2e"), {}),
-    ...layers(s, "shadow", (look) =>
+    ...goesBy(
+      "rays",
+      () => rays(s),
+      () => (day ? "#ffffff80" : "#ffffff0d"),
+      {
+        period: RAYS,
+        beat: sunny,
+      },
+    ),
+    ...goesBy(
+      "rocks",
+      () => hills(s, 36, 17, 2),
+      (look) => alpha(tint(p, look.level), "2e"),
+      {},
+    ),
+    ...layers(s, "shadow", (look, side) =>
       look.level === "warn"
         ? [
             follow(
@@ -284,20 +318,22 @@ export function aquarium(s: SceneSpec): NativeElement {
                 .w(z)
                 .h(h)
                 .child(
-                  wander(
-                    s,
-                    look,
-                    { places: PROWLS, beat: BEAT },
-                    film(s, "shadow", {
+                  part(s, `prowls-${side}`, [look], () => [
+                    wander(
+                      s,
                       look,
-                      x: 0,
-                      y: DEEP - 1,
-                      size: 0.86,
-                      beat: BEAT,
-                      order: PROWLING,
-                      tint: () => (day ? "#181d2466" : "#0b0e1299"),
-                    }),
-                  ),
+                      { places: PROWLS, beat: BEAT },
+                      film(s, "shadow", {
+                        look,
+                        x: 0,
+                        y: DEEP - 1,
+                        size: 0.86,
+                        beat: BEAT,
+                        order: PROWLING,
+                        tint: () => (day ? "#181d2466" : "#0b0e1299"),
+                      }),
+                    ),
+                  ]),
                 ),
               "left",
               p,
@@ -309,17 +345,19 @@ export function aquarium(s: SceneSpec): NativeElement {
       film(s, "reef", { id: `reef${i}`, look, x: REEF * i, y: 0, beat: swaying }),
     ),
     veil(s, awake ? x * z : 0),
-    layer(s, "asleep", !awake)
-      .child(
+    layer(s, "asleep", !awake).child(
+      part(s, "asleep", [], () => [
         film(s, "leader", {
+          look: STILL,
           x: 26,
           y: 28.4,
           size: 0.85,
           order: [TAILS * 2],
-          tint: (_, part) => (part === "fins" ? mix(p.accent, "#181d24", 0.28) : p.accent),
+          tint: (_, piece) => (piece === "fins" ? mix(p.accent, "#181d24", 0.28) : p.accent),
         }),
-      )
-      .child(film(s, "zz", { x: 36, y: 21, tint: () => p.muted })),
+        film(s, "zz", { look: STILL, x: 36, y: 21, tint: () => p.muted }),
+      ]),
+    ),
     layer(s, "awake", awake)
       .children(
         bottom("air", (look, i) =>
@@ -335,6 +373,6 @@ export function aquarium(s: SceneSpec): NativeElement {
       )
       .children([0, 1, 2].map(dashing))
       .child(leader)
-      .children(state.accents.flatMap(crumbs)),
+      .children(forEach(s, "crumbs", crumbs)),
   ]);
 }

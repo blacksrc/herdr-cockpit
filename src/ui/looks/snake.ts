@@ -8,7 +8,18 @@ import type { Level } from "../../core/model.ts";
 import type { Accent, SceneLook } from "../../core/scenes.ts";
 import { BEAT, film, roll } from "../films.ts";
 import { follow } from "../parts.ts";
-import { band, fade, layer, layers, reachOf, round, tint, type SceneSpec } from "../scene-parts.ts";
+import {
+  band,
+  fade,
+  layer,
+  layers,
+  part,
+  reachOf,
+  round,
+  STILL,
+  tint,
+  type SceneSpec,
+} from "../scene-parts.ts";
 import { alpha, mix, over } from "../theme.ts";
 import { SIZE } from "../tokens.ts";
 
@@ -42,8 +53,9 @@ export function snake(s: SceneSpec): NativeElement {
 
   const skin = (level: Level) => tint(p, level);
   const [dark, light] = [mix(p.crit, "#000000", 0.38), mix(p.crit, "#ffffff", 0.3)];
-  const whenDragon = (id: string, draw: (look: SceneLook) => NativeElement[]) =>
-    layers(s, id, (look) => (look.level === "crit" ? draw(look) : []));
+  /** `long` tells what depends on how long it is. */
+  const whenDragon = (id: string, draw: (look: SceneLook) => NativeElement[], long = 0) =>
+    layers(s, id, (look) => (look.level === "crit" ? draw(look) : []), [long]);
   /** The far wing beats a little later. */
   const wing = (look: SceneLook, id: string, x: number, late: number, near: boolean) =>
     film(s, "dragon-wing", {
@@ -84,8 +96,15 @@ export function snake(s: SceneSpec): NativeElement {
       .transition("opacity", { delay: APPLE_MS - 20, duration: 40 }),
   ];
 
-  let dots = PathBuilder.fill();
-  for (let x = DOTS / 2; x < wide + DOTS; x += DOTS) dots = round(dots, x * z, MIDDLE * z, 1.4 * z);
+  const dots = (): NativeElement => {
+    let path = PathBuilder.fill();
+    for (let x = DOTS / 2; x < wide + DOTS; x += DOTS)
+      path = round(path, x * z, MIDDLE * z, 1.4 * z);
+    return window
+      .paint_path(path.build(), alpha(p.foreground, "4d"))
+      .w(w + DOTS * z)
+      .h(h);
+  };
   const ahead = div()
     .absolute()
     .top(0)
@@ -94,12 +113,7 @@ export function snake(s: SceneSpec): NativeElement {
     .h(h)
     .overflow_hidden()
     .children(
-      roll(s, { id: "dots", period: DOTS, beat: BEAT, step: () => LONG / SNAKE_WAVE.poses }, () =>
-        window
-          .paint_path(dots.build(), alpha(p.foreground, "4d"))
-          .w(w + DOTS * z)
-          .h(h),
-      ),
+      roll(s, { id: "dots", period: DOTS, beat: BEAT, step: () => LONG / SNAKE_WAVE.poses }, dots),
     )
     .child(
       div()
@@ -121,17 +135,32 @@ export function snake(s: SceneSpec): NativeElement {
       .h(h)
       .child(ahead)
       .children(whenDragon("far-wing", (look) => [wing(look, "far", -28, 2, false)]))
-      .children(
-        back.map((x) => film(s, "snake-body", { id: `body${x}`, x, y: 0, beat: BEAT, tint: skin })),
-      )
-      .child(film(s, "snake-neck", { x: 0, y: 0, beat: BEAT, tint: skin }))
-      .children(
-        whenDragon("spikes", (look) => [
+      .child(
+        part(s, "body", [waves, state.layers, state.front], () => [
           ...back.map((x) =>
-            film(s, "dragon-back", { id: `back${x}`, look, x, y: 0, beat: BEAT, tint: () => dark }),
+            film(s, "snake-body", { id: `body${x}`, x, y: 0, beat: BEAT, tint: skin }),
           ),
-          film(s, "dragon-neck", { look, x: 0, y: 0, beat: BEAT, tint: () => dark }),
+          film(s, "snake-neck", { x: 0, y: 0, beat: BEAT, tint: skin }),
         ]),
+      )
+      .children(
+        whenDragon(
+          "spikes",
+          (look) => [
+            ...back.map((x) =>
+              film(s, "dragon-back", {
+                id: `back${x}`,
+                look,
+                x,
+                y: 0,
+                beat: BEAT,
+                tint: () => dark,
+              }),
+            ),
+            film(s, "dragon-neck", { look, x: 0, y: 0, beat: BEAT, tint: () => dark }),
+          ],
+          waves,
+        ),
       )
       .children(state.accents.flatMap(meal))
       .children(
@@ -155,9 +184,12 @@ export function snake(s: SceneSpec): NativeElement {
     p,
   );
   return band(s, [
-    layer(s, "asleep", !awake)
-      .child(film(s, "snake-asleep", { x: 4, y: 0, tint: () => p.accent }))
-      .child(film(s, "zz", { x: 58, y: 17, tint: () => p.muted })),
+    layer(s, "asleep", !awake).child(
+      part(s, "asleep", [], () => [
+        film(s, "snake-asleep", { look: STILL, x: 4, y: 0, tint: () => p.accent }),
+        film(s, "zz", { look: STILL, x: 58, y: 17, tint: () => p.muted }),
+      ]),
+    ),
     layer(s, "awake", awake).child(body),
   ]);
 }

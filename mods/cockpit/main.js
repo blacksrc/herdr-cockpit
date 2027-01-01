@@ -13167,12 +13167,12 @@ function surpriseOf(day) {
 	return (MOVING[day * STRIDE % MOVING.length] ?? BAR).id;
 }
 /** At the speed limit a picture is at 1; past it, it goes a little further. */
-const MOST$1 = 1.25;
+const MOST$2 = 1.25;
 /** 0 to 1.25: the speed against the speed limit, or against the scale while there's no limit. */
 function energyOf(t) {
 	if (t.perMin === null || t.perMin <= 0) return 0;
-	if (t.limitPerMin === null) return clamp(t.fraction, 0, MOST$1);
-	return t.limitPerMin > 0 ? Math.min(MOST$1, t.perMin / t.limitPerMin) : MOST$1;
+	if (t.limitPerMin === null) return clamp(t.fraction, 0, MOST$2);
+	return t.limitPerMin > 0 ? Math.min(MOST$2, t.perMin / t.limitPerMin) : MOST$2;
 }
 const BRISK = .4;
 /** Fast and amber come together. */
@@ -13229,7 +13229,7 @@ const KICKED = /* @__PURE__ */ new Set([
 * kick glides to its strongest, and then back.
 */
 function holdMs(style) {
-	return KICKED.has(style) ? 170 : 40;
+	return KICKED.has(style) ? 170 : 90;
 }
 /** How long one layer takes to fade into the other. */
 const FADE_MS = 450;
@@ -13237,6 +13237,8 @@ const FADE_MS = 450;
 const BACK_MS = 2600;
 /** An accent is over after this long. */
 const ACCENT_MS = 2600;
+/** This many at a time are enough to look at, and to draw. */
+const ACCENTS = 4;
 /** A request that finished longer ago than this gets no accent: it was only read late. */
 const LATE_MS = 3e4;
 /** Between two redraws: which layer is in front, and the accents on their way. One per open panel. */
@@ -13261,12 +13263,17 @@ var SceneMemory = class {
 		if (known === null) return false;
 		const fresh = recent.filter((r) => !known.has(r.t) && now - r.t < LATE_MS);
 		if (fresh.length === 0) return false;
+		if (this.accents.length === ACCENTS) this.accents.shift();
+		const taken = new Set(this.accents.map((a) => a.slot));
+		let slot = 0;
+		while (taken.has(slot)) slot += 1;
 		this.accents.push({
 			id: Math.max(...fresh.map((r) => r.t)),
 			size: requestSize(fresh.reduce((sum, r) => sum + r.tokens, 0), count),
 			since: now,
 			first: true,
-			fraction: this.fraction
+			fraction: this.fraction,
+			slot
 		});
 		return true;
 	}
@@ -18193,7 +18200,7 @@ var Jobs = class {
 
 // src/host/landings.ts
 /** How often to look again when another window wrote the file first. */
-const TRIES$1 = 3;
+const TRIES$2 = 3;
 var Landings = class {
 	/** What the file held when last read or written. */
 	list = [];
@@ -18208,7 +18215,7 @@ var Landings = class {
 	}
 	/** False when `edit` had nothing to change any more, or it couldn't be saved. */
 	async change(edit) {
-		for (let i = 0; i < TRIES$1; i++) {
+		for (let i = 0; i < TRIES$2; i++) {
 			const was = await this.read();
 			const now = parseLandings(was);
 			const next = edit(now);
@@ -18229,13 +18236,13 @@ var Landings = class {
 };
 
 // src/host/read.ts
-const TRIES = 4;
+const TRIES$1 = 4;
 const WAIT_MS = 300;
 /** A file's text, or null when there's none (or it can't be read). */
 async function readSure(file, cx) {
 	for (let i = 1;; i++) {
 		const text = await readTextFile(file).catch(() => null);
-		if (text !== null || i === TRIES || !await fs.exists(file).catch(() => false)) return text;
+		if (text !== null || i === TRIES$1 || !await fs.exists(file).catch(() => false)) return text;
 		await cx.sleep(WAIT_MS);
 	}
 }
@@ -18420,6 +18427,9 @@ var Hub = class {
 	recentPerMin = null;
 	/** When each limit runs out, as it showed last, so the time doesn't flicker. */
 	shownOut = {};
+	/** What the views show: see `model`. Once there's news it's stale. */
+	made = null;
+	stale = false;
 	/** Showing sample data (`cockpit.demo`), for screenshots. */
 	demo = false;
 	/** The strips showing now: without one, the panel answers commands itself. */
@@ -18477,6 +18487,7 @@ var Hub = class {
 	}
 	/** Draws every copy again: something they all show has changed. */
 	publish() {
+		this.stale = true;
 		const waiting = this.waiters;
 		this.waiters = [];
 		for (const wake of waiting) wake();
@@ -19661,20 +19672,41 @@ var Hub = class {
 		const now = Date.now();
 		return this.demo ? demoRequests(now) : this.meter.recent(now, RECENT_MS, this.config.speed.count);
 	}
+	/**
+	* What the views show. Working it out takes a while, and a drawing has little
+	* time: so this is as it was when `freshen` last did that.
+	*/
 	model() {
+		this.made ??= this.make(this.live());
+		return this.made.model;
+	}
+	/** Works out what to show now, unless that was just done: for any copy that's about to be drawn. */
+	freshen() {
+		const live = this.live();
+		const { made } = this;
+		if (made !== null && !this.stale && made.live.key === live.key && Date.now() - made.at < 1e3) return;
+		this.made = null;
+		this.made = this.make(live);
+	}
+	/** Has Herdr told something else since then: has an agent come, gone, or begun to work? */
+	get outdated() {
+		return this.made !== null && this.made.live.key !== this.live().key;
+	}
+	make(live) {
+		this.stale = false;
 		const now = Date.now() / 1e3;
-		if (this.demo) return buildModel(demoInput(now));
-		const nowMs = Date.now();
-		const latest = this.latestByTerminal();
-		const share = this.windowShare(now, nowMs);
-		const list = agents$2().filter(isClaude).map((a) => ({
+		return {
+			model: this.demo ? buildModel(demoInput(now)) : this.modelAt(now, live),
+			live,
+			at: Date.now()
+		};
+	}
+	/** What Herdr tells about Claude Code's agents, as far as the views show it. */
+	live() {
+		const list = this.demo ? [] : agents$2().filter(isClaude).map((a) => ({
 			address: a.address,
 			pane: a.pane,
 			status: a.status,
-			activity: {
-				...this.activityFor(a.address, a.status, latest.get(a.address) ?? null, nowMs),
-				windowTokens: share?.of(a.address) ?? null
-			},
 			name: agentName({
 				address: a.address,
 				paneName: a.pane_name,
@@ -19685,7 +19717,29 @@ var Hub = class {
 				programKey: a.program.key
 			}),
 			space: a.space_name,
-			focused: a.focused,
+			focused: a.focused
+		}));
+		const terminal = focused()?.terminal ?? null;
+		return {
+			agents: list,
+			terminal,
+			key: JSON.stringify([
+				this.demo,
+				list,
+				terminal
+			])
+		};
+	}
+	modelAt(now, live) {
+		const nowMs = Date.now();
+		const latest = this.latestByTerminal();
+		const share = this.windowShare(now, nowMs);
+		const list = live.agents.map((a) => ({
+			...a,
+			activity: {
+				...this.activityFor(a.address, a.status, latest.get(a.address) ?? null, nowMs),
+				windowTokens: share?.of(a.address) ?? null
+			},
 			hold: this.holdOf(a.address, a.status, latest, now),
 			landing: this.landingAt(a.address, latest, now),
 			action: this.actionOf(a.address, a.status, latest),
@@ -19709,7 +19763,7 @@ var Hub = class {
 			usual: this.usual,
 			daily: this.daily.history ?? emptyHistory(now),
 			agents: list,
-			focusedTerminal: focused()?.terminal ?? null,
+			focusedTerminal: live.terminal,
 			connected: this.connected,
 			connectedAt: this.connectedAt,
 			catalog: this.catalog
@@ -22970,8 +23024,6 @@ var Board = class {
 	/** A list is open over the page, and it's what the keyboard came in for: it goes back when that closes. */
 	listing = false;
 	lent = false;
-	/** The last drawing wasn't stopped halfway. */
-	complete = true;
 	/** Where Page Up or Page Down goes, from the page's top, px. */
 	edge = null;
 	/** Which end `awake` moves to, when that changed last, and whether Herdr's window is the active one. */
@@ -22992,22 +23044,23 @@ var Board = class {
 		this.scroll = ScrollHandle.new();
 		bindTab(cx);
 	}
-	/** Draws the panel, whose controls `build` makes. When the one with the keyboard is gone, that goes on to another. */
+	/**
+	* Draws the panel, whose controls `build` makes. When the one with the
+	* keyboard is gone, that goes on to another, and it's built `again`.
+	*/
 	draw(look, build) {
 		this.look = look;
-		this.complete = false;
 		const before = this.stops;
 		const listed = this.listing;
-		let el = this.built(build);
+		let el = this.built(() => build(false));
 		if (this.place !== null) {
 			const { at } = this.place;
 			this.place = settle(before, this.stops, this.place);
 			if (this.place.at !== at) {
 				this.reveal();
-				el = this.built(build);
+				el = this.built(() => build(true));
 			}
 		}
-		this.complete = true;
 		this.edge = null;
 		if (this.listing && !listed && (this.leaving || !this.keys.is_focused())) {
 			this.leaving = false;
@@ -23156,7 +23209,7 @@ var Board = class {
 		this.coming = false;
 		this.leaving = true;
 		this.cx.notify();
-		this.cx.spawn(async (cx) => {
+		const ask = async (cx) => {
 			for (let i = 0; i < LEAVE_TRIES && this.leaving && this.keys.is_focused(); i++) {
 				this.onLeave();
 				await cx.sleep(LEAVE_MS);
@@ -23164,12 +23217,16 @@ var Board = class {
 			if (!this.leaving) return;
 			this.leaving = false;
 			if (this.keys.is_focused()) this.place = this.last;
-			cx.notify();
-		});
+			this.cx.notify();
+		};
+		this.cx.spawn(ask, { owner: null });
+	}
+	/** The panel closes, and there's nothing left to ask for. */
+	close() {
+		this.leaving = false;
 	}
 	/** Every second: has the keyboard gone elsewhere? Has Herdr's window become the `active` one, or another? */
 	tick(active) {
-		if (!this.complete) this.cx.notify();
 		if (this.place === null || this.coming) return;
 		if (!this.keys.is_focused()) {
 			this.last = this.place;
@@ -23335,7 +23392,7 @@ function controlAt(id, el, onClick) {
 	});
 }
 /** A button for screen readers only, in the corner of something that takes clicks as a whole. */
-function unseen(id, name, onClick) {
+function unseen$1(id, name, onClick) {
 	return layer$1(id, { name }, onClick).top(0).left(0).size(1);
 }
 /**
@@ -23833,7 +23890,7 @@ function pings(info, width, p) {
 	}));
 }
 /** A row of the connection's details; a value that's an address copies on click. */
-function row$1(id, label, value, p, opts = {}) {
+function row$2(id, label, value, p, opts = {}) {
 	const text = div$1().min_w(0).text_color(opts.dim ? p.dim : p.foreground).child(div$1().truncate().child(value));
 	const { copy, a, extra } = opts;
 	return h_flex().id(id).h(22).gap(SPACE.md).items_center().text_size(TEXT.body).child(div$1().flex_none().w(LABEL_W$1).text_size(TEXT.meta).text_color(p.muted).child(label)).child(copy && a ? control(`${id}-value`, text.hover((s) => s.text_color(p.accent)).tooltip("Click to copy"), {
@@ -23857,7 +23914,7 @@ function external(label, t, info, p, a, id) {
 		name: `${hidden ? "Show" : "Hide"} the external address`,
 		bare: true
 	}, (cx) => a.reveal(cx));
-	return row$1(id, label, hidden ? MASK : `${t.ip}${t.loc ? ` · ${t.loc}` : ""}`, p, {
+	return row$2(id, label, hidden ? MASK : `${t.ip}${t.loc ? ` · ${t.loc}` : ""}`, p, {
 		...hidden ? {} : { copy: t.ip },
 		a,
 		...info.hideIp ? { extra: toggle } : {}
@@ -23868,14 +23925,14 @@ function details(info, p, a) {
 	const c = info.connection;
 	const check = info.check;
 	const rows = [];
-	if (!c || c.device === null) rows.push(row$1("net-none", "Network", c ? "no connection" : "reading…", p, { dim: true }));
+	if (!c || c.device === null) rows.push(row$2("net-none", "Network", c ? "no connection" : "reading…", p, { dim: true }));
 	else {
-		rows.push(row$1("net-link", kindName(c.kind), linkWords(c), p));
-		if (c.ipv4) rows.push(row$1("net-ip4", "Internal", c.ipv4, p, {
+		rows.push(row$2("net-link", kindName(c.kind), linkWords(c), p));
+		if (c.ipv4) rows.push(row$2("net-ip4", "Internal", c.ipv4, p, {
 			copy: c.ipv4,
 			a
 		}));
-		if (c.ipv6) rows.push(row$1("net-ip6", "Internal v6", c.ipv6, p, {
+		if (c.ipv6) rows.push(row$2("net-ip6", "Internal v6", c.ipv6, p, {
 			copy: c.ipv6,
 			a
 		}));
@@ -23883,16 +23940,16 @@ function details(info, p, a) {
 		if (check?.trace6) rows.push(external("External v6", check.trace6, info, p, a, "net-ext6"));
 		if (c.gateway) {
 			const ms = check?.routerMs ?? null;
-			rows.push(row$1("net-router", "Router", `${c.gateway}${ms === null ? "" : ` · ${formatMs(ms)}`}`, p, {
+			rows.push(row$2("net-router", "Router", `${c.gateway}${ms === null ? "" : ` · ${formatMs(ms)}`}`, p, {
 				copy: c.gateway,
 				a
 			}));
 		}
-		if (c.dns.length > 0) rows.push(row$1("net-dns", "DNS", c.dns.join(", "), p));
+		if (c.dns.length > 0) rows.push(row$2("net-dns", "DNS", c.dns.join(", "), p));
 		const warp = check?.trace?.warp === true;
 		const vpn = warp ? "Cloudflare WARP · carries your internet" : c.vpn ? `${c.vpn.name} · ${c.vpn.carries ? "carries your internet" : "internet goes direct"}` : "off";
-		rows.push(row$1("net-vpn", "VPN", vpn, p, { dim: !warp && !c.vpn }));
-		if (c.metered) rows.push(row$1("net-metered", "Metered", "yes: data may cost", p));
+		rows.push(row$2("net-vpn", "VPN", vpn, p, { dim: !warp && !c.vpn }));
+		if (c.metered) rows.push(row$2("net-metered", "Metered", "yes: data may cost", p));
 	}
 	return rows;
 }
@@ -24113,7 +24170,7 @@ function chart(v, width, lines, p) {
 	return v_flex().id("dates-chart").flex_initial().min_h(0).gap(SPACE.sm).child(sectionTitle("Next four weeks", p).flex_none()).child(v_flex().relative().flex_initial().min_h(0).children(backdrop(v.weekends, left, across, p)).child(lines.rows("dates-lanes", lanes, LANE_H, MOST_LANES))).child(div$1().relative().flex_none().w(width).h(14).text_size(TEXT.micro).text_color(p.dim).children(v.ticks.map((t) => div$1().absolute().top(0).left(left + dayLeft(t.index, across)).whitespace_nowrap().when(t.index === 0, (el) => el.text_color(p.foreground).font_medium()).child(t.label))));
 }
 /** A date in the list; clicking one looks it up, unless it's one of your own that names no search. */
-function row(r, i, p, a) {
+function row$1(r, i, p, a) {
 	const id = `dates-row-${i}`;
 	const said = dateSaid(r);
 	const line = h_flex().id(id).h(22).gap(SPACE.md).items_center().text_size(TEXT.body).tooltip(hoverText(r.tip)).child(div$1().flex_none().w(DATE_W).text_size(TEXT.meta).text_color(r.today ? p.accent : p.muted).when(r.today, (el) => el.font_medium()).child(r.date)).child(h_flex().flex_1().min_w(0).gap(SPACE.xs).items_center().child(div$1().min_w(0).truncate().text_color(p.foreground).when(r.dayOff, (el) => el.font_medium()).child(r.name)).when(r.about !== null, (el) => el.child(div$1().flex_1().min_w(0).truncate().text_color(p.muted).child(`· ${r.about ?? ""}`)))).child(div$1().flex_none().text_size(TEXT.meta).text_color(p.dim).child(r.aside));
@@ -24138,7 +24195,7 @@ function renderDates(lines, v, width, p, a) {
 	}
 	lines.give(chart(v, width, lines, p));
 	for (const [i, r] of v.list.entries()) {
-		const el = row(r, i, p, a);
+		const el = row$1(r, i, p, a);
 		if (i > 0) lines.add(el, ROW_GAP);
 		else lines.add(v_flex().gap(SPACE.xs + ROW_GAP).child(sectionTitle("Next dates", p)).child(el));
 	}
@@ -24150,13 +24207,13 @@ const IN_ROW = 4;
 /** Between two days, and at the least between two months, px. */
 const DAY_GAP = 2;
 /** The biggest a day gets, px, in a wide column. */
-const MOST = 16;
+const MOST$1 = 16;
 /** One color, more of it for more use, so it reads the same on a dark theme and a light one. */
-function lookOf(v, width, p, onAsk) {
+function lookOf$1(v, width, p, onAsk) {
 	const room = width - 42 - 48;
 	const days = v.months.flatMap((m) => m.days);
 	return {
-		size: Math.min(MOST, Math.floor(room / 28)),
+		size: Math.min(MOST$1, Math.floor(room / 28)),
 		steps: [mix(p.popover, p.muted, .18), ...[
 			.3,
 			.52,
@@ -24204,7 +24261,7 @@ function month(m, look) {
 }
 /** The calendars under their title, with a button for all twelve months or only four; `whole` is null without that choice. */
 function renderYear(lines, v, whole, width, p, onAsk) {
-	const look = lookOf(v, width, p, onAsk);
+	const look = lookOf$1(v, width, p, onAsk);
 	const title = h_flex().pb(SPACE.md).gap(SPACE.md).items_center().child(sectionTitle(v.title, p).flex_1().min_w(0).truncate()).when(whole !== null, (el) => el.child(button("log-whole", whole ? "4 months" : "Whole year", "quiet", p, (cx) => onAsk({ whole: !whole }, cx), whole ? "Show the last 4 months" : "Show the whole year")));
 	for (let i = 0; i < v.months.length; i += IN_ROW) {
 		const row = h_flex().items_start().justify_between().children(v.months.slice(i, i + IN_ROW).map((m) => month(m, look)));
@@ -25002,6 +25059,37 @@ const FILMS = {
 const filmFile = (name, part) => `${name}-${part}.svg`;
 
 // src/ui/scene-parts.ts
+/** What a picture shows that doesn't change with the speed. */
+const STILL = {
+	pace: 0,
+	level: "ok",
+	moves: false,
+	runner: null
+};
+/**
+* A part of the picture, as large as what it's in. It's drawn again only when
+* something in `on` changes, so that has to be all it depends on, next to the
+* picture's size and colors. (web/kept.test.ts tells when something's missing.)
+*/
+function part(s, id, on, draw) {
+	return s.keep(id, on, () => div$1().absolute().top(0).left(0).size_full().children([...draw()]));
+}
+/**
+* A long row of the same, in parts of `size` each: so none of them takes long to
+* draw, and only those are drawn again in which one of `list` has changed.
+*/
+function row(s, id, size, list, draw, on = []) {
+	const parts = [];
+	for (let from = 0; from < list.length; from += size) {
+		const some = list.slice(from, from + size);
+		parts.push(part(s, `${id}-${from / size}`, [some, ...on], () => draw(some, from)));
+	}
+	return parts;
+}
+/** A part for each finished request that's on its way. */
+function forEach(s, id, draw, on = []) {
+	return s.state.accents.map((a) => part(s, `${id}-${a.slot}`, [a, ...on], () => draw(a)));
+}
 /** White on the water, and on whatever else shines. */
 const SHINE = "#ffffffb0";
 /** A picture's color: the accent while all is well, amber near the speed limit, red past it. */
@@ -25045,7 +25133,7 @@ function fade(color, from, to, start = 0, end = 1) {
 function band(s, picture) {
 	const { width: w, height: h, p } = s;
 	const el = div$1().id(`${s.id}-${w}`).relative().flex_none().w(w).h(h).rounded(RADIUS.md).overflow_hidden().bg(p.hover).children([...picture]);
-	return s.behind.length > 7 ? el : el.child(window.paint_path(corners(w, h, RADIUS.md), s.behind).absolute().top(0).left(0).w(w).h(h));
+	return s.behind.length > 7 ? el : el.child(part(s, "corners", [], () => [painted(corners(w, h, RADIUS.md), s.behind)]));
 }
 /**
 * The first `width` px of the picture. Its edge glides along, with whatever
@@ -25149,11 +25237,15 @@ function layer(s, id, shows) {
 		easing: "linear"
 	}) : el;
 }
-/** The two layers a change of pace or color fades between. An empty one costs nothing. */
-function layers(s, id, draw) {
+/**
+* The two layers a change of pace or color fades between. An empty one costs
+* nothing. With `on`, what's in them are parts that depend on that, and on their look.
+*/
+function layers(s, id, draw, on) {
 	return s.state.layers.map((look, i) => {
 		const el = layer(s, `${id}-${i}`, s.state.front === i);
-		return look === null ? el : el.children([...draw(look)]);
+		if (look === null) return el;
+		return on === void 0 ? el.children([...draw(look, i)]) : el.child(part(s, `${id}-${i}`, [look, ...on], () => draw(look, i)));
 	});
 }
 function gridOf(height) {
@@ -25211,16 +25303,20 @@ function film(s, name, spec) {
 	const poses = (look) => last === 0 ? sheet(look) : h_flex().absolute().top(0).left(-last * width).w((last + f.poses) * width).h(height).child(push(look, spec.beat, width, order.map((pose) => last - pose))).child(sheet(look));
 	return div$1().id(spec.id ?? name).absolute().left(spec.x * z - f.x * k).top(spec.y * z - f.y * k).w(width).h(height).overflow_hidden().children(spec.look === void 0 ? layers(s, "look", (look) => [poses(look)]) : [poses(spec.look)]);
 }
-/** Scenery that goes by: `picture` is as wide as what's to be filled, and a period more. */
+/**
+* Scenery that goes by: `picture` is as wide as what's to be filled, and a
+* period more. It's a part that Herdr keeps, so it can't depend on the speed.
+*/
 function roll(s, { id, period, beat, step, to = "left" }, picture) {
 	const z = s.height / SIZE.band;
-	return layers(s, id, (look) => {
+	const goes = (look) => {
 		const by = step(look);
-		if (by === 0) return [picture(look).absolute().top(0).left(0)];
+		if (by === 0) return picture(look).absolute().top(0).left(0);
 		const times = period / by;
 		const counts = to === "left" ? numbers(times).toReversed() : numbers(times);
-		return [h_flex().absolute().top(0).left(-(times - 1) * by * z).w(s.width + 2 * period * z).h(s.height).child(push(look, beat, by * z, counts)).child(picture(look).flex_none())];
-	});
+		return h_flex().absolute().top(0).left(-(times - 1) * by * z).w(s.width + 2 * period * z).h(s.height).child(push(look, beat, by * z, counts)).child(picture(look).flex_none());
+	};
+	return layers(s, id, (look) => [goes(look)], []);
 }
 /**
 * Takes what's in it from one place to the next, px to the right and down, at
@@ -25351,7 +25447,7 @@ function aquarium(s) {
 		beat: rocky,
 		step: () => 1,
 		...spec
-	}, (look) => window.paint_path(path, color(look)).w(w + 240 * z).h(h));
+	}, (look) => window.paint_path(path(), color(look)).w(w + 240 * z).h(h));
 	/** What's on the bottom, one round after the other. */
 	const bottom = (id, picture) => roll(s, {
 		id,
@@ -25359,36 +25455,51 @@ function aquarium(s) {
 		beat: BEAT,
 		step: (look) => SWIMS[look.pace]
 	}, (look) => div$1().relative().w(w + 160 * z).h(h).children(Array.from({ length: Math.ceil((wide + 160) / 160) }, (_, i) => picture(look, i))));
-	const fishes = school(wide);
 	const end = Math.max(x, wide * reachOf(s));
-	const swims = (f, i) => {
+	const fishes = school(wide).map((f, i) => {
 		const near = chased ? Math.exp(-(((f.x - x + SHARK) / 40) ** 2)) : 0;
-		const y = clamp(f.y + near * (f.y > DEEP ? 14 : -14), 5, 31);
-		const el = div$1().id(`fish-at${i}`).absolute().left(f.x * z).top(y * z).w(z).h(z).opacity(awake ? clamp((x - f.x - 14) / 20, 0, 1) : 0).children(f.x + 14 > end ? [] : layers(s, "swims", (look) => [wander(s, look, {
+		return {
+			f,
+			i,
+			deep: clamp(f.y + near * (f.y > DEEP ? 14 : -14), 5, 31),
+			shows: awake ? clamp((x - f.x - 14) / 20, 0, 1) : 0,
+			comes: f.x + 14 <= end
+		};
+	});
+	const swims = ({ f, i, comes, deep, shows }) => {
+		const el = div$1().id(`fish-at${i}`).absolute().left(f.x * z).top(deep * z).w(z).h(z).opacity(shows).children(comes ? layers(s, `fish${i}`, (look) => [wander(s, look, {
 			places: drift(f.late),
 			beat: BEAT,
 			grain: .5
 		}, film(s, "fish", {
-			id: `fish${i}`,
 			look,
 			x: 0,
 			y: 0,
 			size: f.size,
 			beat: BEAT,
 			order: wag(f.late).map((way) => (f.kind + (look.level === "crit" ? 5 : 0)) * 5 + way)
-		}))]));
+		}))], []) : []);
 		return p.glide > 0 ? el.transition("opacity", asItPasses(s, f.x + 14, f.x + 34)).transition("top", {
 			duration: 600,
 			easing: "ease-out"
 		}) : el;
 	};
 	/** They dash for the food, and come back; some are faster than others. */
-	const dashing = (group) => state.accents.reduce((inner, a) => leap(a, `dash${group}`, {
-		at: 40 * group,
-		out: 260,
-		back: 900,
-		left: (6 + 2.5 * group) * (.6 + .4 * a.size) * z
-	}, inner), div$1().absolute().top(0).left(0).size_full().children(fishes.flatMap((f, i) => i % 3 === group ? [swims(f, i)] : [])));
+	const dashing = (group) => {
+		const some = fishes.filter(({ i }) => i % 3 === group);
+		return state.accents.reduce((inner, a) => leap(a, `dash${group}`, {
+			at: 40 * group,
+			out: 260,
+			back: 900,
+			left: (6 + 2.5 * group) * (.6 + .4 * a.size) * z
+		}, inner), part(s, `shoal${group}`, [
+			some,
+			state.from,
+			s.fraction,
+			state.layers,
+			state.front
+		], () => some.map(swims)));
+	};
 	const crumbs = (a) => feast(a, wide * a.fraction).map((c, i) => {
 		const [from, to] = c.bubble ? [31, 4] : [-1, 27];
 		const size = (c.bubble ? 8 : 2.4) * c.size;
@@ -25415,7 +25526,7 @@ function aquarium(s) {
 		beat: BEAT,
 		order: BITES,
 		tint: () => p.crit
-	}))] : []));
+	}))] : [], []));
 	const leader = follow(div$1().id("leader").absolute().top(0).left(x * z).w(z).h(h).children([p.glide > 0 ? comes.transition("left", chased ? COMES : LEAVES) : comes]).child(state.accents.reduce((inner, a) => leap(a, "leads", {
 		at: 0,
 		out: 220,
@@ -25434,17 +25545,17 @@ function aquarium(s) {
 			y: DEEP,
 			beat: BEAT,
 			order: wag(0).map((way) => way + (scared ? 5 : 0)),
-			tint: (_, part) => part === "fins" ? mix(color, "#181d24", .28) : color
+			tint: (_, piece) => piece === "fins" ? mix(color, "#181d24", .28) : color
 		}))];
-	})))), "left", p);
+	}, [])))), "left", p);
 	return band(s, [
 		...layers(s, "water", (look) => [softly(s, "water-lit", (x + 16) * z, tint(p, look.level), day ? "38" : "42")]),
-		...goesBy("rays", rays(s), () => day ? "#ffffff80" : "#ffffff0d", {
+		...goesBy("rays", () => rays(s), () => day ? "#ffffff80" : "#ffffff0d", {
 			period: RAYS,
 			beat: sunny
 		}),
-		...goesBy("rocks", hills(s, 36, 17, 2), (look) => alpha(tint(p, look.level), "2e"), {}),
-		...layers(s, "shadow", (look) => look.level === "warn" ? [follow(div$1().id("shadow-at").absolute().top(0).left(x * .5 * z).w(z).h(h).child(wander(s, look, {
+		...goesBy("rocks", () => hills(s, 36, 17, 2), (look) => alpha(tint(p, look.level), "2e"), {}),
+		...layers(s, "shadow", (look, side) => look.level === "warn" ? [follow(div$1().id("shadow-at").absolute().top(0).left(x * .5 * z).w(z).h(h).child(part(s, `prowls-${side}`, [look], () => [wander(s, look, {
 			places: PROWLS,
 			beat: BEAT
 		}, film(s, "shadow", {
@@ -25455,7 +25566,7 @@ function aquarium(s) {
 			beat: BEAT,
 			order: PROWLING,
 			tint: () => day ? "#181d2466" : "#0b0e1299"
-		}))), "left", p)] : []),
+		}))])), "left", p)] : []),
 		...bottom("reef", (look, i) => film(s, "reef", {
 			id: `reef${i}`,
 			look,
@@ -25464,17 +25575,19 @@ function aquarium(s) {
 			beat: swaying
 		})),
 		veil(s, awake ? x * z : 0),
-		layer(s, "asleep", !awake).child(film(s, "leader", {
+		layer(s, "asleep", !awake).child(part(s, "asleep", [], () => [film(s, "leader", {
+			look: STILL,
 			x: 26,
 			y: 28.4,
 			size: .85,
 			order: [5 * 2],
-			tint: (_, part) => part === "fins" ? mix(p.accent, "#181d24", .28) : p.accent
-		})).child(film(s, "zz", {
+			tint: (_, piece) => piece === "fins" ? mix(p.accent, "#181d24", .28) : p.accent
+		}), film(s, "zz", {
+			look: STILL,
 			x: 36,
 			y: 21,
 			tint: () => p.muted
-		})),
+		})])),
 		layer(s, "awake", awake).children(bottom("air", (look, i) => film(s, "bubbles", {
 			id: `air${i}`,
 			look,
@@ -25486,7 +25599,7 @@ function aquarium(s) {
 			0,
 			1,
 			2
-		].map(dashing)).child(leader).children(state.accents.flatMap(crumbs))
+		].map(dashing)).child(leader).children(forEach(s, "crumbs", crumbs))
 	]);
 }
 
@@ -25495,6 +25608,8 @@ function aquarium(s) {
 const blinks = slower(5);
 /** So many blinks an evening lasts. */
 const LASTS = 4;
+/** So many houses are drawn together. */
+const SOME$4 = 6;
 /** Where the street is, px from the top. */
 const STREET = 33;
 /** The cars on it: after how many px they come again, where they are, and how far they get each time. */
@@ -25548,24 +25663,37 @@ function city(s) {
 	});
 	const low = houses.findLast(({ house, left }) => house.height === 8 && left < wide - 30);
 	const moon = low === void 0 ? wide - 12 : low.left + low.house.width / 2;
-	let walls = PathBuilder.fill();
-	let panes = PathBuilder.fill();
-	let late = PathBuilder.fill();
-	for (const [i, { left, house, top }] of houses.entries()) {
-		const middle = left + house.width / 2;
-		walls = block(walls, left * z, top * z, house.width * z, house.height * z);
-		if (house.roof === "mast") walls = block(walls, (middle - .5) * z, (top - 5) * z, z, 5 * z);
-		if (house.roof === "tank") walls = block(walls, (left + 3) * z, (top - 2.4) * z, (house.width - 6) * z, 2.6 * z);
-		const at = panesOf(house);
-		for (const { x: dx, y: dy } of at) panes = block(panes, (left + dx) * z, (top + dy) * z, PANE.width * z, PANE.height * z);
-		const up = i % 5 === 1 ? at[i * 3 % at.length] : void 0;
-		if (up !== void 0) late = block(late, (left + up.x) * z, (top + up.y) * z, PANE.width * z, PANE.height * z);
-	}
+	const dark = (some) => {
+		let walls = PathBuilder.fill();
+		let panes = PathBuilder.fill();
+		for (const { left, house, top } of some) {
+			const middle = left + house.width / 2;
+			walls = block(walls, left * z, top * z, house.width * z, house.height * z);
+			if (house.roof === "mast") walls = block(walls, (middle - .5) * z, (top - 5) * z, z, 5 * z);
+			if (house.roof === "tank") walls = block(walls, (left + 3) * z, (top - 2.4) * z, (house.width - 6) * z, 2.6 * z);
+			for (const { x: dx, y: dy } of panesOf(house)) panes = block(panes, (left + dx) * z, (top + dy) * z, PANE.width * z, PANE.height * z);
+		}
+		return [painted(walls.build(), wall), painted(panes.build(), alpha(day ? "#ffffff" : p.foreground, day ? "59" : "1f"))];
+	};
+	/** Somebody is always up. */
+	const late = () => {
+		let panes = PathBuilder.fill();
+		for (const [i, { left, house, top }] of houses.entries()) {
+			const at = panesOf(house);
+			const up = i % 5 === 1 ? at[i * 3 % at.length] : void 0;
+			if (up !== void 0) panes = block(panes, (left + up.x) * z, (top + up.y) * z, PANE.width * z, PANE.height * z);
+		}
+		return painted(panes.build(), lamp);
+	};
 	/** The houses with their lights on: one after the other, up to the speed. */
-	const lit = (look) => houses.map(({ left, kind, house, top }, i) => {
-		const on = clamp((x - left - house.width / 2 + 14) / 28, 0, 1);
+	const lights = houses.map((one) => ({
+		...one,
+		on: awake ? clamp((x - one.left - one.house.width / 2 + 14) / 28, 0, 1) : 0
+	}));
+	const lit = (look, some, from) => some.map(({ left, kind, house, top, on }, k) => {
+		const i = from + k;
 		const evenings = Array.from({ length: LASTS * 4 }, (_, j) => kind * 4 + Math.floor((j + i * 5) / LASTS) % 4);
-		const el = div$1().id(`house${i}`).absolute().left(left * z).top(top * z).w(house.width * z).h(house.height * z).bg(mix(wall, tint(p, look.level), day ? .5 : .32)).opacity(awake ? on : 0).child(film(s, "windows", {
+		const el = div$1().id(`house${i}`).absolute().left(left * z).top(top * z).w(house.width * z).h(house.height * z).bg(mix(wall, tint(p, look.level), day ? .5 : .32)).opacity(on).child(film(s, "windows", {
 			id: `windows${i}`,
 			look,
 			x: 0,
@@ -25576,19 +25704,18 @@ function city(s) {
 		}));
 		return p.glide > 0 ? el.transition("opacity", { duration: 260 + 80 * (i % 4) }) : el;
 	});
-	const traffic = LANES.flatMap(({ to, y, cars }) => {
+	const traffic = LANES.flatMap(({ to, y, cars }) => roll(s, {
+		id: `lane-${to}`,
+		period: TRAFFIC,
+		beat: BEAT,
+		step,
+		to
+	}, () => {
 		let path = PathBuilder.fill();
 		for (let from = 0; from < wide + TRAFFIC; from += TRAFFIC) for (const car of cars) path = block(path, (from + car) * z, y * z, 3.4 * z, 1.1 * z);
-		const lane = path.build();
-		const lights = to === "right" ? day ? alpha(p.foreground, "a6") : "#fff3c4" : p.crit;
-		return roll(s, {
-			id: `lane-${to}`,
-			period: TRAFFIC,
-			beat: BEAT,
-			step,
-			to
-		}, () => window.paint_path(lane, lights).w(w + TRAFFIC * z).h(h));
-	});
+		const lamps = to === "right" ? day ? alpha(p.foreground, "a6") : "#fff3c4" : p.crit;
+		return window.paint_path(path.build(), lamps).w(w + TRAFFIC * z).h(h);
+	}));
 	const colors = level === "ok" ? party(p) : [tint(p, level), mix(p.warn, "#ffffff", .25)];
 	const fires = (a) => firework(a, wide * a.fraction).flatMap((r, i) => {
 		const color = colors[r.color % colors.length] ?? p.accent;
@@ -25660,21 +25787,21 @@ function city(s) {
 		...layers(s, "street", (look) => [pavement(div$1()).child(softly(s, "street-lit", x * z, tint(p, look.level), "4d"))]),
 		layer(s, "traffic", awake).children(traffic),
 		pavement(div$1()).overflow_hidden().child(veil(s, x * z, "e0")),
-		stars$1(s),
-		film(s, "moon", {
+		part(s, "night", [], () => [stars$1(s), film(s, "moon", {
+			look: STILL,
 			x: moon,
 			y: 9,
 			tint: () => day ? mix(p.warn, "#ffffff", .4) : lamp
-		}),
-		...state.accents.flatMap(fires),
-		painted(walls.build(), wall),
-		painted(panes.build(), alpha(day ? "#ffffff" : p.foreground, day ? "59" : "1f")),
-		layer(s, "asleep", !awake).child(painted(late.build(), lamp)).child(film(s, "zz", {
+		})]),
+		...forEach(s, "fires", fires, [level]),
+		...row(s, "houses", SOME$4, houses, dark),
+		layer(s, "asleep", !awake).child(part(s, "asleep", [], () => [late(), film(s, "zz", {
+			look: STILL,
 			x: 27,
 			y: 11,
 			tint: () => p.muted
-		})),
-		upTo(s, "lit", (x + 16) * z, layers(s, "lights", lit)),
+		})])),
+		upTo(s, "lit", (x + 16) * z, layers(s, "lights", (look, side) => row(s, `lights-${side}`, SOME$4, lights, (some, from) => lit(look, some, from), [look]))),
 		monster
 	]);
 }
@@ -25727,6 +25854,8 @@ const WILD = [
 ];
 /** How fast a flash runs along the string, px/s. */
 const RUNS = 430;
+/** So many bulbs are drawn together. */
+const SOME$3 = 10;
 function hamster(s) {
 	const { width: w, height: h, p } = s;
 	const z = h / SIZE.band;
@@ -25742,22 +25871,36 @@ function hamster(s) {
 	}).filter((b) => b.x < wide - 2);
 	const far = isLight(p) ? "#000000" : "#ffffff";
 	const colors = party(p);
-	let posts = PathBuilder.stroke(1.4 * z);
-	let cable = PathBuilder.stroke(.9 * z).move_to(28 * z, 5 * z).line_to(POST * z, 3 * z);
-	for (let i = 0; i <= spans; i++) {
-		const x = POST + i * SPAN;
-		posts = posts.move_to(x * z, 2.4 * z).line_to(x * z, 35 * z);
-		for (let k = i < spans ? 1 : 11; k <= 10; k++) cable = cable.line_to((x + SPAN * k / 10) * z, hang(k / 10) * z);
-	}
-	let glass = PathBuilder.fill();
-	let sockets = PathBuilder.fill();
-	for (const { x, y } of bulbs) {
-		glass = round$1(glass, x * z, (y + GLASS) * z, 3.5 * z, 4.5 * z);
-		sockets = block(sockets, (x - 1.4) * z, y * z, 2.8 * z, 3 * z);
-	}
+	/** What hangs there anyway: posts, the cable, and bulbs that are out. */
+	const string = () => {
+		let posts = PathBuilder.stroke(1.4 * z);
+		let cable = PathBuilder.stroke(.9 * z).move_to(28 * z, 5 * z).line_to(POST * z, 3 * z);
+		for (let i = 0; i <= spans; i++) {
+			const x = POST + i * SPAN;
+			posts = posts.move_to(x * z, 2.4 * z).line_to(x * z, 35 * z);
+			for (let k = i < spans ? 1 : 11; k <= 10; k++) cable = cable.line_to((x + SPAN * k / 10) * z, hang(k / 10) * z);
+		}
+		let glass = PathBuilder.fill();
+		for (const { x, y } of bulbs) glass = round$1(glass, x * z, (y + GLASS) * z, 3.5 * z, 4.5 * z);
+		return [
+			painted(posts.build(), alpha(p.foreground, "33")),
+			div$1().absolute().bottom(0).left(0).w(w).h(1.4 * z).bg(alpha(p.foreground, "24")),
+			painted(cable.build(), alpha(p.foreground, "66")),
+			painted(glass.build(), alpha(p.foreground, "26"))
+		];
+	};
+	const sockets = () => {
+		let path = PathBuilder.fill();
+		for (const { x, y } of bulbs) path = block(path, (x - 1.4) * z, y * z, 2.8 * z, 3 * z);
+		return [painted(path.build(), alpha(p.foreground, "8c"))];
+	};
 	/** Lit up to the speed: the last ones only a little. */
 	const lit = (x) => Math.min(1, Math.max(0, (wide * s.fraction - x + 13) / 26));
-	const light = (look, i, x, y) => {
+	const lights = bulbs.map((b) => ({
+		...b,
+		on: awake ? lit(b.x) : 0
+	}));
+	const light = (look, i, { x, y, on }) => {
 		const color = look.level === "ok" ? colors[i % colors.length] ?? p.accent : tint(p, look.level);
 		const flicker = look.level === "crit" ? WILD : STEADY;
 		const el = film(s, "bulb", {
@@ -25768,51 +25911,52 @@ function hamster(s) {
 			beat: BEAT,
 			order: flicker.map((_, j) => flicker[(j + i * 5) % flicker.length] ?? 0),
 			tint: () => color
-		}).opacity(awake ? lit(x) : 0);
+		}).opacity(on);
 		return p.glide > 0 ? el.transition("opacity", { duration: 300 + 90 * (i % 4) }) : el;
 	};
 	/** A flash that begins at the wheel: each bulb has its moment. */
-	const flash = (a) => [{
+	const flash = (a) => row(s, `flash-${a.slot}`, SOME$3, [{
 		x: HUB.x,
 		y: HUB.y - GLASS
-	}, ...bulbs].map(({ x, y }, i) => {
+	}, ...bulbs], (some, from) => some.map(({ x, y }, k) => {
+		const i = from + k;
 		const color = mix(colors[(i + 4) % colors.length] ?? p.accent, far, .45);
+		const size = .8 + .35 * a.size;
 		return shine(a, `flash${i}`, {
 			at: 1e3 * (x - HUB.x) / RUNS,
 			rise: 70,
 			fall: 320
 		}, film(s, "bulb-flash", {
+			look: STILL,
 			x,
 			y,
-			size: .8 + .35 * a.size,
+			size,
 			tint: () => color
 		}));
-	});
-	const wheel = (level, part) => part === "rim" ? mix(p.foreground, tint(p, level), .5) : p.foreground;
-	const line = alpha(p.foreground, "33");
+	}), [a]);
+	const wheel = (level, piece) => piece === "rim" ? mix(p.foreground, tint(p, level), .5) : p.foreground;
 	return band(s, [
-		painted(posts.build(), line),
-		div$1().absolute().bottom(0).left(0).w(w).h(1.4 * z).bg(alpha(p.foreground, "24")),
-		painted(cable.build(), alpha(p.foreground, "66")),
-		painted(glass.build(), alpha(p.foreground, "26")),
-		upTo(s, "lit", (wide * s.fraction + 26) * z, layers(s, "lights", (look) => bulbs.map((b, i) => light(look, i, b.x, b.y)))),
+		part(s, "string", [], string),
+		upTo(s, "lit", (wide * s.fraction + 26) * z, layers(s, "lights", (look, side) => row(s, `lights-${side}`, SOME$3, lights, (some, from) => some.map((b, k) => light(look, from + k, b)), [look]))),
 		...s.state.accents.flatMap(flash),
-		painted(sockets.build(), alpha(p.foreground, "8c")),
-		layer(s, "asleep", !awake).child(film(s, "hamster-asleep", {
+		part(s, "sockets", [], sockets),
+		layer(s, "asleep", !awake).child(part(s, "asleep", [], () => [film(s, "hamster-asleep", {
+			look: STILL,
 			...HUB,
 			tint: () => p.muted
-		})).child(film(s, "zz", {
+		}), film(s, "zz", {
+			look: STILL,
 			x: 35,
 			y: 30,
 			size: .8,
 			tint: () => p.muted
-		})),
+		})])),
 		layer(s, "awake", awake).children(layers(s, "wheel", (look) => [film(s, look.level === "crit" ? "hamster-rides" : "hamster-runs", {
 			look,
 			...HUB,
 			beat: BEAT,
 			tint: wheel
-		})]))
+		})], []))
 	]);
 }
 
@@ -25833,6 +25977,9 @@ const KERNELS = 42.5;
 const FLAMES = 48;
 /** Where a flying piece starts and ends: below the bottom of the pan, where nobody sees it. */
 const BELOW = PAN + 6;
+/** So many columns are drawn together, and so many of what flies. */
+const SOME$2 = 7;
+const FEW = 4;
 const spinning = (tone, late) => numbers(8).map((i) => tone * 8 + (i + late) % 8);
 /** So far apart are the places where something pops now and then, px, and after so many ticks it all comes again. */
 const POPPERS = {
@@ -25900,17 +26047,22 @@ function popcorn(s) {
 	/** Where the heap ends. */
 	const x = awake ? wide * s.fraction : -10;
 	const long = Math.max(x, wide * reachOf(s));
-	const column = (i) => {
+	const columns = numbers(Math.max(0, Math.ceil(long / 17) + 1)).map((i) => {
 		const behind = 17 * (i + .5);
-		return follow(div$1().id(`column${i}`).absolute().left(-(behind + 11) * z).top((PAN - heapAt(behind, s.energy)) * z).w(z).h(z).children(layers(s, "corn", (look) => [film(s, heapOf(look.level).name, {
-			id: `heap${i}`,
-			look,
-			x: 0,
-			y: 0,
-			beat: BEAT,
-			order: numbers(10).map((n) => i % 2 * 10 + (n + 3 * i) % 10)
-		})])), "top", p);
-	};
+		return {
+			i,
+			behind,
+			top: PAN - heapAt(behind, s.energy)
+		};
+	});
+	const column = ({ i, behind, top }) => follow(div$1().id(`column${i}`).absolute().left(-(behind + 11) * z).top(top * z).w(z).h(z).children(layers(s, "corn", (look) => [film(s, heapOf(look.level).name, {
+		id: `heap${i}`,
+		look,
+		x: 0,
+		y: 0,
+		beat: BEAT,
+		order: numbers(10).map((n) => i % 2 * 10 + (n + 3 * i) % 10)
+	})])), "top", p);
 	const piece = (look, id, at, late, flights) => wander(s, look, {
 		places: flying(flights, late),
 		beat: BEAT,
@@ -25923,64 +26075,75 @@ function popcorn(s) {
 		beat: BEAT,
 		order: spinning(heapOf(look.level).tone, late)
 	}));
-	const poppers = (look) => {
+	const steps = Math.round(20 * s.energy) / 20;
+	const places = numbers(Math.max(0, Math.floor((long + 8) / POPPERS.apart))).map((k) => {
+		const behind = 22 + POPPERS.apart * k;
+		return {
+			k,
+			behind,
+			room: PAN - heapAt(behind, steps) - 11
+		};
+	});
+	const popper = (look, { k, behind, room }) => {
 		const hot = look.level === "crit";
-		return [...numbers(Math.max(0, Math.floor((long + 8) / POPPERS.apart))).map((k) => {
-			const behind = 22 + POPPERS.apart * k;
-			const room = PAN - heapAt(behind, s.energy) - 11;
-			const flights = numbers(hot ? 4 : POPS[look.pace]).map((n) => ({
-				aside: [
-					11,
-					-8,
-					15,
-					-12
-				][(k + 2 * n) % 4] ?? 0,
-				high: BELOW - 5 - room * (hot ? .15 : .3) * ((3 * k + 5 * n) % 4),
-				ticks: 12
-			}));
-			return piece(look, `popper${k}`, -behind, 17 * k, flights);
-		}), ...numbers(JUMPERS[look.level]).map((k) => piece(look, `jumper${k}`, -12, 7 + 21 * k, JUMPS[look.level] ?? []))];
+		const flights = numbers(hot ? 4 : POPS[look.pace]).map((n) => ({
+			aside: [
+				11,
+				-8,
+				15,
+				-12
+			][(k + 2 * n) % 4] ?? 0,
+			high: BELOW - 5 - room * (hot ? .15 : .3) * ((3 * k + 5 * n) % 4),
+			ticks: 12
+		}));
+		return piece(look, `popper${k}`, -behind, 17 * k, flights);
 	};
-	const burst = (look, a) => pops(a, wide * a.fraction).map((o, i) => div$1().id(`aside${i}-${a.id}`).absolute().top(BELOW * z).left((-o.behind + (a.first ? 0 : o.aside)) * z).w(z).h(z).transition("left", {
-		delay: o.at,
-		duration: 2 * o.ms,
-		easing: "linear"
-	}).child(leap(a, `pop${i}`, {
-		at: o.at,
-		out: o.ms,
-		back: o.ms,
-		top: -o.high * z
-	}, film(s, "corn", {
-		id: `corn${i}`,
-		look,
-		x: 0,
-		y: 0,
-		beat: BEAT,
-		order: spinning(heapOf(look.level).tone, i)
-	}))));
-	const heap = follow(div$1().id("heap").absolute().top(0).left(x * z).w(z).h(h).children(layers(s, "poppers", poppers)).children(layers(s, "pops", (look) => state.accents.flatMap((a) => burst(look, a)))).child(state.accents.reduce((inner, a) => leap(a, "heap", {
+	const poppers = (look, side) => [...row(s, `poppers-${side}`, FEW, places, (some) => some.map((one) => popper(look, one)), [look]), part(s, `jumpers-${side}`, [look], () => numbers(JUMPERS[look.level]).map((k) => piece(look, `jumper${k}`, -12, 7 + 21 * k, JUMPS[look.level] ?? [])))];
+	const pop = (look, a, some, from) => some.map((o, k) => {
+		const i = from + k;
+		return div$1().id(`aside${i}-${a.id}`).absolute().top(BELOW * z).left((-o.behind + (a.first ? 0 : o.aside)) * z).w(z).h(z).transition("left", {
+			delay: o.at,
+			duration: 2 * o.ms,
+			easing: "linear"
+		}).child(leap(a, `pop${i}`, {
+			at: o.at,
+			out: o.ms,
+			back: o.ms,
+			top: -o.high * z
+		}, film(s, "corn", {
+			id: `corn${i}`,
+			look,
+			x: 0,
+			y: 0,
+			beat: BEAT,
+			order: spinning(heapOf(look.level).tone, i)
+		})));
+	});
+	const burst = (look, side, a) => row(s, `pops-${side}-${a.slot}`, FEW, pops(a, wide * a.fraction), (some, from) => pop(look, a, some, from), [look, a]);
+	const heap = follow(div$1().id("heap").absolute().top(0).left(x * z).w(z).h(h).children(layers(s, "poppers", poppers)).children(layers(s, "pops", (look, side) => state.accents.flatMap((a) => burst(look, side, a)))).child(state.accents.reduce((inner, a) => leap(a, "heap", {
 		at: 0,
 		out: 110,
 		back: 170,
 		top: -2.5 * a.size * z
-	}, inner), div$1().absolute().top(0).left(0).size_full().children(numbers(Math.max(0, Math.ceil(long / 17) + 1)).map(column)))), "left", p);
-	const kernels = (look) => numbers(Math.ceil(wide / KERNELS)).map((i) => {
-		const hot = awake && Math.abs(KERNELS * (i + .5) - x) < 38;
-		return film(s, "kernels", {
-			id: `kernels${i}`,
-			look,
-			x: KERNELS * i,
-			y: PAN,
-			beat: BEAT,
-			order: hot ? [
-				1,
-				2,
-				3,
-				4,
-				5,
-				6
-			] : [0]
-		});
+	}, inner), div$1().absolute().top(0).left(0).size_full().children(row(s, "columns", SOME$2, columns, (some) => some.map(column), [state.layers, state.front])))), "left", p);
+	const corn = numbers(Math.ceil(wide / KERNELS)).map((i) => ({
+		i,
+		hot: awake && Math.abs(KERNELS * (i + .5) - x) < 38
+	}));
+	const kernels = (look, { i, hot }) => film(s, "kernels", {
+		id: `kernels${i}`,
+		look,
+		x: KERNELS * i,
+		y: PAN,
+		beat: BEAT,
+		order: hot ? [
+			1,
+			2,
+			3,
+			4,
+			5,
+			6
+		] : [0]
 	});
 	const line = (el, top, high) => el.absolute().left(0).top(top * z).w(w).h(high * z);
 	return band(s, [
@@ -25992,20 +26155,22 @@ function popcorn(s) {
 			y: SIZE.band,
 			beat: BEAT,
 			tint: (level) => tint(p, level)
-		})))),
+		})), [])),
 		line(div$1(), PAN + 1.8, SIZE.band - PAN - 1.8).overflow_hidden().child(veil(s, x * z, "ff")),
 		line(div$1(), PAN, 1.8).bg(alpha(p.foreground, "40")),
 		...layers(s, "pan", (look) => [line(div$1(), PAN, 1.8).child(softly(s, "pan-lit", (x + 6) * z, tint(p, look.level), "ff"))]),
-		...layers(s, "kernels", kernels),
+		...layers(s, "kernels", (look, side) => row(s, `kernels-${side}`, SOME$2, corn, (some) => some.map((one) => kernels(look, one)), [look])),
 		line(div$1(), 0, PAN).overflow_hidden().child(layer(s, "awake", awake).child(heap)),
-		layer(s, "asleep", !awake).child(film(s, "corn-asleep", {
+		layer(s, "asleep", !awake).child(part(s, "asleep", [], () => [film(s, "corn-asleep", {
+			look: STILL,
 			x: 25,
 			y: PAN - 7
-		})).child(film(s, "zz", {
+		}), film(s, "zz", {
+			look: STILL,
 			x: 37,
 			y: 16,
 			tint: () => p.muted
-		}))
+		})]))
 	]);
 }
 
@@ -26098,7 +26263,7 @@ function race(s) {
 		period: 240,
 		beat: BEAT,
 		step: (look) => wayOf(look)[speed]
-	}, (look) => window.paint_path(path, alpha(tint(p, look.level), strength)).w(w + 240 * z).h(h));
+	}, (look) => window.paint_path(path(), alpha(tint(p, look.level), strength)).w(w + 240 * z).h(h));
 	const stone = (a) => shine(a, "stone", {
 		at: 0,
 		rise: 120,
@@ -26108,6 +26273,7 @@ function race(s) {
 		duration: STONE.ms,
 		easing: "linear"
 	}).child(film(s, "stone", {
+		look: STILL,
 		x: 0,
 		y: GROUND$1,
 		size: .85 + .3 * a.size
@@ -26138,15 +26304,17 @@ function race(s) {
 	});
 	const runner = follow(div$1().id("runner").absolute().top(0).left(x * z).w(z).h(h).children(layers(s, "dust", (look) => {
 		const { dust, tail } = wayOf(look);
-		const el = film(s, "dust", {
+		const at = {
 			look,
 			x: -tail,
 			y: GROUND$1,
-			beat: BEAT,
+			beat: BEAT
+		};
+		return dust > 0 ? [film(s, "dust", {
+			...at,
 			tint: () => cloud
-		});
-		return dust > 0 ? [el.opacity(dust)] : [];
-	})).children(running === "rocket" ? [] : state.accents.map(stone)).child(state.accents.reduce((inner, a) => {
+		}).opacity(dust)] : [];
+	}, [])).children(running === "rocket" ? [] : forEach(s, "stone", (a) => [stone(a)])).child(state.accents.reduce((inner, a) => {
 		const top = -WAYS[running].jump * (.6 + .4 * a.size) * z;
 		return leap(a, "jump", {
 			at: JUMPS_AT,
@@ -26160,23 +26328,25 @@ function race(s) {
 		y: GROUND$1,
 		beat: BEAT,
 		tint: (level) => tint(p, level)
-	})])))).children(p.glide > 0 ? smoke : []), "left", p);
+	})], [])))).children(p.glide > 0 ? smoke : []), "left", p);
 	const line = (id, el) => div$1().id(id).absolute().left(0).top(GROUND$1 * z).w(w).h(h - GROUND$1 * z).child(el);
 	return band(s, [
-		...scenery("far", hills(s, 34, 22, 0), "4d", "far"),
-		...scenery("near", hills(s, 35, 11, 2), "4d", "near"),
-		...scenery("grass", grass(s), "b0", "ground"),
+		...scenery("far", () => hills(s, 34, 22, 0), "4d", "far"),
+		...scenery("near", () => hills(s, 35, 11, 2), "4d", "near"),
+		...scenery("grass", () => grass(s), "b0", "ground"),
 		veil(s, awake ? x * z : 0),
 		line("ground", div$1().size_full().bg(alpha(p.foreground, "24"))),
-		layer(s, "asleep", !awake).child(film(s, "shell", {
+		layer(s, "asleep", !awake).child(part(s, "asleep", [], () => [film(s, "shell", {
+			look: STILL,
 			x: 22,
 			y: GROUND$1,
 			tint: () => p.accent
-		})).child(film(s, "zz", {
+		}), film(s, "zz", {
+			look: STILL,
 			x: 34,
 			y: 18,
 			tint: () => p.muted
-		})),
+		})])),
 		layer(s, "awake", awake).children(layers(s, "way", (look) => [line("way", softly(s, "way-lit", (x + 4) * z, tint(p, look.level), "e6"))])).child(runner)
 	]);
 }
@@ -26227,7 +26397,8 @@ function snake(s) {
 	const back = Array.from({ length: waves }, (_, i) => -LONG * (i + 2));
 	const skin = (level) => tint(p, level);
 	const [dark, light] = [mix(p.crit, "#000000", .38), mix(p.crit, "#ffffff", .3)];
-	const whenDragon = (id, draw) => layers(s, id, (look) => look.level === "crit" ? draw(look) : []);
+	/** `long` tells what depends on how long it is. */
+	const whenDragon = (id, draw, long = 0) => layers(s, id, (look) => look.level === "crit" ? draw(look) : [], [long]);
 	/** The far wing beats a little later. */
 	const wing = (look, id, x, late, near) => film(s, "dragon-wing", {
 		id,
@@ -26272,26 +26443,33 @@ function snake(s) {
 		delay: 300,
 		duration: 40
 	})];
-	let dots = PathBuilder.fill();
-	for (let x = DOTS / 2; x < wide + DOTS; x += DOTS) dots = round$1(dots, x * z, MIDDLE * z, 1.4 * z);
+	const dots = () => {
+		let path = PathBuilder.fill();
+		for (let x = DOTS / 2; x < wide + DOTS; x += DOTS) path = round$1(path, x * z, MIDDLE * z, 1.4 * z);
+		return window.paint_path(path.build(), alpha(p.foreground, "4d")).w(w + DOTS * z).h(h);
+	};
 	const ahead = div$1().absolute().top(0).left(14 * z).w(w).h(h).overflow_hidden().children(roll(s, {
 		id: "dots",
 		period: DOTS,
 		beat: BEAT,
 		step: () => LONG / SNAKE_WAVE.poses
-	}, () => window.paint_path(dots.build(), alpha(p.foreground, "4d")).w(w + DOTS * z).h(h))).child(div$1().absolute().top(0).left(0).w(DOTS * z).h(h).child(fade(over(s.behind, p.hover), "ff", "00")));
-	const body = follow(div$1().id("snake").absolute().top(0).left(head * z).w(z).h(h).child(ahead).children(whenDragon("far-wing", (look) => [wing(look, "far", -28, 2, false)])).children(back.map((x) => film(s, "snake-body", {
+	}, dots)).child(div$1().absolute().top(0).left(0).w(DOTS * z).h(h).child(fade(over(s.behind, p.hover), "ff", "00")));
+	const body = follow(div$1().id("snake").absolute().top(0).left(head * z).w(z).h(h).child(ahead).children(whenDragon("far-wing", (look) => [wing(look, "far", -28, 2, false)])).child(part(s, "body", [
+		waves,
+		state.layers,
+		state.front
+	], () => [...back.map((x) => film(s, "snake-body", {
 		id: `body${x}`,
 		x,
 		y: 0,
 		beat: BEAT,
 		tint: skin
-	}))).child(film(s, "snake-neck", {
+	})), film(s, "snake-neck", {
 		x: 0,
 		y: 0,
 		beat: BEAT,
 		tint: skin
-	})).children(whenDragon("spikes", (look) => [...back.map((x) => film(s, "dragon-back", {
+	})])).children(whenDragon("spikes", (look) => [...back.map((x) => film(s, "dragon-back", {
 		id: `back${x}`,
 		look,
 		x,
@@ -26304,7 +26482,7 @@ function snake(s) {
 		y: 0,
 		beat: BEAT,
 		tint: () => dark
-	})])).children(state.accents.flatMap(meal)).children(whenDragon("dragon", (look) => [
+	})], waves)).children(state.accents.flatMap(meal)).children(whenDragon("dragon", (look) => [
 		wing(look, "near", -35, 0, true),
 		film(s, "flame", {
 			look,
@@ -26325,15 +26503,17 @@ function snake(s) {
 		order: TONGUE$1,
 		tint: skin
 	})).children(state.accents.flatMap(bite)), "left", p);
-	return band(s, [layer(s, "asleep", !awake).child(film(s, "snake-asleep", {
+	return band(s, [layer(s, "asleep", !awake).child(part(s, "asleep", [], () => [film(s, "snake-asleep", {
+		look: STILL,
 		x: 4,
 		y: 0,
 		tint: () => p.accent
-	})).child(film(s, "zz", {
+	}), film(s, "zz", {
+		look: STILL,
 		x: 58,
 		y: 17,
 		tint: () => p.muted
-	})), layer(s, "awake", awake).child(body)]);
+	})])), layer(s, "awake", awake).child(body)]);
 }
 
 // src/ui/looks/storm.ts
@@ -26403,9 +26583,9 @@ function storm(s) {
 		look,
 		x: 160 * i,
 		y: back ? -3.4 : 0,
-		tint: (level, part) => {
+		tint: (level, piece) => {
 			const color = grey(level);
-			return mix(color, day && back ? "#ffffff" : "#181d24", (part === "shade" ? .34 : 0) + (back ? .22 : 0));
+			return mix(color, day && back ? "#ffffff" : "#181d24", (piece === "shade" ? .34 : 0) + (back ? .22 : 0));
 		}
 	}))));
 	const rain = (look) => numbers(RAINS[look.pace]).flatMap((k) => cover(108).map((i) => film(s, "rain", {
@@ -26425,7 +26605,7 @@ function storm(s) {
 			y: 0,
 			order: [b.kind],
 			...now === null ? {} : { look: now },
-			tint: (level, part) => part === "glow" || day ? tint(p, level) : pale
+			tint: (level, piece) => piece === "glow" || day ? tint(p, level) : pale
 		});
 		return [shine(a, `bolt${i}`, {
 			at: b.at,
@@ -26462,14 +26642,14 @@ function storm(s) {
 		x: 0,
 		y: 0,
 		beat: BEAT,
-		tint: (_, part) => part === "light" ? mix(p.crit, "#ffffff", .2) : mix(p.crit, "#181d24", .34)
-	}))] : []));
+		tint: (_, piece) => piece === "light" ? mix(p.crit, "#ffffff", .2) : mix(p.crit, "#181d24", .34)
+	}))] : [], []));
 	const tornado = follow(div$1().id("tornado").absolute().top(0).left(eye * z).w(z).h(h).child(p.glide > 0 ? down.transition("top", {
 		duration: 700,
 		easing: comes ? "ease-out" : "ease-in"
 	}) : down), "left", p);
 	const cow = (front) => {
-		const el = div$1().id(front ? "cow-front" : "cow-back").absolute().left((comes ? eye : wide - STANDS) * z).top((comes ? 26.5 : GROUND) * z).w(z).h(z).children(layers(s, "cow", (look) => look.level === "crit" ? [wander(s, look, {
+		const el = div$1().id(front ? "cow-front" : "cow-back").absolute().left((comes ? eye : wide - STANDS) * z).top((comes ? 26.5 : GROUND) * z).w(z).h(z).children(layers(s, front ? "cow-front" : "cow-back", (look) => look.level === "crit" ? [wander(s, look, {
 			places: front ? IN_FRONT : BEHIND,
 			beat: BEAT,
 			grain: .5
@@ -26486,29 +26666,37 @@ function storm(s) {
 			y: 0,
 			beat: calm,
 			order: EATS
-		})] : []));
+		})] : [], []));
 		return p.glide > 0 ? follow(el.transition("top", {
 			duration: 800,
 			easing: "ease-out"
 		}), "left", p) : el;
 	};
 	return band(s, [
-		layer(s, "raining", awake).children(clouds("clouds-back", true)).children(layers(s, "rain", rain)).children(state.accents.flatMap(bolts)).children(clouds("clouds", false)),
+		layer(s, "raining", awake).children(clouds("clouds-back", true)).children(layers(s, "rain", rain, [])).children(forEach(s, "bolts", bolts, [now])).children(clouds("clouds", false)),
 		veil(s, (awake ? x + 16 : 0) * z, "ff"),
 		...layers(s, "sky", (look) => [softly(s, "storm-lit", (awake ? x + 20 : 0) * z, tint(p, look.level), day ? "1c" : "20")]),
-		...state.accents.flatMap(flashes),
-		layer(s, "asleep", !awake).child(stars$1(s)).child(film(s, "moon", {
-			x: 30,
-			y: 12,
-			tint: () => day ? mix(p.warn, "#ffffff", .4) : "#ffe8aa"
-		})).child(film(s, "cow-asleep", {
-			x: wide - STANDS,
-			y: GROUND
-		})).child(film(s, "zz", {
-			x: wide - 15,
-			y: 19,
-			tint: () => p.muted
-		})),
+		...forEach(s, "flashes", flashes, [mood]),
+		layer(s, "asleep", !awake).child(part(s, "asleep", [], () => [
+			stars$1(s),
+			film(s, "moon", {
+				look: STILL,
+				x: 30,
+				y: 12,
+				tint: () => day ? mix(p.warn, "#ffffff", .4) : "#ffe8aa"
+			}),
+			film(s, "cow-asleep", {
+				look: STILL,
+				x: wide - STANDS,
+				y: GROUND
+			}),
+			film(s, "zz", {
+				look: STILL,
+				x: wide - 15,
+				y: 19,
+				tint: () => p.muted
+			})
+		])),
 		...layers(s, "meadow", (look) => cover(144).map((i) => film(s, "grass", {
 			id: `grass${i}`,
 			look,
@@ -26523,7 +26711,7 @@ function storm(s) {
 				5,
 				6
 			] : [0]
-		}))),
+		})), []),
 		...layers(s, "wet", (look) => [div$1().absolute().left(0).top(33.8 * z).w(w).h(2.2 * z).child(softly(s, "wet-lit", (awake ? x + 6 : 0) * z, tint(p, look.level), "b0"))]),
 		layer(s, "awake", awake).children([
 			cow(false),
@@ -26547,6 +26735,8 @@ const WAGONS = {
 	apart: 34,
 	half: 20
 };
+/** So many of them are drawn together. */
+const SOME$1 = 4;
 /** In the station its nose is here. */
 const HOME = 56;
 /** How high the wagons hop, px, how long up or down, and how much later than the one before, ms. */
@@ -26594,12 +26784,13 @@ function train(s) {
 		period,
 		beat: BEAT,
 		step: () => by
-	}, (look) => window.paint_path(path, alpha(tint(p, look.level), strength)).w(w + period * z).h(h));
+	}, (look) => window.paint_path(path(), alpha(tint(p, look.level), strength)).w(w + period * z).h(h));
 	const end = Math.max(x, wide * reachOf(s));
-	const count = Math.ceil((end - WAGONS.first + WAGONS.half) / WAGONS.apart);
-	const colors = (look, lighter = 0) => (_, part) => {
+	const count = Math.max(0, Math.ceil((end - WAGONS.first + WAGONS.half) / WAGONS.apart));
+	const { accents } = state;
+	const colors = (look, lighter = 0) => (_, piece) => {
 		const c = tint(p, look.level);
-		return part === "iron" ? mix(c, "#181d24", .5) : mix(c, "#ffffff", lighter);
+		return piece === "iron" ? mix(c, "#181d24", .5) : mix(c, "#ffffff", lighter);
 	};
 	const wagon = (look, k) => {
 		const kind = kindOf(k);
@@ -26616,7 +26807,7 @@ function train(s) {
 			...at,
 			beat: BEAT
 		})]);
-		const hops = state.accents.reduce((inner, a) => leap(a, `wagon${k}`, {
+		const hops = accents.reduce((inner, a) => leap(a, `wagon${k}`, {
 			at: 80 + HOP.later * k,
 			out: HOP.ms,
 			back: HOP.ms,
@@ -26628,7 +26819,7 @@ function train(s) {
 		}, parts) : parts);
 		return div$1().absolute().top(0).left(-(WAGONS.first + WAGONS.apart * k) * z).w(z).h(h).child(hops);
 	};
-	const engine = (look) => state.accents.reduce((inner, a) => leap(a, "engine", {
+	const engine = (look) => accents.reduce((inner, a) => leap(a, "engine", {
 		at: 0,
 		out: 125,
 		back: 125,
@@ -26659,7 +26850,7 @@ function train(s) {
 		y: up(look) ? 4.6 : 7.6,
 		beat: BEAT,
 		tint: () => cloud
-	})])).children(state.accents.map((a) => grow(s, a, {
+	})], [])).children(accents.map((a) => grow(s, a, {
 		id: "puff",
 		name: "puff",
 		part: "smoke",
@@ -26678,32 +26869,30 @@ function train(s) {
 		at: 0,
 		ms: 900,
 		stay: 300
-	})))).children(layers(s, "wagons", (look) => [
-		...Array.from({ length: Math.max(0, count) }, (_, k) => wagon(look, k)),
-		engine(look),
-		...up(look) ? [film(s, "sparks", {
-			look,
-			x: -40,
-			y: RAIL,
-			beat: BEAT
-		})] : []
-	])), "left", p);
+	})))).children(layers(s, "wagons", (look, side) => [...row(s, `wagons-${side}`, SOME$1, numbers(count), (some) => some.map((k) => wagon(look, k)), [look, accents]), part(s, `engine-${side}`, [look, accents], () => [engine(look), ...up(look) ? [film(s, "sparks", {
+		look,
+		x: -40,
+		y: RAIL,
+		beat: BEAT
+	})] : []])])), "left", p);
 	const rail = (el) => el.absolute().left(0).top(RAIL * z).w(w).h(1.2 * z);
 	return band(s, [
-		...scenery("far", hills(s, 34, 20, 1), "38", 240, 1),
-		...scenery("near", hills(s, 35, 10, 3), "38", 240, 2),
-		...scenery("track", way(s), "66", WAY.period, WAY.step),
+		...scenery("far", () => hills(s, 34, 20, 1), "38", 240, 1),
+		...scenery("near", () => hills(s, 35, 10, 3), "38", 240, 2),
+		...scenery("track", () => way(s), "66", WAY.period, WAY.step),
 		veil(s, awake ? (x + 8) * z : 0),
 		rail(div$1()).bg(alpha(p.foreground, "38")),
 		...layers(s, "rail", (look) => [rail(div$1()).child(softly(s, "rail-lit", (x + 6) * z, tint(p, look.level), "e6"))]),
-		layer(s, "asleep", !awake).child(film(s, "station", {
+		layer(s, "asleep", !awake).child(part(s, "asleep", [], () => [film(s, "station", {
+			look: STILL,
 			x: 92,
 			y: RAIL
-		})).child(film(s, "zz", {
+		}), film(s, "zz", {
+			look: STILL,
 			x: 46,
 			y: 12,
 			tint: () => p.muted
-		})),
+		})])),
 		whole
 	]);
 }
@@ -26906,11 +27095,13 @@ const LAST = {
 	from: 52,
 	width: 64
 };
+/** So many flames, or bars, are drawn together: an even number, as every other one goes the other way. */
+const SOME = 16;
 /** Flames of a row, `grow` times as tall, `from` px on. */
-function drawFlames(s, look, row, list, from = 0, grow = 1) {
+function drawFlames(s, look, n, list, from = 0, grow = 1) {
 	const { height: h, p } = s;
 	const z = h / SIZE.band;
-	const color = flameColors(p, look.level)[row];
+	const color = flameColors(p, look.level)[n];
 	return list.map((f, i) => {
 		const [low, high] = [f.low * grow * h, f.high * grow * h];
 		const flame = window.paint_path(TONGUE, color).absolute().left((from + f.x - f.width / 2) * z).bottom(-h * grow * f.sunk).w(f.width * z).h(low + (high - low) * .6);
@@ -26932,7 +27123,7 @@ function fire(s) {
 	const reach = fireEnd(w * reachOf(s) / z);
 	const flare = state.accents.at(-1);
 	const rises = flare?.first === true;
-	const spark = (a, i) => div$1().id(`spark-${a.id}-${i}`).absolute().left(w * s.fraction * (.08 + .1 * i)).top(a.first ? h * .8 : h * .4 - (12 + 8 * (i % 4)) * z).w(2 * z).h(2 * z).bg(color).opacity(a.first ? 1 : 0).transition("top", {
+	const spark = (a, i) => div$1().id(`spark-${a.id}-${i}`).absolute().left(w * a.fraction * (.08 + .1 * i)).top(a.first ? h * .8 : h * .4 - (12 + 8 * (i % 4)) * z).w(2 * z).h(2 * z).bg(color).opacity(a.first ? 1 : 0).transition("top", {
 		duration: 900,
 		easing: "ease-out"
 	}).transition("opacity", {
@@ -26940,18 +27131,18 @@ function fire(s) {
 		easing: "ease-in"
 	});
 	/** Flames in every look there is now, and the flare's. Only those in sight: Herdr has to draw each. */
-	const burning = (row, list, from = 0) => [...layers(s, "flames", (l) => drawFlames(s, l, row, list(l.pace), from)), div$1().id("flare").absolute().top(0).left(0).size_full().opacity(rises ? 1 : 0).transition("opacity", {
+	const burning = (id, n, list, from = 0) => [...layers(s, "flames", (l, side) => row(s, `${id}-${side}`, SOME, list(l.pace), (some) => drawFlames(s, l, n, some, from), [l])), div$1().id("flare").absolute().top(0).left(0).size_full().opacity(rises ? 1 : 0).transition("opacity", {
 		duration: rises ? 170 : 900,
 		easing: rises ? "ease-out" : "ease-in-out"
-	}).children(flare === void 0 || look === null ? [] : drawFlames(s, look, row, list(pace), from, 1 + .7 * flare.size))];
+	}).children(flare === void 0 || look === null ? [] : row(s, `${id}-flare`, SOME, list(pace), (some) => drawFlames(s, look, n, some, from, 1 + .7 * flare.size), [look, flare.size]))];
 	const rows = [
 		0,
 		1,
 		2
-	].map((row) => follow(div$1().id(`fire-${row}`).absolute().left(0).top(h * rowSink(row, s.energy, pace)).w(w).h(h).child(upTo(s, "fire-lit", (end + (lastFlames(row, pace)[0]?.x ?? 0)) * z, burning(row, (at) => flames(row, reach, at)))).child(follow(div$1().id("fire-end").absolute().top(0).left((end - LAST.from) * z).w(LAST.width * z).h(h).children(burning(row, (at) => lastFlames(row, at), LAST.from)), "left", p)), "top", p));
+	].map((n) => follow(div$1().id(`fire-${n}`).absolute().left(0).top(h * rowSink(n, s.energy, pace)).w(w).h(h).child(upTo(s, "fire-lit", (end + (lastFlames(n, pace)[0]?.x ?? 0)) * z, burning(`flames-${n}`, n, (at) => flames(n, reach, at)))).child(follow(div$1().id("fire-end").absolute().top(0).left((end - LAST.from) * z).w(LAST.width * z).h(h).children(burning(`last-${n}`, n, (at) => lastFlames(n, at), LAST.from)), "left", p)), "top", p));
 	return band(s, [
-		painted(burner(w, h, z), alpha(p.foreground, "22")),
-		...state.accents.flatMap((a) => Array.from({ length: sparksOf(a.size) }, (_, i) => spark(a, i))),
+		part(s, "burner", [], () => [painted(burner(w, h, z), alpha(p.foreground, "22"))]),
+		...forEach(s, "sparks", (a) => Array.from({ length: sparksOf(a.size) }, (_, i) => spark(a, i)), [color]),
 		...rows
 	]);
 }
@@ -26963,15 +27154,22 @@ function equalizer(s) {
 		if (limitFraction === null || at <= limitFraction * .85) return p.ok;
 		return at > limitFraction ? p.crit : p.warn;
 	};
-	let rest = PathBuilder.fill();
-	for (const { x, width, rest: high } of dancingBars(w, h, pace)) {
-		const r = high / 2;
-		rest = rest.move_to(x + r, h - high).line_to(x + width - r, h - high).arc_to(r, r, 0, false, true, x + width - r, h).line_to(x + r, h).arc_to(r, r, 0, false, true, x + r, h - high).close();
-	}
+	const colored = (b) => ({
+		...b,
+		color: color(b.at)
+	});
+	const resting = () => {
+		let path = PathBuilder.fill();
+		for (const { x, width, rest: high } of dancingBars(w, h, pace)) {
+			const r = high / 2;
+			path = path.move_to(x + r, h - high).line_to(x + width - r, h - high).arc_to(r, r, 0, false, true, x + width - r, h).line_to(x + r, h).arc_to(r, r, 0, false, true, x + r, h - high).close();
+		}
+		return [painted(path.build(), alpha(p.foreground, "2e"))];
+	};
 	const hit = state.accents.at(-1);
 	const rises = hit?.first === true;
-	const bar = (b, height) => div$1().absolute().left(b.x).bottom(0).w(b.width).h(height).rounded(2 * z).bg(color(b.at));
-	const lit = (look) => dancingBars(w, h, look.pace).filter((b) => b.at < reachOf(s)).map((b, i) => {
+	const bar = (b, height) => div$1().absolute().left(b.x).bottom(0).w(b.width).h(height).rounded(2 * z).bg(b.color);
+	const lit = (look, side) => row(s, `dancing-${side}`, SOME, dancingBars(w, h, look.pace).filter((b) => b.at < reachOf(s)).map(colored), (some) => some.map((b, i) => {
 		const el = bar(b, b.low + (b.high - b.low) * .6);
 		const [from, to] = i % 2 === 0 ? [b.low, b.high] : [b.high, b.low];
 		return look.moves ? el.loop("height", {
@@ -26979,16 +27177,16 @@ function equalizer(s) {
 			to,
 			period: b.period
 		}) : el;
-	});
+	}), [look]);
 	const under = dancingBars(w, h, pace).filter((b) => b.at < fraction);
 	const last = under.at(-1);
 	return band(s, [
-		painted(rest.build(), alpha(p.foreground, "2e")),
+		part(s, "resting", [], resting),
 		upTo(s, "eq-lit", last === void 0 ? 0 : Math.ceil(last.x + last.width), layers(s, "eq-layer", lit)),
 		div$1().id("eq-jump").absolute().left(0).top(rises ? .6 * (1 - hit.size) * h : h).size_full().transition("top", {
 			duration: rises ? 150 : 650,
 			easing: rises ? "ease-out" : "ease-in"
-		}).children(hit === void 0 ? [] : under.map((b) => bar(b, b.jump)))
+		}).children(hit === void 0 ? [] : row(s, "jumping", SOME, under.map(colored), (some) => some.map((b) => bar(b, b.jump))))
 	]);
 }
 /** How bright near and far stars are, and how much a veil takes from those beyond the speed. */
@@ -27015,7 +27213,7 @@ function stars(s) {
 		easing: "linear"
 	}).child(fade(p.foreground, "00", "f2"));
 	return band(s, [
-		...layers(s, "sky", sky),
+		...layers(s, "sky", sky, []),
 		veil,
 		follow(div$1().id("sky-lit").absolute().top(0).left(0).w(Math.round(w * s.fraction)).h(h).overflow_hidden().children(layers(s, "sky-light", (look) => {
 			const color = tint(p, look.level);
@@ -27031,18 +27229,11 @@ const WAVE_LAYERS = [
 ];
 /** How long a swell takes from one end to the other. */
 const SWELL_MS = 2e3;
-/** Shapes with many points, each made once. */
-const shapes = /* @__PURE__ */ new Map();
 /** Water under a surface: `at(x)` px from the top at `x`, down to `depth`. */
-function waterShape(key, width, depth, at) {
-	let shape = shapes.get(key);
-	if (shape === void 0) {
-		let path = PathBuilder.fill().move_to(0, depth);
-		for (let x = 0; x < width + 4; x += 4) path = path.line_to(x, at(x));
-		shape = path.line_to(width + 4, depth).close().build();
-		shapes.set(key, shape);
-	}
-	return shape;
+function waterShape(width, depth, at) {
+	let path = PathBuilder.fill().move_to(0, depth);
+	for (let x = 0; x < width + 4; x += 4) path = path.line_to(x, at(x));
+	return path.line_to(width + 4, depth).close().build();
 }
 /** The sea's last wave, as large as what it's in. */
 const LAST_WAVE = Array.from({ length: 40 }, (_, i) => (i + 1) / 40).reduce((path, u) => path.line_to(`${100 * u}%`, `${100 * (1 - lastWaveAt(u))}%`), PathBuilder.fill().move_to("0%", "100%")).close().build();
@@ -27054,7 +27245,7 @@ function waves(s) {
 	const layer = (i, pace, moves, color) => {
 		const { sway, period } = waveSway(i);
 		const width = w + 2 * sway * z;
-		const shape = waterShape(`wave ${i} ${pace} ${w} ${h}`, width, depth, (x) => top + z * waveAt(i, x / z, pace));
+		const shape = waterShape(width, depth, (x) => top + z * waveAt(i, x / z, pace));
 		const el = window.paint_path(shape, color).absolute().top(0).left(-sway * z).w(width + 4).h(depth);
 		const [from, to] = i % 2 === 0 ? [-2 * sway * z, 0] : [0, -2 * sway * z];
 		return moves ? el.loop("left", {
@@ -27090,18 +27281,22 @@ function waves(s) {
 	};
 	const swell = (a, i) => {
 		const width = 2 * 80 * z;
-		const size = Math.round(a.size * 10) / 10;
-		const shape = waterShape(`swell ${i} ${pace} ${size} ${h}`, width, depth, (x) => top + z * swellAt(i, x / z - 80, pace, size));
+		const level = front?.level ?? "ok";
+		const shape = () => waterShape(width, depth, (x) => top + z * swellAt(i, x / z - 80, pace, a.size));
 		const when = (x) => SWELL_MS * Math.max(0, (x + width / 2) / (w + width));
 		const down = when(end.crest - .75 * width);
-		return window.paint_path(shape, colorOf(i, front?.level ?? "ok")).id(`swell-${a.id}-${i}`).absolute().top(a.first || s.fraction >= 1 ? 0 : 24 * z).left(a.first ? -width : w).w(width + 4).h(depth).transition("left", {
+		return div$1().id(`swell-${a.id}-${i}`).absolute().top(a.first || s.fraction >= 1 ? 0 : 24 * z).left(a.first ? -width : w).w(width + 4).h(depth).transition("left", {
 			duration: SWELL_MS,
 			easing: "linear"
 		}).transition("top", {
 			delay: down,
 			duration: Math.max(1, when(end.crest) - down),
 			easing: "ease-in"
-		});
+		}).child(part(s, `swell-${i}-${a.slot}`, [
+			pace,
+			level,
+			a.size
+		], () => [painted(shape(), colorOf(i, level))]));
 	};
 	const calm = [
 		"1f",
@@ -27110,7 +27305,7 @@ function waves(s) {
 	];
 	/** The sea with its middle at this height, which it glides to. */
 	const sea = (id, stand, picture) => follow(div$1().id(id).absolute().left(0).top(h * (1 - stand) - top).w(w).h(depth).children([...picture]), "top", p);
-	return band(s, [sea("waves-calm", .22, WAVE_LAYERS.map((i) => layer(i, "calm", moves, alpha(p.accent, calm[i])))), ...WAVE_LAYERS.flatMap((i) => [upTo(s, `waves-lit-${i}`, end.crest - 6 * i * z, [sea("waves-sea", seaStand(s.energy), [...state.accents.map((a) => swell(a, i)), ...layers(s, "waves-layer", (look) => [layer(i, look.pace, look.moves, colorOf(i, look.level))])])]), last(i)])]);
+	return band(s, [sea("waves-calm", .22, [part(s, "calm", [moves], () => WAVE_LAYERS.map((i) => layer(i, "calm", moves, alpha(p.accent, calm[i]))))]), ...WAVE_LAYERS.flatMap((i) => [upTo(s, `waves-lit-${i}`, end.crest - 6 * i * z, [sea("waves-sea", seaStand(s.energy), [...state.accents.map((a) => swell(a, i)), ...layers(s, `waves-${i}`, (look) => [layer(i, look.pace, look.moves, colorOf(i, look.level))], [])])]), last(i)])]);
 }
 function heartbeat(s) {
 	const { width: w, height: h, p, state } = s;
@@ -27138,26 +27333,47 @@ function heartbeat(s) {
 		dot("heart-now", 2.2, p.foreground)
 	]);
 }
-/** The moving look `style`; null for the plain bar. */
-function scene(style, s) {
-	switch (style) {
-		case "tide": return tide(s);
-		case "flight": return flight(s);
-		case "fire": return fire(s);
-		case "equalizer": return equalizer(s);
-		case "stars": return stars(s);
-		case "waves": return waves(s);
-		case "heartbeat": return heartbeat(s);
-		case "snake": return snake(s);
-		case "hamster": return hamster(s);
-		case "race": return race(s);
-		case "city": return city(s);
-		case "train": return train(s);
-		case "aquarium": return aquarium(s);
-		case "popcorn": return popcorn(s);
-		case "storm": return storm(s);
-		default: return null;
-	}
+const LOOKS = {
+	tide,
+	flight,
+	fire,
+	equalizer,
+	stars,
+	waves,
+	heartbeat,
+	snake,
+	hamster,
+	race,
+	city,
+	train,
+	aquarium,
+	popcorn,
+	storm
+};
+/** The moving look `style`, a part of its own; null for the plain bar. */
+function scene(style, s, keep) {
+	if (style === "bar") return null;
+	const { behind, energy, fraction, height, id, limitFraction, p, state, width } = s;
+	const same = JSON.stringify([
+		width,
+		height,
+		behind,
+		p
+	]);
+	const inside = (name, on, draw) => keep(`${id} ${style} ${name}`, [same, ...on], draw);
+	const beats = style === "heartbeat" ? state.beats : [];
+	return inside("", [
+		fraction,
+		limitFraction,
+		energy,
+		{
+			...state,
+			beats
+		}
+	], () => LOOKS[style]({
+		...s,
+		keep: inside
+	}));
 }
 
 // src/ui/panel.ts
@@ -27307,13 +27523,10 @@ function headline(o, p) {
 	const color = o.level === "ok" ? p.foreground : levelColor(p, o.level);
 	return v_flex().id("panel-outlook").gap(2).tooltip(hoverText(o.why)).child(aloud("outlook", "paragraph", told(listed(o.title, o.detail), o.more?.text))).child(words(o.title, TEXT.hero, color).font_semibold()).child(words(o.detail, TEXT.body, p.muted)).when(o.more !== null, (el) => el.child(words(o.more?.text ?? "", TEXT.body, levelColor(p, o.more?.level ?? "ok"))));
 }
-/** The speed on its scale: the plain bar, or a moving look. A click goes to the next one. */
-function speedBar(m, cfg, p, width, state, a) {
-	const t = m.tape;
-	const style = state.look;
-	const { name } = styleInfo(style);
-	const { fraction, limitFraction, level } = t;
-	const look = scene(style, {
+/** The speed bar in its look; null for the plain one. */
+function lookOf(t, p, width, state) {
+	const { fraction, limitFraction } = t;
+	const spec = {
 		id: "panel-scene",
 		width,
 		height: SIZE.band,
@@ -27323,7 +27536,16 @@ function speedBar(m, cfg, p, width, state, a) {
 		state: state.scene,
 		behind: p.popover,
 		p
-	}) ?? tape({
+	};
+	return scene(state.look, spec, state.keep);
+}
+/** The speed on its scale: the plain bar, or a moving look. A click goes to the next one. */
+function speedBar(m, cfg, p, width, state, a) {
+	const t = m.tape;
+	const style = state.look;
+	const { name } = styleInfo(style);
+	const { fraction, limitFraction, level } = t;
+	const look = lookOf(t, p, width, state) ?? tape({
 		id: "panel-tape",
 		width,
 		height: SIZE.tape,
@@ -27333,7 +27555,7 @@ function speedBar(m, cfg, p, width, state, a) {
 	});
 	const scale = style === "heartbeat" ? tapeTicks("panel-ticks", width - 8, HEART_TICKS, p) : tapeTicks("panel-ticks", width, t.ticks, p);
 	const surprise = cfg.speed.style === SURPRISE.id;
-	return v_flex().gap(SPACE.xs).child(control("speed-look", div$1().w(width).tooltip(surprise ? `Today's surprise: ${name}. Click for the next one.` : `${name}. Click for the next look.`).child(look), `Look of the speed bar: ${surprise ? `today's surprise, ${name}` : name}. Next look`, (cx) => a.nextStyle(cx))).child(limitFraction === null || style === "heartbeat" ? scale : scale.child(limitArrow("panel-limit", width, limitFraction, SIZE.limitArrow, 1 - SPACE.xs, p)));
+	return v_flex().gap(SPACE.xs).child(control("speed-look", div$1().w(width).h(style === "bar" ? SIZE.tape : SIZE.band).tooltip(surprise ? `Today's surprise: ${name}. Click for the next one.` : `${name}. Click for the next look.`).child(look), `Look of the speed bar: ${surprise ? `today's surprise, ${name}` : name}. Next look`, (cx) => a.nextStyle(cx))).child(limitFraction === null || style === "heartbeat" ? scale : scale.child(limitArrow("panel-limit", width, limitFraction, SIZE.limitArrow, 1 - SPACE.xs, p)));
 }
 function speed(m, cfg, p, width, state, a) {
 	const t = m.tape;
@@ -27423,25 +27645,20 @@ function daily(d, p, width, spans, a) {
 		fraction: b.tokens / d.max
 	})), width, CHART_HEIGHT, p));
 }
-function glide(m, p, width, pick, a, cfg) {
+/** The charts there's something to show in, and the one to show now: the one picked, or the first. */
+function charts(m, cfg, pick) {
 	const has = (v) => v === "days" ? m.daily !== null : cfg.panel.glide && (v === "sevenDay" ? m.weekGlide : m.glide) !== null;
 	const spans = SPANS.filter((s) => has(s.value));
-	const picked = (spans.find((s) => s.value === pick) ?? spans[0])?.value;
-	if (picked === void 0) return null;
-	if (picked === "days") return m.daily ? daily(m.daily, p, width, spans, a) : null;
-	const g = picked === "sevenDay" ? m.weekGlide : m.glide;
-	if (!g) return null;
-	const weekly = g.span === "sevenDay";
-	const gl = g.glide;
-	const color = gl.level === "warn" || gl.level === "crit" ? levelColor(p, gl.level) : gl.level === "ok" ? p.ok : p.accent;
-	const span = Math.max(1, g.resetsAt - g.opened);
-	const xOf = (t) => Math.round((t - g.opened) / span * width);
-	const nowX = xOf(g.now);
-	const showNow = nowX > 56 && nowX < width - 56;
-	const explain = weekly ? [`The even pace runs straight from nothing used when the week opens (${g.openedLabel}) to everything used at its reset (${g.resetLabel}). Above it you use more than that, below it less. The bright dashed line is where you get if you go on like this.`, g.curveNote].filter(Boolean).join(" ") : ["The even pace runs straight from nothing used when the window opens to everything used at its reset. Above it you use more than that, below it less. The bright dashed line is where you get if you go on like this.", g.usual?.detail].filter(Boolean).join(" ");
-	const days = g.days ?? [];
-	return v_flex().id("panel-glide").gap(SPACE.sm).child(spanHead("Glide path", spans, g.span, p, a, div$1().id("glide-mark").flex_none().tooltip(hoverText(explain)).when(width >= LEGEND_MIN, (el) => el.child(legend(g.ghost !== null, p))).child(aloud("glide", "image", `${glideSaid(g)} ${explain}`)))).child(glideChart({
-		id: weekly ? "glide-chart-week" : "glide-chart",
+	return {
+		spans,
+		picked: (spans.find((s) => s.value === pick) ?? spans[0])?.value
+	};
+}
+/** The glide chart itself, without what's around it. */
+function curve(g, p, width, keep) {
+	const { level } = g.glide;
+	const chart = {
+		id: g.span === "sevenDay" ? "glide-chart-week" : "glide-chart",
 		width,
 		height: CHART_HEIGHT,
 		opened: g.opened,
@@ -27451,11 +27668,27 @@ function glide(m, p, width, pick, a, cfg) {
 		curve: g.curve,
 		projection: g.projection,
 		ghost: g.ghost,
-		days: days.slice(1).map((d) => d.from),
-		color,
+		days: (g.days ?? []).slice(1).map((d) => d.from),
+		color: level === "warn" || level === "crit" ? levelColor(p, level) : level === "ok" ? p.ok : p.accent,
 		ahead: g.projectionLevel === "crit" ? p.crit : p.muted,
 		p
-	})).child(weekly ? div$1().relative().w(width).h(14).text_size(TEXT.micro).text_color(p.dim).children(days.filter((d) => xOf(d.to) - xOf(d.from) >= DAY_LABEL_MIN).map((d) => div$1().absolute().top(0).left(xOf(d.from)).w(xOf(d.to) - xOf(d.from)).text_center().when(d.today, (el) => el.text_color(p.foreground).font_medium()).child(d.label))) : div$1().relative().w(width).h(14).text_size(TEXT.micro).text_color(p.dim).child(div$1().absolute().left(0).top(0).child(g.openedLabel)).when(showNow, (el) => el.child(div$1().absolute().left(nowX - 30).w(60).top(0).text_center().child("now"))).child(div$1().absolute().right(0).top(0).child(g.resetLabel)));
+	};
+	return keep("glide", [chart], () => glideChart(chart));
+}
+function glide(m, p, width, pick, a, cfg, keep) {
+	const { spans, picked } = charts(m, cfg, pick);
+	if (picked === void 0) return null;
+	if (picked === "days") return m.daily ? daily(m.daily, p, width, spans, a) : null;
+	const g = picked === "sevenDay" ? m.weekGlide : m.glide;
+	if (!g) return null;
+	const weekly = g.span === "sevenDay";
+	const span = Math.max(1, g.resetsAt - g.opened);
+	const xOf = (t) => Math.round((t - g.opened) / span * width);
+	const nowX = xOf(g.now);
+	const showNow = nowX > 56 && nowX < width - 56;
+	const explain = weekly ? [`The even pace runs straight from nothing used when the week opens (${g.openedLabel}) to everything used at its reset (${g.resetLabel}). Above it you use more than that, below it less. The bright dashed line is where you get if you go on like this.`, g.curveNote].filter(Boolean).join(" ") : ["The even pace runs straight from nothing used when the window opens to everything used at its reset. Above it you use more than that, below it less. The bright dashed line is where you get if you go on like this.", g.usual?.detail].filter(Boolean).join(" ");
+	const days = g.days ?? [];
+	return v_flex().id("panel-glide").gap(SPACE.sm).child(spanHead("Glide path", spans, g.span, p, a, div$1().id("glide-mark").flex_none().tooltip(hoverText(explain)).when(width >= LEGEND_MIN, (el) => el.child(legend(g.ghost !== null, p))).child(aloud("glide", "image", `${glideSaid(g)} ${explain}`)))).child(div$1().w(width).h(CHART_HEIGHT).child(curve(g, p, width, keep))).child(weekly ? div$1().relative().w(width).h(14).text_size(TEXT.micro).text_color(p.dim).children(days.filter((d) => xOf(d.to) - xOf(d.from) >= DAY_LABEL_MIN).map((d) => div$1().absolute().top(0).left(xOf(d.from)).w(xOf(d.to) - xOf(d.from)).text_center().when(d.today, (el) => el.text_color(p.foreground).font_medium()).child(d.label))) : div$1().relative().w(width).h(14).text_size(TEXT.micro).text_color(p.dim).child(div$1().absolute().left(0).top(0).child(g.openedLabel)).when(showNow, (el) => el.child(div$1().absolute().left(nowX - 30).w(60).top(0).text_center().child("now"))).child(div$1().absolute().right(0).top(0).child(g.resetLabel)));
 }
 const CTX_BAR = 48;
 const PCT_W = 34;
@@ -27627,7 +27860,7 @@ function claudePage(lines, m, cfg, warnings, width, p, state, a) {
 	if (cfg.panel.speed) lines.add(speed(m, cfg, p, width, state, a));
 	if (cfg.panel.fuel) lines.add(fuel(m, p, width, a, top !== null));
 	if (m.saver !== null && m.saver.key !== state.hiddenSaver) lines.add(saverRow(m.saver, p, a));
-	const chart = glide(m, p, width, state.glideSpan, a, cfg);
+	const chart = glide(m, p, width, state.glideSpan, a, cfg, state.keep);
 	if (chart !== null) lines.add(chart);
 	if (cfg.panel.agents) agents(lines, m, cfg, p, a);
 	if (warnings.length === 0) return;
@@ -27638,9 +27871,20 @@ function claudePage(lines, m, cfg, warnings, width, p, state, a) {
 		bare: true
 	}, (cx) => a.go("settings", cx)));
 }
+/** How wide the page is inside its padding. */
+const innerWidth = (width) => Math.max(240, (width || SIZE.panelWidth) - SIZE.pad * 2);
+/** The parts of the panel, without the rest of it: for `Kept.ahead`. */
+function panelParts(m, cfg, p, state) {
+	if (state.page !== "claude") return;
+	const width = innerWidth(state.width);
+	if (cfg.panel.speed) lookOf(m.tape, p, width, state);
+	const { picked } = charts(m, cfg, state.glideSpan);
+	const g = picked === "sevenDay" ? m.weekGlide : picked === "fiveHour" ? m.glide : null;
+	if (g !== null) curve(g, p, width, state.keep);
+}
 function renderPanel(m, cfg, warnings, p, state, a) {
 	const width = state.width || SIZE.panelWidth;
-	const inner = Math.max(240, width - SIZE.pad * 2);
+	const inner = innerWidth(width);
 	const claude = state.page === "claude";
 	const { network, dates, logbook } = state;
 	const lights = cfg.panel.lights && claude ? m.lights.filter((l) => l.on) : [];
@@ -27796,17 +28040,31 @@ function ring(picked, p) {
 	return div$1().absolute().inset_0().rounded(RADIUS.md).when(picked, (el) => el.border_2().border_color(p.accent)).when(!picked, (el) => el.border_1().border_color(p.border));
 }
 /** A look of the speed bar: a small picture of it, its name under it, and a ring around the picked one. */
-function styleTile(look, picked, moves, width, p, stills, onPick) {
-	const id = `style-${look.id}`;
-	const draw = () => scene(look.id, {
-		...SAMPLE,
-		id: `${id}-scene`,
+/** How wide a tile is on a page this wide inside its padding. */
+const tileWidth = (inner) => Math.floor((inner - SPACE.md * 3) / TILES_A_ROW);
+/** What a look is like; null for the plain bar. Only the picked one moves. */
+function tilePicture(id, moves, width, p, keep) {
+	const at = {
+		id: `style-${id}-scene`,
 		width,
 		height: TILE_HEIGHT,
-		state: sampleState(picked && moves),
 		behind: p.popover,
 		p
-	}) ?? h_flex().size_full().rounded(RADIUS.md).bg(p.hover).items_center().justify_center().child(tape({
+	};
+	return scene(id, {
+		...SAMPLE,
+		...at,
+		state: sampleState(moves)
+	}, keep);
+}
+/** The parts of Settings, without the rest of it: for `Kept.ahead`. */
+function settingsParts(cfg, width, p, keep) {
+	const tile = tileWidth(width - SIZE.pad * 2);
+	for (const { id } of SPEED_STYLES) tilePicture(id, id === cfg.speed.style && cfg.animation !== "off", tile, p, keep);
+}
+function styleTile(look, picked, moves, width, p, keep, onPick) {
+	const id = `style-${look.id}`;
+	const picture = tilePicture(look.id, picked && moves, width, p, keep) ?? h_flex().size_full().rounded(RADIUS.md).bg(p.hover).items_center().justify_center().child(tape({
 		id: `${id}-tape`,
 		fraction: SAMPLE.fraction,
 		width: width - SPACE.md * 2,
@@ -27814,7 +28072,6 @@ function styleTile(look, picked, moves, width, p, stills, onPick) {
 		level: "ok",
 		p
 	}));
-	const picture = stills?.picture(look.id, `${width} ${picked && moves} ${JSON.stringify(p)}`, draw) ?? draw();
 	return control(id, v_flex().w(width).gap(SPACE.xs).items_center().tooltip(hoverText(look.about)).text_size(TEXT.meta).text_color(picked ? p.foreground : p.muted).when(picked, (el) => el.font_medium()).hover((s) => s.text_color(p.foreground)).child(div$1().relative().w(width).h(TILE_HEIGHT).child(picture).child(ring(picked, p))).child(look.name), {
 		name: `Speed bar: ${told(look.name, look.about)}`,
 		picked,
@@ -27865,10 +28122,9 @@ function fieldRow(f, info, inner, p, a) {
 	}
 	if (f.control.kind === "styles") {
 		const moves = cfg.animation !== "off";
-		const between = SPACE.md * 3;
-		const width = Math.floor((inner - between) / TILES_A_ROW);
-		const whole = TILES_A_ROW * width + between;
-		return v_flex().id(`row-${f.path}`).py(SPACE.sm).gap(SPACE.md).child(h_flex().id(`about-${f.path}`).tooltip(hoverText(f.help)).child(label(f, p))).child(h_flex().flex_wrap().gap(SPACE.md).children(SPEED_STYLES.map((look) => styleTile(look, look.id === value, moves, width, p, info.stills, (cx) => a.set(cx, f.path, look.id))))).child(surpriseRow(info.surprise, value === SURPRISE.id, whole, p, (cx) => a.set(cx, f.path, SURPRISE.id)));
+		const width = tileWidth(inner);
+		const whole = TILES_A_ROW * width + SPACE.md * 3;
+		return v_flex().id(`row-${f.path}`).py(SPACE.sm).gap(SPACE.md).child(h_flex().id(`about-${f.path}`).tooltip(hoverText(f.help)).child(label(f, p))).child(h_flex().flex_wrap().gap(SPACE.md).children(SPEED_STYLES.map((look) => styleTile(look, look.id === value, moves, width, p, info.keep, (cx) => a.set(cx, f.path, look.id))))).child(surpriseRow(info.surprise, value === SURPRISE.id, whole, p, (cx) => a.set(cx, f.path, SURPRISE.id)));
 	}
 	return null;
 }
@@ -28264,63 +28520,168 @@ function barItems(m, cfg, p, width, a, net = null, dot = null) {
 }
 function renderStrip(m, cfg, p, width, a, net = null, dot = null) {
 	const { items: content } = barItems(m, cfg, p, width, a, net, dot);
-	return h_flex().id("cockpit-strip").size_full().justify_end().items_center().overflow_hidden().bg(p.chrome).border_t(1).border_color(p.border).text_size(TEXT.strip).text_color(p.muted).child(h_flex().id("cockpit-instruments").h_full().flex_none().pl(PAD).pr(PAD).gap(GAP).items_center().border_l(1).border_color(p.border).cursor_pointer().hover((st) => st.bg(p.hover)).on_click((_e, cx) => a.open("claude", cx)).child(unseen("cockpit", "Open Cockpit", (cx) => a.open("claude", cx))).children(content));
+	return h_flex().id("cockpit-strip").size_full().justify_end().items_center().overflow_hidden().bg(p.chrome).border_t(1).border_color(p.border).text_size(TEXT.strip).text_color(p.muted).child(h_flex().id("cockpit-instruments").h_full().flex_none().pl(PAD).pr(PAD).gap(GAP).items_center().border_l(1).border_color(p.border).cursor_pointer().hover((st) => st.bg(p.hover)).on_click((_e, cx) => a.open("claude", cx)).child(unseen$1("cockpit", "Open Cockpit", (cx) => a.open("claude", cx))).children(content));
 }
 
-// src/ui/stills.ts
+// src/ui/kept.ts
+/** For a copy that nobody sees: its parts stay empty. */
+const unseen = () => div$1();
+/** So many times a drawing that was stopped is tried again at once. */
+const TRIES = 3;
+const ASKS = 5;
+/** So many views wait to become parts, and there are never more than that of them in all. */
+const STORE = 300;
+const MOST = 2e3;
+/** A view that's being drawn, or was. */
+var Drawing = class {
+	/** False while Herdr has stopped it halfway. */
+	complete = true;
+	tries = 0;
+	/** Draws it; `again` asks for another drawing, if this one is stopped. */
+	draw(body, again) {
+		this.complete = false;
+		Promise.resolve().then(() => {
+			if (this.complete) this.tries = 0;
+			else if (this.tries++ < TRIES) again();
+		});
+		try {
+			return body();
+		} finally {
+			this.complete = true;
+		}
+	}
+};
 /** Herdr's types take `cx.new` for something to call as `new cx(…)`. */
 const isMaker = (cx) => "new" in cx && typeof cx.new === "function";
-/** What the views that start next show. They only get a copy of their props, so it waits here for them. */
+/** How each view draws itself. They only get a copy of their props, so that waits here for them. */
 const waiting = /* @__PURE__ */ new Map();
 let last = 0;
-/** A view of its own: Herdr draws it once, and again when it's told to. */
 var Picture = class extends View {
-	still;
+	draw = () => div$1();
 	init(props) {
-		const n = props?.still ?? 0;
-		this.still = waiting.get(n);
+		const n = props?.part ?? 0;
+		this.draw = waiting.get(n) ?? this.draw;
 		waiting.delete(n);
 	}
 	render() {
-		if (this.still === void 0) return div$1();
-		this.still.drawn = this.still.key;
-		return this.still.draw();
+		return this.draw();
 	}
 };
-/** A copy's pictures, one for each of `ids`. Only its start can make them. */
-var Stills = class {
+/** The parts of one copy of the panel. */
+var Kept = class {
 	cx;
-	kept = /* @__PURE__ */ new Map();
-	constructor(cx, ids) {
+	parts = /* @__PURE__ */ new Map();
+	store = [];
+	/** The part that's being drawn; null for the panel itself. */
+	now = null;
+	/** Nothing is drawn: it only goes through the parts, and asks for those that change. */
+	asking = false;
+	/** The parts on the panel itself. It takes them from one of two sets. */
+	inside = [];
+	set = 0;
+	/** How many ticks ago anything was drawn. */
+	idle = 0;
+	/** `cx` is the one of `init`. */
+	constructor(cx) {
 		this.cx = cx;
-		if (!isMaker(cx)) return;
-		for (const id of ids) {
-			const still = {
-				key: "",
-				draw: () => div$1(),
-				drawn: null
-			};
-			last += 1;
-			waiting.set(last, still);
-			this.kept.set(id, {
-				still,
-				view: cx.new(Picture, { still: last })
-			});
+		this.fill();
+	}
+	/** The panel is drawn. `again`: for the second time in one drawing, where the same view can't be. */
+	start(again = false) {
+		this.idle = 0;
+		this.asking = false;
+		this.now = null;
+		this.inside = [];
+		if (again) this.set = 1 - this.set;
+	}
+	keep = (id, on, draw) => {
+		const { now } = this;
+		const name = now === null ? `${this.set} ${id}` : id;
+		const part = this.parts.get(name) ?? (this.asking ? void 0 : this.store.pop());
+		if (part === void 0) return this.asking ? div$1() : draw();
+		const key = JSON.stringify(on);
+		if (part.key !== key) Object.assign(part, {
+			key,
+			draw
+		});
+		if (this.asking) {
+			if (part.drawn !== key) this.ask(part);
+			return div$1();
+		}
+		this.parts.set(name, part);
+		(now === null ? this.inside : now.inside).push(part);
+		return part.view;
+	};
+	/** Asks for the parts that change with the panel's next drawing: `build` makes them as that will. */
+	ahead(build) {
+		this.now = null;
+		this.asking = true;
+		build();
+		this.asking = false;
+	}
+	/** Every `TICK_MS`, by the panel's timer: asks for what isn't drawn yet, and makes new views. */
+	tick() {
+		this.fill();
+		this.idle += 1;
+		if (this.idle > ASKS) return;
+		this.asking = true;
+		const look = (parts) => {
+			for (const part of parts) {
+				if (part.drawn !== part.key) this.ask(part);
+				look(part.inside);
+			}
+		};
+		look(this.inside);
+		this.asking = false;
+	}
+	/** Asks for this part, and for those in it that change with that. */
+	ask(part) {
+		if (!this.told(part) || part.inside.length === 0) return;
+		const around = this.now;
+		this.now = part;
+		part.draw();
+		this.now = around;
+	}
+	/** Has Herdr draw this part again. False when it doesn't take that from here. */
+	told(part) {
+		try {
+			this.cx.notify(part.view);
+			return true;
+		} catch {
+			return false;
 		}
 	}
-	/** The picture `id`. It's drawn again only when `key` changes. */
-	picture(id, key, draw) {
-		const kept = this.kept.get(id);
-		if (kept === void 0) return draw();
-		const { still, view } = kept;
-		if (still.key !== key) {
-			still.key = key;
-			still.draw = draw;
-			Promise.resolve().then(() => {
-				if (still.drawn !== still.key) this.cx.notify(view);
-			});
+	show(part) {
+		const { key } = part;
+		const around = this.now;
+		this.idle = 0;
+		this.asking = false;
+		this.now = part;
+		part.inside = [];
+		part.drawn = null;
+		try {
+			return part.draw();
+		} finally {
+			part.drawn = key;
+			this.now = around;
 		}
-		return view;
+	}
+	fill() {
+		const { cx } = this;
+		const count = Math.min(STORE, MOST - this.parts.size);
+		while (isMaker(cx) && this.store.length < count) {
+			const drawing = new Drawing();
+			last += 1;
+			waiting.set(last, () => drawing.draw(() => this.show(part), () => this.told(part)));
+			const part = {
+				view: cx.new(Picture, { part: last }),
+				key: null,
+				draw: () => div$1(),
+				drawn: null,
+				inside: []
+			};
+			this.store.push(part);
+		}
 	}
 };
 
@@ -28405,9 +28766,9 @@ let dotMemo = null;
 /** The Logbook's page, worked out again when it was counted or something else is asked. */
 let logMemo = null;
 /** Reads what the panel showed last, once per start; meanwhile tidies what the old way left. */
-function readUi(cx) {
+function readUi(cx, then) {
 	if (uiRead) return;
-	cx.spawn(async (cx) => {
+	cx.spawn(async () => {
 		const ui = await loadUi();
 		if (uiRead) return;
 		uiRead = true;
@@ -28418,7 +28779,7 @@ function readUi(cx) {
 			by: ui.logBy,
 			whole: ui.logWhole
 		};
-		cx.notify();
+		then();
 		await removeOldTabStores();
 	});
 }
@@ -28562,8 +28923,11 @@ var Cockpit = class extends View {
 	* a click. It opens without taking your keys from the terminal.
 	*/
 	board = null;
-	/** The looks' pictures in Settings. */
-	stills = null;
+	/** The parts of the panel that take long to draw; null in the status bar, and while nobody sees this one. */
+	kept = null;
+	drawing = new Drawing();
+	/** Has this copy drawn again, as it is: after a drawing that was stopped. */
+	again = () => {};
 	/** Where the page's corner was when a press that may drag the window began. */
 	pressedFrom = null;
 	/** The top bar's open dropdown, if any, and how wide the agent's name before them was drawn. */
@@ -28580,8 +28944,9 @@ var Cockpit = class extends View {
 	flash = null;
 	/** When Settings copied the path of dates.json, for its button's "Copied". */
 	copiedAt = 0;
-	/** What the speed bar's moving look is in the middle of. */
+	/** What the speed bar's moving look is in the middle of, and that as of the last `redraw`. */
 	scene = new SceneMemory();
+	shown = null;
 	init(_props, cx) {
 		const p = props();
 		const given = isRecord(p) ? p : {};
@@ -28607,42 +28972,47 @@ var Cockpit = class extends View {
 				copy: null
 			};
 		}
-		if (checking() || this.unseen) return;
+		if (checking()) return;
+		this.again = () => cx.notify();
+		cx.timer.every(this.role === "strip" ? 1e3 : 200, (cx) => {
+			this.kept?.tick();
+			if (!this.drawing.complete) cx.notify();
+		});
+		if (this.unseen) return;
 		if (this.role === "panel") {
 			const board = new Board(cx, this.inWindow, (cx) => this.escape(cx), toTerminal);
 			this.board = board;
-			this.stills = new Stills(cx, SPEED_STYLES.map(({ id }) => id));
+			this.kept = new Kept(cx);
 			if (this.atSide) this.takeOver();
 			else if (!this.inWindow) cx.spawn(async (cx) => {
 				await cx.sleep(DIALOG_MS);
 				board.come(this.door);
 			});
 		}
-		readUi(cx);
+		readUi(cx, () => this.redraw(cx));
 		cx.spawn(async (cx) => {
 			for (;;) {
 				await hub.changed();
-				this.lookForRequests(cx);
-				cx.notify();
+				this.redraw(cx);
 			}
 		});
 		if (this.role === "panel") cx.spawn(async (cx) => {
 			for (;;) {
 				await updater.changed();
-				cx.notify();
+				this.redraw(cx);
 			}
 		});
 		cx.spawn(async (cx) => {
 			for (;;) {
 				const light = JSON.stringify(net.light(hub.config.net.light));
 				await net.changed();
-				if (this.role === "strip" ? JSON.stringify(net.light(hub.config.net.light)) !== light : this.page === "network") cx.notify();
+				if (this.role === "strip" ? JSON.stringify(net.light(hub.config.net.light)) !== light : this.page === "network") this.redraw(cx);
 			}
 		});
 		cx.spawn(async (cx) => {
 			for (;;) {
 				this.command(await nextCommand(), cx);
-				cx.notify();
+				this.redraw(cx);
 			}
 		});
 		const tick = (cx) => {
@@ -28667,12 +29037,14 @@ var Cockpit = class extends View {
 			tick(cx);
 			this.lookForRequests(cx);
 			closeReplaced(HANDOVER_MS);
+			this.closeLost();
 			this.refit();
 			this.board?.tick(window$1()?.active !== false);
 		});
-		cx.timer.every(this.role === "strip" ? 3e4 : 5e3, (cx) => cx.notify());
+		cx.timer.every(this.role === "strip" ? 3e4 : 5e3, (cx) => this.redraw(cx));
 	}
 	close() {
+		this.board?.close();
 		this.release();
 		if (this.overlay === null || this.left) return;
 		hub.clearMessage();
@@ -28788,7 +29160,7 @@ var Cockpit = class extends View {
 	escape(cx) {
 		if (this.dropdown !== null) {
 			this.dropdown = null;
-			cx.notify();
+			this.redraw(cx);
 		} else if (this.inWindow) closeWindow();
 		else if (this.atSide) this.leaveKeys();
 		else return false;
@@ -28877,7 +29249,7 @@ var Cockpit = class extends View {
 		if (this.closing) return;
 		this.closing = true;
 		this.leaveKeys();
-		cx.notify();
+		this.redraw(cx);
 		cx.spawn(async (cx) => {
 			await cx.sleep(DOUBLE_CLICK_MS);
 			if (this.closing) this.shut();
@@ -28902,7 +29274,7 @@ var Cockpit = class extends View {
 		this.natural = null;
 		this.lines = [];
 		this.board?.turn();
-		cx.notify();
+		this.redraw(cx);
 	}
 	/**
 	* Opens a window with `page`. Herdr makes a window as tall as what's in it
@@ -28990,9 +29362,17 @@ var Cockpit = class extends View {
 		const moves = at !== null && Math.abs(this.placeFor(natural).y - at.y) > REFIT_PX;
 		return Math.min(moves && opened !== null ? opened : natural, this.room());
 	}
+	/**
+	* The mod was loaded again while one window took over from another: both are
+	* there again, and nothing knows that this one was about to close.
+	*/
+	closeLost() {
+		if (this.overlay !== null && this.left && !replaced.has(this.overlay)) closeOverlay(this.overlay);
+	}
 	/** The page was laid out: puts its window in its place, now that its height is known. */
 	measured(cx) {
 		const height = this.tall;
+		if (this.unseen) this.closeLost();
 		if (height === null || this.dropdown !== null || this.left || !this.inWindow) return;
 		if (this.unseen) {
 			this.open(this.page, height);
@@ -29045,12 +29425,12 @@ var Cockpit = class extends View {
 		const fresh = this.scene.see(requests, cfg.speed.count, Date.now());
 		const passes = look === "heartbeat" && requests.length > 0;
 		if (cfg.animation === "off" || !(fresh || passes)) return;
-		cx.notify();
+		this.redraw(cx);
 		if (!fresh) return;
 		cx.spawn(async (cx) => {
 			await cx.sleep(holdMs(look));
 			this.scene.start();
-			cx.notify();
+			this.redraw(cx);
 		});
 	}
 	/** What a warning does when clicked: jump to the agent it's about, or open its page. */
@@ -29067,35 +29447,35 @@ var Cockpit = class extends View {
 				if (style === SURPRISE.id) {
 					surprises += 1;
 					saveUi({ surprises });
-					cx.notify();
+					this.redraw(cx);
 				} else hub.job(this, cx, () => hub.setConfig("speed.style", nextStyle(style)));
 			},
 			hideSaver: (key, cx) => {
 				hiddenSaver = key;
-				cx.notify();
+				this.redraw(cx);
 			},
 			glideSpan: (span, cx) => {
 				if (span === glideSpan) return;
 				glideSpan = span;
 				saveUi({ glideSpan: span });
-				cx.notify();
+				this.redraw(cx);
 			},
 			refresh: (cx) => {
 				net.refresh();
-				cx.notify();
+				this.redraw(cx);
 			},
 			close: this.closes,
 			focusAgent: jumpTo,
 			toggleDropdown: (kind, cx) => {
 				this.dropdown = kind;
-				cx.notify();
+				this.redraw(cx);
 			},
 			nameWidth: (width) => {
 				this.nameWidth = width / this.zoom();
 			},
 			pick: (kind, value, target, cx) => {
 				this.dropdown = null;
-				cx.notify();
+				this.redraw(cx);
 				if (hub.demo) return;
 				hub.job(this, cx, () => hub.typeInto(target.terminal, `/${kind} ${value}`, target.name));
 			},
@@ -29252,11 +29632,11 @@ var Cockpit = class extends View {
 			actions: {
 				runTest: (cx) => {
 					if (!hub.demo) net.startTest();
-					cx.notify();
+					this.redraw(cx);
 				},
 				reveal: (cx) => {
 					this.revealed = !this.revealed;
-					cx.notify();
+					this.redraw(cx);
 				},
 				copy: (text, cx) => this.copy(text, `Copied ${text}`, cx)
 			},
@@ -29271,10 +29651,10 @@ var Cockpit = class extends View {
 			error: false,
 			at: Date.now()
 		};
-		cx.notify();
+		this.redraw(cx);
 		cx.spawn(async (cx) => {
 			await cx.sleep(2600);
-			cx.notify();
+			this.redraw(cx);
 		});
 	}
 	/** The Dates page: the calendars and kinds picked in Settings. */
@@ -29334,7 +29714,7 @@ var Cockpit = class extends View {
 				logBy: by,
 				logWhole: whole
 			});
-			cx.notify();
+			this.redraw(cx);
 		};
 		const actions = {
 			ask,
@@ -29360,10 +29740,10 @@ var Cockpit = class extends View {
 			copyDatesPath: (cx) => {
 				cx.write_to_clipboard(paths().datesFile);
 				this.copiedAt = Date.now();
-				cx.notify();
+				this.redraw(cx);
 				cx.spawn(async (cx) => {
 					await cx.sleep(2600);
-					cx.notify();
+					this.redraw(cx);
 				});
 			},
 			close: this.closes,
@@ -29385,16 +29765,80 @@ var Cockpit = class extends View {
 			removeFromStatusBar: (cx) => this.takeOut(removeFromStatusBar, cx),
 			checkUpdates: (cx, install) => {
 				updater.checkNow(install);
-				cx.notify();
+				this.redraw(cx);
 			},
 			whatsNew: () => this.whatsNew()
 		};
 	}
-	render(_cx) {
-		drawFor(this.board);
+	/**
+	* Has this copy drawn again. A drawing gets 50 ms, so what there is to show is
+	* worked out here, and the parts that changed are asked for with it.
+	*/
+	redraw(cx) {
+		try {
+			this.prepare();
+		} catch {}
+		cx.notify();
+	}
+	prepare() {
+		hub.freshen();
 		const cfg = hub.shownConfig();
+		const { page, kept } = this;
+		if (this.role === "strip") dotFor(cfg);
+		else if (page === "dates") this.dates(cfg);
+		else if (page === "logbook") this.logbook(cfg);
+		else if (kept !== null) {
+			this.shown = this.look(cfg);
+			kept.ahead(() => this.parts(cfg, kept.keep));
+		}
+	}
+	/** The parts of the page, for `Kept.ahead`. */
+	parts(cfg, keep) {
+		const { page, width } = this;
+		const p = this.colors(cfg);
+		if (isHomePage(page)) {
+			const { look, scene } = this.shown ?? this.look(cfg);
+			panelParts(hub.model(), cfg, p, {
+				page,
+				width,
+				look,
+				scene,
+				glideSpan,
+				keep
+			});
+		} else settingsParts(hub.config, this.settingsWidth, p, keep);
+	}
+	/** The speed bar's look now, and what it's in the middle of. */
+	look(cfg) {
+		const { tape } = hub.model();
+		const moves = tape.moves && this.showsScene(cfg) && cfg.animation !== "off";
+		const look = lookNow(cfg);
+		const speed = {
+			...tape,
+			energy: energyOf(tape)
+		};
+		return {
+			look,
+			scene: this.scene.show(speed, moves, Date.now(), look)
+		};
+	}
+	colors(cfg) {
 		const p = palette(glideMs(cfg.animation), cfg.display.colorBlind);
 		if (this.atSide && readable(p.background, p.foreground)) p.popover = p.chrome = p.background;
+		return p;
+	}
+	get settingsWidth() {
+		return this.width || SIZE.panelWidth - 2;
+	}
+	/** As little as possible is done in here: see `redraw`, and src/ui/kept.ts for what takes long to draw. */
+	render(_cx) {
+		return this.drawing.draw(() => this.picture(), this.again);
+	}
+	picture() {
+		drawFor(this.board);
+		if (hub.outdated) hub.freshen();
+		const cfg = hub.shownConfig();
+		const p = this.colors(cfg);
 		if (this.closing) {
 			const el = calm$1(div$1().relative().size_full().bg(p.popover));
 			return this.board?.held(el) ?? el;
@@ -29405,7 +29849,7 @@ var Cockpit = class extends View {
 			const width = size.width / zoom;
 			if (Math.round(width) === Math.round(this.width)) return;
 			this.width = width;
-			cx.notify();
+			this.redraw(cx);
 		};
 		if (this.role === "strip") {
 			if (this.width > 0) stripWidth = this.width;
@@ -29418,7 +29862,10 @@ var Cockpit = class extends View {
 		}
 		if (panel?.id === this.overlay) panel.page = this.page;
 		const { page, board } = this;
-		const build = () => isHomePage(page) ? this.homePage(page, cfg, p) : this.settingsPage(page, p);
+		const build = (again = false) => {
+			this.kept?.start(again);
+			return isHomePage(page) ? this.homePage(page, cfg, p) : this.settingsPage(page, p);
+		};
 		const el = board?.draw({
 			ring: p.accent,
 			ground: p.popover
@@ -29427,7 +29874,7 @@ var Cockpit = class extends View {
 			onSize(size, cx);
 			const height = size.height / zoom;
 			if (this.atSide) {
-				if (height !== this.height) cx.notify();
+				if (height !== this.height) this.redraw(cx);
 				this.height = height;
 				return;
 			}
@@ -29481,7 +29928,7 @@ var Cockpit = class extends View {
 			update: updater.state,
 			updateWaiting: updater.waiting,
 			surprise: surpriseNow(),
-			stills: this.stills,
+			keep: this.kept?.keep ?? unseen,
 			ownDates: {
 				file: paths().datesFile,
 				exists: hub.ownDates.exists,
@@ -29490,7 +29937,7 @@ var Cockpit = class extends View {
 				copied: Date.now() - this.copiedAt < FLASH_MS
 			}
 		}, p, this.settingsActions(), {
-			width: this.width || SIZE.panelWidth - 2,
+			width: this.settingsWidth,
 			fills: this.atSide,
 			height: this.settingsHeight(),
 			room: this.room(),
@@ -29504,7 +29951,7 @@ var Cockpit = class extends View {
 				const natural = Math.ceil(content / zoom - .01) + BARS;
 				if (natural === this.natural) return;
 				this.natural = natural;
-				cx.notify();
+				this.redraw(cx);
 				this.measured(cx);
 			}
 		});
@@ -29526,8 +29973,7 @@ var Cockpit = class extends View {
 		if (page === "co2" || page === "logbook") hub.watchingUse();
 		const m = hub.model();
 		if (m.header.target === null) this.dropdown = null;
-		const moves = m.tape.moves && this.showsScene(cfg) && cfg.animation !== "off";
-		const look = lookNow(cfg);
+		this.shown ??= this.look(cfg);
 		return renderPanel(m, cfg, hub.warnings, p, {
 			width: this.width,
 			maxHeight: this.room(),
@@ -29537,17 +29983,14 @@ var Cockpit = class extends View {
 			note: this.note(),
 			setup: this.setupState(),
 			page,
-			look,
-			scene: this.scene.show({
-				...m.tape,
-				energy: energyOf(m.tape)
-			}, moves, Date.now(), look),
+			...this.shown,
 			glideSpan,
 			hiddenSaver,
 			network: page === "network" ? this.network(cfg) : null,
 			dates: page === "dates" ? this.dates(cfg) : null,
 			logbook: page === "logbook" ? this.logbook(cfg) : null,
-			updateWaiting: updater.waiting
+			updateWaiting: updater.waiting,
+			keep: this.kept?.keep ?? unseen
 		}, this.panelActions());
 	}
 };

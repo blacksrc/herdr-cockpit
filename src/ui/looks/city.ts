@@ -11,13 +11,17 @@ import { follow } from "../parts.ts";
 import {
   band,
   block,
+  forEach,
   layer,
   layers,
   painted,
+  part,
   party,
   round,
+  row,
   softly,
   stars,
+  STILL,
   tint,
   upTo,
   veil,
@@ -30,6 +34,9 @@ import { SIZE } from "../tokens.ts";
 const blinks = slower(5);
 /** So many blinks an evening lasts. */
 const LASTS = 4;
+
+/** So many houses are drawn together. */
+const SOME = 6;
 
 /** Where the street is, px from the top. */
 const STREET = 33;
@@ -71,27 +78,43 @@ export function city(s: SceneSpec): NativeElement {
   // The moon is over the lowest one, so that no other hides it.
   const low = houses.findLast(({ house, left }) => house.height === 8 && left < wide - 30);
   const moon = low === undefined ? wide - 12 : low.left + low.house.width / 2;
-  let walls = PathBuilder.fill();
-  let panes = PathBuilder.fill();
-  let late = PathBuilder.fill();
-  for (const [i, { left, house, top }] of houses.entries()) {
-    const middle = left + house.width / 2;
-    walls = block(walls, left * z, top * z, house.width * z, house.height * z);
-    if (house.roof === "mast") walls = block(walls, (middle - 0.5) * z, (top - 5) * z, z, 5 * z);
-    if (house.roof === "tank")
-      walls = block(walls, (left + 3) * z, (top - 2.4) * z, (house.width - 6) * z, 2.6 * z);
-    const at = panesOf(house);
-    for (const { x: dx, y: dy } of at)
-      panes = block(panes, (left + dx) * z, (top + dy) * z, PANE.width * z, PANE.height * z);
-    // Somebody is always up.
-    const up = i % 5 === 1 ? at[(i * 3) % at.length] : undefined;
-    if (up !== undefined)
-      late = block(late, (left + up.x) * z, (top + up.y) * z, PANE.width * z, PANE.height * z);
-  }
+  type Built = (typeof houses)[number];
+  const dark = (some: readonly Built[]): NativeElement[] => {
+    let walls = PathBuilder.fill();
+    let panes = PathBuilder.fill();
+    for (const { left, house, top } of some) {
+      const middle = left + house.width / 2;
+      walls = block(walls, left * z, top * z, house.width * z, house.height * z);
+      if (house.roof === "mast") walls = block(walls, (middle - 0.5) * z, (top - 5) * z, z, 5 * z);
+      if (house.roof === "tank")
+        walls = block(walls, (left + 3) * z, (top - 2.4) * z, (house.width - 6) * z, 2.6 * z);
+      for (const { x: dx, y: dy } of panesOf(house))
+        panes = block(panes, (left + dx) * z, (top + dy) * z, PANE.width * z, PANE.height * z);
+    }
+    return [
+      painted(walls.build(), wall),
+      painted(panes.build(), alpha(day ? "#ffffff" : p.foreground, day ? "59" : "1f")),
+    ];
+  };
+  /** Somebody is always up. */
+  const late = (): NativeElement => {
+    let panes = PathBuilder.fill();
+    for (const [i, { left, house, top }] of houses.entries()) {
+      const at = panesOf(house);
+      const up = i % 5 === 1 ? at[(i * 3) % at.length] : undefined;
+      if (up !== undefined)
+        panes = block(panes, (left + up.x) * z, (top + up.y) * z, PANE.width * z, PANE.height * z);
+    }
+    return painted(panes.build(), lamp);
+  };
   /** The houses with their lights on: one after the other, up to the speed. */
-  const lit = (look: SceneLook) =>
-    houses.map(({ left, kind, house, top }, i) => {
-      const on = clamp((x - left - house.width / 2 + 14) / 28, 0, 1);
+  const lights = houses.map((one) => ({
+    ...one,
+    on: awake ? clamp((x - one.left - one.house.width / 2 + 14) / 28, 0, 1) : 0,
+  }));
+  const lit = (look: SceneLook, some: readonly (typeof lights)[number][], from: number) =>
+    some.map(({ left, kind, house, top, on }, k) => {
+      const i = from + k;
       const evenings = Array.from(
         { length: LASTS * EVENINGS },
         (_, j) => kind * EVENINGS + (Math.floor((j + i * 5) / LASTS) % EVENINGS),
@@ -104,7 +127,7 @@ export function city(s: SceneSpec): NativeElement {
         .w(house.width * z)
         .h(house.height * z)
         .bg(mix(wall, tint(p, look.level), day ? 0.5 : 0.32))
-        .opacity(awake ? on : 0)
+        .opacity(on)
         .child(
           film(s, "windows", {
             id: `windows${i}`,
@@ -119,19 +142,18 @@ export function city(s: SceneSpec): NativeElement {
       return p.glide > 0 ? el.transition("opacity", { duration: 260 + 80 * (i % 4) }) : el;
     });
 
-  const traffic = LANES.flatMap(({ to, y, cars }) => {
-    let path = PathBuilder.fill();
-    for (let from = 0; from < wide + TRAFFIC; from += TRAFFIC)
-      for (const car of cars) path = block(path, (from + car) * z, y * z, 3.4 * z, 1.1 * z);
-    const lane = path.build();
-    const lights = to === "right" ? (day ? alpha(p.foreground, "a6") : "#fff3c4") : p.crit;
-    return roll(s, { id: `lane-${to}`, period: TRAFFIC, beat: BEAT, step, to }, () =>
-      window
-        .paint_path(lane, lights)
+  const traffic = LANES.flatMap(({ to, y, cars }) =>
+    roll(s, { id: `lane-${to}`, period: TRAFFIC, beat: BEAT, step, to }, () => {
+      let path = PathBuilder.fill();
+      for (let from = 0; from < wide + TRAFFIC; from += TRAFFIC)
+        for (const car of cars) path = block(path, (from + car) * z, y * z, 3.4 * z, 1.1 * z);
+      const lamps = to === "right" ? (day ? alpha(p.foreground, "a6") : "#fff3c4") : p.crit;
+      return window
+        .paint_path(path.build(), lamps)
         .w(w + TRAFFIC * z)
-        .h(h),
-    );
-  });
+        .h(h);
+    }),
+  );
 
   const colors = level === "ok" ? party(p) : [tint(p, level), mix(p.warn, "#ffffff", 0.25)];
   const fires = (a: Accent): NativeElement[] =>
@@ -242,16 +264,32 @@ export function city(s: SceneSpec): NativeElement {
     pavement(div())
       .overflow_hidden()
       .child(veil(s, x * z, "e0")),
-    stars(s),
-    film(s, "moon", { x: moon, y: 9, tint: () => (day ? mix(p.warn, "#ffffff", 0.4) : lamp) }),
-    ...state.accents.flatMap(fires),
-    painted(walls.build(), wall),
-    painted(panes.build(), alpha(day ? "#ffffff" : p.foreground, day ? "59" : "1f")),
-    layer(s, "asleep", !awake)
-      .child(painted(late.build(), lamp))
-      .child(film(s, "zz", { x: 27, y: 11, tint: () => p.muted })),
+    part(s, "night", [], () => [
+      stars(s),
+      film(s, "moon", {
+        look: STILL,
+        x: moon,
+        y: 9,
+        tint: () => (day ? mix(p.warn, "#ffffff", 0.4) : lamp),
+      }),
+    ]),
+    ...forEach(s, "fires", fires, [level]),
+    ...row(s, "houses", SOME, houses, dark),
+    layer(s, "asleep", !awake).child(
+      part(s, "asleep", [], () => [
+        late(),
+        film(s, "zz", { look: STILL, x: 27, y: 11, tint: () => p.muted }),
+      ]),
+    ),
     // The box glides along with the speed: so the lights come on one after the other.
-    upTo(s, "lit", (x + 16) * z, layers(s, "lights", lit)),
+    upTo(
+      s,
+      "lit",
+      (x + 16) * z,
+      layers(s, "lights", (look, side) =>
+        row(s, `lights-${side}`, SOME, lights, (some, from) => lit(look, some, from), [look]),
+      ),
+    ),
     monster,
   ]);
 }

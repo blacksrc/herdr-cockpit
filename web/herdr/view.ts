@@ -11,7 +11,7 @@ export interface Task {
 export interface Context {
   notify(view?: Kept): void;
   readonly new: (view: ViewClass, props: Props) => Kept;
-  spawn(body: (cx: Context) => unknown): Task;
+  spawn(body: (cx: Context) => unknown, options?: { owner: null }): Task;
   sleep(ms: number): Promise<void>;
   readonly timer: { every(ms: number, then: (cx: Context) => void): Task };
   stop_propagation(): void;

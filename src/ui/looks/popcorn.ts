@@ -5,17 +5,21 @@
 
 import { div, type NativeElement } from "gpui-kit";
 import type { FilmName } from "../../core/films.ts";
-import { COLUMN, heapAt, HOPS, PAN, pops, SPINS } from "../../core/looks.ts";
+import { COLUMN, heapAt, HOPS, PAN, pops, SPINS, type Pop } from "../../core/looks.ts";
 import type { Level } from "../../core/model.ts";
 import type { Accent, Pace, SceneLook } from "../../core/scenes.ts";
 import { BEAT, film, leap, numbers, type Place, wander } from "../films.ts";
+import type { Child } from "../kept.ts";
 import { follow } from "../parts.ts";
 import {
   band,
   layer,
   layers,
+  part,
   reachOf,
+  row,
   softly,
+  STILL,
   tint,
   veil,
   type SceneSpec,
@@ -35,6 +39,9 @@ const KERNELS = 42.5;
 const FLAMES = 48;
 /** Where a flying piece starts and ends: below the bottom of the pan, where nobody sees it. */
 const BELOW = PAN + 6;
+/** So many columns are drawn together, and so many of what flies. */
+const SOME = 7;
+const FEW = 4;
 
 const spinning = (tone: number, late: number): number[] =>
   numbers(SPINS).map((i) => tone * SPINS + ((i + late) % SPINS));
@@ -89,14 +96,17 @@ export function popcorn(s: SceneSpec): NativeElement {
   const long = Math.max(x, wide * reachOf(s));
 
   // All of it hangs on its end, that glides to the speed.
-  const column = (i: number): NativeElement => {
+  const columns = numbers(Math.max(0, Math.ceil(long / COLUMN) + 1)).map((i) => {
     const behind = COLUMN * (i + 0.5);
-    return follow(
+    return { i, behind, top: PAN - heapAt(behind, s.energy) };
+  });
+  const column = ({ i, behind, top }: (typeof columns)[number]): NativeElement =>
+    follow(
       div()
         .id(`column${i}`)
         .absolute()
         .left(-(behind + 11) * z)
-        .top((PAN - heapAt(behind, s.energy)) * z)
+        .top(top * z)
         .w(z)
         .h(z)
         .children(
@@ -115,7 +125,6 @@ export function popcorn(s: SceneSpec): NativeElement {
       "top",
       p,
     );
-  };
   const piece = (
     look: SceneLook,
     id: string,
@@ -136,28 +145,36 @@ export function popcorn(s: SceneSpec): NativeElement {
         order: spinning(heapOf(look.level).tone, late),
       }),
     );
-  const poppers = (look: SceneLook) => {
+  // How high they pop goes along in steps with the heap: each is another way to fly.
+  const steps = Math.round(20 * s.energy) / 20;
+  const places = numbers(Math.max(0, Math.floor((long + 8) / POPPERS.apart))).map((k) => {
+    const behind = 22 + POPPERS.apart * k;
+    return { k, behind, room: PAN - heapAt(behind, steps) - 11 };
+  });
+  const popper = (look: SceneLook, { k, behind, room }: (typeof places)[number]) => {
     const hot = look.level === "crit";
-    return [
-      ...numbers(Math.max(0, Math.floor((long + 8) / POPPERS.apart))).map((k) => {
-        const behind = 22 + POPPERS.apart * k;
-        const room = PAN - heapAt(behind, s.energy) - 11;
-        const flights = numbers(hot ? 4 : POPS[look.pace]).map((n) => ({
-          aside: [11, -8, 15, -12][(k + 2 * n) % 4] ?? 0,
-          high: BELOW - 5 - room * (hot ? 0.15 : 0.3) * ((3 * k + 5 * n) % 4),
-          ticks: 12,
-        }));
-        return piece(look, `popper${k}`, -behind, 17 * k, flights);
-      }),
-      ...numbers(JUMPERS[look.level]).map((k) =>
+    const flights = numbers(hot ? 4 : POPS[look.pace]).map((n) => ({
+      aside: [11, -8, 15, -12][(k + 2 * n) % 4] ?? 0,
+      high: BELOW - 5 - room * (hot ? 0.15 : 0.3) * ((3 * k + 5 * n) % 4),
+      ticks: 12,
+    }));
+    return piece(look, `popper${k}`, -behind, 17 * k, flights);
+  };
+  const poppers = (look: SceneLook, side: number): Child[] => [
+    ...row(s, `poppers-${side}`, FEW, places, (some) => some.map((one) => popper(look, one)), [
+      look,
+    ]),
+    part(s, `jumpers-${side}`, [look], () =>
+      numbers(JUMPERS[look.level]).map((k) =>
         // Each at its own time.
         piece(look, `jumper${k}`, -12, 7 + 21 * k, JUMPS[look.level] ?? []),
       ),
-    ];
-  };
-  const burst = (look: SceneLook, a: Accent) =>
-    pops(a, wide * a.fraction).map((o, i) =>
-      div()
+    ),
+  ];
+  const pop = (look: SceneLook, a: Accent, some: readonly Pop[], from: number) =>
+    some.map((o, k) => {
+      const i = from + k;
+      return div()
         .id(`aside${i}-${a.id}`)
         .absolute()
         .top(BELOW * z)
@@ -179,7 +196,16 @@ export function popcorn(s: SceneSpec): NativeElement {
               order: spinning(heapOf(look.level).tone, i),
             }),
           ),
-        ),
+        );
+    });
+  const burst = (look: SceneLook, side: number, a: Accent): Child[] =>
+    row(
+      s,
+      `pops-${side}-${a.slot}`,
+      FEW,
+      pops(a, wide * a.fraction),
+      (some, from) => pop(look, a, some, from),
+      [look, a],
     );
   const heap = follow(
     div()
@@ -190,7 +216,9 @@ export function popcorn(s: SceneSpec): NativeElement {
       .w(z)
       .h(h)
       .children(layers(s, "poppers", poppers))
-      .children(layers(s, "pops", (look) => state.accents.flatMap((a) => burst(look, a))))
+      .children(
+        layers(s, "pops", (look, side) => state.accents.flatMap((a) => burst(look, side, a))),
+      )
       .child(
         state.accents.reduce(
           (inner, a) =>
@@ -200,24 +228,30 @@ export function popcorn(s: SceneSpec): NativeElement {
             .top(0)
             .left(0)
             .size_full()
-            .children(numbers(Math.max(0, Math.ceil(long / COLUMN) + 1)).map(column)),
+            .children(
+              row(s, "columns", SOME, columns, (some) => some.map(column), [
+                state.layers,
+                state.front,
+              ]),
+            ),
         ),
       ),
     "left",
     p,
   );
 
-  const kernels = (look: SceneLook) =>
-    numbers(Math.ceil(wide / KERNELS)).map((i) => {
-      const hot = awake && Math.abs(KERNELS * (i + 0.5) - x) < 38;
-      return film(s, "kernels", {
-        id: `kernels${i}`,
-        look,
-        x: KERNELS * i,
-        y: PAN,
-        beat: BEAT,
-        order: hot ? [1, 2, 3, 4, 5, 6] : [0],
-      });
+  const corn = numbers(Math.ceil(wide / KERNELS)).map((i) => ({
+    i,
+    hot: awake && Math.abs(KERNELS * (i + 0.5) - x) < 38,
+  }));
+  const kernels = (look: SceneLook, { i, hot }: (typeof corn)[number]) =>
+    film(s, "kernels", {
+      id: `kernels${i}`,
+      look,
+      x: KERNELS * i,
+      y: PAN,
+      beat: BEAT,
+      order: hot ? [1, 2, 3, 4, 5, 6] : [0],
     });
   const line = (el: NativeElement, top: number, high: number) =>
     el
@@ -231,17 +265,21 @@ export function popcorn(s: SceneSpec): NativeElement {
       softly(s, "glow-lit", (x + 10) * z, tint(p, look.level), isLight(p) ? "1c" : "20"),
     ]),
     layer(s, "fire", awake).children(
-      layers(s, "burner", (look) =>
-        numbers(Math.ceil(wide / FLAMES)).map((i) =>
-          film(s, "burner", {
-            id: `burner${i}`,
-            look,
-            x: FLAMES * i,
-            y: SIZE.band,
-            beat: BEAT,
-            tint: (level) => tint(p, level),
-          }),
-        ),
+      layers(
+        s,
+        "burner",
+        (look) =>
+          numbers(Math.ceil(wide / FLAMES)).map((i) =>
+            film(s, "burner", {
+              id: `burner${i}`,
+              look,
+              x: FLAMES * i,
+              y: SIZE.band,
+              beat: BEAT,
+              tint: (level) => tint(p, level),
+            }),
+          ),
+        [],
       ),
     ),
     line(div(), PAN + 1.8, SIZE.band - PAN - 1.8)
@@ -251,13 +289,20 @@ export function popcorn(s: SceneSpec): NativeElement {
     ...layers(s, "pan", (look) => [
       line(div(), PAN, 1.8).child(softly(s, "pan-lit", (x + 6) * z, tint(p, look.level), "ff")),
     ]),
-    ...layers(s, "kernels", kernels),
+    ...layers(s, "kernels", (look, side) =>
+      row(s, `kernels-${side}`, SOME, corn, (some) => some.map((one) => kernels(look, one)), [
+        look,
+      ]),
+    ),
     // What's in the pan doesn't go through its bottom.
     line(div(), 0, PAN)
       .overflow_hidden()
       .child(layer(s, "awake", awake).child(heap)),
-    layer(s, "asleep", !awake)
-      .child(film(s, "corn-asleep", { x: 25, y: PAN - 7 }))
-      .child(film(s, "zz", { x: 37, y: 16, tint: () => p.muted })),
+    layer(s, "asleep", !awake).child(
+      part(s, "asleep", [], () => [
+        film(s, "corn-asleep", { look: STILL, x: 25, y: PAN - 7 }),
+        film(s, "zz", { look: STILL, x: 37, y: 16, tint: () => p.muted }),
+      ]),
+    ),
   ]);
 }

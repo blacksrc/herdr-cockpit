@@ -741,11 +741,18 @@ your use went, and settings for every item.
   lift the smaller text by 0.454 × the size difference (Geist's metrics at GPUI's 1.618
   line height); measure on a `herdr-app shot`, since a row centred on a fractional pixel can
   round a pixel off.
-- Herdr stops a `render` that takes longer than about 50 ms and keeps the last view that
-  worked. The speed bar's lists of frames are made with little work (slices of one string,
-  no sine per block), once for each width and pace, and only what's in sight gets an element.
-  The pictures of the looks in Settings are views of their own (`cx.new`), drawn once and not
-  at each key (`src/ui/stills.ts`). A stopped drawing runs no `finally`.
+- Herdr stops a `render` that isn't done after 50 ms on the clock, also when the computer is
+  just busy, and shows an error over the last view that worked. So what there is to show is
+  worked out before the drawing (`redraw` in `src/main.ts`, `hub.freshen`), and what takes long
+  to draw is in parts (`src/ui/kept.ts`): views of their own (`cx.new`) with 50 ms of their own,
+  drawn again only when something in them changes. The speed bar's lists of frames are made with
+  little work (slices of one string, no sine per block), once for each width and pace, and only
+  what's in sight gets an element. A stopped drawing runs no `finally`.
+- Herdr takes `cx.notify(view)` for such a part only from its panel's own clicks, timers and
+  tasks, and throws in a task that another copy woke (the status bar's, which reads for both).
+  It misses one that comes while it draws a frame. Make the views in `init` or in the panel's
+  timer, since one made in a drawing, or right after it, goes with the part that was drawn
+  last, and use them again: at about 10,000 Herdr itself ends.
 - Herdr's own Tab runs from a mod at the side into its tab bar, whose stops have no names. So
   every control has `tab_stop(false)` and the panel asks for Tab with `cx.bind_keys` and a
   `key_context`, once per load. Herdr forgets that when keys.json changes: from then on Tab

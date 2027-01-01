@@ -3,7 +3,15 @@
 
 import { Background, div, PathBuilder, type Color, type NativeElement, type Path } from "gpui-kit";
 import type { Level } from "../core/model.ts";
-import { FADE_MS, passing, type SceneLook, type SceneState, type Span } from "../core/scenes.ts";
+import {
+  FADE_MS,
+  passing,
+  type Accent,
+  type SceneLook,
+  type SceneState,
+  type Span,
+} from "../core/scenes.ts";
+import type { Child, Keep } from "./kept.ts";
 import { follow, responseOf } from "./parts.ts";
 import { alpha, isLight, mix, MONO, over, type Palette } from "./theme.ts";
 import { RADIUS, SIZE } from "./tokens.ts";
@@ -22,6 +30,62 @@ export interface SceneSpec {
   /** What's behind the picture: it rounds its corners. */
   behind: Color;
   p: Palette;
+  /** Makes parts of the picture, that Herdr keeps. Its size and its colors are always known to them. */
+  keep: Keep;
+}
+
+/** What a picture shows that doesn't change with the speed. */
+export const STILL: SceneLook = { pace: 0, level: "ok", moves: false, runner: null };
+
+/**
+ * A part of the picture, as large as what it's in. It's drawn again only when
+ * something in `on` changes, so that has to be all it depends on, next to the
+ * picture's size and colors. (web/kept.test.ts tells when something's missing.)
+ */
+export function part(
+  s: SceneSpec,
+  id: string,
+  on: readonly unknown[],
+  draw: () => readonly Child[],
+): Child {
+  return s.keep(id, on, () =>
+    div()
+      .absolute()
+      .top(0)
+      .left(0)
+      .size_full()
+      .children([...draw()]),
+  );
+}
+
+/**
+ * A long row of the same, in parts of `size` each: so none of them takes long to
+ * draw, and only those are drawn again in which one of `list` has changed.
+ */
+export function row<T>(
+  s: SceneSpec,
+  id: string,
+  size: number,
+  list: readonly T[],
+  draw: (some: readonly T[], from: number) => readonly Child[],
+  on: readonly unknown[] = [],
+): Child[] {
+  const parts: Child[] = [];
+  for (let from = 0; from < list.length; from += size) {
+    const some = list.slice(from, from + size);
+    parts.push(part(s, `${id}-${from / size}`, [some, ...on], () => draw(some, from)));
+  }
+  return parts;
+}
+
+/** A part for each finished request that's on its way. */
+export function forEach(
+  s: SceneSpec,
+  id: string,
+  draw: (a: Accent) => readonly Child[],
+  on: readonly unknown[] = [],
+): Child[] {
+  return s.state.accents.map((a) => part(s, `${id}-${a.slot}`, [a, ...on], () => draw(a)));
 }
 
 /** White on the water, and on whatever else shines. */
@@ -95,7 +159,7 @@ export function fade(color: Color, from: string, to: string, start = 0, end = 1)
 }
 
 /** What every picture has: its ground, and round corners. */
-export function band(s: SceneSpec, picture: readonly NativeElement[]): NativeElement {
+export function band(s: SceneSpec, picture: readonly Child[]): NativeElement {
   const { width: w, height: h, p } = s;
   const el = div()
     // Another width is another picture: nothing glides along while the column is resized.
@@ -111,15 +175,7 @@ export function band(s: SceneSpec, picture: readonly NativeElement[]): NativeEle
   // A color you can see through would leave a mark on the corners instead.
   return s.behind.length > 7
     ? el
-    : el.child(
-        window
-          .paint_path(corners(w, h, RADIUS.md), s.behind)
-          .absolute()
-          .top(0)
-          .left(0)
-          .w(w)
-          .h(h),
-      );
+    : el.child(part(s, "corners", [], () => [painted(corners(w, h, RADIUS.md), s.behind)]));
 }
 
 /**
@@ -131,7 +187,7 @@ export function upTo(
   s: SceneSpec,
   id: string,
   width: number,
-  picture: readonly NativeElement[],
+  picture: readonly Child[],
 ): NativeElement {
   const { width: w, height: h, p } = s;
   const out = 80 * (h / SIZE.band);
@@ -314,15 +370,22 @@ export function layer(s: SceneSpec, id: string, shows: boolean): NativeElement {
   return s.p.glide > 0 ? el.transition("opacity", { duration: FADE_MS, easing: "linear" }) : el;
 }
 
-/** The two layers a change of pace or color fades between. An empty one costs nothing. */
+/**
+ * The two layers a change of pace or color fades between. An empty one costs
+ * nothing. With `on`, what's in them are parts that depend on that, and on their look.
+ */
 export function layers(
   s: SceneSpec,
   id: string,
-  draw: (look: SceneLook) => readonly NativeElement[],
+  draw: (look: SceneLook, i: number) => readonly Child[],
+  on?: readonly unknown[],
 ): NativeElement[] {
   return s.state.layers.map((look, i) => {
     const el = layer(s, `${id}-${i}`, s.state.front === i);
-    return look === null ? el : el.children([...draw(look)]);
+    if (look === null) return el;
+    return on === undefined
+      ? el.children([...draw(look, i)])
+      : el.child(part(s, `${id}-${i}`, [look, ...on], () => draw(look, i)));
   });
 }
 

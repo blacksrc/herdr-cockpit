@@ -225,9 +225,8 @@ describe("SceneMemory", () => {
     expect(m.see([done(9000), done(800, 4000), done(200, 6000)], "new", T0)).toBe(true);
     const { accents } = m.show(speedAt(0.5, "ok"), true, T0);
     const { fraction } = speedAt(0.5, "ok");
-    expect(accents).toEqual([
-      { id: T0 - 200, size: requestSize(10_000, "new"), since: T0, first: true, fraction },
-    ]);
+    const size = requestSize(10_000, "new");
+    expect(accents).toEqual([{ id: T0 - 200, size, since: T0, first: true, fraction, slot: 0 }]);
     m.start();
     expect(m.show(speedAt(0.5, "ok"), true, T0 + 40).accents[0]?.first).toBe(false);
     expect(m.show(speedAt(0.5, "ok"), true, T0 + 5000).accents).toEqual([]);
@@ -245,6 +244,24 @@ describe("SceneMemory", () => {
     expect(accents[0]?.fraction).toBe(fast.fraction);
     expect(from).toBe(fast.fraction);
     expect(m.show(slow, true, T0 + 2000).from).toBe(fast.fraction);
+  });
+
+  it("has a place for each accent that it keeps, and uses the free ones again", () => {
+    const m = new SceneMemory();
+    m.see([], "new", T0);
+    const places = (ms: number): number[] => {
+      m.start();
+      m.see([done(100 - ms)], "new", T0 + ms);
+      return m.show(speedAt(0.5, "ok"), true, T0 + ms).accents.map((a) => a.slot);
+    };
+    expect(places(200)).toEqual([0]);
+    expect(places(400)).toEqual([0, 1]);
+    expect(places(600)).toEqual([0, 1, 2]);
+    expect(places(800)).toEqual([0, 1, 2, 3]);
+    // There are four places: the oldest accent gives way.
+    expect(places(1000)).toEqual([1, 2, 3, 0]);
+    m.show(speedAt(0.5, "ok"), true, T0 + 8000);
+    expect(places(9000)).toEqual([0]);
   });
 
   it("gives none for a request that was only read late", () => {
@@ -301,7 +318,7 @@ describe("SceneMemory", () => {
   });
 
   it("gives a kick more time to get there than a wave needs to be drawn", () => {
-    expect(holdMs("tide")).toBeLessThan(60);
+    expect(holdMs("tide")).toBeLessThan(100);
     expect(holdMs("flight")).toBeGreaterThan(120);
   });
 });

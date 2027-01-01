@@ -262,6 +262,8 @@ export interface Accent {
   first: boolean;
   /** How far along the scale the speed was then, so that what it shows stays where it is. */
   fraction: number;
+  /** Its number among those on their way, 0 to 3. */
+  slot: number;
 }
 
 /** Looks an accent gives a kick, which needs a moment to get to its strongest. In the others it travels. */
@@ -273,7 +275,7 @@ const KICKED: ReadonlySet<SpeedStyle> = new Set<SpeedStyle>(["flight", "fire", "
  * kick glides to its strongest, and then back.
  */
 export function holdMs(style: SpeedStyle): number {
-  return KICKED.has(style) ? 170 : 40;
+  return KICKED.has(style) ? 170 : 90;
 }
 
 /** A finished request of the last minute. */
@@ -302,6 +304,8 @@ export const FADE_MS = 450;
 const BACK_MS = 2600;
 /** An accent is over after this long. */
 const ACCENT_MS = 2600;
+/** This many at a time are enough to look at, and to draw. */
+const ACCENTS = 4;
 /** A request that finished longer ago than this gets no accent: it was only read late. */
 const LATE_MS = 30_000;
 
@@ -326,6 +330,11 @@ export class SceneMemory {
     if (known === null) return false;
     const fresh = recent.filter((r) => !known.has(r.t) && now - r.t < LATE_MS);
     if (fresh.length === 0) return false;
+    // With as many on their way as there can be, the oldest gives its number to this one.
+    if (this.accents.length === ACCENTS) this.accents.shift();
+    const taken = new Set(this.accents.map((a) => a.slot));
+    let slot = 0;
+    while (taken.has(slot)) slot += 1;
     this.accents.push({
       id: Math.max(...fresh.map((r) => r.t)),
       size: requestSize(
@@ -335,6 +344,7 @@ export class SceneMemory {
       since: now,
       first: true,
       fraction: this.fraction,
+      slot,
     });
     return true;
   }

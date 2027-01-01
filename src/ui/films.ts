@@ -9,6 +9,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { filmFile, FILMS, type Film, type FilmName } from "../core/films.ts";
 import type { Level } from "../core/model.ts";
 import type { Accent, Pace, SceneLook } from "../core/scenes.ts";
+import type { Child } from "./kept.ts";
 import { layers, type SceneSpec } from "./scene-parts.ts";
 import { MONO } from "./theme.ts";
 import { SIZE } from "./tokens.ts";
@@ -141,29 +142,31 @@ export interface RollSpec {
   to?: "left" | "right";
 }
 
-/** Scenery that goes by: `picture` is as wide as what's to be filled, and a period more. */
+/**
+ * Scenery that goes by: `picture` is as wide as what's to be filled, and a
+ * period more. It's a part that Herdr keeps, so it can't depend on the speed.
+ */
 export function roll(
   s: SceneSpec,
   { id, period, beat, step, to = "left" }: RollSpec,
   picture: (look: SceneLook) => NativeElement,
 ): NativeElement[] {
   const z = s.height / SIZE.band;
-  return layers(s, id, (look) => {
+  const goes = (look: SceneLook): NativeElement => {
     const by = step(look);
-    if (by === 0) return [picture(look).absolute().top(0).left(0)];
+    if (by === 0) return picture(look).absolute().top(0).left(0);
     const times = period / by;
     const counts = to === "left" ? numbers(times).toReversed() : numbers(times);
-    return [
-      h_flex()
-        .absolute()
-        .top(0)
-        .left(-(times - 1) * by * z)
-        .w(s.width + 2 * period * z)
-        .h(s.height)
-        .child(push(look, beat, by * z, counts))
-        .child(picture(look).flex_none()),
-    ];
-  });
+    return h_flex()
+      .absolute()
+      .top(0)
+      .left(-(times - 1) * by * z)
+      .w(s.width + 2 * period * z)
+      .h(s.height)
+      .child(push(look, beat, by * z, counts))
+      .child(picture(look).flex_none());
+  };
+  return layers(s, id, (look) => [goes(look)], []);
 }
 
 export type Place = readonly [x: number, y: number];
@@ -265,7 +268,7 @@ export function leap(
   a: Accent,
   id: string,
   { at, out, back, left = 0, top = 0 }: Leap,
-  el: NativeElement,
+  el: Child,
 ): NativeElement {
   const goes = { delay: at, duration: out, easing: "ease-out" } as const;
   const comes = { delay: at + out, duration: back, easing: "ease-in" } as const;

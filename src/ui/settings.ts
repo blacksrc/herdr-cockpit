@@ -55,7 +55,7 @@ import {
 } from "./parts.ts";
 import { scene } from "./scenes.ts";
 import { barCard, type BarChoice, type BarInfo } from "./bar.ts";
-import type { Stills } from "./stills.ts";
+import type { Child, Keep } from "./kept.ts";
 import { alpha, type Palette } from "./theme.ts";
 import { RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
 
@@ -119,8 +119,8 @@ export interface SettingsInfo {
   updateWaiting: boolean;
   /** What "Surprise me" shows today. */
   surprise: SpeedStyle;
-  /** Keeps the looks' pictures. */
-  stills: Stills | null;
+  /** Makes the looks' pictures parts that Herdr keeps: see `settingsParts`. */
+  keep: Keep;
   ownDates: OwnDatesInfo;
 }
 
@@ -172,26 +172,41 @@ function ring(picked: boolean, p: Palette): NativeElement {
 }
 
 /** A look of the speed bar: a small picture of it, its name under it, and a ring around the picked one. */
+/** How wide a tile is on a page this wide inside its padding. */
+const tileWidth = (inner: number): number =>
+  Math.floor((inner - SPACE.md * (TILES_A_ROW - 1)) / TILES_A_ROW);
+
+/** What a look is like; null for the plain bar. Only the picked one moves. */
+function tilePicture(
+  id: SpeedStyle,
+  moves: boolean,
+  width: number,
+  p: Palette,
+  keep: Keep,
+): Child | null {
+  const at = { id: `style-${id}-scene`, width, height: TILE_HEIGHT, behind: p.popover, p };
+  return scene(id, { ...SAMPLE, ...at, state: sampleState(moves) }, keep);
+}
+
+/** The parts of Settings, without the rest of it: for `Kept.ahead`. */
+export function settingsParts(cfg: CockpitConfig, width: number, p: Palette, keep: Keep): void {
+  const tile = tileWidth(width - SIZE.pad * 2);
+  for (const { id } of SPEED_STYLES)
+    tilePicture(id, id === cfg.speed.style && cfg.animation !== "off", tile, p, keep);
+}
+
 function styleTile(
   look: StyleInfo,
   picked: boolean,
   moves: boolean,
   width: number,
   p: Palette,
-  stills: Stills | null,
+  keep: Keep,
   onPick: (cx: Context) => void,
 ): NativeElement {
   const id = `style-${look.id}`;
-  const draw = (): NativeElement =>
-    scene(look.id, {
-      ...SAMPLE,
-      id: `${id}-scene`,
-      width,
-      height: TILE_HEIGHT,
-      state: sampleState(picked && moves),
-      behind: p.popover,
-      p,
-    }) ??
+  const picture =
+    tilePicture(look.id, picked && moves, width, p, keep) ??
     h_flex()
       .size_full()
       .rounded(RADIUS.md)
@@ -208,8 +223,6 @@ function styleTile(
           p,
         }),
       );
-  const picture =
-    stills?.picture(look.id, `${width} ${picked && moves} ${JSON.stringify(p)}`, draw) ?? draw();
   return control(
     id,
     v_flex()
@@ -393,9 +406,8 @@ function fieldRow(
   }
   if (f.control.kind === "styles") {
     const moves = cfg.animation !== "off";
-    const between = SPACE.md * (TILES_A_ROW - 1);
-    const width = Math.floor((inner - between) / TILES_A_ROW);
-    const whole = TILES_A_ROW * width + between;
+    const width = tileWidth(inner);
+    const whole = TILES_A_ROW * width + SPACE.md * (TILES_A_ROW - 1);
     // No tooltip on the whole of it: each look has its own.
     return v_flex()
       .id(`row-${f.path}`)
@@ -408,7 +420,7 @@ function fieldRow(
           .gap(SPACE.md)
           .children(
             SPEED_STYLES.map((look) =>
-              styleTile(look, look.id === value, moves, width, p, info.stills, (cx) =>
+              styleTile(look, look.id === value, moves, width, p, info.keep, (cx) =>
                 a.set(cx, f.path, look.id),
               ),
             ),

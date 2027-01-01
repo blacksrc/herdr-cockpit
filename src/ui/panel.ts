@@ -13,11 +13,13 @@ import type {
   AgentStatus,
   DailyChart,
   FuelModel,
+  GlideChart,
   HeaderTarget,
   Light,
   LightAction,
   Model,
   SaverModel,
+  TapeModel,
 } from "../core/model.ts";
 import type { Outlook } from "../core/outlook.ts";
 import { PAGE_NAMES, type HomePage, type Page } from "../core/pages.ts";
@@ -42,6 +44,7 @@ import {
 import type { ConnectState } from "../host/hub.ts";
 import { CONNECT_WHY, connectParts, type ConnectActions } from "./connect.ts";
 import { aloud, catches, control } from "./controls.ts";
+import type { Child, Keep } from "./kept.ts";
 import { boardNow } from "./keyboard.ts";
 import { Lines } from "./lines.ts";
 import {
@@ -163,6 +166,8 @@ export interface PanelState {
   dates: { view: DatesView; actions: DatesActions } | null;
   /** The Logbook page's view, what it was asked for, and its controls; null on the other pages. */
   logbook: { model: LogbookModel; ask: Ask; actions: LogbookActions } | null;
+  /** Makes what takes long a part that Herdr keeps: see `panelParts`. */
+  keep: Keep;
 }
 
 const EFFORTS = ["auto", "low", "medium", "high", "xhigh", "max"] as const;
@@ -644,6 +649,28 @@ function headline(o: Outlook, p: Palette): NativeElement {
     );
 }
 
+/** The speed bar in its look; null for the plain one. */
+function lookOf(
+  t: TapeModel,
+  p: Palette,
+  width: number,
+  state: Pick<PanelState, "look" | "scene" | "keep">,
+): Child | null {
+  const { fraction, limitFraction } = t;
+  const spec = {
+    id: "panel-scene",
+    width,
+    height: SIZE.band,
+    fraction,
+    limitFraction,
+    energy: energyOf(t),
+    state: state.scene,
+    behind: p.popover,
+    p,
+  };
+  return scene(state.look, spec, state.keep);
+}
+
 /** The speed on its scale: the plain bar, or a moving look. A click goes to the next one. */
 function speedBar(
   m: Model,
@@ -658,17 +685,8 @@ function speedBar(
   const { name } = styleInfo(style);
   const { fraction, limitFraction, level } = t;
   const look =
-    scene(style, {
-      id: "panel-scene",
-      width,
-      height: SIZE.band,
-      fraction,
-      limitFraction,
-      energy: energyOf(t),
-      state: state.scene,
-      behind: p.popover,
-      p,
-    }) ?? tape({ id: "panel-tape", width, height: SIZE.tape, fraction, level, p });
+    lookOf(t, p, width, state) ??
+    tape({ id: "panel-tape", width, height: SIZE.tape, fraction, level, p });
   const scale =
     style === "heartbeat"
       ? tapeTicks("panel-ticks", width - HEART_EDGE, HEART_TICKS, p)
@@ -682,6 +700,7 @@ function speedBar(
         "speed-look",
         div()
           .w(width)
+          .h(style === "bar" ? SIZE.tape : SIZE.band)
           .tooltip(
             surprise
               ? `Today's surprise: ${name}. Click for the next one.`
@@ -863,11 +882,11 @@ function fuel(m: Model, p: Palette, width: number, a: PanelActions, noted: boole
 }
 
 /** The chart's choices, picked with the switch beside its title. */
-const SPANS: readonly Choice[] = [
+const SPANS = [
   { value: "fiveHour", label: "5-hour" },
   { value: "sevenDay", label: "Weekly" },
   { value: "days", label: "14 days" },
-];
+] as const satisfies readonly Choice[];
 
 /** A lone choice, named where the switch would be. */
 const SPAN_NAMES: Record<GlideSpan, string> = {
@@ -1055,6 +1074,47 @@ function daily(
     );
 }
 
+/** The charts there's something to show in, and the one to show now: the one picked, or the first. */
+function charts(
+  m: Model,
+  cfg: CockpitConfig,
+  pick: GlideSpan,
+): { spans: (typeof SPANS)[number][]; picked: GlideSpan | undefined } {
+  const has = (v: GlideSpan): boolean =>
+    v === "days"
+      ? m.daily !== null
+      : cfg.panel.glide && (v === "sevenDay" ? m.weekGlide : m.glide) !== null;
+  const spans = SPANS.filter((s) => has(s.value));
+  return { spans, picked: (spans.find((s) => s.value === pick) ?? spans[0])?.value };
+}
+
+/** The glide chart itself, without what's around it. */
+function curve(g: GlideChart, p: Palette, width: number, keep: Keep): Child {
+  const { level } = g.glide;
+  const chart = {
+    id: g.span === "sevenDay" ? "glide-chart-week" : "glide-chart",
+    width,
+    height: CHART_HEIGHT,
+    opened: g.opened,
+    resetsAt: g.resetsAt,
+    now: g.now,
+    usedPct: g.usedPct,
+    curve: g.curve,
+    projection: g.projection,
+    ghost: g.ghost,
+    days: (g.days ?? []).slice(1).map((d) => d.from),
+    color:
+      level === "warn" || level === "crit"
+        ? levelColor(p, level)
+        : level === "ok"
+          ? p.ok
+          : p.accent,
+    ahead: g.projectionLevel === "crit" ? p.crit : p.muted,
+    p,
+  };
+  return keep("glide", [chart], () => glideChart(chart));
+}
+
 function glide(
   m: Model,
   p: Palette,
@@ -1062,26 +1122,14 @@ function glide(
   pick: GlideSpan,
   a: PanelActions,
   cfg: CockpitConfig,
+  keep: Keep,
 ): NativeElement | null {
-  // The choices there's something to show for; the one picked, or the first.
-  const has = (v: Choice["value"]): boolean =>
-    v === "days"
-      ? m.daily !== null
-      : cfg.panel.glide && (v === "sevenDay" ? m.weekGlide : m.glide) !== null;
-  const spans = SPANS.filter((s) => has(s.value));
-  const picked = (spans.find((s) => s.value === pick) ?? spans[0])?.value;
+  const { spans, picked } = charts(m, cfg, pick);
   if (picked === undefined) return null;
   if (picked === "days") return m.daily ? daily(m.daily, p, width, spans, a) : null;
   const g = picked === "sevenDay" ? m.weekGlide : m.glide;
   if (!g) return null;
   const weekly = g.span === "sevenDay";
-  const gl = g.glide;
-  const color =
-    gl.level === "warn" || gl.level === "crit"
-      ? levelColor(p, gl.level)
-      : gl.level === "ok"
-        ? p.ok
-        : p.accent;
   const span = Math.max(1, g.resetsAt - g.opened);
   const xOf = (t: number) => Math.round(((t - g.opened) / span) * width);
   const nowX = xOf(g.now);
@@ -1120,22 +1168,10 @@ function glide(
       ),
     )
     .child(
-      glideChart({
-        id: weekly ? "glide-chart-week" : "glide-chart",
-        width,
-        height: CHART_HEIGHT,
-        opened: g.opened,
-        resetsAt: g.resetsAt,
-        now: g.now,
-        usedPct: g.usedPct,
-        curve: g.curve,
-        projection: g.projection,
-        ghost: g.ghost,
-        days: days.slice(1).map((d) => d.from),
-        color,
-        ahead: g.projectionLevel === "crit" ? p.crit : p.muted,
-        p,
-      }),
+      div()
+        .w(width)
+        .h(CHART_HEIGHT)
+        .child(curve(g, p, width, keep)),
     )
     .child(
       weekly
@@ -1598,7 +1634,7 @@ function claudePage(
   if (cfg.panel.speed) lines.add(speed(m, cfg, p, width, state, a));
   if (cfg.panel.fuel) lines.add(fuel(m, p, width, a, top !== null));
   if (m.saver !== null && m.saver.key !== state.hiddenSaver) lines.add(saverRow(m.saver, p, a));
-  const chart = glide(m, p, width, state.glideSpan, a, cfg);
+  const chart = glide(m, p, width, state.glideSpan, a, cfg, state.keep);
   if (chart !== null) lines.add(chart);
   if (cfg.panel.agents) agents(lines, m, cfg, p, a);
   if (warnings.length === 0) return;
@@ -1618,6 +1654,25 @@ function claudePage(
   );
 }
 
+/** How wide the page is inside its padding. */
+const innerWidth = (width: number): number =>
+  Math.max(240, (width || SIZE.panelWidth) - SIZE.pad * 2);
+
+/** The parts of the panel, without the rest of it: for `Kept.ahead`. */
+export function panelParts(
+  m: Model,
+  cfg: CockpitConfig,
+  p: Palette,
+  state: Pick<PanelState, "page" | "width" | "look" | "scene" | "glideSpan" | "keep">,
+): void {
+  if (state.page !== "claude") return;
+  const width = innerWidth(state.width);
+  if (cfg.panel.speed) lookOf(m.tape, p, width, state);
+  const { picked } = charts(m, cfg, state.glideSpan);
+  const g = picked === "sevenDay" ? m.weekGlide : picked === "fiveHour" ? m.glide : null;
+  if (g !== null) curve(g, p, width, state.keep);
+}
+
 export function renderPanel(
   m: Model,
   cfg: CockpitConfig,
@@ -1627,7 +1682,7 @@ export function renderPanel(
   a: PanelActions,
 ): NativeElement {
   const width = state.width || SIZE.panelWidth;
-  const inner = Math.max(240, width - SIZE.pad * 2);
+  const inner = innerWidth(width);
   const claude = state.page === "claude";
   const { network, dates, logbook } = state;
   const lights = cfg.panel.lights && claude ? m.lights.filter((l) => l.on) : [];

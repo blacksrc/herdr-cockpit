@@ -12,10 +12,13 @@ import { follow } from "../parts.ts";
 import {
   band,
   fade,
+  forEach,
   layer,
   layers,
+  part,
   softly,
   stars,
+  STILL,
   tint,
   veil,
   type SceneSpec,
@@ -83,9 +86,9 @@ export function storm(s: SceneSpec): NativeElement {
               look,
               x: CLOUDS * i,
               y: back ? -3.4 : 0,
-              tint: (level, part) => {
+              tint: (level, piece) => {
                 const color = grey(level);
-                const dark = (part === "shade" ? 0.34 : 0) + (back ? 0.22 : 0);
+                const dark = (piece === "shade" ? 0.34 : 0) + (back ? 0.22 : 0);
                 return mix(color, day && back ? "#ffffff" : "#181d24", dark);
               },
             }),
@@ -117,7 +120,7 @@ export function storm(s: SceneSpec): NativeElement {
           y: 0,
           order: [b.kind],
           ...(now === null ? {} : { look: now }),
-          tint: (level, part) => (part === "glow" || day ? tint(p, level) : pale),
+          tint: (level, piece) => (piece === "glow" || day ? tint(p, level) : pale),
         });
       // It flickers once.
       return [
@@ -150,24 +153,30 @@ export function storm(s: SceneSpec): NativeElement {
     .top(comes ? 0 : -(h + z))
     .size_full()
     .children(
-      layers(s, "twister", (look) =>
-        look.level === "crit"
-          ? [
-              wander(
-                s,
-                look,
-                { places: SWAYS, beat: BEAT, grain: 0.5 },
-                film(s, "tornado", {
+      layers(
+        s,
+        "twister",
+        (look) =>
+          look.level === "crit"
+            ? [
+                wander(
+                  s,
                   look,
-                  x: 0,
-                  y: 0,
-                  beat: BEAT,
-                  tint: (_, part) =>
-                    part === "light" ? mix(p.crit, "#ffffff", 0.2) : mix(p.crit, "#181d24", 0.34),
-                }),
-              ),
-            ]
-          : [],
+                  { places: SWAYS, beat: BEAT, grain: 0.5 },
+                  film(s, "tornado", {
+                    look,
+                    x: 0,
+                    y: 0,
+                    beat: BEAT,
+                    tint: (_, piece) =>
+                      piece === "light"
+                        ? mix(p.crit, "#ffffff", 0.2)
+                        : mix(p.crit, "#181d24", 0.34),
+                  }),
+                ),
+              ]
+            : [],
+        [],
       ),
     );
   const tornado = follow(
@@ -196,27 +205,31 @@ export function storm(s: SceneSpec): NativeElement {
       .w(z)
       .h(z)
       .children(
-        layers(s, "cow", (look) =>
-          look.level === "crit"
-            ? [
-                wander(
-                  s,
-                  look,
-                  { places: front ? IN_FRONT : BEHIND, beat: BEAT, grain: 0.5 },
-                  film(s, "cow-flies", {
+        layers(
+          s,
+          front ? "cow-front" : "cow-back",
+          (look) =>
+            look.level === "crit"
+              ? [
+                  wander(
+                    s,
                     look,
-                    x: 0,
-                    // It turns around its middle.
-                    y: -7.5,
-                    size: front ? 1 : 0.86,
-                    beat: BEAT,
-                    order: FLIES,
-                  }),
-                ),
-              ]
-            : front
-              ? [film(s, "cow", { look, x: 0, y: 0, beat: calm, order: EATS })]
-              : [],
+                    { places: front ? IN_FRONT : BEHIND, beat: BEAT, grain: 0.5 },
+                    film(s, "cow-flies", {
+                      look,
+                      x: 0,
+                      // It turns around its middle.
+                      y: -7.5,
+                      size: front ? 1 : 0.86,
+                      beat: BEAT,
+                      order: FLIES,
+                    }),
+                  ),
+                ]
+              : front
+                ? [film(s, "cow", { look, x: 0, y: 0, beat: calm, order: EATS })]
+                : [],
+          [],
         ),
       );
     // First it goes up, and then it's drawn in.
@@ -227,36 +240,42 @@ export function storm(s: SceneSpec): NativeElement {
   return band(s, [
     layer(s, "raining", awake)
       .children(clouds("clouds-back", true))
-      .children(layers(s, "rain", rain))
-      .children(state.accents.flatMap(bolts))
+      .children(layers(s, "rain", rain, []))
+      .children(forEach(s, "bolts", bolts, [now]))
       .children(clouds("clouds", false)),
     veil(s, (awake ? x + 16 : 0) * z, "ff"),
     ...layers(s, "sky", (look) => [
       softly(s, "storm-lit", (awake ? x + 20 : 0) * z, tint(p, look.level), day ? "1c" : "20"),
     ]),
-    ...state.accents.flatMap(flashes),
-    layer(s, "asleep", !awake)
-      .child(stars(s))
-      .child(
+    ...forEach(s, "flashes", flashes, [mood]),
+    layer(s, "asleep", !awake).child(
+      part(s, "asleep", [], () => [
+        stars(s),
         film(s, "moon", {
+          look: STILL,
           x: 30,
           y: 12,
           tint: () => (day ? mix(p.warn, "#ffffff", 0.4) : "#ffe8aa"),
         }),
-      )
-      .child(film(s, "cow-asleep", { x: wide - STANDS, y: GROUND }))
-      .child(film(s, "zz", { x: wide - 15, y: 19, tint: () => p.muted })),
-    ...layers(s, "meadow", (look) =>
-      cover(MEADOW).map((i) =>
-        film(s, "grass", {
-          id: `grass${i}`,
-          look,
-          x: MEADOW * i,
-          y: 0,
-          beat: windy,
-          order: look.moves ? [1, 2, 3, 4, 5, 6] : [0],
-        }),
-      ),
+        film(s, "cow-asleep", { look: STILL, x: wide - STANDS, y: GROUND }),
+        film(s, "zz", { look: STILL, x: wide - 15, y: 19, tint: () => p.muted }),
+      ]),
+    ),
+    ...layers(
+      s,
+      "meadow",
+      (look) =>
+        cover(MEADOW).map((i) =>
+          film(s, "grass", {
+            id: `grass${i}`,
+            look,
+            x: MEADOW * i,
+            y: 0,
+            beat: windy,
+            order: look.moves ? [1, 2, 3, 4, 5, 6] : [0],
+          }),
+        ),
+      [],
     ),
     ...layers(s, "wet", (look) => [
       div()

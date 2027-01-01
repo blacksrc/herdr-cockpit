@@ -5,7 +5,7 @@
 import { Background, div, PathBuilder, type NativeElement, type Path } from "gpui-kit";
 import { clamp } from "../../core/format.ts";
 import type { SceneLook } from "../../core/scenes.ts";
-import { BEAT, film, grow, leap, type Place, roll, wander } from "../films.ts";
+import { BEAT, film, grow, leap, numbers, type Place, roll, wander } from "../films.ts";
 import { follow } from "../parts.ts";
 import {
   band,
@@ -15,8 +15,11 @@ import {
   layer,
   layers,
   painted,
+  part,
   reachOf,
+  row,
   softly,
+  STILL,
   tint,
   veil,
   type SceneSpec,
@@ -30,6 +33,8 @@ const RAIL = 33;
 const WAY = { period: 96, step: 4 } as const;
 /** From the engine's nose to the middle of the first wagon, from there to the next, and half of one. */
 const WAGONS = { first: 65, apart: 34, half: 20 } as const;
+/** So many of them are drawn together. */
+const SOME = 4;
 /** In the station its nose is here. */
 const HOME = 56;
 /** How high the wagons hop, px, how long up or down, and how much later than the one before, ms. */
@@ -75,22 +80,23 @@ export function train(s: SceneSpec): NativeElement {
   const cloud = mix(over(s.behind, p.hover), p.foreground, day ? 0.45 : 0.9);
   const light = day ? p.warn : "#ffe8aa";
 
-  const scenery = (id: string, path: Path, strength: string, period: number, by: number) =>
+  const scenery = (id: string, path: () => Path, strength: string, period: number, by: number) =>
     roll(s, { id, period, beat: BEAT, step: () => by }, (look) =>
       window
-        .paint_path(path, alpha(tint(p, look.level), strength))
+        .paint_path(path(), alpha(tint(p, look.level), strength))
         .w(w + period * z)
         .h(h),
     );
 
   // While it glides back, its last wagons are still in sight.
   const end = Math.max(x, wide * reachOf(s));
-  const count = Math.ceil((end - WAGONS.first + WAGONS.half) / WAGONS.apart);
+  const count = Math.max(0, Math.ceil((end - WAGONS.first + WAGONS.half) / WAGONS.apart));
+  const { accents } = state;
   const colors =
     (look: SceneLook, lighter = 0) =>
-    (_: unknown, part: string) => {
+    (_: unknown, piece: string) => {
       const c = tint(p, look.level);
-      return part === "iron" ? mix(c, "#181d24", 0.5) : mix(c, "#ffffff", lighter);
+      return piece === "iron" ? mix(c, "#181d24", 0.5) : mix(c, "#ffffff", lighter);
     };
   const wagon = (look: SceneLook, k: number): NativeElement => {
     const kind = kindOf(k);
@@ -99,7 +105,7 @@ export function train(s: SceneSpec): NativeElement {
       film(s, "wagon", { ...at, order: [kind], tint: colors(look, kind === 2 ? 0.25 : 0) }),
       film(s, "wheels", { ...at, beat: BEAT }),
     ]);
-    const hops = state.accents.reduce(
+    const hops = accents.reduce(
       (inner, a) =>
         leap(
           a,
@@ -123,7 +129,7 @@ export function train(s: SceneSpec): NativeElement {
       .child(hops);
   };
   const engine = (look: SceneLook): NativeElement =>
-    state.accents.reduce(
+    accents.reduce(
       (inner, a) => leap(a, "engine", { at: 0, out: 125, back: 125, top: -3 * z }, inner),
       film(s, up(look) ? "engine-up" : "engine", {
         look,
@@ -173,19 +179,24 @@ export function train(s: SceneSpec): NativeElement {
       .child(
         layer(s, "steam", awake)
           .children(
-            layers(s, "smoke", (look) => [
-              beam(look),
-              film(s, "smoke", {
-                look,
-                x: up(look) ? -18.5 : -14,
-                y: up(look) ? 4.6 : 7.6,
-                beat: BEAT,
-                tint: () => cloud,
-              }),
-            ]),
+            layers(
+              s,
+              "smoke",
+              (look) => [
+                beam(look),
+                film(s, "smoke", {
+                  look,
+                  x: up(look) ? -18.5 : -14,
+                  y: up(look) ? 4.6 : 7.6,
+                  beat: BEAT,
+                  tint: () => cloud,
+                }),
+              ],
+              [],
+            ),
           )
           .children(
-            state.accents.map((a) =>
+            accents.map((a) =>
               grow(
                 s,
                 a,
@@ -203,10 +214,19 @@ export function train(s: SceneSpec): NativeElement {
           ),
       )
       .children(
-        layers(s, "wagons", (look) => [
-          ...Array.from({ length: Math.max(0, count) }, (_, k) => wagon(look, k)),
-          engine(look),
-          ...(up(look) ? [film(s, "sparks", { look, x: -40, y: RAIL, beat: BEAT })] : []),
+        layers(s, "wagons", (look, side) => [
+          ...row(
+            s,
+            `wagons-${side}`,
+            SOME,
+            numbers(count),
+            (some) => some.map((k) => wagon(look, k)),
+            [look, accents],
+          ),
+          part(s, `engine-${side}`, [look, accents], () => [
+            engine(look),
+            ...(up(look) ? [film(s, "sparks", { look, x: -40, y: RAIL, beat: BEAT })] : []),
+          ]),
         ]),
       ),
     "left",
@@ -221,17 +241,20 @@ export function train(s: SceneSpec): NativeElement {
       .w(w)
       .h(1.2 * z);
   return band(s, [
-    ...scenery("far", hills(s, 34, 20, 1), "38", HILLS, 1),
-    ...scenery("near", hills(s, 35, 10, 3), "38", HILLS, 2),
-    ...scenery("track", way(s), "66", WAY.period, WAY.step),
+    ...scenery("far", () => hills(s, 34, 20, 1), "38", HILLS, 1),
+    ...scenery("near", () => hills(s, 35, 10, 3), "38", HILLS, 2),
+    ...scenery("track", () => way(s), "66", WAY.period, WAY.step),
     veil(s, awake ? (x + 8) * z : 0),
     rail(div()).bg(alpha(p.foreground, "38")),
     ...layers(s, "rail", (look) => [
       rail(div()).child(softly(s, "rail-lit", (x + 6) * z, tint(p, look.level), "e6")),
     ]),
-    layer(s, "asleep", !awake)
-      .child(film(s, "station", { x: 92, y: RAIL }))
-      .child(film(s, "zz", { x: 46, y: 12, tint: () => p.muted })),
+    layer(s, "asleep", !awake).child(
+      part(s, "asleep", [], () => [
+        film(s, "station", { look: STILL, x: 92, y: RAIL }),
+        film(s, "zz", { look: STILL, x: 46, y: 12, tint: () => p.muted }),
+      ]),
+    ),
     whole,
   ]);
 }

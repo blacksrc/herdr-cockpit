@@ -87,8 +87,8 @@ export class El {
     this.kids.push(kid instanceof Kept ? kid.draw() : typeof kid === "number" ? String(kid) : kid);
     return this;
   }
-  children(kids: Iterable<El | string>): this {
-    this.kids.push(...kids);
+  children(kids: Iterable<El | Kept | string>): this {
+    for (const kid of kids) this.child(kid);
     return this;
   }
   when(yes: boolean, then: (el: this) => this): this {

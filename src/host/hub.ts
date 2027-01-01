@@ -205,6 +205,13 @@ const QUIET: ConnectState = {
   error: false,
 };
 
+/** What Herdr tells about Claude Code's agents; `key` is the same as long as that is. */
+interface Live {
+  agents: Pick<AgentLite, "address" | "pane" | "status" | "name" | "space" | "focused">[];
+  terminal: string | null;
+  key: string;
+}
+
 function isClaude(a: AgentInfo): boolean {
   return a.app === "claude-code" || a.program.key === "claude";
 }
@@ -286,6 +293,9 @@ class Hub {
   private recentPerMin: number | null = null;
   /** When each limit runs out, as it showed last, so the time doesn't flicker. */
   private shownOut: Partial<Record<LimitId, number | null>> = {};
+  /** What the views show: see `model`. Once there's news it's stale. */
+  private made: { model: Model; live: Live; at: number } | null = null;
+  private stale = false;
   /** Showing sample data (`cockpit.demo`), for screenshots. */
   demo = false;
   /** The strips showing now: without one, the panel answers commands itself. */
@@ -346,6 +356,7 @@ class Hub {
 
   /** Draws every copy again: something they all show has changed. */
   publish(): void {
+    this.stale = true;
     const waiting = this.waiters;
     this.waiters = [];
     for (const wake of waiting) wake();
@@ -1760,38 +1771,80 @@ class Hub {
       : this.meter.recent(now, RECENT_MS, this.config.speed.count);
   }
 
+  /**
+   * What the views show. Working it out takes a while, and a drawing has little
+   * time: so this is as it was when `freshen` last did that.
+   */
   model(): Model {
+    this.made ??= this.make(this.live());
+    return this.made.model;
+  }
+
+  /** Works out what to show now, unless that was just done: for any copy that's about to be drawn. */
+  freshen(): void {
+    const live = this.live();
+    const { made } = this;
+    if (made !== null && !this.stale && made.live.key === live.key && Date.now() - made.at < 1000)
+      return;
+    // Should that fail, the drawing does it again, and there Herdr shows the error.
+    this.made = null;
+    this.made = this.make(live);
+  }
+
+  /** Has Herdr told something else since then: has an agent come, gone, or begun to work? */
+  get outdated(): boolean {
+    return this.made !== null && this.made.live.key !== this.live().key;
+  }
+
+  private make(live: Live): { model: Model; live: Live; at: number } {
+    this.stale = false;
     const now = Date.now() / 1000;
-    if (this.demo) return buildModel(demoInput(now));
+    const model = this.demo ? buildModel(demoInput(now)) : this.modelAt(now, live);
+    return { model, live, at: Date.now() };
+  }
+
+  /** What Herdr tells about Claude Code's agents, as far as the views show it. */
+  private live(): Live {
+    const list = this.demo
+      ? []
+      : agents()
+          .filter(isClaude)
+          .map((a) => ({
+            address: a.address,
+            pane: a.pane,
+            status: a.status,
+            // Its title alone changes all the time: a sign in front of it turns while it works.
+            name: agentName({
+              address: a.address,
+              paneName: a.pane_name,
+              tabName: a.tab_name,
+              tabIndex: a.tab_index,
+              title: a.title,
+              programName: a.program.name,
+              programKey: a.program.key,
+            }),
+            space: a.space_name,
+            focused: a.focused,
+          }));
+    const terminal = focused()?.terminal ?? null;
+    return { agents: list, terminal, key: JSON.stringify([this.demo, list, terminal]) };
+  }
+
+  private modelAt(now: number, live: Live): Model {
     const nowMs = Date.now();
     const latest = this.latestByTerminal();
     const share = this.windowShare(now, nowMs);
-    const list: AgentLite[] = agents()
-      .filter(isClaude)
-      .map((a) => ({
-        address: a.address,
-        pane: a.pane,
-        status: a.status,
-        activity: {
-          ...this.activityFor(a.address, a.status, latest.get(a.address) ?? null, nowMs),
-          windowTokens: share?.of(a.address) ?? null,
-        },
-        name: agentName({
-          address: a.address,
-          paneName: a.pane_name,
-          tabName: a.tab_name,
-          tabIndex: a.tab_index,
-          title: a.title,
-          programName: a.program.name,
-          programKey: a.program.key,
-        }),
-        space: a.space_name,
-        focused: a.focused,
-        hold: this.holdOf(a.address, a.status, latest, now),
-        landing: this.landingAt(a.address, latest, now),
-        action: this.actionOf(a.address, a.status, latest),
-        ask: askedFor(this.lastCalls.get(latest.get(a.address)?.sessionId ?? "")),
-      }));
+    const list: AgentLite[] = live.agents.map((a) => ({
+      ...a,
+      activity: {
+        ...this.activityFor(a.address, a.status, latest.get(a.address) ?? null, nowMs),
+        windowTokens: share?.of(a.address) ?? null,
+      },
+      hold: this.holdOf(a.address, a.status, latest, now),
+      landing: this.landingAt(a.address, latest, now),
+      action: this.actionOf(a.address, a.status, latest),
+      ask: askedFor(this.lastCalls.get(latest.get(a.address)?.sessionId ?? "")),
+    }));
     const known = this.forecastInput(now);
     const model = buildModel({
       ...known,
@@ -1810,7 +1863,7 @@ class Hub {
       usual: this.usual,
       daily: this.daily.history ?? emptyHistory(now),
       agents: list,
-      focusedTerminal: focused()?.terminal ?? null,
+      focusedTerminal: live.terminal,
       connected: this.connected,
       connectedAt: this.connectedAt,
       catalog: this.catalog,
