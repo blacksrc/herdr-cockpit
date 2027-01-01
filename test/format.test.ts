@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  aboutUsd,
   clamp,
   formatAgo,
   formatClock,
@@ -10,6 +11,7 @@ import {
   formatSpan,
   formatTokens,
   formatUntil,
+  formatUsd,
   formatWeekday,
   formatWhen,
   hoverText,
@@ -41,6 +43,26 @@ describe("formatTokens", () => {
   it("marks values it can't show", () => {
     expect(formatTokens(Number.NaN)).toBe("–");
     expect(formatTokens(-5)).toBe("–");
+  });
+});
+
+describe("dollars", () => {
+  it.each([
+    [0, "$0.00", "$0.00"],
+    [0.004, "<$0.01", "<$0.01"],
+    [0.451, "$0.45", "$0.45"],
+    [4.234, "$4.23", "$4.20"],
+    [9.96, "$9.96", "$10"],
+    [12.4, "$12.40", "$12"],
+    [99.996, "$100", "$100"],
+    [1240.5, "$1241", "$1241"],
+  ])("%d → %s, or about %s", (usd, exact, about) => {
+    expect(formatUsd(usd)).toBe(exact);
+    expect(aboutUsd(usd)).toBe(about);
+  });
+
+  it("marks values it can't show", () => {
+    expect(formatUsd(Number.NaN)).toBe("–");
   });
 });
 

@@ -87,7 +87,7 @@ class PassIds implements Seen {
 }
 
 export class DailyUse {
-  /** What days.json held after the last pass, for the charts; null before the first load. */
+  /** What days.json held after the last pass, with the costs seen since, for the charts; null before the first load. */
   history: History | null = null;
   /** The same for logbook.json, and its page. */
   logbook: Logbook | null = null;
@@ -113,8 +113,14 @@ export class DailyUse {
   }
 
   async load(): Promise<void> {
-    this.history = parseHistory(await this.read("days"));
+    this.show(parseHistory(await this.read("days")));
     this.logbook = parseLogbook(await this.read("logbook"));
+  }
+
+  /** What was spent since the file was saved counts right away. */
+  private show(h: History | null): void {
+    if (h) for (const c of this.costs) addCost(h, c.sid, c.usd, c.at);
+    this.history = h;
   }
 
   /** A page shows the counts, so they should be fresh. */
@@ -122,7 +128,7 @@ export class DailyUse {
     this.lookingAt = Date.now();
   }
 
-  /** The next pass comes at once: Claude Code's folder is another one now. */
+  /** The next pass comes at once. */
   soon(): void {
     this.next = 0;
     this.again = this.busy;
@@ -142,6 +148,11 @@ export class DailyUse {
   /** A session's running cost, from its status line. */
   noteCost(sid: string, usd: number | null, at: number): void {
     if (usd === null || !Number.isFinite(usd)) return;
+    if (this.history) {
+      // Where a new session starts from is saved soon: what it costs would be lost without.
+      if (this.history.costs[sid] === undefined) this.soon();
+      addCost(this.history, sid, usd, at);
+    }
     const last = this.costs.findLast((c) => c.sid === sid);
     // One per session and day is enough, unless the total went down (started over).
     if (last && last.at <= at && usd >= last.usd && dayKey(last.at) === dayKey(at)) {
@@ -215,7 +226,7 @@ export class DailyUse {
     const daysSaved = await this.save("days", serializeHistory(h), daysText);
     if (daysSaved) {
       daysIds.saved();
-      this.history = h;
+      this.show(h);
     } else this.costs = [...costs, ...this.costs];
     const bookSaved = await this.save("logbook", serializeLogbook(b), bookText);
     if (bookSaved) {

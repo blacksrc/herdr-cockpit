@@ -593,11 +593,13 @@ export default class Cockpit extends View implements HubView {
     // Demo mode's bar has settings of its own.
     const own = hub.shownConfig() === hub.config;
     if (!own || label === undefined || group === undefined) return;
+    // Where there are no limits, that's what stands in their place.
+    const spent = setting === "strip.fiveHour" && hub.model().spent !== null;
     hidden.add(setting);
     hub.job(this, cx, () => hub.setConfig(setting, false));
     notify({
-      title: `Hidden: ${label}`,
-      body: `Click here to bring it back. Later, it's in Settings → ${group.label}.`,
+      title: `Hidden: ${spent ? "What you spent" : label}`,
+      body: `Click here to bring it back. Later, it's in Settings → ${group.label}${spent ? ` → ${label}` : ""}.`,
       timeout: 7000,
       action: { name: `${modName()}.${SHOW}${setting}` },
     });

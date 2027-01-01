@@ -60,6 +60,19 @@ export function formatShare(share: number): string {
   return share > 0 && share < 0.005 ? "<1%" : formatPercent(share * 100);
 }
 
+/** $0.45, $9.40, $123, or "<$0.01" for very little. */
+export function formatUsd(usd: number): string {
+  if (!Number.isFinite(usd)) return "–";
+  if (usd > 0 && usd < 0.01) return "<$0.01";
+  return usd < 99.995 ? `$${usd.toFixed(2)}` : `$${Math.round(usd)}`;
+}
+
+/** The same in round numbers, for a guess: $0.45, $4.20, $12. */
+export function aboutUsd(usd: number): string {
+  if (usd < 1) return formatUsd(usd);
+  return usd < 9.95 ? `$${usd.toFixed(1)}0` : `$${Math.round(usd)}`;
+}
+
 /** 42m, 2h12m, 3d4h. `spaced` puts a space between the parts: 2h 12m. */
 export function formatDuration(sec: number, spaced = false): string {
   if (!Number.isFinite(sec) || sec <= 0) return "0m";

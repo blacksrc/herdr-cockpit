@@ -7,7 +7,7 @@ import { div, type Color, type Context, type NativeElement } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import type { Choice, CockpitConfig } from "../core/config.ts";
 import type { ModelFamily } from "../core/catalog.ts";
-import { formatDuration, formatTokens, hoverText } from "../core/format.ts";
+import { formatDuration, formatTokens, formatUsd, hoverText } from "../core/format.ts";
 import type {
   AgentRow,
   AgentStatus,
@@ -23,6 +23,7 @@ import type {
 } from "../core/model.ts";
 import type { Outlook } from "../core/outlook.ts";
 import { PAGE_NAMES, type HomePage, type Page } from "../core/pages.ts";
+import type { Spent } from "../core/spent.ts";
 import {
   energyOf,
   HEART_EDGE,
@@ -38,7 +39,7 @@ import {
   COLUMNS_SAID,
   glideSaid,
   limitSaid,
-  listed,
+  outlookSaid,
   speedSaid,
   told,
 } from "../core/spoken.ts";
@@ -555,7 +556,7 @@ function addHint(s: SetupState): string {
 /** The first start, in one place: what's left to do, and what you get for it. */
 function setupSteps(s: SetupState, p: Palette, a: PanelActions): NativeElement {
   const title = s.placed ? "One step left" : "Two steps left";
-  const then = "Then you see here when your limits run out.";
+  const then = "Then you see here when your limits run out, or what you spend.";
   const added = s.note?.ok === true ? s.note.text : "A click on it opens and closes this.";
   return v_flex()
     .id("panel-setup")
@@ -644,7 +645,7 @@ function headline(o: Outlook, p: Palette): NativeElement {
     .id("panel-outlook")
     .gap(2)
     .tooltip(hoverText(o.why))
-    .child(aloud("outlook", "paragraph", told(listed(o.title, o.detail), o.more?.text)))
+    .child(aloud("outlook", "paragraph", outlookSaid(o)))
     .child(words(o.title, TEXT.hero, color).font_semibold())
     .child(words(o.detail, TEXT.body, p.muted))
     .when(o.more !== null, (el) =>
@@ -876,7 +877,7 @@ function fuel(m: Model, p: Palette, width: number, a: PanelActions, noted: boole
   const waiting =
     m.connected === null
       ? "Looking for Claude Code…"
-      : "Your limits show after Claude Code's next reply (Pro, Max and Ultra plans).";
+      : "Your limits show after Claude Code's next reply, or with an API key what you spend.";
   return div()
     .id("panel-fuel")
     .text_size(TEXT.meta)
@@ -886,6 +887,27 @@ function fuel(m: Model, p: Palette, width: number, a: PanelActions, noted: boole
 }
 
 /** The chart's choices, picked with the switch beside its title. */
+/** What you spend, for a page without the line at the top. */
+function spentLine({ outlook: o }: Spent, p: Palette): NativeElement {
+  return h_flex()
+    .id("panel-spent")
+    .items_end()
+    .gap(SPACE.sm)
+    .tooltip(hoverText(o.why))
+    .child(aloud("spent", "paragraph", outlookSaid(o)))
+    .child(div().flex_none().text_size(TEXT.body).font_medium().child(o.title))
+    .child(
+      div()
+        .flex_1()
+        .min_w(0)
+        .truncate()
+        .pb(BODY_LIFT)
+        .text_size(TEXT.meta)
+        .text_color(p.dim)
+        .child(o.detail),
+    );
+}
+
 const SPANS = [
   { value: "fiveHour", label: "5-hour" },
   { value: "sevenDay", label: "Weekly" },
@@ -1248,8 +1270,11 @@ function right(w: number): NativeElement {
   return div().w(w).flex_none().text_right().text_size(TEXT.meta);
 }
 
-function columns(cfg: CockpitConfig, p: Palette): Column[] {
-  const c = cfg.agents;
+/** `byUse`: there's no 5-hour window to have a share of, but each agent costs money. */
+function columns(cfg: CockpitConfig, p: Palette, byUse: boolean): Column[] {
+  const c = byUse
+    ? { ...cfg.agents, share: false, cost: cfg.agents.share || cfg.agents.cost }
+    : cfg.agents;
   const out: Column[] = [];
   if (c.context) {
     out.push({
@@ -1314,19 +1339,15 @@ function columns(cfg: CockpitConfig, p: Palette): Column[] {
       key: "cost",
       said: COLUMNS_SAID.cost,
       head: "cost",
-      tip: "What each session would cost at API prices (Claude Code's estimate).",
+      tip: byUse
+        ? "What each agent's conversation has cost so far (Claude Code's estimate)."
+        : "What each session would cost at API prices (Claude Code's estimate).",
       width: 52,
       cell: (r) =>
         right(52)
           .font_family(MONO)
           .text_color(p.muted)
-          .child(
-            r.costUsd === null
-              ? "–"
-              : r.costUsd < 100
-                ? `$${r.costUsd.toFixed(2)}`
-                : `$${Math.round(r.costUsd)}`,
-          ),
+          .child(r.costUsd === null ? "–" : formatUsd(r.costUsd)),
     });
   }
   if (c.lines) {
@@ -1377,13 +1398,27 @@ function columns(cfg: CockpitConfig, p: Palette): Column[] {
       key: "cache",
       said: COLUMNS_SAID.cache,
       head: "cache",
-      tip: 'How long each agent\'s prompt cache stays warm. "cold ≈ 3%": your next message there costs about 3% of your 5-hour limit, because it reads the whole conversation again.',
+      tip: `How long each agent's prompt cache stays warm. ${byUse ? '"cold ≈ $0.45": your next message there costs about $0.45' : '"cold ≈ 3%": your next message there costs about 3% of your 5-hour limit'}, because it reads the whole conversation again.`,
       width: 74,
-      cell: (r) =>
-        right(74)
-          .truncate()
-          .text_color(r.cacheLevel === "warn" ? p.warn : r.coldIn === null ? p.muted : p.dim)
-          .child(r.cache ?? (r.silent ? "not reporting" : "–")),
+      cell: (r) => {
+        const color = r.cacheLevel === "warn" ? p.warn : r.coldIn === null ? p.muted : p.dim;
+        const [cold = "", usd] = r.cache?.split("$") ?? [];
+        // The point of "$1.10" would get lost in the other type.
+        return usd === undefined
+          ? right(74)
+              .truncate()
+              .text_color(color)
+              .child(r.cache ?? (r.silent ? "not reporting" : "–"))
+          : h_flex()
+              .w(74)
+              .flex_none()
+              .justify_end()
+              .gap(3)
+              .text_size(TEXT.meta)
+              .text_color(color)
+              .child(cold.trim())
+              .child(div().font_family(MONO).child(`$${usd}`));
+      },
     });
   }
   return out;
@@ -1501,7 +1536,7 @@ const NO_AGENTS = "No Claude Code agent is running in Herdr.";
 function agents(lines: Lines, m: Model, cfg: CockpitConfig, p: Palette, a: PanelActions): void {
   const rows = m.agents;
   const some = rows.length > 0;
-  const cols = columns(cfg, p);
+  const cols = columns(cfg, p, m.spent !== null);
   const head = (c: Column) =>
     div()
       .w(c.width)
@@ -1637,7 +1672,9 @@ function claudePage(
   const top = cfg.panel.range ? m.outlook : null;
   if (top !== null) lines.add(headline(top, p));
   if (cfg.panel.speed) lines.add(speed(m, cfg, p, width, state, a));
-  if (cfg.panel.fuel) lines.add(fuel(m, p, width, a, top !== null));
+  // Without limits, what you spend stands at the top, or else in their place.
+  if (cfg.panel.fuel && m.spent !== null && top === null) lines.add(spentLine(m.spent, p));
+  if (cfg.panel.fuel && m.spent === null) lines.add(fuel(m, p, width, a, top !== null));
   if (m.saver !== null && m.saver.key !== state.hiddenSaver) lines.add(saverRow(m.saver, p, a));
   const chart = glide(m, p, width, state.glideSpan, a, cfg, state.keep);
   if (chart !== null) lines.add(chart);

@@ -213,7 +213,7 @@ export const FIELDS: readonly Field[] = [
     "strip.fiveHour",
     true,
     "5-hour limit",
-    "How much of the 5-hour usage limit is left, or used: Settings → Limits → Show.",
+    "How much of the 5-hour usage limit is left, or used: Settings → Limits → Show. With an API key there is none: what you spent today stands here then.",
     "A small bar and a percentage",
   ),
   bool(
@@ -293,7 +293,7 @@ export const FIELDS: readonly Field[] = [
     "panel.range",
     true,
     "When it runs out",
-    "The big line at the top: when your limit runs out if you go on like this, or that it lasts until the reset. It goes by two speeds, half and half: your average since the 5-hour window opened, and your last 30 minutes. The weekly limit goes by your average day.",
+    "The big line at the top: when your limit runs out if you go on like this, or that it lasts until the reset. It goes by two speeds, half and half: your average since the 5-hour window opened, and your last 30 minutes. The weekly limit goes by your average day. With an API key: what you spent today.",
   ),
   bool(
     "panel.fuel",
@@ -350,7 +350,7 @@ export const FIELDS: readonly Field[] = [
     "agents.cache",
     true,
     "Prompt cache",
-    "How long each agent's prompt cache stays warm, and what your next message costs once it's cold, as a part of the 5-hour limit: Claude reads the whole conversation again then.",
+    "How long each agent's prompt cache stays warm, and what your next message costs once it's cold, as a part of the 5-hour limit (or in dollars, with an API key): Claude reads the whole conversation again then.",
   ),
   bool(
     "agents.speed",
@@ -363,7 +363,7 @@ export const FIELDS: readonly Field[] = [
     "agents.share",
     true,
     "5-hour share",
-    "Each agent's share of the tokens used in this 5-hour window so far, so you can see which one is using up your limit. Closed sessions and Claude Code outside Herdr count in the total but have no row.",
+    "Each agent's share of the tokens used in this 5-hour window so far, so you can see which one is using up your limit. Closed sessions and Claude Code outside Herdr count in the total but have no row. With an API key, what each one cost stands here instead.",
     "Each agent's part of it, in the agent list",
   ),
   bool(

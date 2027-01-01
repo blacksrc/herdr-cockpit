@@ -12,6 +12,7 @@ import {
 import { runawayRate, type CockpitConfig } from "./config.ts";
 import {
   clamp,
+  aboutUsd,
   formatAgo,
   formatClock,
   formatDate,
@@ -21,6 +22,7 @@ import {
   formatReset,
   formatShare,
   formatTokens,
+  formatUsd,
   formatWeekday,
   formatWhen,
   niceCeil,
@@ -65,7 +67,8 @@ import { limitWhy, speedWhy } from "./why.ts";
 import { scaleTicks } from "./speed.ts";
 import { STATUS_PAGE, type ServiceStatus } from "./status.ts";
 import type { LimitWindow, TapReading } from "./tap.ts";
-import { writePrice } from "./prices.ts";
+import { PER_DOLLAR, writePrice } from "./prices.ts";
+import { paidByUse, spentOf, type Spent } from "./spent.ts";
 import { countTokens } from "./transcript.ts";
 import { WARNING_NAMES, WARNING_WORDS, type LightId } from "./warnings.ts";
 
@@ -78,8 +81,9 @@ export const STALE_SEC = 600;
 /** "Cache going cold" comes on this close to it: a cache that lasts an hour leaves more time. */
 const CACHE_WARN_SEC = 60;
 const CACHE_WARN_HOUR_SEC = 5 * 60;
-/** Going on with a cold cache is worth a warning from this many percent of the 5-hour limit on. */
+/** Going on with a cold cache is worth a warning from this many percent of the 5-hour limit on, or dollars. */
 const COLD_WARN_PCT = 1;
+const COLD_WARN_USD = 0.2;
 /** Until the speed limit is learned, a runaway is an agent above this many tokens a minute. */
 export const RUNAWAY_FALLBACK = 20_000;
 /** A glide path this far above is red rather than amber. */
@@ -301,7 +305,7 @@ export interface AgentRow {
   cacheDetail: string | null;
   /** Seconds until it goes cold. */
   coldIn: number | null;
-  /** What going on costs once it's cold: "3%" of the 5-hour limit. */
+  /** What going on costs once it's cold: "3%" of the 5-hour limit, or "$0.45" when you pay by use. */
   coldCost: string | null;
   model: string | null;
   /** It has told Cockpit its numbers. */
@@ -430,8 +434,10 @@ export interface DailyChart {
 
 export interface Model {
   tape: TapeModel;
-  /** The line at the top: whether the limit lasts. */
+  /** The line at the top: whether the limit lasts, or what you spent. */
   outlook: Outlook | null;
+  /** What you spend, when you pay by use and there are no limits. */
+  spent: Spent | null;
   fiveHour: FuelModel | null;
   sevenDay: FuelModel | null;
   glide: GlideChart | null;
@@ -494,22 +500,23 @@ type CacheParts = Pick<AgentRow, "cache" | "cacheLevel" | "cacheDetail" | "coldI
 
 /**
  * An agent's prompt cache: for how long it stays warm, and what going on costs
- * once it's cold. Its whole conversation is written to the cache again then.
+ * once it's cold, in dollars when you pay by use. Its whole conversation is
+ * written to the cache again then.
  */
-function cacheOf(r: TapReading | null, input: ModelInput): CacheParts {
+function cacheOf(r: TapReading | null, input: ModelInput, byUse: boolean): CacheParts {
   const c = r?.cache;
   const none = { cache: null, cacheDetail: null, coldIn: null, coldCost: null };
   if (!r || !c || (c.warm !== false && c.expiresAt === null))
     return { ...none, cache: c?.warm ? "warm" : null, cacheLevel: c?.warm ? "ok" : "idle" };
   const brief = c.ttl === "5m";
-  const { pricePerPct } = input.speed;
-  const pct =
-    c.again !== null && pricePerPct
-      ? writePrice(r.modelId, c.again, brief ? 0 : c.again) / pricePerPct
-      : null;
-  const coldCost = pct !== null && pct >= 0.5 ? `${Math.round(pct)}%` : null;
+  // The price of a percent of the 5-hour limit, or of a dollar.
+  const one = byUse ? PER_DOLLAR : input.speed.pricePerPct;
+  const cost =
+    c.again !== null && one ? writePrice(r.modelId, c.again, brief ? 0 : c.again) / one : null;
+  const counts = cost !== null && cost >= (byUse ? 0.01 : 0.5);
+  const coldCost = !counts ? null : byUse ? aboutUsd(cost) : `${Math.round(cost)}%`;
   const then = coldCost
-    ? `your next message costs about ${coldCost} of your 5-hour limit, because it reads the whole conversation again.`
+    ? `your next message costs about ${coldCost}${byUse ? "" : " of your 5-hour limit"}, because it reads the whole conversation again.`
     : "your next message reads the whole conversation again.";
   const left = c.warm === false || c.expiresAt === null ? 0 : c.expiresAt - input.now;
   if (left <= 0) {
@@ -525,7 +532,8 @@ function cacheOf(r: TapReading | null, input: ModelInput): CacheParts {
   const time = left <= 60 ? `${Math.ceil(left)}s` : formatDuration(left);
   return {
     cache: time,
-    cacheLevel: soon && (pct === null || pct >= COLD_WARN_PCT) ? "warn" : "ok",
+    cacheLevel:
+      soon && (cost === null || cost >= (byUse ? COLD_WARN_USD : COLD_WARN_PCT)) ? "warn" : "ok",
     cacheDetail: `Its prompt cache stays warm for ${time}. After that, ${then}`,
     coldIn: left,
     coldCost,
@@ -1322,10 +1330,6 @@ const DAY_UNITS = {
   output: ["output tokens", "Output tokens"],
 } as const;
 
-function usd(v: number): string {
-  return `$${v.toFixed(2)}`;
-}
-
 /** The daily use chart: a bar a day, with its cost from the day Cockpit began counting it. */
 function dailyChart(input: ModelInput): DailyChart | null {
   const d = input.daily;
@@ -1349,7 +1353,7 @@ function dailyChart(input: ModelInput): DailyChart | null {
       // Counting began that day: the cost covers only the rest of it.
       const from =
         d.since > day.from && d.since < until ? ` since ${formatClock(d.since, clock)}` : "";
-      parts.push(`${usd(cost)}${from}`);
+      parts.push(`${formatUsd(cost)}${from}`);
     }
     return {
       from: day.from,
@@ -1364,7 +1368,7 @@ function dailyChart(input: ModelInput): DailyChart | null {
   const avg = used.reduce((s, b) => s + b.tokens, 0) / Math.max(1, used.length);
   const since = `${formatDate(d.since)}, ${formatClock(d.since, clock)}`;
   const costNote = costKnown
-    ? `Cost is Claude Code's own estimate, from its status line, counted since ${since}: ${usd(costSum)} in all.`
+    ? `Cost is Claude Code's own estimate, from its status line, counted since ${since}: ${formatUsd(costSum)} in all.`
     : `Cost is counted from ${since} on, from Claude Code's status line.`;
   return {
     bars,
@@ -1408,6 +1412,7 @@ function co2(input: ModelInput, rows: readonly AgentRow[]): Co2Model {
 export function buildModel(input: ModelInput): Model {
   const { config, now, readings } = input;
   const privacy = config.display.privacy;
+  const byUse = paidByUse(input.connected, input.limits, input.daily?.days ?? {});
 
   const rows: AgentRow[] = input.agents.map((a, i) => {
     const r = latestFor(readings, a.address);
@@ -1421,7 +1426,7 @@ export function buildModel(input: ModelInput): Model {
       focused: a.focused || a.address === input.focusedTerminal,
       ctxPct,
       ctxLevel: contextLevel(ctxPct, config),
-      ...cacheOf(r, input),
+      ...cacheOf(r, input, byUse),
       model: r?.modelName ?? null,
       reported: r !== null,
       silent: isSilent(a, r, input),
@@ -1473,8 +1478,10 @@ export function buildModel(input: ModelInput): Model {
       context = { pct: pick.ctxPct, level: contextLevel(pick.ctxPct, config), of: pick.name };
   }
 
-  const fiveHour = fuel("fiveHour", input);
-  const sevenDay = fuel("sevenDay", input);
+  const fiveHour = byUse ? null : fuel("fiveHour", input);
+  const sevenDay = byUse ? null : fuel("sevenDay", input);
+  const { clock } = config.display;
+  const spent = byUse && input.daily ? spentOf(input.daily, input.limits.spend, now, clock) : null;
   const tapeModel = tape(
     input,
     [fiveHour, sevenDay].some((f) => f?.usedUp),
@@ -1500,11 +1507,14 @@ export function buildModel(input: ModelInput): Model {
 
   return {
     tape: tapeModel,
-    outlook: outlookOf(fiveHour, sevenDay, now, config.display.clock, {
-      held: rows.flatMap((r) => r.hold ?? []),
-      extra: costsExtra(input),
-      resume: config.resume.auto,
-    }),
+    outlook:
+      spent?.outlook ??
+      outlookOf(fiveHour, sevenDay, now, clock, {
+        held: rows.flatMap((r) => r.hold ?? []),
+        extra: costsExtra(input),
+        resume: config.resume.auto,
+      }),
+    spent,
     fiveHour,
     sevenDay,
     glide: glideChart(fiveHour, input),

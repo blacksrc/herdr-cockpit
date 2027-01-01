@@ -2,9 +2,10 @@
 // short and full of signs; read aloud, they need words.
 
 import type { DatesLane, DatesRow } from "./dates.ts";
-import { formatPercent, formatTokens } from "./format.ts";
+import { formatPercent, formatTokens, formatUsd } from "./format.ts";
 import type { LogbookRow } from "./logbook-view.ts";
 import type { AgentRow, FuelModel, GlideChart, Light, TapeModel } from "./model.ts";
+import type { Outlook } from "./outlook.ts";
 
 /** Before and after a number with a unit, so a name such as "api-2m" stays as it is. */
 const BEFORE = String.raw`(?<=^|[\s(<$+−])`;
@@ -74,6 +75,13 @@ export const told = (...sentences: Part[]): string =>
     .map((s) => (/[.!?]$/.test(s) ? s : `${s}.`))
     .join(" ");
 
+/** The answer at the top, whole. Its detail goes on with the title ("at 16:39, …"), or is a sentence of its own. */
+export function outlookSaid({ title, detail, more }: Outlook): string {
+  return /^[A-Z]/.test(detail)
+    ? told(title, detail, more?.text)
+    : told(listed(title, detail), more?.text);
+}
+
 /** The speed, with its limit: also the status bar's tooltip. */
 export function speedSaid(t: TapeModel): string {
   if (t.perMin === null) return "Speed: waiting for Claude Code's transcripts";
@@ -126,7 +134,7 @@ export const COLUMNS_SAID = {
   speed: (r: AgentRow): Part =>
     r.speedPerMin !== null && `${formatTokens(r.speedPerMin)} tokens / min`,
   share: (r: AgentRow): Part => r.share !== null && `${r.shareLabel} of this 5-hour window`,
-  cost: (r: AgentRow): Part => r.costUsd !== null && `$${r.costUsd.toFixed(2)}`,
+  cost: (r: AgentRow): Part => r.costUsd !== null && formatUsd(r.costUsd),
   lines: (r: AgentRow): Part =>
     (r.linesAdded !== null || r.linesRemoved !== null) &&
     `${r.linesAdded ?? 0} lines added and ${r.linesRemoved ?? 0} removed`,

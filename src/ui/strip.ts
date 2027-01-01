@@ -15,7 +15,7 @@ import { runsOut } from "../core/outlook.ts";
 import type { Page } from "../core/pages.ts";
 import type { NetLight } from "../host/net.ts";
 import type { DatesDot } from "../core/dates.ts";
-import { lightSaid, limitSaid, speedSaid } from "../core/spoken.ts";
+import { lightSaid, limitSaid, outlookSaid, speedSaid } from "../core/spoken.ts";
 import { aloud, control, unseen } from "./controls.ts";
 import { bar, icon, limitArrow, mono, tape } from "./parts.ts";
 import { levelColor, type Palette } from "./theme.ts";
@@ -290,6 +290,27 @@ function items(
 
   if (s.fiveHour && m.fiveHour) {
     out.push(fuelItem(m.fiveHour, p, cfg, withResets && s.resetTimes, a));
+  }
+
+  // Without limits, what you spent stands in their place.
+  if (s.fiveHour && m.spent) {
+    const { today, outlook } = m.spent;
+    const tip = outlookSaid(outlook);
+    const setting = "strip.fiveHour";
+    const drawn = h_flex()
+      .flex_none()
+      .gap(5)
+      .items_center()
+      .tooltip(hoverText(tip))
+      .child(mono(today, TEXT.strip, p.foreground))
+      .child(div().child("today"));
+    out.push({
+      key: "fiveHour",
+      setting,
+      priority: PRIORITY.fiveHour,
+      width: textWidth(today, true) + 5 + textWidth("today"),
+      el: touch("spent", drawn, tip, setting, a),
+    });
   }
 
   if ((s.fiveHour || s.sevenDay) && !m.fiveHour && !m.sevenDay && m.connected === false) {

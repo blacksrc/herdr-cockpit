@@ -55,7 +55,8 @@ your use went, and settings for every item.
     red below 15%), then the pace mark (off by default: ▲ above the line that empties the
     window at its reset, ◆ on it, ▼ below), when it runs out if that's before the reset
     ("out 15:50", amber, red in the last 30 minutes) and the time to the reset (off by
-    default: "↻4h41m"). Used up, it has only when you can go on ("back 16:40");
+    default: "↻4h41m"). Used up, it has only when you can go on ("back 16:40"). With an API
+    key: "$9.40 today" in its place;
   - `7d` fuel, when it runs out ("out Thu") and its reset, `ctx 64%` for the focused agent;
   - today's CO₂ (off by default): "CO₂ 41 g", not shown while the past month
     is still being read. The first to go when the strip is short of room, before the reset
@@ -108,6 +109,11 @@ your use went, and settings for every item.
     themselves then"; or in amber "Used up until 16:40" when agents go on and that costs extra
     (tokens still count 3 minutes later: usage credits, or an API key). Its tooltip says what
     the answer goes by;
+  - with an API key, which has no limits, the answer is "$9.40 today" ("Nothing spent today"),
+    and under it "About $12 a day over the last 14 days" ("since Wed 25 Nov" until there are as
+    many), or "Counted since 14:02" before there's a day to go by. A third line has a spend
+    limit, should an organization have set one: "42% of your monthly spend limit is used ($212
+    of $500). It resets on Mon at 12:00.";
   - speed: the number and its unit in a row of small text (the tooltip says what counts, and
     over what time), at its end the speed limit ("speed limit ≈ 22k", none once a limit is used
     up) or "learning the speed limit", and the speed bar under it. After a click on that, the
@@ -175,7 +181,8 @@ your use went, and settings for every item.
   - limits: 5-hour and 7-day side by side, each a line with its reset and its value ("65%
     left") over a 6px bar, and as its tooltip "35% used, 65% left. At an even pace it would be
     40% used by now. It resets at 16:39, in 3h." With the answer off (Settings → Limits → When it runs out), each
-    has a line of its own for that under the bar;
+    has a line of its own for that under the bar. Not there with
+    an API key;
   - fuel saver (Settings → Limits → Fuel saver, on): while a limit runs out before its
     reset (and isn't used up yet), a line in a faint amber box under the gauges: "Make it
     last:" and the agent using the most (by tokens a minute over the runaway window, or
@@ -245,7 +252,9 @@ your use went, and settings for every item.
     its terminal, subagents included; the total also counts closed sessions and Claude Code
     outside Herdr, which have no row. Its tooltip gives the tokens and, once the cost of a
     point is learned, about how many points of the limit that is. The per-session token
-    counts are kept for 5.5 hours for it. Sort by → 5-hour share puts the biggest first;
+    counts are kept for 5.5 hours for it. Sort by → 5-hour share puts the biggest first. With
+    an API key the cost of each agent's conversation stands here, and a cold cache has its
+    price in dollars ("cold ≈ $1.10");
   - now doing: from the newest main-thread line of the agent's transcript: the tool it
     runs ("editing hub.ts", a Bash call's own description, "searching for TODO"), "writing
     a reply" or "thinking", with how long past a minute ("· 2m"). While it waits for you,
@@ -450,13 +459,17 @@ your use went, and settings for every item.
   isn't a break. Less than 5 minutes (7-day: an hour) before the reset counts as lasting. It
   shows in steps of 5 minutes, of one minute in the last 30 minutes, and a time stays until
   the forecast has moved by most of a step, so it doesn't flicker.
+- Somebody pays by use (an API key, a cloud provider) when Claude Code is connected, a day in
+  days.json has a cost, and no limit is known, or the last known ones reset on a day before
+  that one. What a session costs counts as soon as its status line says it, and goes into
+  days.json with the next count; a new session's starting point is saved at once.
 - The glide path is the straight line from 0% at the window's opening to 100% at its reset;
   within 5 points counts as on it.
 - The warnings. Runs out early: a limit runs out before its reset by that forecast. Context
   nearly full: 80% (red at 90%). Cache going cold: the prompt cache of the focused agent (not at
   work) or of one that waits for you goes cold within 5 minutes (within one when it lasts
-  for 5), and going on after that would cost 1% of the 5-hour limit or more: "Cache going
-  cold ≈ 7%". A click goes to that agent. Fast mode: a busy agent runs in it. Not reporting: an agent has worked for
+  for 5), and going on after that would cost 1% of the 5-hour limit or more (with an API key,
+  20 cents): "Cache going cold ≈ 7%". A click goes to that agent. Fast mode: a busy agent runs in it. Not reporting: an agent has worked for
   10 minutes without reporting while Claude Code is connected (one long step doesn't count).
   Runaway: one agent's own speed, averaged over 15 minutes of non-stop work (it never waited
   for you), beats the speed limit (20k a minute until it's learned). Waiting for you: an

@@ -10991,6 +10991,17 @@ function formatPercent(p) {
 function formatShare(share) {
 	return share > 0 && share < .005 ? "<1%" : formatPercent(share * 100);
 }
+/** $0.45, $9.40, $123, or "<$0.01" for very little. */
+function formatUsd(usd) {
+	if (!Number.isFinite(usd)) return "–";
+	if (usd > 0 && usd < .01) return "<$0.01";
+	return usd < 99.995 ? `$${usd.toFixed(2)}` : `$${Math.round(usd)}`;
+}
+/** The same in round numbers, for a guess: $0.45, $4.20, $12. */
+function aboutUsd(usd) {
+	if (usd < 1) return formatUsd(usd);
+	return usd < 9.95 ? `$${usd.toFixed(1)}0` : `$${Math.round(usd)}`;
+}
 /** 42m, 2h12m, 3d4h. `spaced` puts a space between the parts: 2h 12m. */
 function formatDuration(sec, spaced = false) {
 	if (!Number.isFinite(sec) || sec <= 0) return "0m";
@@ -14023,7 +14034,7 @@ function numbers$2(path, def, range, label, help, choices, hint) {
 const FIELDS = [
 	bool("strip.speed", true, "Speed", "Your token speed, all agents together: a small bar with a red arrow under it at the speed limit, and the number beside it.", "15.1k/min and the small bar"),
 	bool("strip.range", true, "When it runs out", "After a limit's percentage: \"out 15:50\" if you go on like this, red in the last 30 minutes, and nothing when it lasts until the reset. Once the limit is used up, when you can go on: \"back 16:40\".", "Only when that's before the reset"),
-	bool("strip.fiveHour", true, "5-hour limit", "How much of the 5-hour usage limit is left, or used: Settings → Limits → Show.", "A small bar and a percentage"),
+	bool("strip.fiveHour", true, "5-hour limit", "How much of the 5-hour usage limit is left, or used: Settings → Limits → Show. With an API key there is none: what you spent today stands here then.", "A small bar and a percentage"),
 	bool("strip.glide", false, "Pace mark", "After the 5-hour percentage: whether you're above, on or below the line that would use up the limit exactly at its reset.", "▲ too fast, ◆ on pace, ▼ some to spare"),
 	bool("strip.sevenDay", true, "7-day limit", "How much of the weekly usage limit is left, or used. It's the first gauge to go when there's no room.", "A small bar and a percentage"),
 	bool("strip.context", true, "Context", "How full the agent's context window is: the focused agent's, or the fullest one's (Settings → Agents → Show the context of).", "How full the agent's memory is"),
@@ -14034,7 +14045,7 @@ const FIELDS = [
 	choice("panel.place", "side", "Cockpit opens", "At the side is a column next to your terminals, like Files and Changes: it can stay open while you work, and the terminals are narrower for as long. Drag its edge to make it wider or narrower. A window goes over the terminals, just above the status bar, and you can drag it anywhere.", [["side", "At the side"], ["window", "In a window"]], "Where you see its pages"),
 	bool("panel.setup", true, "First steps", "On Claude's page, until Cockpit is in your status bar and Claude Code tells it your limits. Without them you see your speed and your agents."),
 	bool("panel.speed", true, "Speed tape", "The big speed readout and tape, with its scale and a red arrow at the speed limit."),
-	bool("panel.range", true, "When it runs out", "The big line at the top: when your limit runs out if you go on like this, or that it lasts until the reset. It goes by two speeds, half and half: your average since the 5-hour window opened, and your last 30 minutes. The weekly limit goes by your average day."),
+	bool("panel.range", true, "When it runs out", "The big line at the top: when your limit runs out if you go on like this, or that it lasts until the reset. It goes by two speeds, half and half: your average since the 5-hour window opened, and your last 30 minutes. The weekly limit goes by your average day. With an API key: what you spent today."),
 	bool("panel.fuel", true, "Fuel gauges", "The 5-hour and 7-day limits side by side, with their reset times."),
 	bool("panel.saver", true, "Fuel saver", "When a limit runs out before its reset, a line under the fuel gauges offers to step the agent using the most down one model (Opus to Sonnet, say) or one effort level. Nothing changes until you click; it types /model or /effort, as the header's menus do."),
 	bool("panel.glide", true, "Glide path chart", "A chart of the 5-hour window, or of the week (the switch beside its title): your real use against the straight line that would empty it exactly at the reset, with where you end up if you go on like this. The week's line is drawn from what Cockpit sees, kept in weeks.json next to config.json (times and percentages only)."),
@@ -14043,9 +14054,9 @@ const FIELDS = [
 	bool("panel.agents", true, "Agents", "Every Claude Code agent in Herdr, one row each. Click a row to jump to its pane."),
 	bool("panel.lights", true, "Warnings", "The warnings that are on, in a row at the bottom of Claude's page. Hover over one for what it means; a click on one about an agent goes there."),
 	bool("agents.context", true, "Context", "How full each agent's context window is, as a bar and a percentage."),
-	bool("agents.cache", true, "Prompt cache", "How long each agent's prompt cache stays warm, and what your next message costs once it's cold, as a part of the 5-hour limit: Claude reads the whole conversation again then."),
+	bool("agents.cache", true, "Prompt cache", "How long each agent's prompt cache stays warm, and what your next message costs once it's cold, as a part of the 5-hour limit (or in dollars, with an API key): Claude reads the whole conversation again then."),
 	bool("agents.speed", false, "Speed", "Each agent's own tokens per minute, so the one burning the most stands out.", "Each agent's own, in the agent list"),
-	bool("agents.share", true, "5-hour share", "Each agent's share of the tokens used in this 5-hour window so far, so you can see which one is using up your limit. Closed sessions and Claude Code outside Herdr count in the total but have no row.", "Each agent's part of it, in the agent list"),
+	bool("agents.share", true, "5-hour share", "Each agent's share of the tokens used in this 5-hour window so far, so you can see which one is using up your limit. Closed sessions and Claude Code outside Herdr count in the total but have no row. With an API key, what each one cost stands here instead.", "Each agent's part of it, in the agent list"),
 	bool("agents.cost", false, "Cost", "What each session would cost at API prices, as Claude Code estimates it. On Pro and Max plans you don't pay this; it shows what your plan is worth."),
 	bool("agents.lines", false, "Lines changed", "Lines each session added and removed (+1.2k −340), as Claude Code counts them."),
 	bool("agents.time", false, "Time", "How long Claude has spent generating in each session (its API time), not counting the time it waited for you."),
@@ -15478,7 +15489,7 @@ const LIKE_THIS = "if you go on like this";
 const BIG$1 = "a good time to start something big";
 /** Less than this to spare is hardly any. */
 const HARDLY_PCT = 2.5;
-const WHY = {
+const WHY$1 = {
 	fiveHour: "A forecast from two speeds, half and half: your average since this 5-hour window opened, and your last 30 minutes. A break makes the limit last longer. The further off the time is, the less exact it is.",
 	sevenDay: "A forecast from your average day since the week opened. Quieter days make the limit last longer.",
 	back: "Claude Code says when a limit resets. ",
@@ -15537,7 +15548,7 @@ function usedUp(f, now, clock, stop) {
 		title: `Used up until ${at.replace(/^(at|on) /, "")}`,
 		level: "warn",
 		detail: `The ${f.name} limit ${resets}. What your agents use until then costs extra`,
-		why: WHY.extra
+		why: WHY$1.extra
 	};
 	const held = stop.held.filter((h) => Math.abs(h.until - f.resetsAt) < 600);
 	const auto = held.filter((h) => h.auto).length;
@@ -15546,7 +15557,7 @@ function usedUp(f, now, clock, stop) {
 		title: `Back ${at}`,
 		level: "ok",
 		detail: `The ${f.name} limit is used up. It ${resets}${then}`,
-		why: WHY.back + (stop.resume ? WHY.resume : WHY.noResume)
+		why: WHY$1.back + (stop.resume ? WHY$1.resume : WHY$1.noResume)
 	};
 }
 /** Null without limits. */
@@ -15567,7 +15578,7 @@ function outlookOf(five, seven, now, clock, stop = {
 	const main = runsOut(seven) && seven.forecast.dryAt < until ? seven : five ?? seven;
 	if (main === null) return null;
 	const more = main === five ? weekly(seven, now, clock) : null;
-	const why = WHY[main.id];
+	const why = WHY$1[main.id];
 	const own = main.id === "sevenDay";
 	const { resetsAt } = main;
 	if (resetsAt === null) {
@@ -15577,7 +15588,7 @@ function outlookOf(five, seven, now, clock, stop = {
 			level: "ok",
 			detail: waking ? `The ${main.name} limit has reset, and ${agents$1(waking, "goes on by itself", "go on by themselves")} in a few minutes` : `The ${main.name} limit has reset. It counts again from your next message`,
 			more,
-			why: waking ? WHY.back + WHY.resume : why
+			why: waking ? WHY$1.back + WHY$1.resume : why
 		};
 	}
 	const reset = formatWhen(resetsAt, now, clock);
@@ -15891,14 +15902,68 @@ function parseStatusSummary(json, watch) {
 	};
 }
 
+// src/core/spent.ts
+/** Less than this is as good as nothing, $. */
+const LEAST_USD = .005;
+/** A spend limit this far used up is worth a look, %. */
+const SPEND_WARN_PCT = 80;
+const WHY = "What your conversations cost: Claude Code's own estimate, at list prices, so your bill can differ. It reports no 5-hour or 7-day limit here, as with an API key. The average is of the days you used it, without today.";
+/**
+* Whether you pay by use: sessions have cost something, and none has told a
+* limit. One that was known before is over by then, for a day at least: until
+* the first reply after a reset Claude Code leaves it out as well.
+*/
+function paidByUse(connected, { fiveHour, sevenDay }, days) {
+	if (connected !== true) return false;
+	const known = [fiveHour, sevenDay].filter((l) => l !== null);
+	if (known.some((l) => l.window.resetsAt !== null)) return false;
+	const over = known.length > 0 ? dayKey(Math.max(...known.map((l) => l.firstSeen))) : "";
+	return Object.entries(days).some(([day, { costUsd }]) => day > over && (costUsd ?? 0) >= LEAST_USD);
+}
+function spentOf({ days, since }, spend, now, clock) {
+	const two = historyDays(days, now);
+	const used = two.filter((d) => !d.today).map((d) => d.totals.costUsd ?? 0).filter((usd) => usd >= LEAST_USD);
+	const today = two.find((d) => d.today)?.totals.costUsd ?? 0;
+	const from = formatDate(since);
+	const detail = used.length > 0 ? `About ${aboutUsd(used.reduce((sum, usd) => sum + usd, 0) / used.length)} a day ${since > (two[0]?.from ?? 0) ? `since ${from}` : `over the last ${14} days`}` : `Counted since ${dayKey(since) === dayKey(now) ? formatClock(since, clock) : from}`;
+	return {
+		today: formatUsd(today),
+		outlook: {
+			title: today < LEAST_USD ? "Nothing spent today" : `${formatUsd(today)} today`,
+			level: "ok",
+			detail,
+			more: spendLimit(spend, now, clock),
+			why: WHY
+		}
+	};
+}
+/** The limit an organization can set for you, when Claude Code reports one. */
+function spendLimit(spend, now, clock) {
+	const limit = spend?.window;
+	if (!limit || limit.resetsAt === null) return null;
+	const { usedPct, usedUsd, limitUsd, period, resetsAt } = limit;
+	const which = period === null ? "spend limit" : `${period} spend limit`;
+	const at = formatWhen(resetsAt, now, clock);
+	if (usedPct >= 100) return {
+		text: `Your ${which} is used up. It resets ${at}.`,
+		level: "crit"
+	};
+	const of = usedUsd !== null && limitUsd !== null ? ` (${formatUsd(usedUsd)} of ${formatUsd(limitUsd)})` : "";
+	return {
+		text: `${formatPercent(usedPct)} of your ${which} is used${of}. It resets ${at}.`,
+		level: usedPct >= SPEND_WARN_PCT ? "warn" : "idle"
+	};
+}
+
 // src/core/model.ts
 /** An agent that works on for this long without reporting isn't reporting any more. */
 const STALE_SEC = 600;
 /** "Cache going cold" comes on this close to it: a cache that lasts an hour leaves more time. */
 const CACHE_WARN_SEC = 60;
 const CACHE_WARN_HOUR_SEC = 300;
-/** Going on with a cold cache is worth a warning from this many percent of the 5-hour limit on. */
+/** Going on with a cold cache is worth a warning from this many percent of the 5-hour limit on, or dollars. */
 const COLD_WARN_PCT = 1;
+const COLD_WARN_USD = .2;
 /** Until the speed limit is learned, a runaway is an agent above this many tokens a minute. */
 const RUNAWAY_FALLBACK = 2e4;
 /** A glide path this far above is red rather than amber. */
@@ -15927,9 +15992,10 @@ function contextLevel(pct, cfg) {
 }
 /**
 * An agent's prompt cache: for how long it stays warm, and what going on costs
-* once it's cold. Its whole conversation is written to the cache again then.
+* once it's cold, in dollars when you pay by use. Its whole conversation is
+* written to the cache again then.
 */
-function cacheOf(r, input) {
+function cacheOf(r, input, byUse) {
 	const c = r?.cache;
 	const none = {
 		cache: null,
@@ -15943,10 +16009,10 @@ function cacheOf(r, input) {
 		cacheLevel: c?.warm ? "ok" : "idle"
 	};
 	const brief = c.ttl === "5m";
-	const { pricePerPct } = input.speed;
-	const pct = c.again !== null && pricePerPct ? writePrice(r.modelId, c.again, brief ? 0 : c.again) / pricePerPct : null;
-	const coldCost = pct !== null && pct >= .5 ? `${Math.round(pct)}%` : null;
-	const then = coldCost ? `your next message costs about ${coldCost} of your 5-hour limit, because it reads the whole conversation again.` : "your next message reads the whole conversation again.";
+	const one = byUse ? PER_DOLLAR : input.speed.pricePerPct;
+	const cost = c.again !== null && one ? writePrice(r.modelId, c.again, brief ? 0 : c.again) / one : null;
+	const coldCost = !(cost !== null && cost >= (byUse ? .01 : .5)) ? null : byUse ? aboutUsd(cost) : `${Math.round(cost)}%`;
+	const then = coldCost ? `your next message costs about ${coldCost}${byUse ? "" : " of your 5-hour limit"}, because it reads the whole conversation again.` : "your next message reads the whole conversation again.";
 	const left = c.warm === false || c.expiresAt === null ? 0 : c.expiresAt - input.now;
 	if (left <= 0) return {
 		cache: coldCost ? `cold ≈ ${coldCost}` : "cold",
@@ -15959,7 +16025,7 @@ function cacheOf(r, input) {
 	const time = left <= 60 ? `${Math.ceil(left)}s` : formatDuration(left);
 	return {
 		cache: time,
-		cacheLevel: soon && (pct === null || pct >= COLD_WARN_PCT) ? "warn" : "ok",
+		cacheLevel: soon && (cost === null || cost >= (byUse ? COLD_WARN_USD : COLD_WARN_PCT)) ? "warn" : "ok",
 		cacheDetail: `Its prompt cache stays warm for ${time}. After that, ${then}`,
 		coldIn: left,
 		coldCost
@@ -16600,9 +16666,6 @@ const DAY_UNITS = {
 	all: ["tokens", "Tokens (cache reads included)"],
 	output: ["output tokens", "Output tokens"]
 };
-function usd(v) {
-	return `$${v.toFixed(2)}`;
-}
 /** The daily use chart: a bar a day, with its cost from the day Cockpit began counting it. */
 function dailyChart(input) {
 	const d = input.daily;
@@ -16622,7 +16685,7 @@ function dailyChart(input) {
 			costSum += cost;
 			costKnown = true;
 			const from = d.since > day.from && d.since < until ? ` since ${formatClock(d.since, clock)}` : "";
-			parts.push(`${usd(cost)}${from}`);
+			parts.push(`${formatUsd(cost)}${from}`);
 		}
 		return {
 			from: day.from,
@@ -16636,7 +16699,7 @@ function dailyChart(input) {
 	if (d.scanned && used.length === 0) return null;
 	const avg = used.reduce((s, b) => s + b.tokens, 0) / Math.max(1, used.length);
 	const since = `${formatDate(d.since)}, ${formatClock(d.since, clock)}`;
-	const costNote = costKnown ? `Cost is Claude Code's own estimate, from its status line, counted since ${since}: ${usd(costSum)} in all.` : `Cost is counted from ${since} on, from Claude Code's status line.`;
+	const costNote = costKnown ? `Cost is Claude Code's own estimate, from its status line, counted since ${since}: ${formatUsd(costSum)} in all.` : `Cost is counted from ${since} on, from Claude Code's status line.`;
 	return {
 		bars,
 		max: Math.max(1, ...bars.map((b) => b.tokens)),
@@ -16678,6 +16741,7 @@ function co2(input, rows) {
 function buildModel(input) {
 	const { config, now, readings } = input;
 	const privacy = config.display.privacy;
+	const byUse = paidByUse(input.connected, input.limits, input.daily?.days ?? {});
 	const rows = input.agents.map((a, i) => {
 		const r = latestFor(readings, a.address);
 		const ctxPct = r?.context.usedPct ?? null;
@@ -16690,7 +16754,7 @@ function buildModel(input) {
 			focused: a.focused || a.address === input.focusedTerminal,
 			ctxPct,
 			ctxLevel: contextLevel(ctxPct, config),
-			...cacheOf(r, input),
+			...cacheOf(r, input, byUse),
 			model: r?.modelName ?? null,
 			reported: r !== null,
 			silent: isSilent(a, r, input),
@@ -16733,8 +16797,10 @@ function buildModel(input) {
 			of: pick.name
 		};
 	}
-	const fiveHour = fuel$1("fiveHour", input);
-	const sevenDay = fuel$1("sevenDay", input);
+	const fiveHour = byUse ? null : fuel$1("fiveHour", input);
+	const sevenDay = byUse ? null : fuel$1("sevenDay", input);
+	const { clock } = config.display;
+	const spent = byUse && input.daily ? spentOf(input.daily, input.limits.spend, now, clock) : null;
 	const tapeModel = tape$1(input, [fiveHour, sevenDay].some((f) => f?.usedUp));
 	const focusedRow = rows.find((r) => r.focused);
 	const headerReading = (focusedRow ? latestFor(readings, focusedRow.address) : null) ?? readings.reduce((best, r) => !best || r.at > best.at ? r : best, null);
@@ -16749,11 +16815,12 @@ function buildModel(input) {
 	} : null;
 	return {
 		tape: tapeModel,
-		outlook: outlookOf(fiveHour, sevenDay, now, config.display.clock, {
+		outlook: spent?.outlook ?? outlookOf(fiveHour, sevenDay, now, clock, {
 			held: rows.flatMap((r) => r.hold ?? []),
 			extra: costsExtra(input),
 			resume: config.resume.auto
 		}),
+		spent,
 		fiveHour,
 		sevenDay,
 		glide: glideChart$1(fiveHour, input),
@@ -18028,7 +18095,7 @@ var PassIds = class {
 	}
 };
 var DailyUse = class {
-	/** What days.json held after the last pass, for the charts; null before the first load. */
+	/** What days.json held after the last pass, with the costs seen since, for the charts; null before the first load. */
 	history = null;
 	/** The same for logbook.json, and its page. */
 	logbook = null;
@@ -18051,14 +18118,19 @@ var DailyUse = class {
 		return readTextFile(this.file(name)).catch(() => null);
 	}
 	async load() {
-		this.history = parseHistory(await this.read("days"));
+		this.show(parseHistory(await this.read("days")));
 		this.logbook = parseLogbook(await this.read("logbook"));
+	}
+	/** What was spent since the file was saved counts right away. */
+	show(h) {
+		if (h) for (const c of this.costs) addCost(h, c.sid, c.usd, c.at);
+		this.history = h;
 	}
 	/** A page shows the counts, so they should be fresh. */
 	looking() {
 		this.lookingAt = Date.now();
 	}
-	/** The next pass comes at once: Claude Code's folder is another one now. */
+	/** The next pass comes at once. */
 	soon() {
 		this.next = 0;
 		this.again = this.busy;
@@ -18074,6 +18146,10 @@ var DailyUse = class {
 	/** A session's running cost, from its status line. */
 	noteCost(sid, usd, at) {
 		if (usd === null || !Number.isFinite(usd)) return;
+		if (this.history) {
+			if (this.history.costs[sid] === void 0) this.soon();
+			addCost(this.history, sid, usd, at);
+		}
 		const last = this.costs.findLast((c) => c.sid === sid);
 		if (last && last.at <= at && usd >= last.usd && dayKey(last.at) === dayKey(at)) {
 			last.usd = usd;
@@ -18146,7 +18222,7 @@ var DailyUse = class {
 		const daysSaved = await this.save("days", serializeHistory(h), daysText);
 		if (daysSaved) {
 			daysIds.saved();
-			this.history = h;
+			this.show(h);
 		} else this.costs = [...costs, ...this.costs];
 		const bookSaved = await this.save("logbook", serializeLogbook(b), bookText);
 		if (bookSaved) {
@@ -22875,6 +22951,10 @@ function inWords(text) {
 const listed = (...parts) => parts.filter(Boolean).join(", ");
 /** Sentences one after the other, each with a full stop. */
 const told = (...sentences) => sentences.filter((s) => Boolean(s)).map((s) => /[.!?]$/.test(s) ? s : `${s}.`).join(" ");
+/** The answer at the top, whole. Its detail goes on with the title ("at 16:39, …"), or is a sentence of its own. */
+function outlookSaid({ title, detail, more }) {
+	return /^[A-Z]/.test(detail) ? told(title, detail, more?.text) : told(listed(title, detail), more?.text);
+}
 /** The speed, with its limit: also the status bar's tooltip. */
 function speedSaid(t) {
 	if (t.perMin === null) return "Speed: waiting for Claude Code's transcripts";
@@ -22910,7 +22990,7 @@ const COLUMNS_SAID = {
 	context: (r) => r.ctxPct !== null && `context ${formatPercent(r.ctxPct)} full`,
 	speed: (r) => r.speedPerMin !== null && `${formatTokens(r.speedPerMin)} tokens / min`,
 	share: (r) => r.share !== null && `${r.shareLabel} of this 5-hour window`,
-	cost: (r) => r.costUsd !== null && `$${r.costUsd.toFixed(2)}`,
+	cost: (r) => r.costUsd !== null && formatUsd(r.costUsd),
 	lines: (r) => (r.linesAdded !== null || r.linesRemoved !== null) && `${r.linesAdded ?? 0} lines added and ${r.linesRemoved ?? 0} removed`,
 	cache: (r) => r.cache !== null && `cache ${r.cache.replace(" ≈ ", ", to go on costs about ")}`
 };
@@ -27661,7 +27741,7 @@ function addHint(s) {
 /** The first start, in one place: what's left to do, and what you get for it. */
 function setupSteps(s, p, a) {
 	const title = s.placed ? "One step left" : "Two steps left";
-	const then = "Then you see here when your limits run out.";
+	const then = "Then you see here when your limits run out, or what you spend.";
 	const added = s.note?.ok === true ? s.note.text : "A click on it opens and closes this.";
 	return v_flex().id("panel-setup").gap(SPACE.section).child(v_flex().gap(2).child(aloud("setup", "heading", told(title, then))).child(words(title, TEXT.hero, p.foreground).font_semibold()).child(words(then, TEXT.body, p.muted))).child(s.placed ? setupStep("setup-strip", true, 1, "Cockpit is in your status bar", added, [], p) : setupStep("setup-strip", false, 1, ADD, addHint(s), addParts(s, p, a), p)).child(setupStep("setup-connect", false, 2, "Let Claude Code tell Cockpit your limits", CONNECT_WHY, connectParts(s.connect, s.own, s.placed, p.raised, p, a), p)).child(h_flex().child(control("hide-setup", div$1().text_size(TEXT.meta).text_color(p.dim).hover((st) => st.text_color(p.foreground)).tooltip(hoverText(`Shows your speed and your agents without this. ${BACK}`)).child("Not now"), `Not now: hide the first steps. ${BACK}`, (cx) => a.showSetup(false, cx))));
 }
@@ -27678,7 +27758,7 @@ function words(text, size, color) {
 /** What Cockpit is opened for: whether the limit lasts. */
 function headline(o, p) {
 	const color = o.level === "ok" ? p.foreground : levelColor(p, o.level);
-	return v_flex().id("panel-outlook").gap(2).tooltip(hoverText(o.why)).child(aloud("outlook", "paragraph", told(listed(o.title, o.detail), o.more?.text))).child(words(o.title, TEXT.hero, color).font_semibold()).child(words(o.detail, TEXT.body, p.muted)).when(o.more !== null, (el) => el.child(words(o.more?.text ?? "", TEXT.body, levelColor(p, o.more?.level ?? "ok"))));
+	return v_flex().id("panel-outlook").gap(2).tooltip(hoverText(o.why)).child(aloud("outlook", "paragraph", outlookSaid(o))).child(words(o.title, TEXT.hero, color).font_semibold()).child(words(o.detail, TEXT.body, p.muted)).when(o.more !== null, (el) => el.child(words(o.more?.text ?? "", TEXT.body, levelColor(p, o.more?.level ?? "ok"))));
 }
 /** The speed bar in its look; null for the plain one. */
 function lookOf(t, p, width, state) {
@@ -27743,10 +27823,14 @@ function fuel(m, p, width, a, noted) {
 		return h_flex().id("panel-fuel").items_start().gap(gap).children(cols.map((f) => fuelColumn(f, p, colWidth, noted)));
 	}
 	if (m.connected === false) return h_flex().id("panel-fuel").gap(SPACE.lg).items_center().p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(icon("plug", SIZE.icon, p.accent)).child(div$1().flex_1().min_w(0).text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(FROM_STATUS_LINE).child(aloud("limits", "paragraph", FROM_STATUS_LINE))).child(button("panel-connect", "Connect…", "solid", p, (cx) => a.showSetup(true, cx), "Connect Claude Code. Shows what that changes first"));
-	const waiting = m.connected === null ? "Looking for Claude Code…" : "Your limits show after Claude Code's next reply (Pro, Max and Ultra plans).";
+	const waiting = m.connected === null ? "Looking for Claude Code…" : "Your limits show after Claude Code's next reply, or with an API key what you spend.";
 	return div$1().id("panel-fuel").text_size(TEXT.meta).text_color(p.dim).child(waiting).child(aloud("limits", "paragraph", waiting));
 }
 /** The chart's choices, picked with the switch beside its title. */
+/** What you spend, for a page without the line at the top. */
+function spentLine({ outlook: o }, p) {
+	return h_flex().id("panel-spent").items_end().gap(SPACE.sm).tooltip(hoverText(o.why)).child(aloud("spent", "paragraph", outlookSaid(o))).child(div$1().flex_none().text_size(TEXT.body).font_medium().child(o.title)).child(div$1().flex_1().min_w(0).truncate().pb(BODY_LIFT).text_size(TEXT.meta).text_color(p.dim).child(o.detail));
+}
 const SPANS = [
 	{
 		value: "fiveHour",
@@ -27863,8 +27947,13 @@ function count(n) {
 function right(w) {
 	return div$1().w(w).flex_none().text_right().text_size(TEXT.meta);
 }
-function columns(cfg, p) {
-	const c = cfg.agents;
+/** `byUse`: there's no 5-hour window to have a share of, but each agent costs money. */
+function columns(cfg, p, byUse) {
+	const c = byUse ? {
+		...cfg.agents,
+		share: false,
+		cost: cfg.agents.share || cfg.agents.cost
+	} : cfg.agents;
 	const out = [];
 	if (c.context) out.push({
 		key: "context",
@@ -27897,9 +27986,9 @@ function columns(cfg, p) {
 		key: "cost",
 		said: COLUMNS_SAID.cost,
 		head: "cost",
-		tip: "What each session would cost at API prices (Claude Code's estimate).",
+		tip: byUse ? "What each agent's conversation has cost so far (Claude Code's estimate)." : "What each session would cost at API prices (Claude Code's estimate).",
 		width: 52,
-		cell: (r) => right(52).font_family(MONO).text_color(p.muted).child(r.costUsd === null ? "–" : r.costUsd < 100 ? `$${r.costUsd.toFixed(2)}` : `$${Math.round(r.costUsd)}`)
+		cell: (r) => right(52).font_family(MONO).text_color(p.muted).child(r.costUsd === null ? "–" : formatUsd(r.costUsd))
 	});
 	if (c.lines) out.push({
 		key: "lines",
@@ -27921,9 +28010,13 @@ function columns(cfg, p) {
 		key: "cache",
 		said: COLUMNS_SAID.cache,
 		head: "cache",
-		tip: "How long each agent's prompt cache stays warm. \"cold ≈ 3%\": your next message there costs about 3% of your 5-hour limit, because it reads the whole conversation again.",
+		tip: `How long each agent's prompt cache stays warm. ${byUse ? "\"cold ≈ $0.45\": your next message there costs about $0.45" : "\"cold ≈ 3%\": your next message there costs about 3% of your 5-hour limit"}, because it reads the whole conversation again.`,
 		width: 74,
-		cell: (r) => right(74).truncate().text_color(r.cacheLevel === "warn" ? p.warn : r.coldIn === null ? p.muted : p.dim).child(r.cache ?? (r.silent ? "not reporting" : "–"))
+		cell: (r) => {
+			const color = r.cacheLevel === "warn" ? p.warn : r.coldIn === null ? p.muted : p.dim;
+			const [cold = "", usd] = r.cache?.split("$") ?? [];
+			return usd === void 0 ? right(74).truncate().text_color(color).child(r.cache ?? (r.silent ? "not reporting" : "–")) : h_flex().w(74).flex_none().justify_end().gap(3).text_size(TEXT.meta).text_color(color).child(cold.trim()).child(div$1().font_family(MONO).child(`$${usd}`));
+		}
 	});
 	return out;
 }
@@ -27972,7 +28065,7 @@ const NO_AGENTS = "No Claude Code agent is running in Herdr.";
 function agents(lines, m, cfg, p, a) {
 	const rows = m.agents;
 	const some = rows.length > 0;
-	const cols = columns(cfg, p);
+	const cols = columns(cfg, p, m.spent !== null);
 	const head = (c) => div$1().w(c.width).flex_none().text_right().text_size(TEXT.meta).text_color(p.dim).tooltip(hoverText(c.tip)).child(c.head);
 	const reach = SPACE.md;
 	lines.list({
@@ -28021,7 +28114,8 @@ function claudePage(lines, m, cfg, warnings, width, p, state, a) {
 	const top = cfg.panel.range ? m.outlook : null;
 	if (top !== null) lines.add(headline(top, p));
 	if (cfg.panel.speed) lines.add(speed(m, cfg, p, width, state, a));
-	if (cfg.panel.fuel) lines.add(fuel(m, p, width, a, top !== null));
+	if (cfg.panel.fuel && m.spent !== null && top === null) lines.add(spentLine(m.spent, p));
+	if (cfg.panel.fuel && m.spent === null) lines.add(fuel(m, p, width, a, top !== null));
 	if (m.saver !== null && m.saver.key !== state.hiddenSaver) lines.add(saverRow(m.saver, p, a));
 	const chart = glide(m, p, width, state.glideSpan, a, cfg, state.keep);
 	if (chart !== null) lines.add(chart);
@@ -28576,6 +28670,19 @@ function items(m, cfg, p, withResets, a, net, dot) {
 		});
 	}
 	if (s.fiveHour && m.fiveHour) out.push(fuelItem(m.fiveHour, p, cfg, withResets && s.resetTimes, a));
+	if (s.fiveHour && m.spent) {
+		const { today, outlook } = m.spent;
+		const tip = outlookSaid(outlook);
+		const setting = "strip.fiveHour";
+		const drawn = h_flex().flex_none().gap(5).items_center().tooltip(hoverText(tip)).child(mono(today, TEXT.strip, p.foreground)).child(div$1().child("today"));
+		out.push({
+			key: "fiveHour",
+			setting,
+			priority: PRIORITY.fiveHour,
+			width: textWidth(today, true) + 5 + textWidth("today"),
+			el: touch("spent", drawn, tip, setting, a)
+		});
+	}
 	if ((s.fiveHour || s.sevenDay) && !m.fiveHour && !m.sevenDay && m.connected === false) out.push({
 		key: "connect",
 		setting: null,
@@ -29275,11 +29382,12 @@ var Cockpit = class extends View {
 		const label = fieldFor(setting)?.label;
 		const group = SETTINGS_GROUPS.find((g) => g.parts.some((x) => x.settings.includes(setting)));
 		if (!(hub.shownConfig() === hub.config) || label === void 0 || group === void 0) return;
+		const spent = setting === "strip.fiveHour" && hub.model().spent !== null;
 		hidden.add(setting);
 		hub.job(this, cx, () => hub.setConfig(setting, false));
 		notify({
-			title: `Hidden: ${label}`,
-			body: `Click here to bring it back. Later, it's in Settings → ${group.label}.`,
+			title: `Hidden: ${spent ? "What you spent" : label}`,
+			body: `Click here to bring it back. Later, it's in Settings → ${group.label}${spent ? ` → ${label}` : ""}.`,
 			timeout: 7e3,
 			action: { name: `${modName()}.${SHOW}${setting}` }
 		});

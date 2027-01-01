@@ -11,6 +11,7 @@ import {
   limitSaid,
   listed,
   logSaid,
+  outlookSaid,
   speedSaid,
   spoken,
   told,
@@ -47,6 +48,24 @@ describe("spoken", () => {
 
   test("a lone number stays one", () => {
     expect(spoken("Agents 5")).toBe("Agents 5");
+  });
+});
+
+describe("the answer at the top", () => {
+  const ok = { level: "ok", why: "" } as const;
+
+  test("goes on in one sentence", () => {
+    const detail = "at 16:39, but only just";
+    expect(outlookSaid({ ...ok, title: "Lasts until the reset", detail, more: null })).toBe(
+      "Lasts until the reset, at 16:39, but only just.",
+    );
+  });
+
+  test("or has a second one", () => {
+    const more = { text: "42% is used.", level: "idle" } as const;
+    expect(outlookSaid({ ...ok, title: "$9.40 today", detail: "Counted since 10:00", more })).toBe(
+      "$9.40 today. Counted since 10:00. 42% is used.",
+    );
   });
 });
 
