@@ -383,9 +383,9 @@ export const FIELDS: readonly Field[] = [
     "agents.sort",
     "focus",
     "Sort by",
-    "The agents' order: the focused one first, then those at work, then idle ones; or by speed, 5-hour share or context (highest first); or by name.",
+    "The agents' order: first who waits for you, then the focused one, those at work and idle ones; or by speed, 5-hour share or context (highest first); or by name.",
     [
-      ["focus", "Focus"],
+      ["focus", "Who needs you"],
       ["speed", "Speed"],
       ["share", "5-hour share"],
       ["context", "Context"],

@@ -34,7 +34,7 @@ import {
   type CurvePoint,
   type GlideMark,
 } from "./glide.ts";
-import type { Action } from "./doing.ts";
+import type { Action, Phrase } from "./doing.ts";
 import { forecast, type Forecast, type ForecastInput, type LimitId } from "./forecast.ts";
 import { findWindow, usedAt, type UsualWindow, type WindowRecord } from "./ghost.ts";
 import { co2Model, type AgentUse, type Co2Model } from "./co2.ts";
@@ -118,6 +118,8 @@ export interface AgentLite {
   landing?: (LimitHit & { landed: boolean }) | null;
   /** Its latest action, from its transcript. */
   action?: Action | null;
+  /** What it asks for while it's blocked ("wants to edit hub.ts"), when the transcript tells. */
+  ask?: Phrase | null;
 }
 
 export interface ModelInput {
@@ -316,6 +318,8 @@ export interface AgentRow {
   shareDetail: string | null;
   /** It has the biggest share (of at least 1%). */
   shareTop: boolean;
+  /** What it wants while it waits for you: "wants to run the tests"; null when that isn't known. */
+  ask: string | null;
   /** Stopped at a usage limit, or landed before one, until it resets. */
   hold: AgentHold | null;
   /** Asked to land, and finishing its step. */
@@ -325,8 +329,10 @@ export interface AgentRow {
 }
 
 export interface Doing {
-  /** "editing hub.ts · 2m", "waiting for you · 3m", "finished 4m ago". */
+  /** "editing hub.ts", "wants to run the tests", "finished 4m ago". */
   text: string;
+  /** For how long, past a minute: "2m". Stays whole where the text is cut. */
+  time: string | null;
   level: Level;
 }
 
@@ -944,7 +950,10 @@ function lights(
       level: "warn",
       detail: top
         ? waiting
-            .map((r) => `${r.name} has waited for you for ${formatDuration(r.waitingSec)}.`)
+            .map(
+              (r) =>
+                `${r.name}${r.ask ? ` ${r.ask}, and` : ""} has waited for you for ${formatDuration(r.waitingSec)}.`,
+            )
             .join(" ")
         : `No agent has waited for you for ${config.wait.minutes} min or more.`,
       ...(top ? { action: { kind: "focus" as const, pane: top.pane } } : {}),
@@ -1106,6 +1115,9 @@ function desc(x: number | null, y: number | null): number {
   return (y ?? -1) - (x ?? -1);
 }
 
+/** A question you answer at once doesn't move its row. */
+const WAITS_SEC = 3;
+
 function sortRows(rows: AgentRow[], cfg: CockpitConfig): void {
   const herdrOrder = new Map(rows.map((r, i) => [r, i]));
   const order = (a: AgentRow, b: AgentRow) => (herdrOrder.get(a) ?? 0) - (herdrOrder.get(b) ?? 0);
@@ -1127,17 +1139,28 @@ function sortRows(rows: AgentRow[], cfg: CockpitConfig): void {
       });
       return;
     default: {
-      // The focused agent first, then the ones at work, then idle ones; Herdr's order within each.
+      // Who waits for you (the longest first), then the focused agent, the ones at work and idle ones.
+      const waits = (r: AgentRow) => (r.waitingSec >= WAITS_SEC ? r.waitingSec : 0);
       const rank = (r: AgentRow) => (r.focused ? 0 : r.status === "idle" ? 2 : 1);
-      rows.sort((a, b) => rank(a) - rank(b) || order(a, b));
+      rows.sort((a, b) => waits(b) - waits(a) || rank(a) - rank(b) || order(a, b));
     }
   }
 }
 
+/** How long something has gone on, once that's a minute. */
+function lasted(sec: number): string | null {
+  return sec >= 60 ? formatDuration(sec) : null;
+}
+
+/** What an agent wants while it waits for you: "wants to run the tests", or null. */
+function askOf(a: AgentLite, config: CockpitConfig): string | null {
+  return (config.display.privacy ? a.ask?.plain : a.ask?.text) ?? null;
+}
+
 /**
- * An agent's "now doing" line: its action while it works (with how long it
- * has run, past a minute), that it waits for you, when it finished, or the
- * stop at a limit. Privacy mode leaves out file names and commands.
+ * An agent's "now doing" line: its action while it works, what it wants while
+ * it waits for you, when it finished, or the stop at a limit. Privacy mode
+ * leaves out file names and commands.
  */
 function doingOf(
   a: AgentLite | undefined,
@@ -1146,8 +1169,8 @@ function doingOf(
   now: number,
 ): Doing | null {
   if (!a) return null;
-  if (hold) return { text: hold.label, level: "warn" };
-  if (isLanding(a)) return { text: "landing", level: "warn" };
+  if (hold) return { text: hold.label, time: null, level: "warn" };
+  if (isLanding(a)) return { text: "landing", time: null, level: "warn" };
   const act = a.action ?? null;
   const what = act ? (config.display.privacy ? act.plain : act.text) : null;
   const since = act ? Math.max(0, now - act.t) : 0;
@@ -1156,23 +1179,24 @@ function doingOf(
       // Not counting a wait for you since it began (an approval, say): that
       // ends its stretch of work.
       const ran = Math.min(since, a.activity?.workingSec ?? since);
-      return {
-        text: what ? (ran >= 60 ? `${what} · ${formatDuration(ran)}` : what) : "working",
-        level: "idle",
-      };
+      return { text: what ?? "working", time: what ? lasted(ran) : null, level: "idle" };
     }
-    case "blocked": {
-      const wait = a.activity?.waitingSec ?? 0;
+    case "blocked":
       return {
-        text: wait >= 60 ? `waiting for you · ${formatDuration(wait)}` : "waiting for you",
+        text: askOf(a, config) ?? "waiting for you",
+        time: lasted(a.activity?.waitingSec ?? 0),
         level: "warn",
       };
-    }
     case "done":
-      return { text: act ? `finished ${formatAgo(since)}` : "finished", level: "idle" };
+      return {
+        text: act ? `finished ${formatAgo(since)}` : "finished",
+        time: null,
+        level: "idle",
+      };
     default:
       return {
         text: act && since >= 60 ? `idle for ${formatDuration(since, true)}` : "idle",
+        time: null,
         level: "idle",
       };
   }
@@ -1359,6 +1383,7 @@ export function buildModel(input: ModelInput): Model {
       ratePerMin: a.activity?.ratePerMin ?? null,
       ...shareOf(a.activity?.windowTokens ?? null, input, privacy ? `Agent ${i + 1}` : a.name),
       shareTop: false,
+      ask: a.status === "blocked" ? askOf(a, config) : null,
       hold: holdOf(a, config, now),
       landing: isLanding(a),
       doing: null,

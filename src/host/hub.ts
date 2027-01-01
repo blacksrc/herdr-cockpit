@@ -55,6 +55,7 @@ import {
 } from "../core/model.ts";
 import { demoConfig, demoInput, demoRequests } from "../core/demo.ts";
 import { OWN_DATES_EXAMPLE, parseOwnDates, type OwnDates } from "../core/dates.ts";
+import { askedFor, withCall, withResults, type LatestCalls } from "../core/asking.ts";
 import type { Action } from "../core/doing.ts";
 import type { ForecastInput, LimitId } from "../core/forecast.ts";
 import {
@@ -108,6 +109,7 @@ import { parseStatusSummary, STATUS_SUMMARY } from "../core/status.ts";
 import { parseTapFile, type TapReading } from "../core/tap.ts";
 import { trackTurn, turnAction, type TurnTrack } from "../core/turn.ts";
 import {
+  doneCalls,
   nextOffset,
   parseAssistantLine,
   parseTailOutput,
@@ -164,6 +166,8 @@ const CURVE_STEPS = 120;
 const MAX_TRANSCRIPTS = 16;
 /** A session's last turn is forgotten this long after it, unless a limit stopped it. */
 const KEEP_TURN_MS = 6 * 3600_000;
+/** What an agent asked stays longer: it may wait for you over a weekend. */
+const KEEP_CALLS_MS = 72 * 3600_000;
 /** A limit this nearly used up keeps Cockpit reading while Herdr is hidden: an agent may stop at it. */
 const NEAR_LIMIT_PCT = 95;
 
@@ -249,6 +253,8 @@ class Hub {
   private readonly lastTurns = new Map<string, LastTurn>();
   /** Per session: what it last started doing on its main thread (a tool, a reply, thinking). */
   private readonly lastActions = new Map<string, Action>();
+  /** Each session's latest message's tool calls, for what its agent asks when it waits for you. */
+  private readonly lastCalls = new Map<string, LatestCalls>();
   /** Per session and reset: how often Cockpit typed "continue" into it, and when last. */
   private readonly resumeTries = new Map<string, { count: number; at: number }>();
   private resuming = false;
@@ -818,21 +824,22 @@ class Hub {
     }
   }
 
-  /** Transcripts to read on every pass: new ones, ones behind, and working agents' (with their subagents'). */
+  /** Transcripts to read on every pass: new ones, ones behind, and busy agents' (with their subagents'). */
   private hotTranscripts(): Set<string> {
     const hot = new Set<string>();
     for (const file of this.offsets.keys()) {
       if ((!this.reach.has(file) && !this.backfill.has(file)) || this.behind.has(file))
         hot.add(file);
     }
-    const working = new Set(
+    const busy = new Set(
       agents()
-        .filter((a) => isClaude(a) && a.status === "working")
+        // One that waits for you was just about to: what it asks may not be read yet.
+        .filter((a) => isClaude(a) && (a.status === "working" || a.status === "blocked"))
         .map((a) => a.address),
     );
     const sessions: string[] = [];
     for (const r of this.readings.values()) {
-      if (r.transcriptPath && r.terminal !== null && working.has(r.terminal)) {
+      if (r.transcriptPath && r.terminal !== null && busy.has(r.terminal)) {
         hot.add(r.transcriptPath);
         // Subagents write next to it: <session>/subagents/*.jsonl.
         if (r.transcriptPath.endsWith(".jsonl")) sessions.push(`${r.transcriptPath.slice(0, -6)}/`);
@@ -891,6 +898,12 @@ class Hub {
     const own = sid !== null && !file.includes("/subagents/");
     const keepFrom = Date.now() - KEEP_SESSION_MS;
     for (const line of chunk.lines) {
+      const done = doneCalls(line);
+      if (done) {
+        const calls = own ? this.lastCalls.get(sid) : undefined;
+        if (own && calls) this.lastCalls.set(sid, withResults(calls, done));
+        continue;
+      }
       const parsed = parseAssistantLine(line);
       if (own && parsed?.turn) {
         const last = this.lastTurns.get(sid);
@@ -900,6 +913,8 @@ class Hub {
         const last = this.lastActions.get(sid);
         if (!last || parsed.action.t >= last.t) this.lastActions.set(sid, parsed.action);
       }
+      if (own && parsed?.part)
+        this.lastCalls.set(sid, withCall(this.lastCalls.get(sid), parsed.part));
       const e = parsed?.usage;
       if (!e) continue;
       earliest = Math.min(earliest ?? e.t / 1000, e.t / 1000);
@@ -1188,6 +1203,9 @@ class Hub {
     }
     for (const [sid, action] of this.lastActions) {
       if (now * 1000 - action.t * 1000 > KEEP_TURN_MS) this.lastActions.delete(sid);
+    }
+    for (const [sid, calls] of this.lastCalls) {
+      if (now * 1000 - calls.t * 1000 > KEEP_CALLS_MS) this.lastCalls.delete(sid);
     }
     for (const [key, tries] of this.resumeTries) {
       if (now - tries.at > 2 * RESUME_WITHIN_SEC) this.resumeTries.delete(key);
@@ -1747,6 +1765,7 @@ class Hub {
         hold: this.holdOf(a.address, a.status, latest, now),
         landing: this.landingAt(a.address, latest, now),
         action: this.actionOf(a.address, a.status, latest),
+        ask: askedFor(this.lastCalls.get(latest.get(a.address)?.sessionId ?? "")),
       }));
     const known = this.forecastInput(now);
     const model = buildModel({

@@ -112,7 +112,9 @@ const STATUS = { working: "working", blocked: "waiting for you", done: "done", i
 export function agentSaid(r: AgentRow, columns: readonly Part[]): string {
   return told(
     listed(r.name, r.space === r.name ? null : `in ${r.space}`, r.model),
-    r.doing?.text ?? listed(STATUS[r.status], r.hold?.label ?? (r.landing && "landing")),
+    r.doing
+      ? listed(r.doing.text, r.doing.time)
+      : listed(r.ask ?? STATUS[r.status], r.hold?.label ?? (r.landing && "landing")),
     listed(...columns),
     !r.reported && "no numbers yet",
   );

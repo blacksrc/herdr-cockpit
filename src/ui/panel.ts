@@ -1346,6 +1346,7 @@ function agentRow(
     r.space,
     r.name,
     r.model,
+    r.ask,
     r.hold
       ? `${r.hold.landed ? "landed before" : "stopped at"} the ${r.hold.limit} limit: ${r.hold.label.replace("landed, ", "")}`
       : r.landing
@@ -1375,18 +1376,26 @@ function agentRow(
       .child(statusDot(r.status, p))
       .child(
         doing
-          ? // Its name, and under it what it's doing (or the stop at a limit).
+          ? // Its name and numbers, and under them what it's doing (or the stop at a limit).
             v_flex()
               .flex_1()
               .min_w(0)
-              .child(name)
               .child(
-                div()
-                  .min_w(0)
-                  .truncate()
+                h_flex()
+                  .gap(SPACE.md)
+                  .items_center()
+                  .child(name.flex_1())
+                  .children(cols.map((c) => c.cell(r))),
+              )
+              .child(
+                h_flex()
+                  .gap(SPACE.xs)
                   .text_size(TEXT.meta)
                   .text_color(doing.level === "idle" ? p.muted : levelColor(p, doing.level))
-                  .child(doing.text),
+                  .child(div().min_w(0).truncate().child(doing.text))
+                  .when(doing.time !== null, (el) =>
+                    el.child(div().flex_none().child(`· ${doing.time}`)),
+                  ),
               )
           : name.flex_1(),
       )
@@ -1400,7 +1409,7 @@ function agentRow(
             .child(r.hold?.label ?? "landing"),
         ),
       )
-      .children(cols.map((c) => c.cell(r))),
+      .when(!doing, (el) => el.children(cols.map((c) => c.cell(r)))),
     { name: `${said} Go to it`, role: "link", group: "agents" },
     () => a.focusAgent(r.pane),
   );

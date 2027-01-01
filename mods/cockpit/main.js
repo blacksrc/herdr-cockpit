@@ -117,11 +117,11 @@ function byVersion(a, b) {
 	const [b1 = 0, b2 = 0] = b.split(".").map(Number);
 	return b1 - a1 || b2 - a2;
 }
-function isObj$14(v) {
+function isObj$15(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 function obj$1(v) {
-	return isObj$14(v) ? v : null;
+	return isObj$15(v) ? v : null;
 }
 /** A name in the catalog's folder that is an account's: <account>-<hash>-cc.json. */
 function isCatalogFile(name) {
@@ -11151,7 +11151,7 @@ function niceCeil(x) {
 // src/core/doing.ts
 /** Longest a phrase's own words get, before an ellipsis. */
 const MAX_WORDS = 60;
-function isObj$13(v) {
+function isObj$14(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 /** One line of text, at most MAX_WORDS characters; null when empty. */
@@ -11196,75 +11196,116 @@ function same(text) {
 		plain: text
 	};
 }
+/** "editing hub.ts" and "wants to edit hub.ts". */
+function call(doing, todo, what, thing) {
+	return {
+		...named(doing, what, thing),
+		ask: named(`wants to ${todo}`, what, thing)
+	};
+}
+/** Claude describes a command as an order ("Run the tests"); rarely as "Running…" or "Checks…". */
+function isOrder(why) {
+	return !/^\S*(?:ing|ed|[^s]s)(?:\s|$)/i.test(why);
+}
 /** What a tool call does, as a phrase and its plain twin. */
-function toolAction(name, input) {
+function toolPhrases(name, input) {
 	switch (name) {
 		case "Edit":
-		case "MultiEdit": return named("editing", fileName(input.file_path), "a file");
-		case "Write": return named("writing", fileName(input.file_path), "a file");
-		case "Read": return named("reading", fileName(input.file_path), "a file");
-		case "NotebookEdit": return named("editing", fileName(input.notebook_path), "a notebook");
+		case "MultiEdit": return call("editing", "edit", fileName(input.file_path), "a file");
+		case "Write": return call("writing", "write", fileName(input.file_path), "a file");
+		case "Read": return call("reading", "read", fileName(input.file_path), "a file");
+		case "NotebookEdit": return call("editing", "edit", fileName(input.notebook_path), "a notebook");
 		case "Bash": {
 			const why = words$1(input.description);
-			const cmd = shell(input.command);
+			const run = call("running", "run", shell(input.command), "a command");
+			if (!why) return run;
+			const order = `wants to ${lowerFirst(why)}`;
 			return {
-				text: why ? lowerFirst(why) : cmd ? `running ${cmd}` : "running a command",
-				plain: "running a command"
+				text: lowerFirst(why),
+				plain: run.plain,
+				ask: isOrder(why) ? {
+					text: order,
+					plain: "wants to run a command"
+				} : run.ask
 			};
 		}
-		case "BashOutput": return same("checking a background command");
+		case "BashOutput": return {
+			...same("checking a background command"),
+			ask: null
+		};
 		case "KillShell":
-		case "KillBash": return same("stopping a background command");
+		case "KillBash": return {
+			...same("stopping a background command"),
+			ask: null
+		};
 		case "Grep": {
 			const pattern = words$1(input.pattern);
 			return {
 				text: pattern ? `searching for ${pattern}` : "searching",
-				plain: "searching the code"
+				plain: "searching the code",
+				ask: named("wants to search", pattern && `for ${pattern}`, "the code")
 			};
 		}
-		case "Glob": return named("finding", words$1(input.pattern), "files");
-		case "WebFetch": return named("reading", host(input.url), "a web page");
+		case "Glob": return call("finding", "find", words$1(input.pattern), "files");
+		case "WebFetch": return call("reading", "read", host(input.url), "a web page");
 		case "WebSearch": {
 			const query = words$1(input.query);
-			return {
-				text: query ? `searching the web for ${query}` : "searching the web",
-				plain: "searching the web"
-			};
+			return call("searching", "search", query && `the web for ${query}`, "the web");
 		}
 		case "Task":
 		case "Agent": {
 			const what = words$1(input.description);
 			return {
 				text: what ? `delegating: ${lowerFirst(what)}` : "running a subagent",
-				plain: "running a subagent"
+				plain: "running a subagent",
+				ask: same("has a subagent that waits for you")
 			};
 		}
-		case "TodoWrite": return same("updating its to-do list");
-		case "AskUserQuestion": return same("asking you a question");
-		case "ExitPlanMode": return same("proposing a plan");
-		case "Skill": return named("using the skill", words$1(input.skill), "a skill");
-		default:
-			if (name.startsWith("mcp__")) return {
-				text: `using ${(name.split("__").slice(2).join("__") || name).replace(/_/g, " ")}`,
-				plain: "using a connector"
-			};
+		case "TodoWrite": return {
+			...same("updating its to-do list"),
+			ask: null
+		};
+		case "AskUserQuestion": {
+			const [first] = Array.isArray(input.questions) ? input.questions : [];
+			const question = words$1(isObj$14(first) ? first.question : null);
+			const ask = "asks you a question";
 			return {
-				text: `using ${name}`,
-				plain: "using a tool"
+				...same("asking you a question"),
+				ask: {
+					text: question ? `asks “${question}”` : ask,
+					plain: ask
+				}
 			};
+		}
+		case "ExitPlanMode": return {
+			...same("proposing a plan"),
+			ask: same("wants your yes to its plan")
+		};
+		case "Skill": {
+			const skill = words$1(input.skill);
+			return call("using", "use", skill && `the skill ${skill}`, "a skill");
+		}
+		default: {
+			const mcp = name.startsWith("mcp__");
+			return call("using", "use", mcp ? (name.split("__").slice(2).join("__") || name).replace(/_/g, " ") : name, mcp ? "a connector" : "a tool");
+		}
 	}
 }
 /** The action a transcript entry's last content block starts, or null. */
 function actionOf(o, t) {
 	if (o.isApiErrorMessage === true) return null;
-	const message = isObj$13(o.message) ? o.message : null;
+	const message = isObj$14(o.message) ? o.message : null;
 	const blocks = message && Array.isArray(message.content) ? message.content : [];
 	for (const block of blocks.toReversed()) {
-		if (!isObj$13(block)) continue;
-		if (block.type === "tool_use" && typeof block.name === "string") return {
-			t,
-			...toolAction(block.name, isObj$13(block.input) ? block.input : {})
-		};
+		if (!isObj$14(block)) continue;
+		if (block.type === "tool_use" && typeof block.name === "string") {
+			const { text, plain } = toolPhrases(block.name, isObj$14(block.input) ? block.input : {});
+			return {
+				t,
+				text,
+				plain
+			};
+		}
 		if (block.type === "text") return {
 			t,
 			text: "writing a reply",
@@ -11277,6 +11318,55 @@ function actionOf(o, t) {
 		};
 	}
 	return null;
+}
+
+// src/core/asking.ts
+function isObj$13(v) {
+	return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+const RARELY = /* @__PURE__ */ new Set([
+	"Read",
+	"Grep",
+	"Glob"
+]);
+/** The tool call a transcript entry ends with, or null. */
+function callOf(o) {
+	const message = isObj$13(o.message) ? o.message : null;
+	const block = Array.isArray(message?.content) ? message.content.at(-1) : null;
+	if (!isObj$13(block) || block.type !== "tool_use") return null;
+	const { id, name, input } = block;
+	if (typeof id !== "string" || typeof name !== "string") return null;
+	return {
+		id,
+		ask: toolPhrases(name, isObj$13(input) ? input : {}).ask,
+		rarely: RARELY.has(name)
+	};
+}
+/** The next line of a message: another call, or only text (`call` null). */
+function withCall(latest, line) {
+	const { message, t, call } = line;
+	if (latest && t < latest.t) return latest;
+	const same = latest?.message === message ? latest : null;
+	const calls = same?.calls ?? [];
+	return {
+		message,
+		t,
+		calls: call === null || calls.some((c) => c.id === call.id) ? calls : [...calls, call],
+		done: same?.done ?? /* @__PURE__ */ new Set()
+	};
+}
+/** Results came for these calls. */
+function withResults(latest, ids) {
+	const own = ids.filter((id) => latest.calls.some((c) => c.id === id));
+	return own.length === 0 ? latest : {
+		...latest,
+		done: /* @__PURE__ */ new Set([...latest.done, ...own])
+	};
+}
+/** What the agent asks for, if it waits for you now; null when the calls don't tell. */
+function askedFor(latest) {
+	const open = (latest?.calls ?? []).filter((c) => c.ask !== null && !latest?.done.has(c.id));
+	return (open.find((c) => !c.rarely) ?? open[0])?.ask ?? null;
 }
 
 // src/core/hold.ts
@@ -11376,8 +11466,8 @@ function resumeDue(hit, now, tries) {
 * POSIX sh. Arguments: file, offset, cap, and an optional end offset to stop
 * before (0: the file's end). A negative offset starts that many bytes before
 * the end (a first look at a long file). Prints "#SIZE <size> <start> <length>",
-* the matching lines, then "#END <offset>", the offset just past the last whole
-* line read.
+* the matching lines ("#DONE <ids>" for the results of tool calls), then
+* "#END <offset>", the offset just past the last whole line read.
 */
 const TAIL_SCRIPT = `f=$1; o=$2; cap=$3; e=\${4:-0}
 s=$(wc -c < "$f") || exit 1
@@ -11390,7 +11480,11 @@ printf '#SIZE %s %s %s\\n' "$s" "$o" "$n"
 [ "$n" -le 0 ] && exit 0
 tail -c +$((o + 1)) "$f" | head -c "$n" | LC_ALL=C awk -v o="$o" -v n="$n" '
 { len = length($0) + 1; if (pos + len > n) exit; pos += len
-  if (index($0, "\\"usage\\"") && index($0, "\\"assistant\\"")) print }
+  if (index($0, "\\"usage\\"") && index($0, "\\"assistant\\"")) print
+  if (index($0, "\\"tool_use_id\\":\\"")) { ids = ""; rest = $0
+    while (match(rest, /"tool_use_id":"[A-Za-z0-9_-]+"/)) {
+      ids = ids " " substr(rest, RSTART + 15, RLENGTH - 16); rest = substr(rest, RSTART + RLENGTH) }
+    if (ids != "") print "#DONE" ids } }
 END { print "#END " (o + pos) }'
 `;
 function parseTailOutput(stdout) {
@@ -11420,6 +11514,10 @@ function parseTailOutput(stdout) {
 		lines: lines.slice(1, -1)
 	};
 }
+/** The tool calls a line of it says are done; null for any other line. */
+function doneCalls(line) {
+	return line.startsWith("#DONE ") ? line.slice(6).split(" ") : null;
+}
 /** Where the next read starts. A line longer than `cap` is skipped rather than read forever. */
 function nextOffset(chunk, cap) {
 	if (chunk.end > chunk.start) return chunk.end;
@@ -11446,10 +11544,16 @@ function parseAssistantLine(line) {
 		t: t / 1e3,
 		limit: limitHit(o)
 	} : null;
+	const message = isObj$11(o.message) && typeof o.message.id === "string" ? o.message.id : null;
 	return {
 		usage: usageOf(o, t),
 		turn,
-		action: main ? actionOf(o, t / 1e3) : null
+		action: main ? actionOf(o, t / 1e3) : null,
+		part: main && message !== null ? {
+			message,
+			t: t / 1e3,
+			call: callOf(o)
+		} : null
 	};
 }
 function usageOf(o, t) {
@@ -13910,8 +14014,8 @@ const FIELDS = [
 	bool("agents.lines", false, "Lines changed", "Lines each session added and removed (+1.2k −340), as Claude Code counts them."),
 	bool("agents.time", false, "Time", "How long Claude has spent generating in each session (its API time), not counting the time it waited for you."),
 	bool("agents.doing", true, "Now doing", "A second line under each agent's name: what it's doing right now (\"editing hub.ts\", \"running pnpm test\"), that it waits for you, or when it finished. Privacy mode leaves out file names and commands (\"editing a file\")."),
-	choice("agents.sort", "focus", "Sort by", "The agents' order: the focused one first, then those at work, then idle ones; or by speed, 5-hour share or context (highest first); or by name.", [
-		["focus", "Focus"],
+	choice("agents.sort", "focus", "Sort by", "The agents' order: first who waits for you, then the focused one, those at work and idle ones; or by speed, 5-hour share or context (highest first); or by name.", [
+		["focus", "Who needs you"],
 		["speed", "Speed"],
 		["share", "5-hour share"],
 		["context", "Context"],
@@ -16069,7 +16173,7 @@ function lights(input, tapeModel, five, seven, context, rows) {
 			label: "WAIT",
 			on: top !== void 0,
 			level: "warn",
-			detail: top ? waiting.map((r) => `${r.name} has waited for you for ${formatDuration(r.waitingSec)}.`).join(" ") : `No agent has waited for you for ${config.wait.minutes} min or more.`,
+			detail: top ? waiting.map((r) => `${r.name}${r.ask ? ` ${r.ask}, and` : ""} has waited for you for ${formatDuration(r.waitingSec)}.`).join(" ") : `No agent has waited for you for ${config.wait.minutes} min or more.`,
 			...top ? { action: {
 				kind: "focus",
 				pane: top.pane
@@ -16196,6 +16300,8 @@ function saverModel(input, rows, five, seven) {
 function desc(x, y) {
 	return (y ?? -1) - (x ?? -1);
 }
+/** A question you answer at once doesn't move its row. */
+const WAITS_SEC = 3;
 function sortRows(rows, cfg) {
 	const herdrOrder = new Map(rows.map((r, i) => [r, i]));
 	const order = (a, b) => (herdrOrder.get(a) ?? 0) - (herdrOrder.get(b) ?? 0);
@@ -16217,24 +16323,35 @@ function sortRows(rows, cfg) {
 			});
 			return;
 		default: {
+			const waits = (r) => r.waitingSec >= WAITS_SEC ? r.waitingSec : 0;
 			const rank = (r) => r.focused ? 0 : r.status === "idle" ? 2 : 1;
-			rows.sort((a, b) => rank(a) - rank(b) || order(a, b));
+			rows.sort((a, b) => waits(b) - waits(a) || rank(a) - rank(b) || order(a, b));
 		}
 	}
 }
+/** How long something has gone on, once that's a minute. */
+function lasted(sec) {
+	return sec >= 60 ? formatDuration(sec) : null;
+}
+/** What an agent wants while it waits for you: "wants to run the tests", or null. */
+function askOf(a, config) {
+	return (config.display.privacy ? a.ask?.plain : a.ask?.text) ?? null;
+}
 /**
-* An agent's "now doing" line: its action while it works (with how long it
-* has run, past a minute), that it waits for you, when it finished, or the
-* stop at a limit. Privacy mode leaves out file names and commands.
+* An agent's "now doing" line: its action while it works, what it wants while
+* it waits for you, when it finished, or the stop at a limit. Privacy mode
+* leaves out file names and commands.
 */
 function doingOf(a, hold, config, now) {
 	if (!a) return null;
 	if (hold) return {
 		text: hold.label,
+		time: null,
 		level: "warn"
 	};
 	if (isLanding(a)) return {
 		text: "landing",
+		time: null,
 		level: "warn"
 	};
 	const act = a.action ?? null;
@@ -16244,23 +16361,24 @@ function doingOf(a, hold, config, now) {
 		case "working": {
 			const ran = Math.min(since, a.activity?.workingSec ?? since);
 			return {
-				text: what ? ran >= 60 ? `${what} · ${formatDuration(ran)}` : what : "working",
+				text: what ?? "working",
+				time: what ? lasted(ran) : null,
 				level: "idle"
 			};
 		}
-		case "blocked": {
-			const wait = a.activity?.waitingSec ?? 0;
-			return {
-				text: wait >= 60 ? `waiting for you · ${formatDuration(wait)}` : "waiting for you",
-				level: "warn"
-			};
-		}
+		case "blocked": return {
+			text: askOf(a, config) ?? "waiting for you",
+			time: lasted(a.activity?.waitingSec ?? 0),
+			level: "warn"
+		};
 		case "done": return {
 			text: act ? `finished ${formatAgo(since)}` : "finished",
+			time: null,
 			level: "idle"
 		};
 		default: return {
 			text: act && since >= 60 ? `idle for ${formatDuration(since, true)}` : "idle",
+			time: null,
 			level: "idle"
 		};
 	}
@@ -16423,6 +16541,7 @@ function buildModel(input) {
 			ratePerMin: a.activity?.ratePerMin ?? null,
 			...shareOf(a.activity?.windowTokens ?? null, input, privacy ? `Agent ${i + 1}` : a.name),
 			shareTop: false,
+			ask: a.status === "blocked" ? askOf(a, config) : null,
 			hold: holdOf(a, config, now),
 			landing: isLanding(a),
 			doing: null
@@ -16766,6 +16885,10 @@ const AGENTS = [
 			text: "run the flaky e2e tests",
 			plain: "running a command",
 			min: 3.4
+		},
+		ask: {
+			text: "wants to run the flaky e2e tests",
+			plain: "wants to run a command"
 		}
 	},
 	{
@@ -17018,7 +17141,8 @@ function demoInput(now) {
 			t: now - a.doing.min * 60,
 			text: a.doing.text,
 			plain: a.doing.plain
-		}
+		},
+		ask: a.ask ?? null
 	}));
 	const resetsAt = first?.fiveHour?.resetsAt ?? now + 10800;
 	return {
@@ -18175,6 +18299,8 @@ const CURVE_STEPS = 120;
 const MAX_TRANSCRIPTS = 16;
 /** A session's last turn is forgotten this long after it, unless a limit stopped it. */
 const KEEP_TURN_MS = 216e5;
+/** What an agent asked stays longer: it may wait for you over a weekend. */
+const KEEP_CALLS_MS = 2592e5;
 /** A limit this nearly used up keeps Cockpit reading while Herdr is hidden: an agent may stop at it. */
 const NEAR_LIMIT_PCT = 95;
 function isClaude(a) {
@@ -18239,6 +18365,8 @@ var Hub = class {
 	lastTurns = /* @__PURE__ */ new Map();
 	/** Per session: what it last started doing on its main thread (a tool, a reply, thinking). */
 	lastActions = /* @__PURE__ */ new Map();
+	/** Each session's latest message's tool calls, for what its agent asks when it waits for you. */
+	lastCalls = /* @__PURE__ */ new Map();
 	/** Per session and reset: how often Cockpit typed "continue" into it, and when last. */
 	resumeTries = /* @__PURE__ */ new Map();
 	resuming = false;
@@ -18722,13 +18850,13 @@ var Hub = class {
 		for (const file of found) if (!this.offsets.has(file)) this.offsets.set(file, -4194304);
 		for (const file of this.offsets.keys()) if (!found.has(file)) this.forget(file);
 	}
-	/** Transcripts to read on every pass: new ones, ones behind, and working agents' (with their subagents'). */
+	/** Transcripts to read on every pass: new ones, ones behind, and busy agents' (with their subagents'). */
 	hotTranscripts() {
 		const hot = /* @__PURE__ */ new Set();
 		for (const file of this.offsets.keys()) if (!this.reach.has(file) && !this.backfill.has(file) || this.behind.has(file)) hot.add(file);
-		const working = new Set(agents$2().filter((a) => isClaude(a) && a.status === "working").map((a) => a.address));
+		const busy = new Set(agents$2().filter((a) => isClaude(a) && (a.status === "working" || a.status === "blocked")).map((a) => a.address));
 		const sessions = [];
-		for (const r of this.readings.values()) if (r.transcriptPath && r.terminal !== null && working.has(r.terminal)) {
+		for (const r of this.readings.values()) if (r.transcriptPath && r.terminal !== null && busy.has(r.terminal)) {
 			hot.add(r.transcriptPath);
 			if (r.transcriptPath.endsWith(".jsonl")) sessions.push(`${r.transcriptPath.slice(0, -6)}/`);
 		}
@@ -18778,6 +18906,12 @@ var Hub = class {
 		const own = sid !== null && !file.includes("/subagents/");
 		const keepFrom = Date.now() - KEEP_SESSION_MS;
 		for (const line of chunk.lines) {
+			const done = doneCalls(line);
+			if (done) {
+				const calls = own ? this.lastCalls.get(sid) : void 0;
+				if (own && calls) this.lastCalls.set(sid, withResults(calls, done));
+				continue;
+			}
 			const parsed = parseAssistantLine(line);
 			if (own && parsed?.turn) {
 				const last = this.lastTurns.get(sid);
@@ -18787,6 +18921,7 @@ var Hub = class {
 				const last = this.lastActions.get(sid);
 				if (!last || parsed.action.t >= last.t) this.lastActions.set(sid, parsed.action);
 			}
+			if (own && parsed?.part) this.lastCalls.set(sid, withCall(this.lastCalls.get(sid), parsed.part));
 			const e = parsed?.usage;
 			if (!e) continue;
 			earliest = Math.min(earliest ?? e.t / 1e3, e.t / 1e3);
@@ -19003,6 +19138,7 @@ var Hub = class {
 	pruneTurns(now) {
 		for (const [sid, turn] of this.lastTurns) if (turn.limit ? now > turn.limit.resetsAt + 1800 : now * 1e3 - turn.t * 1e3 > KEEP_TURN_MS) this.lastTurns.delete(sid);
 		for (const [sid, action] of this.lastActions) if (now * 1e3 - action.t * 1e3 > KEEP_TURN_MS) this.lastActions.delete(sid);
+		for (const [sid, calls] of this.lastCalls) if (now * 1e3 - calls.t * 1e3 > KEEP_CALLS_MS) this.lastCalls.delete(sid);
 		for (const [key, tries] of this.resumeTries) if (now - tries.at > 2 * 1800) this.resumeTries.delete(key);
 	}
 	/**
@@ -19506,7 +19642,8 @@ var Hub = class {
 			focused: a.focused,
 			hold: this.holdOf(a.address, a.status, latest, now),
 			landing: this.landingAt(a.address, latest, now),
-			action: this.actionOf(a.address, a.status, latest)
+			action: this.actionOf(a.address, a.status, latest),
+			ask: askedFor(this.lastCalls.get(latest.get(a.address)?.sessionId ?? ""))
 		}));
 		const known = this.forecastInput(now);
 		const model = buildModel({
@@ -22455,7 +22592,7 @@ const STATUS = {
 };
 /** An agent's row: who it is and what it's doing, then what its columns say. */
 function agentSaid(r, columns) {
-	return told(listed(r.name, r.space === r.name ? null : `in ${r.space}`, r.model), r.doing?.text ?? listed(STATUS[r.status], r.hold?.label ?? (r.landing && "landing")), listed(...columns), !r.reported && "no numbers yet");
+	return told(listed(r.name, r.space === r.name ? null : `in ${r.space}`, r.model), r.doing ? listed(r.doing.text, r.doing.time) : listed(r.ask ?? STATUS[r.status], r.hold?.label ?? (r.landing && "landing")), listed(...columns), !r.reported && "no numbers yet");
 }
 /** What an agent's columns say, by their setting; null where the row has only a dash. */
 const COLUMNS_SAID = {
@@ -27248,10 +27385,11 @@ function agentRow(r, cols, connected, p, a) {
 		r.space,
 		r.name,
 		r.model,
+		r.ask,
 		r.hold ? `${r.hold.landed ? "landed before" : "stopped at"} the ${r.hold.limit} limit: ${r.hold.label.replace("landed, ", "")}` : r.landing ? "asked to finish its step before the limit" : null
 	].filter(Boolean).join(" · ");
 	const said = agentSaid(r, cols.map((c) => c.said(r)));
-	return control(`agent-${r.address}`, h_flex().flex_none().h(doing ? SIZE.row2 : SIZE.row).px(SPACE.md).gap(SPACE.md).items_center().rounded(RADIUS.lg).when(r.focused, (el) => el.bg(p.selected)).hover((s) => s.bg(p.hover)).tooltip(hoverText(r.reported || !connected ? tip : `${tip}. Its numbers come with its next reply.`)).child(statusDot(r.status, p)).child(doing ? v_flex().flex_1().min_w(0).child(name).child(div$1().min_w(0).truncate().text_size(TEXT.meta).text_color(doing.level === "idle" ? p.muted : levelColor(p, doing.level)).child(doing.text)) : name.flex_1()).when(!doing && (r.hold !== null || r.landing), (el) => el.child(div$1().flex_none().text_size(TEXT.meta).text_color(p.warn).child(r.hold?.label ?? "landing"))).children(cols.map((c) => c.cell(r))), {
+	return control(`agent-${r.address}`, h_flex().flex_none().h(doing ? SIZE.row2 : SIZE.row).px(SPACE.md).gap(SPACE.md).items_center().rounded(RADIUS.lg).when(r.focused, (el) => el.bg(p.selected)).hover((s) => s.bg(p.hover)).tooltip(hoverText(r.reported || !connected ? tip : `${tip}. Its numbers come with its next reply.`)).child(statusDot(r.status, p)).child(doing ? v_flex().flex_1().min_w(0).child(h_flex().gap(SPACE.md).items_center().child(name.flex_1()).children(cols.map((c) => c.cell(r)))).child(h_flex().gap(SPACE.xs).text_size(TEXT.meta).text_color(doing.level === "idle" ? p.muted : levelColor(p, doing.level)).child(div$1().min_w(0).truncate().child(doing.text)).when(doing.time !== null, (el) => el.child(div$1().flex_none().child(`· ${doing.time}`)))) : name.flex_1()).when(!doing && (r.hold !== null || r.landing), (el) => el.child(div$1().flex_none().text_size(TEXT.meta).text_color(p.warn).child(r.hold?.label ?? "landing"))).when(!doing, (el) => el.children(cols.map((c) => c.cell(r)))), {
 		name: `${said} Go to it`,
 		role: "link",
 		group: "agents"

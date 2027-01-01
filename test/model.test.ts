@@ -280,6 +280,21 @@ describe("agent order", () => {
       "idle two",
     ]);
   });
+
+  it("puts who waits for you on top, the longest first, but not for a question you answer at once", () => {
+    const waits = (address: string, waitingSec: number) =>
+      agent({
+        address,
+        name: address,
+        status: "blocked",
+        focused: false,
+        activity: { perMin: 0, ratePerMin: 0, workingSec: 0, waitingSec },
+      });
+    const here = agent({ address: "here", name: "here", focused: true });
+    const agents = [waits("new", 1), here, waits("short", 20), waits("long", 300)];
+    const m = buildModel(input({ agents, focusedTerminal: "here" }));
+    expect(m.agents.map((a) => a.name)).toEqual(["long", "short", "here", "new"]);
+  });
 });
 
 describe("lights", () => {
@@ -617,27 +632,32 @@ describe("now doing", () => {
   it("says what a working agent does, and for how long past a minute", () => {
     expect(doing({ action: act("editing hub.ts", 20) })).toEqual({
       text: "editing hub.ts",
+      time: null,
       level: "idle",
     });
-    expect(doing({ action: act("run the test suite", 130) })?.text).toBe("run the test suite · 2m");
+    expect(doing({ action: act("run the test suite", 130) })).toMatchObject({
+      text: "run the test suite",
+      time: "2m",
+    });
     expect(doing({ action: null })?.text).toBe("working");
   });
 
   it("doesn't count a wait for you in how long a step has run", () => {
     // Asked for approval 12 minutes ago, approved a minute ago.
     const activity = { perMin: 0, ratePerMin: 0, workingSec: 70, waitingSec: 0 };
-    expect(doing({ action: act("running pnpm test", 12 * 60), activity })?.text).toBe(
-      "running pnpm test · 1m",
-    );
+    expect(doing({ action: act("running pnpm test", 12 * 60), activity })).toMatchObject({
+      text: "running pnpm test",
+      time: "1m",
+    });
   });
 
   it("says an agent waits for you, finished, or idles", () => {
-    expect(
-      doing({
-        status: "blocked",
-        activity: { perMin: 0, ratePerMin: 0, workingSec: 0, waitingSec: 200 },
-      }),
-    ).toEqual({ text: "waiting for you · 3m", level: "warn" });
+    const activity = { perMin: 0, ratePerMin: 0, workingSec: 0, waitingSec: 200 };
+    expect(doing({ status: "blocked", activity })).toEqual({
+      text: "waiting for you",
+      time: "3m",
+      level: "warn",
+    });
     expect(doing({ status: "done", action: act("writing a reply", 240) })?.text).toBe(
       "finished 4m ago",
     );
@@ -646,10 +666,25 @@ describe("now doing", () => {
     );
   });
 
+  it("says what a waiting agent wants, in its row and its light", () => {
+    const ask = { text: "wants to edit hub.ts", plain: "wants to edit a file" };
+    const waits = { ...waitingAgent(200), ask };
+    expect(doing(waits)).toEqual({ text: "wants to edit hub.ts", time: "3m", level: "warn" });
+    const m = buildModel(input({ agents: [waits] }));
+    expect(m.lights.find((l) => l.id === "wait")?.detail).toBe(
+      "api-refactor wants to edit hub.ts, and has waited for you for 3m.",
+    );
+    const privacy = withValue(DEFAULT_CONFIG, "display.privacy", true);
+    expect(doing(waits, privacy)?.text).toBe("wants to edit a file");
+    // It works again: what it wanted is history.
+    expect(doing({ ...waits, status: "working", action: null })?.text).toBe("working");
+  });
+
   it("shows a stop at a limit first", () => {
     const hold = { resetsAt: NOW + 600, kind: "five_hour" };
     expect(doing({ status: "done", hold, action: act("writing a reply", 60) })).toEqual({
       text: "resumes 12:10",
+      time: null,
       level: "warn",
     });
   });

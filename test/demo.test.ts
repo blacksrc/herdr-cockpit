@@ -6,11 +6,11 @@ import { buildModel } from "../src/core/model.ts";
 describe("demo", () => {
   const m = buildModel(demoInput(Date.UTC(2026, 10, 27, 12, 0) / 1000));
 
-  it("shows made-up agents only", () => {
+  it("shows made-up agents only, the one that waits for you first", () => {
     expect(m.agents.map((a) => a.name)).toEqual([
+      "test-runner",
       "api-refactor",
       "landing-page",
-      "test-runner",
       "db-migrations",
       "docs-site",
     ]);

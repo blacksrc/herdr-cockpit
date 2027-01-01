@@ -226,10 +226,11 @@ your use went, and settings for every item.
     a file of their own the same way, with their own marks of how far each transcript was
     read: whichever is behind catches up by itself;
   - agents: column heads, then a row per Claude Code agent (40px, 8px corners, the focused
-    one highlighted): a status dot, its name with "now doing" under it, and the chosen
-    columns: context (bar and percent), prompt cache, speed, 5h share, cost, lines changed,
-    time. At the side all of them show; in a window up to six, and with more only the rows
-    scroll;
+    one highlighted): a status dot, its name and the chosen columns (context as a bar and
+    percent, prompt cache, speed, 5h share, cost, lines changed, time), and "now doing" under
+    them, across the row. Who has waited for you for 3 seconds comes first, the longest wait
+    on top; then the focused one, those at work and idle ones (Sort by changes that). At the
+    side all of them show; in a window up to six, and with more only the rows scroll;
   - 5h share (on by default): each agent's share of the tokens used in the 5-hour window so
     far ("38%", "<1%"; the biggest in the foreground color), over every session that ran in
     its terminal, subagents included; the total also counts closed sessions and Claude Code
@@ -238,9 +239,12 @@ your use went, and settings for every item.
     counts are kept for 5.5 hours for it. Sort by → 5-hour share puts the biggest first;
   - now doing: from the newest main-thread line of the agent's transcript: the tool it
     runs ("editing hub.ts", a Bash call's own description, "searching for TODO"), "writing
-    a reply" or "thinking", with how long past a minute ("· 2m"); "waiting for you · 3m",
-    "finished 4m ago", "idle for 25m" otherwise, and a stop at a limit ("resumes 16:40")
-    first. Privacy mode leaves out names ("editing a file"). Off: 28px one-line rows;
+    a reply" or "thinking", with how long past a minute ("· 2m"). While it waits for you,
+    what it wants: "wants to run the flaky e2e tests · 3m", "wants to edit hub.ts", "asks
+    “Where should it open?”", or "waiting for you" when the transcript doesn't tell. That's
+    the first of its last message's tool calls without a result. Otherwise "finished 4m ago"
+    or "idle for 25m", and a stop at a limit ("resumes 16:40") first. Privacy mode leaves out
+    names ("editing a file", "wants to run a command"). Off: 28px one-line rows;
   - a footer with a divider above: every enabled light as a pill, lit ones tinted;
   - the menu, on every page and always in the same place: "Claude | Logbook | CO₂ |
     Network | Dates", five equal cells, what's about Claude first; then Settings behind a

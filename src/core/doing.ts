@@ -1,16 +1,20 @@
 // What an agent is doing right now, from the latest line of its transcript:
 // the tool it runs ("editing hub.ts", "running pnpm test"), or that it's
-// writing a reply or thinking. Each phrase has a plain twin without names, for
+// writing a reply or thinking; and what it wants when that tool needs your yes
+// ("wants to edit hub.ts"). Each phrase has a plain twin without names, for
 // privacy mode ("editing a file").
 
-/** An agent's latest action on its main thread. */
-export interface Action {
-  /** When it started, unix seconds. */
-  t: number;
+export interface Phrase {
   /** "editing hub.ts", "running pnpm test", "writing a reply". */
   text: string;
   /** The same without file names, commands or searches: "editing a file". */
   plain: string;
+}
+
+/** An agent's latest action on its main thread. */
+export interface Action extends Phrase {
+  /** When it started, unix seconds. */
+  t: number;
 }
 
 type Obj = Record<string, unknown>;
@@ -58,58 +62,75 @@ function lowerFirst(s: string): string {
 }
 
 /** "editing hub.ts", plainly "editing a file". */
-function named(verb: string, what: string | null, thing: string): { text: string; plain: string } {
+function named(verb: string, what: string | null, thing: string): Phrase {
   return { text: `${verb} ${what ?? thing}`, plain: `${verb} ${thing}` };
 }
 
 /** A phrase with no names in it. */
-function same(text: string): { text: string; plain: string } {
+function same(text: string): Phrase {
   return { text, plain: text };
 }
 
+/** A tool call: what it does, and what the agent wants while it waits for your yes. */
+export interface ToolPhrases extends Phrase {
+  /** Goes after the agent's name; null for a tool that never asks. */
+  ask: Phrase | null;
+}
+
+/** "editing hub.ts" and "wants to edit hub.ts". */
+function call(doing: string, todo: string, what: string | null, thing: string): ToolPhrases {
+  return { ...named(doing, what, thing), ask: named(`wants to ${todo}`, what, thing) };
+}
+
+/** Claude describes a command as an order ("Run the tests"); rarely as "Running…" or "Checks…". */
+function isOrder(why: string): boolean {
+  return !/^\S*(?:ing|ed|[^s]s)(?:\s|$)/i.test(why);
+}
+
 /** What a tool call does, as a phrase and its plain twin. */
-function toolAction(name: string, input: Obj): { text: string; plain: string } {
+export function toolPhrases(name: string, input: Obj): ToolPhrases {
   switch (name) {
     case "Edit":
     case "MultiEdit":
-      return named("editing", fileName(input.file_path), "a file");
+      return call("editing", "edit", fileName(input.file_path), "a file");
     case "Write":
-      return named("writing", fileName(input.file_path), "a file");
+      return call("writing", "write", fileName(input.file_path), "a file");
     case "Read":
-      return named("reading", fileName(input.file_path), "a file");
+      return call("reading", "read", fileName(input.file_path), "a file");
     case "NotebookEdit":
-      return named("editing", fileName(input.notebook_path), "a notebook");
+      return call("editing", "edit", fileName(input.notebook_path), "a notebook");
     case "Bash": {
       // Claude says what a command is for; that reads better than the command.
       const why = words(input.description);
-      const cmd = shell(input.command);
+      const run = call("running", "run", shell(input.command), "a command");
+      if (!why) return run;
+      const order = `wants to ${lowerFirst(why)}`;
       return {
-        text: why ? lowerFirst(why) : cmd ? `running ${cmd}` : "running a command",
-        plain: "running a command",
+        text: lowerFirst(why),
+        plain: run.plain,
+        ask: isOrder(why) ? { text: order, plain: "wants to run a command" } : run.ask,
       };
     }
     case "BashOutput":
-      return same("checking a background command");
+      return { ...same("checking a background command"), ask: null };
     case "KillShell":
     case "KillBash":
-      return same("stopping a background command");
+      return { ...same("stopping a background command"), ask: null };
     case "Grep": {
       const pattern = words(input.pattern);
       return {
         text: pattern ? `searching for ${pattern}` : "searching",
         plain: "searching the code",
+        ask: named("wants to search", pattern && `for ${pattern}`, "the code"),
       };
     }
     case "Glob":
-      return named("finding", words(input.pattern), "files");
+      return call("finding", "find", words(input.pattern), "files");
     case "WebFetch":
-      return named("reading", host(input.url), "a web page");
+      return call("reading", "read", host(input.url), "a web page");
     case "WebSearch": {
       const query = words(input.query);
-      return {
-        text: query ? `searching the web for ${query}` : "searching the web",
-        plain: "searching the web",
-      };
+      return call("searching", "search", query && `the web for ${query}`, "the web");
     }
     case "Task":
     case "Agent": {
@@ -117,22 +138,32 @@ function toolAction(name: string, input: Obj): { text: string; plain: string } {
       return {
         text: what ? `delegating: ${lowerFirst(what)}` : "running a subagent",
         plain: "running a subagent",
+        // Starting one needs no yes, but what it does then may.
+        ask: same("has a subagent that waits for you"),
       };
     }
     case "TodoWrite":
-      return same("updating its to-do list");
-    case "AskUserQuestion":
-      return same("asking you a question");
+      return { ...same("updating its to-do list"), ask: null };
+    case "AskUserQuestion": {
+      const [first] = Array.isArray(input.questions) ? input.questions : [];
+      const question = words(isObj(first) ? first.question : null);
+      const ask = "asks you a question";
+      return {
+        ...same("asking you a question"),
+        ask: { text: question ? `asks “${question}”` : ask, plain: ask },
+      };
+    }
     case "ExitPlanMode":
-      return same("proposing a plan");
-    case "Skill":
-      return named("using the skill", words(input.skill), "a skill");
-    default:
-      if (name.startsWith("mcp__")) {
-        const tool = name.split("__").slice(2).join("__") || name;
-        return { text: `using ${tool.replace(/_/g, " ")}`, plain: "using a connector" };
-      }
-      return { text: `using ${name}`, plain: "using a tool" };
+      return { ...same("proposing a plan"), ask: same("wants your yes to its plan") };
+    case "Skill": {
+      const skill = words(input.skill);
+      return call("using", "use", skill && `the skill ${skill}`, "a skill");
+    }
+    default: {
+      const mcp = name.startsWith("mcp__");
+      const tool = mcp ? (name.split("__").slice(2).join("__") || name).replace(/_/g, " ") : name;
+      return call("using", "use", tool, mcp ? "a connector" : "a tool");
+    }
   }
 }
 
@@ -144,7 +175,8 @@ export function actionOf(o: Obj, t: number): Action | null {
   for (const block of blocks.toReversed()) {
     if (!isObj(block)) continue;
     if (block.type === "tool_use" && typeof block.name === "string") {
-      return { t, ...toolAction(block.name, isObj(block.input) ? block.input : {}) };
+      const { text, plain } = toolPhrases(block.name, isObj(block.input) ? block.input : {});
+      return { t, text, plain };
     }
     if (block.type === "text") return { t, text: "writing a reply", plain: "writing a reply" };
     if (block.type === "thinking" || block.type === "redacted_thinking") {

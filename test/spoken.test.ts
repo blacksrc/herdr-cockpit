@@ -94,6 +94,7 @@ describe("sentences", () => {
       model: "Opus 5.6",
       status: "blocked",
       doing: null,
+      ask: null,
       hold: null,
       landing: false,
       reported: true,
@@ -113,8 +114,10 @@ describe("sentences", () => {
     expect(agentSaid({ ...r, space: "api", model: null }, [])).toBe("api. waiting for you.");
     expect(agentSaid({ ...r, status: "idle", landing: true }, [])).toContain("idle, landing.");
     expect(agentSaid({ ...r, reported: false }, [])).toContain("no numbers yet.");
-    const doing = { text: "running tests", level: "idle" as const };
-    expect(agentSaid({ ...r, doing }, [])).toBe("api, in shop, Opus 5.6. running tests.");
+    const doing = { text: "running tests", time: "2m", level: "idle" as const };
+    expect(agentSaid({ ...r, doing }, [])).toBe("api, in shop, Opus 5.6. running tests, 2m.");
+    const ask = "wants to edit hub.ts";
+    expect(agentSaid({ ...r, ask }, [])).toBe("api, in shop, Opus 5.6. wants to edit hub.ts.");
   });
 
   test("a row says nothing for its dashes", () => {

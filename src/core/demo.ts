@@ -17,6 +17,7 @@ import {
   type DayTotals,
   type Use,
 } from "./history.ts";
+import type { Phrase } from "./doing.ts";
 import type { AccountLimits } from "./limits.ts";
 import type { AgentLite, AgentStatus, ModelInput } from "./model.ts";
 import type { TapReading } from "./tap.ts";
@@ -71,6 +72,8 @@ interface SampleAgent {
   sharePct: number;
   /** What it last started doing, and how many minutes ago. */
   doing: { text: string; plain: string; min: number };
+  /** What it wants from you. */
+  ask?: Phrase;
 }
 
 const AGENTS: readonly SampleAgent[] = [
@@ -106,6 +109,7 @@ const AGENTS: readonly SampleAgent[] = [
     waitingMin: 3.4,
     sharePct: 14,
     doing: { text: "run the flaky e2e tests", plain: "running a command", min: 3.4 },
+    ask: { text: "wants to run the flaky e2e tests", plain: "wants to run a command" },
   },
   {
     name: "docs-site",
@@ -306,6 +310,7 @@ export function demoInput(now: number): ModelInput {
       windowTokens: (a.sharePct / 100) * USED_5H * TOKENS_PER_PCT,
     },
     action: { t: now - a.doing.min * 60, text: a.doing.text, plain: a.doing.plain },
+    ask: a.ask ?? null,
   }));
   const resetsAt = first?.fiveHour?.resetsAt ?? now + 3 * 3600;
   return {

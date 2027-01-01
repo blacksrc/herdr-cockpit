@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import {
   countTokens,
+  doneCalls,
   isTranscriptPath,
   nextOffset,
   parseAssistantLine,
@@ -53,6 +54,16 @@ const assistant = (
     ...extra,
   });
 
+/** The results of these tool calls, as one line. */
+const result = (...ids: string[]) =>
+  JSON.stringify({
+    type: "user",
+    message: {
+      role: "user",
+      content: ids.map((id) => ({ tool_use_id: id, type: "tool_result", content: "secret" })),
+    },
+  });
+
 describe("TAIL_SCRIPT", () => {
   it("prints only assistant lines with usage, and where whole lines end", () => {
     const file = join(dir, "a.jsonl");
@@ -64,6 +75,23 @@ describe("TAIL_SCRIPT", () => {
     const chunk = tail(file, 0);
     expect(chunk.lines).toEqual([usageLine]);
     expect(chunk.end).toBe(chunk.size);
+  });
+
+  it("says whose a tool's result is, not what's in it", () => {
+    const file = join(dir, "g.jsonl");
+    // One that read a transcript: the ids in there aren't its own.
+    const quoting = JSON.stringify({
+      type: "user",
+      message: {
+        content: [{ tool_use_id: "toolu_3", type: "tool_result", content: result("toolu_9") }],
+      },
+    });
+    const use = assistant("msg_1", "2026-11-27T19:24:32.351Z", { output_tokens: 5 });
+    writeFileSync(file, `${[use, result("toolu_1", "toolu_2"), quoting].join("\n")}\n`);
+    const chunk = tail(file, 0);
+    expect(chunk.lines).toEqual([use, "#DONE toolu_1 toolu_2", "#DONE toolu_3"]);
+    expect(chunk.end).toBe(chunk.size);
+    expect(chunk.lines.map(doneCalls)).toEqual([null, ["toolu_1", "toolu_2"], ["toolu_3"]]);
   });
 
   it("leaves a line that is still being written for the next read", () => {
@@ -237,6 +265,35 @@ describe("parseAssistantLine", () => {
       text: "writing a reply",
       plain: "writing a reply",
     });
+  });
+
+  it("says which message it's part of, and the tool call on it", () => {
+    const line = assistant(
+      "msg_6",
+      "2026-11-28T09:00:00Z",
+      {},
+      {
+        message: {
+          id: "msg_6",
+          content: [
+            { type: "tool_use", id: "toolu_1", name: "Edit", input: { file_path: "a.ts" } },
+          ],
+        },
+      },
+    );
+    expect(parseAssistantLine(line)?.part).toEqual({
+      message: "msg_6",
+      t: Date.parse("2026-11-28T09:00:00Z") / 1000,
+      call: {
+        id: "toolu_1",
+        ask: { text: "wants to edit a.ts", plain: "wants to edit a file" },
+        rarely: false,
+      },
+    });
+    const reply = assistant("msg_7", "2026-11-28T09:00:00Z", {});
+    expect(parseAssistantLine(reply)?.part).toMatchObject({ message: "msg_7", call: null });
+    const sub = assistant("msg_8", "2026-11-28T09:00:00Z", {}, { isSidechain: true });
+    expect(parseAssistantLine(sub)?.part).toBeNull();
   });
 });
 

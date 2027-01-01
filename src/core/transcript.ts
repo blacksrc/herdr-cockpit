@@ -3,11 +3,13 @@
 // Transcripts can grow past 100 MB, and Herdr mods can only read whole files,
 // so Cockpit runs TAIL_SCRIPT through exec(): it reads only the bytes added
 // since the last offset, keeps whole lines (a line still being written waits
-// for the next read) and prints only assistant lines that carry usage.
+// for the next read) and prints only assistant lines that carry usage, and of a
+// tool's result only whose it is.
 //
 // Claude Code writes one assistant message on several lines (one per content
 // block), each with the same usage, so events are counted once per message id.
 
+import { callOf, type ToolCall } from "./asking.ts";
 import type { CountMode } from "./config.ts";
 import { actionOf, type Action } from "./doing.ts";
 import { limitHit, type LastTurn } from "./hold.ts";
@@ -16,8 +18,8 @@ import { limitHit, type LastTurn } from "./hold.ts";
  * POSIX sh. Arguments: file, offset, cap, and an optional end offset to stop
  * before (0: the file's end). A negative offset starts that many bytes before
  * the end (a first look at a long file). Prints "#SIZE <size> <start> <length>",
- * the matching lines, then "#END <offset>", the offset just past the last whole
- * line read.
+ * the matching lines ("#DONE <ids>" for the results of tool calls), then
+ * "#END <offset>", the offset just past the last whole line read.
  */
 export const TAIL_SCRIPT = `f=$1; o=$2; cap=$3; e=\${4:-0}
 s=$(wc -c < "$f") || exit 1
@@ -30,7 +32,11 @@ printf '#SIZE %s %s %s\\n' "$s" "$o" "$n"
 [ "$n" -le 0 ] && exit 0
 tail -c +$((o + 1)) "$f" | head -c "$n" | LC_ALL=C awk -v o="$o" -v n="$n" '
 { len = length($0) + 1; if (pos + len > n) exit; pos += len
-  if (index($0, "\\"usage\\"") && index($0, "\\"assistant\\"")) print }
+  if (index($0, "\\"usage\\"") && index($0, "\\"assistant\\"")) print
+  if (index($0, "\\"tool_use_id\\":\\"")) { ids = ""; rest = $0
+    while (match(rest, /"tool_use_id":"[A-Za-z0-9_-]+"/)) {
+      ids = ids " " substr(rest, RSTART + 15, RLENGTH - 16); rest = substr(rest, RSTART + RLENGTH) }
+    if (ids != "") print "#DONE" ids } }
 END { print "#END " (o + pos) }'
 `;
 
@@ -52,6 +58,11 @@ export function parseTailOutput(stdout: string): TailChunk | null {
   const tail = /^#END (\d+)$/.exec(lines[lines.length - 1] ?? "");
   if (!tail || lines.length < 2) return null;
   return { size, start, length, end: Number(tail[1]), lines: lines.slice(1, -1) };
+}
+
+/** The tool calls a line of it says are done; null for any other line. */
+export function doneCalls(line: string): string[] | null {
+  return line.startsWith("#DONE ") ? line.slice(6).split(" ") : null;
 }
 
 /** Where the next read starts. A line longer than `cap` is skipped rather than read forever. */
@@ -93,6 +104,8 @@ export interface AssistantLine {
   turn: LastTurn | null;
   /** What it started doing (a tool, a reply, thinking); main-thread lines only. */
   action: Action | null;
+  /** The message this is a line of, and the tool call on it; main-thread lines only. */
+  part: { message: string; t: number; call: ToolCall | null } | null;
 }
 
 export function parseAssistantLine(line: string): AssistantLine | null {
@@ -106,7 +119,13 @@ export function parseAssistantLine(line: string): AssistantLine | null {
   const t = typeof o.timestamp === "string" ? Date.parse(o.timestamp) : Number.NaN;
   const main = Number.isFinite(t) && o.isSidechain !== true;
   const turn = main ? { t: t / 1000, limit: limitHit(o) } : null;
-  return { usage: usageOf(o, t), turn, action: main ? actionOf(o, t / 1000) : null };
+  const message = isObj(o.message) && typeof o.message.id === "string" ? o.message.id : null;
+  return {
+    usage: usageOf(o, t),
+    turn,
+    action: main ? actionOf(o, t / 1000) : null,
+    part: main && message !== null ? { message, t: t / 1000, call: callOf(o) } : null,
+  };
 }
 
 export function parseUsageLine(line: string): UsageEvent | null {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionOf } from "../src/core/doing.ts";
+import { actionOf, toolPhrases } from "../src/core/doing.ts";
 
 const T = 1_795_820_000;
 
@@ -43,11 +43,80 @@ describe("actionOf", () => {
       "delegating: review the auth flow",
       "running a subagent",
     ],
+    ["Skill", { skill: "dataviz" }, "using the skill dataviz", "using a skill"],
     ["TodoWrite", { todos: [] }, "updating its to-do list", "updating its to-do list"],
     ["mcp__claude_ai_Gmail__search_threads", {}, "using search threads", "using a connector"],
     ["SomethingNew", {}, "using SomethingNew", "using a tool"],
   ])("words a %s call", (name, input, text, plain) => {
     expect(actionOf(tool(name, input), T)).toEqual({ t: T, text, plain });
+  });
+
+  it.each([
+    [
+      "Edit",
+      { file_path: "/work/app/src/host/hub.ts" },
+      "wants to edit hub.ts",
+      "wants to edit a file",
+    ],
+    ["Write", { file_path: "notes/plan.md" }, "wants to write plan.md", "wants to write a file"],
+    ["Bash", { description: "Run the tests" }, "wants to run the tests", "wants to run a command"],
+    ["Bash", { command: "pnpm build" }, "wants to run pnpm build", "wants to run a command"],
+    // Not an order: the command says more.
+    [
+      "Bash",
+      { command: "pnpm test", description: "Running the tests" },
+      "wants to run pnpm test",
+      "wants to run a command",
+    ],
+    [
+      "Bash",
+      { command: "pnpm lint", description: "Checks the code" },
+      "wants to run pnpm lint",
+      "wants to run a command",
+    ],
+    [
+      "Bash",
+      { description: "Process the files" },
+      "wants to process the files",
+      "wants to run a command",
+    ],
+    ["Grep", { pattern: "TODO" }, "wants to search for TODO", "wants to search the code"],
+    [
+      "WebFetch",
+      { url: "https://docs.example.com/a" },
+      "wants to read docs.example.com",
+      "wants to read a web page",
+    ],
+    [
+      "WebSearch",
+      { query: "gpui flex" },
+      "wants to search the web for gpui flex",
+      "wants to search the web",
+    ],
+    [
+      "AskUserQuestion",
+      { questions: [{ question: "Where should it open?" }, { question: "And how big?" }] },
+      "asks “Where should it open?”",
+      "asks you a question",
+    ],
+    ["AskUserQuestion", {}, "asks you a question", "asks you a question"],
+    ["ExitPlanMode", {}, "wants your yes to its plan", "wants your yes to its plan"],
+    [
+      "Agent",
+      { description: "Review the auth flow" },
+      "has a subagent that waits for you",
+      "has a subagent that waits for you",
+    ],
+    ["Skill", { skill: "dataviz" }, "wants to use the skill dataviz", "wants to use a skill"],
+    [
+      "mcp__claude_ai_Gmail__search_threads",
+      {},
+      "wants to use search threads",
+      "wants to use a connector",
+    ],
+    ["SomethingNew", {}, "wants to use SomethingNew", "wants to use a tool"],
+  ])("words what it wants with %s %j", (name, input, text, plain) => {
+    expect(toolPhrases(name, input).ask).toEqual({ text, plain });
   });
 
   it("falls back to the kind of thing when the input says nothing", () => {

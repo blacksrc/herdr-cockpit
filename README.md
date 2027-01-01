@@ -60,7 +60,8 @@ General → Cockpit opens.
 
 - **Claude:** at the top, whether your limit lasts until the reset, when it runs out, or when
   you can go on. Under it every gauge at full size, charts of the 5-hour window, the week and the last 14 days,
-  and each agent's context, prompt cache, share of the limit and what it's doing.
+  and each agent's context, prompt cache, share of the limit and what it's doing. One that
+  waits for you is on top, with what it wants ("wants to run the tests").
   Click an agent to jump to it, or the model or effort at the top to change them: every
   version your account can use is there.
 - **Logbook:** your last four months or the whole year as a calendar, the more a day used
