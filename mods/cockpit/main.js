@@ -23134,7 +23134,7 @@ function button(id, label, kind, p, onClick, said = label) {
 }
 /** An on/off switch for `what`; its knob slides natively. */
 function toggle(id, what, on, p, onClick) {
-	return control(id, div$1().flex_none().w(30).h(18).rounded(9).bg(on ? p.accent : p.raised).border_1().border_color(on ? p.accent : p.input).child(div$1().id("knob").absolute().top(1).left(on ? 13 : 1).size(14).rounded(7).bg(on ? p.accentForeground : p.muted).when(p.glide > 0, (el) => el.transition("left", {
+	return control(id, div$1().flex_none().w(30).h(18).rounded(9).bg(on ? p.accent : p.raised).border_1().border_color(on ? p.accent : p.input).child(div$1().id(`${id}-knob`).absolute().top(1).left(on ? 13 : 1).size(14).rounded(7).bg(on ? p.accentForeground : p.muted).when(p.glide > 0, (el) => el.transition("left", {
 		duration: 140,
 		easing: "ease-out"
 	}))), {

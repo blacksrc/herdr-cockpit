@@ -4,7 +4,8 @@
 // every theme. Fails on any error, on anything asked of another site, on a page
 // that's wider than its window, on a text without a size (Herdr's own size for it
 // doesn't follow its zoom), on a hover text that isn't in lines (Herdr shows it as
-// it comes), and on a control without a name for screen readers. `CHROME` names the browser, if it isn't one of the usual.
+// it comes), on a control without a name for screen readers, and on parts
+// that move to different places under one id. `CHROME` names the browser, if it isn't one of the usual.
 // Run by CI, and before the demo goes online: `node scripts/check-web.ts`.
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -201,6 +202,17 @@ const nameless = (): string =>
     .filter((e) => e.style.cursor === "pointer" && !/^(log-day-2|dropdown-)/.test(e.dataset.id))
     .filter((e) => !(e.matches("button") ? e : e.querySelector("button"))?.ariaLabel)
     .map((e) => e.dataset.id ?? e.textContent)`;
+/**
+ * The ids that moving parts share although they go to different places. Herdr
+ * has one motion for an id, so all of them would end up where the last one goes.
+ */
+const mixedUp = (): string =>
+  `Object.entries(Object.groupBy(
+      [...document.querySelectorAll("${place} [data-id], #strip [data-id]")].filter((e) => e.style.transition),
+      (e) => e.dataset.id))
+    .filter(([, same]) => new Set(same.map((e) =>
+      e.style.transitionProperty.split(", ").map((side) => e.style[side]).join())).size > 1)
+    .map(([id]) => id)`;
 const hoverTexts = (): Promise<string[]> =>
   askList(`[...document.querySelectorAll("[data-tip]")].map((e) => e.dataset.tip)`);
 /** Clicks a part and waits until `then` is true, in the place the panel has by then. */
@@ -211,6 +223,8 @@ async function click(id: string, then: () => string, to = place): Promise<void> 
   for (const said of await askList(sizeless())) problems.add(`"${said}" has no text size`);
   for (const control of await askList(nameless()))
     problems.add(`${control} has no name for screen readers`);
+  for (const shared of await askList(mixedUp()))
+    problems.add(`${shared} is the id of parts that move to different places`);
   for (const said of await hoverTexts())
     if (said.split("\n").some((line) => hoverText(line) !== line))
       problems.add(`the hover text "${said}" isn't in lines`);

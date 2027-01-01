@@ -415,7 +415,7 @@ export function toggle(
       .border_color(on ? p.accent : p.input)
       .child(
         div()
-          .id("knob")
+          .id(`${id}-knob`)
           .absolute()
           .top(1)
           .left(on ? 13 : 1)
