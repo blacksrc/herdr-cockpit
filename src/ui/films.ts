@@ -33,18 +33,16 @@ function push(
   const box = div().flex_none().h(1);
   if (!look.moves || beat === undefined || counts.length === 1)
     return box.w(width * (counts[0] ?? 0));
-  return (
-    box
-      .font_family(MONO)
-      // Geist Mono is 0.6 em wide.
-      .text_size(width / 0.6)
-      .line_height("1px")
-      .whitespace_nowrap()
-      .frames(
-        counts.map((n) => " ".repeat(n)),
-        beat[look.pace],
-      )
-  );
+  return box
+    .font_family(MONO)
+    // Geist Mono is 0.6 em wide.
+    .text_size(width / 0.6)
+    .line_height("1px")
+    .whitespace_nowrap()
+    .frames(
+      counts.map((n) => " ".repeat(n)),
+      beat[look.pace],
+    );
 }
 
 /** A part of a film, as Herdr finds it. */
@@ -188,38 +186,36 @@ export function wander(
   const ys = places.map(([, y]) => Math.round((y * z) / line));
   const [left, top] = [Math.min(...xs), Math.min(...ys)];
   const down = div().flex_none().w(1);
-  return (
-    v_flex()
-      .absolute()
-      .left(left * grain * z)
-      // A text without a line break is one line high too.
-      .top((top - 1) * line)
-      .child(
-        look.moves
-          ? down
-              .font_family(MONO)
-              .text_size(1)
-              .line_height(`${line}px`)
-              .whitespace_nowrap()
-              .frames(
-                ys.map((y) => `${"\n".repeat(y - top)} `),
-                beat[look.pace],
-              )
-          : down.h(((ys[0] ?? 0) - top + 1) * line),
-      )
-      .child(
-        h_flex()
-          .child(
-            push(
-              look,
-              beat,
-              grain * z,
-              xs.map((x) => x - left),
-            ),
-          )
-          .child(div().relative().flex_none().w(1).h(1).child(el)),
-      )
-  );
+  return v_flex()
+    .absolute()
+    .left(left * grain * z)
+    // A text without a line break is one line high too.
+    .top((top - 1) * line)
+    .child(
+      look.moves
+        ? down
+            .font_family(MONO)
+            .text_size(1)
+            .line_height(`${line}px`)
+            .whitespace_nowrap()
+            .frames(
+              ys.map((y) => `${"\n".repeat(y - top)} `),
+              beat[look.pace],
+            )
+        : down.h(((ys[0] ?? 0) - top + 1) * line),
+    )
+    .child(
+      h_flex()
+        .child(
+          push(
+            look,
+            beat,
+            grain * z,
+            xs.map((x) => x - left),
+          ),
+        )
+        .child(div().relative().flex_none().w(1).h(1).child(el)),
+    );
 }
 
 /** When something shows for a moment, ms from the start: it rises and falls again. */

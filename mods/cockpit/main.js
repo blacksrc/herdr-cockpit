@@ -28219,7 +28219,10 @@ var Cockpit = class extends View {
 		}
 		closeWindow();
 	}
-	/** Lets go of what a window loses by closing: the column's copy lives on while it's hidden. */
+	/**
+	* Lets go of what a window loses by closing: the column's copy lives on while it's hidden.
+	* Not private: the copy that hides the column asks the one that's in it.
+	*/
 	forget() {
 		this.dropdown = null;
 		this.revealed = false;

@@ -111,32 +111,30 @@ export interface TapeSpec {
 /** The speed tape: a plain bar filled to the speed. */
 export function tape({ id, width, height, fraction, level, p }: TapeSpec): NativeElement {
   const r = height / 2;
-  return (
-    div()
-      // Another width is another bar: nothing glides along while the column is resized.
-      .id(`${id}-${width}`)
-      .relative()
-      .flex_none()
-      .w(width)
-      .h(height)
-      .rounded(r)
-      .bg(p.input)
-      .child(
-        follow(
-          div()
-            .id("tape-fill")
-            .absolute()
-            .top(0)
-            .left(0)
-            .h(height)
-            .w(fillWidth(width, height, fraction))
-            .rounded(r)
-            .bg(levelColor(p, level === "idle" ? "ok" : level)),
-          "width",
-          p,
-        ),
-      )
-  );
+  return div()
+    // Another width is another bar: nothing glides along while the column is resized.
+    .id(`${id}-${width}`)
+    .relative()
+    .flex_none()
+    .w(width)
+    .h(height)
+    .rounded(r)
+    .bg(p.input)
+    .child(
+      follow(
+        div()
+          .id("tape-fill")
+          .absolute()
+          .top(0)
+          .left(0)
+          .h(height)
+          .w(fillWidth(width, height, fraction))
+          .rounded(r)
+          .bg(levelColor(p, level === "idle" ? "ok" : level)),
+        "width",
+        p,
+      ),
+    );
 }
 
 /** An arrow that points up, as large as what it's in. */

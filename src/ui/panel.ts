@@ -1489,25 +1489,23 @@ function noteToast(note: { text: string; error: boolean }, p: Palette): NativeEl
 }
 
 function lightsFooter(lights: readonly Light[], p: Palette, a: PanelActions): NativeElement {
-  return (
-    h_flex()
-      .id("panel-lights")
-      .flex_none()
-      .flex_wrap()
-      // Tight enough for all nine lights on one line.
-      .gap(SPACE.xs)
-      .px(SIZE.pad)
-      .py(SPACE.md + 2)
-      .border_t(1)
-      .border_color(p.border)
-      .child(aloud("lights", "paragraph", darkSaid(lights)))
-      .children(
-        lights.map((l) => {
-          const action = l.action;
-          return lightPill(l, p, action ? () => a.act(action) : undefined);
-        }),
-      )
-  );
+  return h_flex()
+    .id("panel-lights")
+    .flex_none()
+    .flex_wrap()
+    // Tight enough for all nine lights on one line.
+    .gap(SPACE.xs)
+    .px(SIZE.pad)
+    .py(SPACE.md + 2)
+    .border_t(1)
+    .border_color(p.border)
+    .child(aloud("lights", "paragraph", darkSaid(lights)))
+    .children(
+      lights.map((l) => {
+        const action = l.action;
+        return lightPill(l, p, action ? () => a.act(action) : undefined);
+      }),
+    );
 }
 
 /** Claude's page: what's left to set up, then each thing that's on in Settings. */
