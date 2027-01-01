@@ -340,7 +340,7 @@ export const FIELDS: readonly Field[] = [
     "agents.cache",
     true,
     "Prompt cache",
-    "How long each agent's prompt cache stays warm. Replying after it goes cold re-reads the whole context.",
+    "How long each agent's prompt cache stays warm, and what your next message costs once it's cold, as a part of the 5-hour limit: Claude reads the whole conversation again then.",
   ),
   bool(
     "agents.speed",
@@ -410,7 +410,7 @@ export const FIELDS: readonly Field[] = [
     "lights.cache",
     true,
     WARNING_NAMES.cache,
-    "The focused agent's prompt cache expires within a minute. Reply before then and the next turn is cheap; after, it re-reads the whole context.",
+    "The prompt cache of the agent you're at, or of one that waits for you, goes cold within 5 minutes (within one, if it lasts for 5). A message after that costs much more, because Claude reads the whole conversation again. Cockpit says about how much of your 5-hour limit that takes, and stays quiet when it's less than 1%.",
   ),
   bool(
     "lights.fast",

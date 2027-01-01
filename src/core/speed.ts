@@ -42,6 +42,8 @@ export class BoundedSet<T> {
 export interface MeterEvent extends TokenCounts {
   /** Milliseconds since the epoch. */
   t: number;
+  /** What it costs (see prices.ts). */
+  price: number;
 }
 
 /** Token events in time order, kept for `keepMs`. */
@@ -82,6 +84,13 @@ export class SpeedMeter {
       total.cacheRead += e.cacheRead;
       total.output += e.output;
     }
+    return total;
+  }
+
+  /** What they cost, in (fromMs, toMs]. */
+  price(fromMs: number, toMs: number): number {
+    let total = 0;
+    for (const e of this.events) if (e.t > fromMs && e.t <= toMs) total += e.price;
     return total;
   }
 

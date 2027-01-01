@@ -11563,6 +11563,7 @@ function usageOf(o, t) {
 	if (!Number.isFinite(t)) return null;
 	const id = typeof m.id === "string" ? m.id : typeof o.requestId === "string" ? o.requestId : typeof o.uuid === "string" ? o.uuid : null;
 	if (!id) return null;
+	const hour = isObj$11(u.cache_creation) ? n(u.cache_creation.ephemeral_1h_input_tokens) : 0;
 	return {
 		id,
 		t,
@@ -11571,7 +11572,8 @@ function usageOf(o, t) {
 		input: n(u.input_tokens),
 		cacheCreate: n(u.cache_creation_input_tokens),
 		cacheRead: n(u.cache_read_input_tokens),
-		output: n(u.output_tokens)
+		output: n(u.output_tokens),
+		cacheHour: hour
 	};
 }
 /** The tokens a message counts for: new ones (no cache reads), all, or output only. */
@@ -14025,7 +14027,7 @@ const FIELDS = [
 	bool("panel.agents", true, "Agents", "Every Claude Code agent in Herdr, one row each. Click a row to jump to its pane."),
 	bool("panel.lights", true, "Warnings", "The warnings that are on, in a row at the bottom of Claude's page. Hover over one for what it means; a click on one about an agent goes there."),
 	bool("agents.context", true, "Context", "How full each agent's context window is, as a bar and a percentage."),
-	bool("agents.cache", true, "Prompt cache", "How long each agent's prompt cache stays warm. Replying after it goes cold re-reads the whole context."),
+	bool("agents.cache", true, "Prompt cache", "How long each agent's prompt cache stays warm, and what your next message costs once it's cold, as a part of the 5-hour limit: Claude reads the whole conversation again then."),
 	bool("agents.speed", false, "Speed", "Each agent's own tokens per minute, so the one burning the most stands out.", "Each agent's own, in the agent list"),
 	bool("agents.share", true, "5-hour share", "Each agent's share of the tokens used in this 5-hour window so far, so you can see which one is using up your limit. Closed sessions and Claude Code outside Herdr count in the total but have no row.", "Each agent's part of it, in the agent list"),
 	bool("agents.cost", false, "Cost", "What each session would cost at API prices, as Claude Code estimates it. On Pro and Max plans you don't pay this; it shows what your plan is worth."),
@@ -14041,7 +14043,7 @@ const FIELDS = [
 	]),
 	bool("lights.pace", true, WARNING_NAMES.pace, "A limit runs out before its reset, if you go on like this."),
 	bool("lights.context", true, WARNING_NAMES.context, "The agent's context is nearly full: over \"Context amber at\", 80% at first. Claude Code compacts or stops soon after."),
-	bool("lights.cache", true, WARNING_NAMES.cache, "The focused agent's prompt cache expires within a minute. Reply before then and the next turn is cheap; after, it re-reads the whole context."),
+	bool("lights.cache", true, WARNING_NAMES.cache, "The prompt cache of the agent you're at, or of one that waits for you, goes cold within 5 minutes (within one, if it lasts for 5). A message after that costs much more, because Claude reads the whole conversation again. Cockpit says about how much of your 5-hour limit that takes, and stays quiet when it's less than 1%."),
 	bool("lights.fast", true, WARNING_NAMES.fast, "An agent runs in fast mode, which costs more per token."),
 	bool("lights.stale", true, WARNING_NAMES.stale, "An agent has worked for 10 minutes without reporting to Cockpit. A project's own statusLine setting can bypass Cockpit's tap."),
 	bool("lights.runaway", true, WARNING_NAMES.runaway, "One agent, by itself, has burned faster than the speed limit (or the rate set below) for a stretch of non-stop work, without once stopping to wait for you. Click it to jump to that agent."),
@@ -15160,6 +15162,99 @@ function glideCurve(cum, usedPct, tokensPerPct, fromStart) {
 	}));
 }
 
+// src/core/prices.ts
+/**
+* From a version on: dollars per million new tokens, and the part of that for
+* one read again from the cache.
+*/
+const PRICES = {
+	fable: [
+		[
+			"5.2",
+			8,
+			.025
+		],
+		[
+			"5.1",
+			10,
+			.025
+		],
+		[
+			"0",
+			10,
+			.1
+		]
+	],
+	opus: [
+		[
+			"5.5",
+			4,
+			.05
+		],
+		[
+			"4.5",
+			5,
+			.1
+		],
+		[
+			"0",
+			15,
+			.1
+		]
+	],
+	sonnet: [
+		[
+			"5.5",
+			2,
+			.05
+		],
+		[
+			"5",
+			2,
+			.1
+		],
+		[
+			"0",
+			3,
+			.1
+		]
+	],
+	haiku: [[
+		"5.5",
+		.1,
+		.1
+	], [
+		"0",
+		1,
+		.1
+	]]
+};
+/** Prices here are in thousandths of a dollar. */
+const PER_DOLLAR = 1e3;
+/** Against a new token: one of the answer, and one written to the cache for 5 minutes or for an hour. */
+const OUTPUT = 5;
+const WRITE = 1.25;
+const WRITE_HOUR = 2;
+/** What a new token of this model costs, and what one read again does. */
+function priceOf(model) {
+	const key = modelKey(model);
+	const version = key === null ? "99" : modelVersion(model) ?? "0";
+	const [, fresh = 4, part = .05] = PRICES[key ?? "opus"].find(([from]) => byVersion(version, from) <= 0) ?? [];
+	return {
+		fresh: fresh / PER_DOLLAR,
+		again: fresh * part / PER_DOLLAR
+	};
+}
+/** What writing tokens to the cache costs, `hour` of them for an hour. */
+function writePrice(model, tokens, hour) {
+	return ((tokens - hour) * WRITE + hour * WRITE_HOUR) * priceOf(model).fresh;
+}
+/** What a message costs, `cacheHour` of its cache writes kept for an hour. */
+function usePrice(model, e, cacheHour) {
+	const { fresh, again } = priceOf(model);
+	return (e.input + e.output * OUTPUT) * fresh + writePrice(model, e.cacheCreate, cacheHour) + e.cacheRead * again;
+}
+
 // src/core/ghost.ts
 const WINDOW_MIN = 300;
 /** The 5-hour limit: a sample every 5 minutes at least, the last 30 windows. */
@@ -15265,12 +15360,15 @@ function usualWindow(windows, now) {
 		count: seen.length
 	};
 }
+/** What it cost. Without that on record: as if all of it was the newest Opus, with an hour's cache. */
+const priceOfUsed = (used) => used.price ?? usePrice(null, used, used.cacheCreate);
 /**
-* Tokens a point of the 5-hour limit usually takes, counted this way: the
-* median of the last finished windows. Null before there's one to go by.
+* What a point of the 5-hour limit usually takes, in tokens or in money, as
+* `of` tells it: the median of the last finished windows. Null before there's
+* one to go by.
 */
-function usualCost(windows, now, mode) {
-	const costs = windows.filter((w) => w.resetsAt <= now).flatMap(({ used }) => used && used.pct >= COST_MIN_PCT ? [countTokens(used, mode) / used.pct] : []).filter((cost) => cost > 0).slice(-5);
+function usualCost(windows, now, of) {
+	const costs = windows.filter((w) => w.resetsAt <= now).flatMap(({ used }) => used && used.pct >= COST_MIN_PCT ? [of(used) / used.pct] : []).filter((cost) => cost > 0).slice(-5);
 	return costs.length === 0 ? null : median$1(costs);
 }
 /** windows.json's (or weeks.json's) text: the windows, compact. */
@@ -15583,6 +15681,12 @@ var SpeedMeter = class {
 		}
 		return total;
 	}
+	/** What they cost, in (fromMs, toMs]. */
+	price(fromMs, toMs) {
+		let total = 0;
+		for (const e of this.events) if (e.t > fromMs && e.t <= toMs) total += e.price;
+		return total;
+	}
 	/** The requests that finished within the last `spanMs`, oldest first; those that count for nothing left out. */
 	recent(nowMs, spanMs, mode) {
 		const out = [];
@@ -15760,8 +15864,11 @@ function parseStatusSummary(json, watch) {
 // src/core/model.ts
 /** An agent that works on for this long without reporting isn't reporting any more. */
 const STALE_SEC = 600;
-/** "Cache going cold" comes on this close to the prompt cache expiring. */
+/** "Cache going cold" comes on this close to it: a cache that lasts an hour leaves more time. */
 const CACHE_WARN_SEC = 60;
+const CACHE_WARN_HOUR_SEC = 300;
+/** Going on with a cold cache is worth a warning from this many percent of the 5-hour limit on. */
+const COLD_WARN_PCT = 1;
 /** Until the speed limit is learned, a runaway is an agent above this many tokens a minute. */
 const RUNAWAY_FALLBACK = 2e4;
 /** A glide path this far above is red rather than amber. */
@@ -15788,38 +15895,44 @@ function contextLevel(pct, cfg) {
 	if (pct >= cfg.context.warnAt) return "warn";
 	return "ok";
 }
-function cacheState(r, now) {
+/**
+* An agent's prompt cache: for how long it stays warm, and what going on costs
+* once it's cold. Its whole conversation is written to the cache again then.
+*/
+function cacheOf(r, input) {
 	const c = r?.cache;
-	if (!c) return {
-		label: null,
-		level: "idle",
-		left: null
+	const none = {
+		cache: null,
+		cacheDetail: null,
+		coldIn: null,
+		coldCost: null
 	};
-	if (c.warm === false) return {
-		label: "cache cold",
-		level: "idle",
-		left: null
+	if (!r || !c || c.warm !== false && c.expiresAt === null) return {
+		...none,
+		cache: c?.warm ? "warm" : null,
+		cacheLevel: c?.warm ? "ok" : "idle"
 	};
-	if (c.expiresAt === null) return {
-		label: c.warm ? "cache warm" : null,
-		level: "ok",
-		left: null
-	};
-	const left = c.expiresAt - now;
+	const brief = c.ttl === "5m";
+	const { pricePerPct } = input.speed;
+	const pct = c.again !== null && pricePerPct ? writePrice(r.modelId, c.again, brief ? 0 : c.again) / pricePerPct : null;
+	const coldCost = pct !== null && pct >= .5 ? `${Math.round(pct)}%` : null;
+	const then = coldCost ? `your next message costs about ${coldCost} of your 5-hour limit, because it reads the whole conversation again.` : "your next message reads the whole conversation again.";
+	const left = c.warm === false || c.expiresAt === null ? 0 : c.expiresAt - input.now;
 	if (left <= 0) return {
-		label: "cache cold",
-		level: "idle",
-		left
+		cache: coldCost ? `cold ≈ ${coldCost}` : "cold",
+		cacheLevel: "idle",
+		cacheDetail: `Its prompt cache is cold: ${then}`,
+		coldIn: null,
+		coldCost
 	};
-	if (left <= 60) return {
-		label: `cache ${Math.ceil(left)}s`,
-		level: "warn",
-		left
-	};
+	const soon = left <= (brief ? CACHE_WARN_SEC : CACHE_WARN_HOUR_SEC);
+	const time = left <= 60 ? `${Math.ceil(left)}s` : formatDuration(left);
 	return {
-		label: `cache ${formatDuration(left)}`,
-		level: "ok",
-		left
+		cache: time,
+		cacheLevel: soon && (pct === null || pct >= COLD_WARN_PCT) ? "warn" : "ok",
+		cacheDetail: `Its prompt cache stays warm for ${time}. After that, ${then}`,
+		coldIn: left,
+		coldCost
 	};
 }
 /** 4.5% below ten, 18% above: a share of the 5-hour limit per hour. */
@@ -16136,14 +16249,18 @@ function lights(input, tapeModel, five, seven, context, rows) {
 		detail: context ? `${context.of ?? "The agent"}'s context is ${formatPercent(context.pct)} full.` : "No context reported yet."
 	});
 	if (config.lights.cache) {
-		const focused = rows.find((r) => r.focused) ?? null;
-		const state = cacheState(focused ? latestFor(input.readings, focused.address) : null, now);
-		const on = state.level === "warn";
+		const next = rows.filter((r) => r.cacheLevel === "warn" && r.hold === null && (r.status === "blocked" || r.focused && r.status !== "working")).toSorted((a, b) => (a.coldIn ?? 0) - (b.coldIn ?? 0))[0];
+		const name = `${WARNING_NAMES.cache}${next?.coldCost ? ` ≈ ${next.coldCost}` : ""}`;
 		add({
 			id: "cache",
-			on,
+			on: next !== void 0,
 			level: "warn",
-			detail: on ? `${focused?.name ?? "The agent"}'s prompt cache expires in ${Math.ceil(state.left ?? 0)}s. Replying after that re-reads the whole context.` : "The focused agent's prompt cache isn't about to expire."
+			name,
+			detail: next ? `${next.name}: ${next.cacheDetail?.replace("Its", "its") ?? ""}` : "No prompt cache you'd need is about to go cold.",
+			...next ? { action: {
+				kind: "focus",
+				pane: next.pane
+			} } : {}
 		});
 	}
 	if (config.lights.fast) {
@@ -16536,7 +16653,6 @@ function buildModel(input) {
 	const rows = input.agents.map((a, i) => {
 		const r = latestFor(readings, a.address);
 		const ctxPct = r?.context.usedPct ?? null;
-		const cache = cacheState(r, now);
 		return {
 			address: a.address,
 			pane: a.pane,
@@ -16546,8 +16662,7 @@ function buildModel(input) {
 			focused: a.focused || a.address === input.focusedTerminal,
 			ctxPct,
 			ctxLevel: contextLevel(ctxPct, config),
-			cache: cache.label,
-			cacheLevel: cache.level,
+			...cacheOf(r, input),
 			model: r?.modelName ?? null,
 			reported: r !== null,
 			silent: isSilent(a, r, input),
@@ -16866,7 +16981,7 @@ const AGENTS = [
 		name: "api-refactor",
 		status: "working",
 		ctx: 64,
-		cacheMin: 4,
+		cacheMin: 59,
 		perMin: 9800,
 		workingMin: 12,
 		waitingMin: 0,
@@ -16896,7 +17011,7 @@ const AGENTS = [
 		name: "test-runner",
 		status: "blocked",
 		ctx: 22,
-		cacheMin: 3,
+		cacheMin: 56,
 		perMin: 0,
 		workingMin: 0,
 		waitingMin: 3.4,
@@ -16938,15 +17053,16 @@ const AGENTS = [
 		doing: {
 			text: "writing a reply",
 			plain: "writing a reply",
-			min: 4
+			min: 19
 		}
 	}
 ];
 /** The pane each sample session is open in. */
 const DEMO_OPEN = new Map(AGENTS.map((_, i) => [`demo-${i + 1}`, `demo-p${i + 1}`]));
 const FIVE_HOURS = 18e3;
-/** What one point of the 5-hour limit costs in the sample. */
+/** What one point of the 5-hour limit costs in the sample: in tokens, and in thousandths of a dollar. */
 const TOKENS_PER_PCT = 29e3;
+const PRICE_PER_PCT = 240;
 const USED_5H = 50;
 const USED_7D = 41;
 const SEVEN_DAYS = 604800;
@@ -16971,16 +17087,12 @@ function reading(i, a, now, limits) {
 			size: 1e6,
 			tokens: a.ctx * 1e4
 		},
-		cache: a.cacheMin === null ? {
-			warm: false,
-			expiresAt: null,
-			ttl: null,
-			hitRatio: null
-		} : {
-			warm: true,
-			expiresAt: now + a.cacheMin * 60,
+		cache: {
+			warm: a.cacheMin !== null,
+			expiresAt: a.cacheMin === null ? null : now + a.cacheMin * 60,
 			ttl: "1h",
-			hitRatio: .95
+			hitRatio: .95,
+			again: a.ctx * 1e4
 		},
 		fiveHour: limits ? {
 			usedPct: USED_5H,
@@ -17175,6 +17287,7 @@ function demoInput(now) {
 			tokensPerPct: TOKENS_PER_PCT,
 			scaleMax: 25e3,
 			recentPerMin: 12400,
+			pricePerPct: PRICE_PER_PCT,
 			moves: true
 		},
 		agents,
@@ -17540,7 +17653,8 @@ function parseTapFile(text) {
 			warm: typeof cache.warm === "boolean" ? cache.warm : null,
 			expiresAt: num$2(cache.expires_at),
 			ttl: str$2(cache.ttl),
-			hitRatio: num$2(cache.hit_ratio)
+			hitRatio: num$2(cache.hit_ratio),
+			again: num$2(cache.recache_tokens_if_cold)
 		} : null,
 		fiveHour: limitWindow(limits?.five_hour),
 		sevenDay: limitWindow(limits?.seven_day),
@@ -17577,78 +17691,6 @@ function turnAction(action, status, track) {
 }
 
 // src/core/logbook.ts
-/**
-* From a version on: dollars per million new tokens, and the part of that for
-* one read again from the cache (Anthropic's price list, December 2026).
-*/
-const PRICES = {
-	fable: [
-		[
-			"5.2",
-			8,
-			.025
-		],
-		[
-			"5.1",
-			10,
-			.025
-		],
-		[
-			"0",
-			10,
-			.1
-		]
-	],
-	opus: [
-		[
-			"5.5",
-			4,
-			.05
-		],
-		[
-			"4.5",
-			5,
-			.1
-		],
-		[
-			"0",
-			15,
-			.1
-		]
-	],
-	sonnet: [
-		[
-			"5.5",
-			2,
-			.05
-		],
-		[
-			"5",
-			2,
-			.1
-		],
-		[
-			"0",
-			3,
-			.1
-		]
-	],
-	haiku: [[
-		"5.5",
-		.1,
-		.1
-	], [
-		"0",
-		1,
-		.1
-	]]
-};
-/** Weights are in thousandths of a dollar. */
-const UNIT = 1e3;
-/** Against a new token: one of the answer, and one written to the cache for 5 minutes or for an hour. */
-const OUTPUT = 5;
-const WRITE = 1.25;
-const WRITE_HOUR = 2;
 /** Everything over this many tokens counts as the long part of a conversation. */
 const LONG$1 = 1e5;
 /** From this length on a conversation is a big one. */
@@ -17665,16 +17707,6 @@ const OTHERS = "0";
 const MOST_DAY_PROJECTS = 15e3;
 /** Letters kept of a title. */
 const MOST_TITLE = 200;
-/** What new tokens of this model cost, and what one read again does, against each other. */
-function priceOf(model) {
-	const key = modelKey(model);
-	const version = key === null ? "99" : modelVersion(model) ?? "0";
-	const [, fresh = 4, part = .05] = PRICES[key ?? "opus"].find(([from]) => byVersion(version, from) <= 0) ?? [];
-	return {
-		fresh: fresh / UNIT,
-		again: fresh * part / UNIT
-	};
-}
 function emptyLogbook() {
 	return {
 		projects: {},
@@ -17718,10 +17750,9 @@ const contextOf = (e) => e.input + e.cacheCreate + e.cacheRead;
 * keep short or warm.
 */
 function weigh(e, before, main) {
-	const { fresh, again } = priceOf(e.model);
+	const { again } = priceOf(e.model);
 	const hour = e.cacheHour ?? 0;
-	const written = (e.cacheCreate - hour) * WRITE + hour * WRITE_HOUR;
-	const all = (e.input + written + e.output * OUTPUT) * fresh + e.cacheRead * again;
+	const all = usePrice(e.model, e, hour);
 	const context = contextOf(e);
 	const spent = {
 		all,
@@ -17735,7 +17766,7 @@ function weigh(e, before, main) {
 	spent.long = Math.min(e.cacheRead, Math.max(0, context - LONG$1)) * again;
 	const pause = before === null ? 0 : e.t / 1e3 - before.t;
 	if (before !== null && before.context >= COLD_FROM && pause > (hour > 0 ? 3600 : 300) && e.cacheCreate > before.context / 2) {
-		spent.cold = written * fresh - e.cacheCreate * again;
+		spent.cold = writePrice(e.model, e.cacheCreate, hour) - e.cacheCreate * again;
 		spent.breaks = 1;
 	}
 	return spent;
@@ -18424,6 +18455,8 @@ var Hub = class {
 	speedPerMin = null;
 	scaleMax = 1e3;
 	tokensPerPct = null;
+	/** The same in money (see prices.ts). */
+	pricePerPct = null;
 	calibration = null;
 	/** Token counts are complete from here on (unix seconds): calibration uses nothing older. */
 	coverageFrom = null;
@@ -18902,10 +18935,15 @@ var Hub = class {
 		}
 		return latest;
 	}
-	/** The tokens used here since `from` (unix seconds); null while the transcripts aren't read back to it. */
+	/** What was used here since `from` (unix seconds); null while the transcripts aren't read back to it. */
 	usedSince(from) {
 		const covered = this.coveredFrom();
-		return covered === null || covered > from ? null : this.meter.counts(from * 1e3, Date.now());
+		if (covered === null || covered > from) return null;
+		const [since, now] = [from * 1e3, Date.now()];
+		return {
+			...this.meter.counts(since, now),
+			price: this.meter.price(since, now)
+		};
 	}
 	/** Reads a transcript's slice; counts each new message once. Returns the earliest message's time. */
 	async readSlice(file, offset, end) {
@@ -18951,7 +18989,8 @@ var Hub = class {
 				input: e.input,
 				cacheCreate: e.cacheCreate,
 				cacheRead: e.cacheRead,
-				output: e.output
+				output: e.output,
+				price: usePrice(e.model, e, e.cacheHour ?? 0)
 			};
 			this.meter.add(event);
 			if (sid !== null && e.t > keepFrom) {
@@ -19018,11 +19057,12 @@ var Hub = class {
 		const windowMs = cfg.speed.windowSec * 1e3;
 		const nowSec = now / 1e3;
 		this.speedPerMin = this.sawTranscripts ? this.meter.perMinute(now, windowMs, mode) : null;
-		const tokensBetween = (a, b) => this.meter.sum(a * 1e3, b * 1e3, mode);
 		const from = this.coverageFrom ?? nowSec;
 		const samples = this.history.recent(nowSec, cfg.pace.windowMin * 60).filter((s) => s.t >= from);
 		const fiveNow = limitsAt(this.known, nowSec).fiveHour?.window;
-		const learned = pointCost(movedLately(samples, tokensBetween, cfg.pace.minDeltaPct), fiveNow ? movedInWindow(fiveNow.usedPct, fiveNow.resetsAt, FIVE_HOURS$1, this.coveredFrom(), tokensBetween, nowSec) : null, usualCost(this.fives.windows, nowSec, mode));
+		const learn = (between, of) => pointCost(movedLately(samples, between, cfg.pace.minDeltaPct), fiveNow ? movedInWindow(fiveNow.usedPct, fiveNow.resetsAt, FIVE_HOURS$1, this.coveredFrom(), between, nowSec) : null, usualCost(this.fives.windows, nowSec, of));
+		this.pricePerPct = learn((a, b) => this.meter.price(a * 1e3, b * 1e3), priceOfUsed) ?? this.pricePerPct;
+		const learned = learn((a, b) => this.meter.sum(a * 1e3, b * 1e3, mode), (used) => countTokens(used, mode));
 		if (learned !== null) {
 			this.tokensPerPct = learned;
 			this.calibration = {
@@ -19551,7 +19591,8 @@ var Hub = class {
 			speedPerMin: this.speedPerMin,
 			recentPerMin: this.recentPerMin,
 			tokensPerPct: this.tokensPerPct,
-			usualTokensPerPct: usualCost(this.fives.windows, nowSec, cfg.speed.count),
+			usualTokensPerPct: usualCost(this.fives.windows, nowSec, (used) => countTokens(used, cfg.speed.count)),
+			pricePerPct: this.pricePerPct,
 			scaleMax: this.scaleMax,
 			sessions: this.sessionMeters.size,
 			curvePoints: this.curve?.points.length ?? 0,
@@ -19672,6 +19713,7 @@ var Hub = class {
 			readings: [...this.readings.values()],
 			speed: {
 				...known.speed,
+				pricePerPct: this.pricePerPct,
 				perMin: this.speedPerMin,
 				scaleMax: this.scaleMax,
 				moves: nowMs - this.lastStir < STILL_AFTER_MS
@@ -22621,7 +22663,7 @@ const COLUMNS_SAID = {
 	share: (r) => r.share !== null && `${r.shareLabel} of this 5-hour window`,
 	cost: (r) => r.costUsd !== null && `$${r.costUsd.toFixed(2)}`,
 	lines: (r) => (r.linesAdded !== null || r.linesRemoved !== null) && `${r.linesAdded ?? 0} lines added and ${r.linesRemoved ?? 0} removed`,
-	cache: (r) => r.cache
+	cache: (r) => r.cache !== null && `cache ${r.cache.replace(" ≈ ", ", to go on costs about ")}`
 };
 /** A warning and what it's about. */
 function lightSaid({ name, detail }) {
@@ -27373,9 +27415,9 @@ function columns(cfg, p) {
 		key: "cache",
 		said: COLUMNS_SAID.cache,
 		head: "cache",
-		tip: "How long each agent's prompt cache stays warm.",
+		tip: "How long each agent's prompt cache stays warm. \"cold ≈ 3%\": your next message there costs about 3% of your 5-hour limit, because it reads the whole conversation again.",
 		width: 74,
-		cell: (r) => right(74).truncate().text_color(r.cacheLevel === "warn" ? p.warn : p.dim).child(r.cache ?? (r.silent ? "not reporting" : "–"))
+		cell: (r) => right(74).truncate().text_color(r.cacheLevel === "warn" ? p.warn : r.coldIn === null ? p.muted : p.dim).child(r.cache ?? (r.silent ? "not reporting" : "–"))
 	});
 	return out;
 }
@@ -27403,8 +27445,9 @@ function agentRow(r, cols, connected, p, a) {
 		r.ask,
 		r.hold ? `${r.hold.landed ? "landed before" : "stopped at"} the ${r.hold.limit} limit: ${r.hold.label.replace("landed, ", "")}` : r.landing ? "asked to finish its step before the limit" : null
 	].filter(Boolean).join(" · ");
+	const note = !r.reported && connected ? "Its numbers come with its next reply." : r.cacheDetail;
 	const said = agentSaid(r, cols.map((c) => c.said(r)));
-	return control(`agent-${r.address}`, h_flex().flex_none().h(doing ? SIZE.row2 : SIZE.row).px(SPACE.md).gap(SPACE.md).items_center().rounded(RADIUS.lg).when(r.focused, (el) => el.bg(p.selected)).hover((s) => s.bg(p.hover)).tooltip(hoverText(r.reported || !connected ? tip : `${tip}. Its numbers come with its next reply.`)).child(statusDot(r.status, p)).child(doing ? v_flex().flex_1().min_w(0).child(h_flex().gap(SPACE.md).items_center().child(name.flex_1()).children(cols.map((c) => c.cell(r)))).child(h_flex().gap(SPACE.xs).text_size(TEXT.meta).text_color(doing.level === "idle" ? p.muted : levelColor(p, doing.level)).child(div$1().min_w(0).truncate().child(doing.text)).when(doing.time !== null, (el) => el.child(div$1().flex_none().child(`· ${doing.time}`)))) : name.flex_1()).when(!doing && (r.hold !== null || r.landing), (el) => el.child(div$1().flex_none().text_size(TEXT.meta).text_color(p.warn).child(r.hold?.label ?? "landing"))).when(!doing, (el) => el.children(cols.map((c) => c.cell(r)))), {
+	return control(`agent-${r.address}`, h_flex().flex_none().h(doing ? SIZE.row2 : SIZE.row).px(SPACE.md).gap(SPACE.md).items_center().rounded(RADIUS.lg).when(r.focused, (el) => el.bg(p.selected)).hover((s) => s.bg(p.hover)).tooltip(hoverText(note === null ? tip : `${tip}. ${note}`)).child(statusDot(r.status, p)).child(doing ? v_flex().flex_1().min_w(0).child(h_flex().gap(SPACE.md).items_center().child(name.flex_1()).children(cols.map((c) => c.cell(r)))).child(h_flex().gap(SPACE.xs).text_size(TEXT.meta).text_color(doing.level === "idle" ? p.muted : levelColor(p, doing.level)).child(div$1().min_w(0).truncate().child(doing.text)).when(doing.time !== null, (el) => el.child(div$1().flex_none().child(`· ${doing.time}`)))) : name.flex_1()).when(!doing && (r.hold !== null || r.landing), (el) => el.child(div$1().flex_none().text_size(TEXT.meta).text_color(p.warn).child(r.hold?.label ?? "landing"))).when(!doing, (el) => el.children(cols.map((c) => c.cell(r)))), {
 		name: `${said} Go to it`,
 		role: "link",
 		group: "agents"

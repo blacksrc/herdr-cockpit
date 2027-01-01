@@ -1304,12 +1304,12 @@ function columns(cfg: CockpitConfig, p: Palette): Column[] {
       key: "cache",
       said: COLUMNS_SAID.cache,
       head: "cache",
-      tip: "How long each agent's prompt cache stays warm.",
+      tip: 'How long each agent\'s prompt cache stays warm. "cold ≈ 3%": your next message there costs about 3% of your 5-hour limit, because it reads the whole conversation again.',
       width: 74,
       cell: (r) =>
         right(74)
           .truncate()
-          .text_color(r.cacheLevel === "warn" ? p.warn : p.dim)
+          .text_color(r.cacheLevel === "warn" ? p.warn : r.coldIn === null ? p.muted : p.dim)
           .child(r.cache ?? (r.silent ? "not reporting" : "–")),
     });
   }
@@ -1354,6 +1354,7 @@ function agentRow(
   ]
     .filter(Boolean)
     .join(" · ");
+  const note = !r.reported && connected ? "Its numbers come with its next reply." : r.cacheDetail;
   const said = agentSaid(
     r,
     cols.map((c) => c.said(r)),
@@ -1369,9 +1370,7 @@ function agentRow(
       .rounded(RADIUS.lg)
       .when(r.focused, (el) => el.bg(p.selected))
       .hover((s) => s.bg(p.hover))
-      .tooltip(
-        hoverText(r.reported || !connected ? tip : `${tip}. Its numbers come with its next reply.`),
-      )
+      .tooltip(hoverText(note === null ? tip : `${tip}. ${note}`))
       .child(statusDot(r.status, p))
       .child(
         doing

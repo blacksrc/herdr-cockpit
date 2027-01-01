@@ -23,8 +23,11 @@ export interface CacheInfo {
   warm: boolean | null;
   /** Unix seconds. */
   expiresAt: number | null;
+  /** How long it lasts without a message: "5m" or "1h". */
   ttl: string | null;
   hitRatio: number | null;
+  /** Tokens the next message writes to it again once it's cold. */
+  again: number | null;
 }
 
 export interface TapReading {
@@ -136,6 +139,7 @@ export function parseTapFile(text: string): TapReading | null {
           expiresAt: num(cache.expires_at),
           ttl: str(cache.ttl),
           hitRatio: num(cache.hit_ratio),
+          again: num(cache.recache_tokens_if_cold),
         }
       : null,
     fiveHour: limitWindow(limits?.five_hour),

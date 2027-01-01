@@ -3,7 +3,7 @@ import { DEFAULT_CONFIG, withValue, type CockpitConfig } from "../src/core/confi
 import { emptyHistory, type Counted } from "../src/core/history.ts";
 import { mergeLimits } from "../src/core/limits.ts";
 import { buildModel, type AgentLite, type ModelInput } from "../src/core/model.ts";
-import type { TapReading } from "../src/core/tap.ts";
+import type { CacheInfo, TapReading } from "../src/core/tap.ts";
 
 // Friday 2026-11-27 12:00 UTC (the tests run with TZ=UTC).
 const NOW = Date.UTC(2026, 10, 27, 12, 0, 0) / 1000;
@@ -25,7 +25,7 @@ function reading(over: Partial<TapReading> = {}): TapReading {
     linesRemoved: null,
     apiMs: null,
     context: { usedPct: 64, size: 1_000_000, tokens: 640_000 },
-    cache: { warm: true, expiresAt: NOW + 240, ttl: "5m", hitRatio: 0.9 },
+    cache: { warm: true, expiresAt: NOW + 240, ttl: "5m", hitRatio: 0.9, again: null },
     // 2 hours into the window with 35% used: on pace (65 points last 3h43m; the reset is in 3h).
     fiveHour: { usedPct: 35, resetsAt: NOW + 3 * 3600 },
     // Day 3 of 7 with 68% used: runs out on Saturday, before Tuesday's reset.
@@ -223,21 +223,63 @@ describe("context and agents", () => {
     expect(m.context).toEqual({ pct: 83, level: "warn", of: "fix-login" });
   });
 
-  it("labels the prompt cache", () => {
-    expect(rows({ warm: true, expiresAt: NOW + 240, ttl: "5m", hitRatio: 1 })).toMatchObject({
-      cache: "cache 4m",
-      cacheLevel: "ok",
+  it("says how long the prompt cache lasts", () => {
+    const cache = (over: Partial<CacheInfo>) =>
+      rows({ warm: true, expiresAt: NOW + 240, ttl: "5m", hitRatio: 1, again: null, ...over });
+    expect(cache({})).toMatchObject({ cache: "4m", cacheLevel: "ok", coldIn: 240 });
+    expect(cache({ expiresAt: NOW + 42 })).toMatchObject({ cache: "42s", cacheLevel: "warn" });
+    // One that lasts an hour leaves more time.
+    expect(cache({ ttl: "1h" })).toMatchObject({ cache: "4m", cacheLevel: "warn" });
+    expect(cache({ expiresAt: NOW - 5 })).toMatchObject({ cache: "cold", coldIn: null });
+    expect(cache({ warm: false, expiresAt: null, ttl: null })).toMatchObject({
+      cache: "cold",
+      cacheDetail:
+        "Its prompt cache is cold: your next message reads the whole conversation again.",
     });
-    expect(rows({ warm: true, expiresAt: NOW + 42, ttl: "5m", hitRatio: 1 })).toMatchObject({
-      cache: "cache 42s",
-      cacheLevel: "warn",
+    expect(cache({ expiresAt: null })).toMatchObject({ cache: "warm", cacheDetail: null });
+    expect(rows(null)).toMatchObject({ cache: null, cacheLevel: "idle", cacheDetail: null });
+  });
+
+  it("says what going on with a cold one costs", () => {
+    // Writing 300k tokens for an hour costs $2.40 with Opus 5.5; a point of the limit takes $0.40.
+    const speed = { perMin: 0, tokensPerPct: 1000, pricePerPct: 400, scaleMax: 1000 };
+    const cache = (over: Partial<CacheInfo>, model = "claude-opus-5-5") =>
+      buildModel(
+        input({
+          readings: [
+            reading({
+              modelId: model,
+              cache: {
+                warm: true,
+                expiresAt: NOW - 1,
+                ttl: "1h",
+                hitRatio: 1,
+                again: 300_000,
+                ...over,
+              },
+            }),
+          ],
+          speed,
+        }),
+      ).agents[0];
+    expect(cache({})).toMatchObject({
+      cache: "cold ≈ 6%",
+      coldCost: "6%",
+      cacheDetail:
+        "Its prompt cache is cold: your next message costs about 6% of your 5-hour limit, because it reads the whole conversation again.",
     });
-    expect(rows({ warm: false, expiresAt: null, ttl: null, hitRatio: null })).toMatchObject({
-      cache: "cache cold",
+    // For 5 minutes it costs less, and so does a smaller model.
+    expect(cache({ ttl: "5m" })?.cache).toBe("cold ≈ 4%");
+    expect(cache({}, "claude-sonnet-5-5")?.cache).toBe("cold ≈ 3%");
+    expect(cache({ expiresAt: NOW + 2400 })).toMatchObject({
+      cache: "40m",
+      cacheDetail:
+        "Its prompt cache stays warm for 40m. After that, your next message costs about 6% of your 5-hour limit, because it reads the whole conversation again.",
     });
-    expect(rows({ warm: true, expiresAt: NOW - 5, ttl: "5m", hitRatio: 1 })).toMatchObject({
-      cache: "cache cold",
-    });
+    // Next to nothing isn't worth a number, nor a warning.
+    expect(cache({ again: 20_000 })?.cache).toBe("cold");
+    expect(cache({ again: 20_000, expiresAt: NOW + 60 })?.cacheLevel).toBe("ok");
+    expect(cache({ again: 300_000, expiresAt: NOW + 60 })?.cacheLevel).toBe("warn");
   });
 
   it("takes the header from the focused agent", () => {
@@ -312,18 +354,60 @@ describe("warnings", () => {
         readings: [
           reading({
             context: { usedPct: 85, size: 1, tokens: 1 },
-            cache: { warm: true, expiresAt: NOW + 30, ttl: "5m", hitRatio: 1 },
+            cache: { warm: true, expiresAt: NOW + 30, ttl: "5m", hitRatio: 1, again: null },
             fast: true,
             sevenDay: null,
           }),
         ],
-        agents: [agent(), atWork(600, { address: "t9", name: "docs", focused: false })],
+        agents: [
+          agent({ status: "done" }),
+          atWork(600, { address: "t9", name: "docs", focused: false }),
+        ],
       }),
     );
     expect(lit(m)).toEqual(["context", "cache", "fast", "stale"]);
     expect(m.lights.find((l) => l.id === "stale")?.detail).toContain(
       "docs has worked for 10 minutes without reporting.",
     );
+  });
+
+  it("names the price of a cache going cold, where you'd go on", () => {
+    const soon = (sec: number) => ({
+      warm: true,
+      expiresAt: NOW + sec,
+      ttl: "1h",
+      hitRatio: 1,
+      again: 300_000,
+    });
+    const light = (agents: AgentLite[]) =>
+      buildModel(
+        input({
+          readings: [
+            reading({ cache: soon(200) }),
+            reading({ sessionId: "s2", terminal: "t2", cache: soon(100) }),
+          ],
+          agents,
+          speed: { perMin: 0, tokensPerPct: 1000, pricePerPct: 400, scaleMax: 1000 },
+        }),
+      ).lights.find((l) => l.id === "cache");
+    const other = (over: Partial<AgentLite>) =>
+      agent({ address: "t2", pane: "p2", name: "docs", focused: false, ...over });
+    expect(light([agent({ status: "done" }), other({ status: "done" })])).toMatchObject({
+      on: true,
+      name: "Cache going cold ≈ 6%",
+      word: "cache going cold ≈ 6%",
+      detail:
+        "api-refactor: its prompt cache stays warm for 3m. After that, your next message costs about 6% of your 5-hour limit, because it reads the whole conversation again.",
+      action: { kind: "focus", pane: "p1" },
+    });
+    // One that waits for you, and goes cold sooner.
+    expect(light([agent({ status: "done" }), other({ status: "blocked" })])).toMatchObject({
+      action: { kind: "focus", pane: "p2" },
+    });
+    // At work, or stopped at a limit, there's nothing to do about it.
+    expect(light([agent(), other({ status: "done" })])?.on).toBe(false);
+    const hold = { resetsAt: NOW + 3600, kind: "five_hour" };
+    expect(light([agent({ status: "done", hold }), other({ status: "done" })])?.on).toBe(false);
   });
 
   it("calls an agent stale only when it works on for 10 minutes without reporting", () => {

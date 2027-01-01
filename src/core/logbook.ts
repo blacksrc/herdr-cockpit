@@ -5,12 +5,9 @@
 // Unlike days.json it needs names: the folders you worked in, and the titles
 // of your conversations. They stay in that file, and Privacy mode hides them.
 //
-// Tokens aren't alike: one read again from the cache costs a twentieth of a new
-// one, one of the answer five times as much, and a big model's more than a
-// small one's. So a use is weighed by what it costs on Claude's API. The
-// logbook shows only shares of that, never money.
+// Tokens aren't alike, so a use is weighed by what it costs on Claude's API
+// (see prices.ts). The logbook shows only shares of that, never money.
 
-import { byVersion, modelKey, modelVersion, type ModelKey } from "./catalog.ts";
 import {
   entries,
   isObj,
@@ -24,39 +21,8 @@ import {
   type Transcript,
 } from "./counting.ts";
 import { DAY_KEY, dayKey, oldestKey } from "./history.ts";
+import { priceOf, usePrice, writePrice } from "./prices.ts";
 import { countTokens, type UsageEvent } from "./transcript.ts";
-
-/**
- * From a version on: dollars per million new tokens, and the part of that for
- * one read again from the cache (Anthropic's price list, December 2026).
- */
-const PRICES: Readonly<Record<ModelKey, ReadonlyArray<readonly [string, number, number]>>> = {
-  fable: [
-    ["5.2", 8, 0.025],
-    ["5.1", 10, 0.025],
-    ["0", 10, 0.1],
-  ],
-  opus: [
-    ["5.5", 4, 0.05],
-    ["4.5", 5, 0.1],
-    ["0", 15, 0.1],
-  ],
-  sonnet: [
-    ["5.5", 2, 0.05],
-    ["5", 2, 0.1],
-    ["0", 3, 0.1],
-  ],
-  haiku: [
-    ["5.5", 0.1, 0.1],
-    ["0", 1, 0.1],
-  ],
-};
-/** Weights are in thousandths of a dollar. */
-const UNIT = 1000;
-/** Against a new token: one of the answer, and one written to the cache for 5 minutes or for an hour. */
-const OUTPUT = 5;
-const WRITE = 1.25;
-const WRITE_HOUR = 2;
 
 /** Everything over this many tokens counts as the long part of a conversation. */
 export const LONG = 100_000;
@@ -75,16 +41,6 @@ export const OTHERS = "0";
 const MOST_DAY_PROJECTS = 15_000;
 /** Letters kept of a title. */
 const MOST_TITLE = 200;
-
-/** What new tokens of this model cost, and what one read again does, against each other. */
-function priceOf(model: string | null): { fresh: number; again: number } {
-  const key = modelKey(model);
-  // A model Cockpit doesn't know counts as the newest Opus.
-  const version = key === null ? "99" : (modelVersion(model) ?? "0");
-  const [, fresh = 4, part = 0.05] =
-    PRICES[key ?? "opus"].find(([from]) => byVersion(version, from) <= 0) ?? [];
-  return { fresh: fresh / UNIT, again: (fresh * part) / UNIT };
-}
 
 /** What a conversation used on a day, weighed. */
 export interface Spent {
@@ -167,10 +123,9 @@ const contextOf = (e: UsageEvent): number => e.input + e.cacheCreate + e.cacheRe
  * keep short or warm.
  */
 function weigh(e: UsageEvent, before: { t: number; context: number } | null, main: boolean): Spent {
-  const { fresh, again } = priceOf(e.model);
+  const { again } = priceOf(e.model);
   const hour = e.cacheHour ?? 0;
-  const written = (e.cacheCreate - hour) * WRITE + hour * WRITE_HOUR;
-  const all = (e.input + written + e.output * OUTPUT) * fresh + e.cacheRead * again;
+  const all = usePrice(e.model, e, hour);
   const context = contextOf(e);
   const spent: Spent = { all, big: 0, long: 0, cold: 0, breaks: 0 };
   if (!main) return spent;
@@ -183,7 +138,7 @@ function weigh(e: UsageEvent, before: { t: number; context: number } | null, mai
     pause > (hour > 0 ? 3600 : 300) &&
     e.cacheCreate > before.context / 2
   ) {
-    spent.cold = written * fresh - e.cacheCreate * again;
+    spent.cold = writePrice(e.model, e.cacheCreate, hour) - e.cacheCreate * again;
     spent.breaks = 1;
   }
   return spent;

@@ -83,7 +83,7 @@ export interface UsageEvent {
   cacheCreate: number;
   cacheRead: number;
   output: number;
-  /** How many of `cacheCreate` the cache keeps for an hour, not 5 minutes; only COUNT_SCRIPT tells. */
+  /** How many of `cacheCreate` the cache keeps for an hour, not 5 minutes. */
   cacheHour?: number;
 }
 
@@ -146,6 +146,7 @@ function usageOf(o: Obj, t: number): UsageEvent | null {
           ? o.uuid
           : null;
   if (!id) return null;
+  const hour = isObj(u.cache_creation) ? n(u.cache_creation.ephemeral_1h_input_tokens) : 0;
   return {
     id,
     t,
@@ -155,6 +156,7 @@ function usageOf(o: Obj, t: number): UsageEvent | null {
     cacheCreate: n(u.cache_creation_input_tokens),
     cacheRead: n(u.cache_read_input_tokens),
     output: n(u.output_tokens),
+    cacheHour: hour,
   };
 }
 

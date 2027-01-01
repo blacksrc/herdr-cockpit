@@ -9,8 +9,14 @@
 // point of the limit usually costs: at a window's start there's little else to
 // go by.
 
-import type { CountMode } from "./config.ts";
-import { countTokens, type TokenCounts } from "./transcript.ts";
+import { usePrice } from "./prices.ts";
+import type { TokenCounts } from "./transcript.ts";
+
+/** What was used in a window, and what it cost (see prices.ts). */
+export interface Used extends TokenCounts {
+  /** Not in windows recorded before Cockpit looked at it. */
+  price?: number;
+}
 
 /** One window as Cockpit saw it. */
 export interface WindowRecord {
@@ -18,8 +24,8 @@ export interface WindowRecord {
   resetsAt: number;
   /** [minutes since it opened, percent used], oldest first. */
   samples: Array<[number, number]>;
-  /** The tokens used here from its opening until `pct` percent was used, when that's known. */
-  used?: TokenCounts & { pct: number };
+  /** What was used here from its opening until `pct` percent was, when that's known. */
+  used?: Used & { pct: number };
 }
 
 /** The usual window: percent used by each point, the median of the windows seen. */
@@ -91,7 +97,7 @@ export function recordWindow(
   now: number,
   usedPct: number,
   shape: WindowShape = FIVE_HOUR_SHAPE,
-  tokens: TokenCounts | null = null,
+  tokens: Used | null = null,
 ): WindowRecord[] | null {
   const w = findWindow(windows, resetsAt);
   const key = w?.resetsAt ?? Math.round(resetsAt / 60) * 60;
@@ -169,20 +175,23 @@ export function usualWindow(windows: readonly WindowRecord[], now: number): Usua
   return { points, count: seen.length };
 }
 
+/** What it cost. Without that on record: as if all of it was the newest Opus, with an hour's cache. */
+export const priceOfUsed = (used: Used): number =>
+  used.price ?? usePrice(null, used, used.cacheCreate);
+
 /**
- * Tokens a point of the 5-hour limit usually takes, counted this way: the
- * median of the last finished windows. Null before there's one to go by.
+ * What a point of the 5-hour limit usually takes, in tokens or in money, as
+ * `of` tells it: the median of the last finished windows. Null before there's
+ * one to go by.
  */
 export function usualCost(
   windows: readonly WindowRecord[],
   now: number,
-  mode: CountMode,
+  of: (used: Used) => number,
 ): number | null {
   const costs = windows
     .filter((w) => w.resetsAt <= now)
-    .flatMap(({ used }) =>
-      used && used.pct >= COST_MIN_PCT ? [countTokens(used, mode) / used.pct] : [],
-    )
+    .flatMap(({ used }) => (used && used.pct >= COST_MIN_PCT ? [of(used) / used.pct] : []))
     .filter((cost) => cost > 0)
     .slice(-COST_WINDOWS);
   return costs.length === 0 ? null : median(costs);

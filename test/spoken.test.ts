@@ -104,11 +104,14 @@ describe("sentences", () => {
       costUsd: 1.5,
       linesAdded: 12,
       linesRemoved: null,
-      cache: "cache 4m",
+      cache: "4m",
     };
     const all = Object.values(COLUMNS_SAID).map((said) => said(r));
     expect(spoken(agentSaid(r, all))).toBe(
       "api, in shop, Opus 5.6. waiting for you. context 42% full, 1.2 thousand tokens per minute, 38% of this 5-hour window, $1.50, 12 lines added and 0 removed, cache 4 minutes.",
+    );
+    expect(spoken(COLUMNS_SAID.cache({ ...r, cache: "cold ≈ 3%" }) || "")).toBe(
+      "cache cold, to go on costs about 3%",
     );
     expect(agentSaid({ ...r, space: "api", model: null }, [])).toBe("api. waiting for you.");
     expect(agentSaid({ ...r, status: "idle", landing: true }, [])).toContain("idle, landing.");

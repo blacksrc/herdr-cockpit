@@ -64,6 +64,7 @@ import { FIVE_HOURS, NEAR_LIMIT, SEVEN_DAYS, speedLimit } from "./pace.ts";
 import { scaleTicks } from "./speed.ts";
 import { STATUS_PAGE, type ServiceStatus } from "./status.ts";
 import type { LimitWindow, TapReading } from "./tap.ts";
+import { writePrice } from "./prices.ts";
 import { countTokens } from "./transcript.ts";
 import { WARNING_NAMES, WARNING_WORDS, type LightId } from "./warnings.ts";
 
@@ -73,8 +74,11 @@ export type StripKey = "speed" | "fiveHour" | "sevenDay" | "context";
 
 /** An agent that works on for this long without reporting isn't reporting any more. */
 export const STALE_SEC = 600;
-/** "Cache going cold" comes on this close to the prompt cache expiring. */
-export const CACHE_WARN_SEC = 60;
+/** "Cache going cold" comes on this close to it: a cache that lasts an hour leaves more time. */
+const CACHE_WARN_SEC = 60;
+const CACHE_WARN_HOUR_SEC = 5 * 60;
+/** Going on with a cold cache is worth a warning from this many percent of the 5-hour limit on. */
+const COLD_WARN_PCT = 1;
 /** Until the speed limit is learned, a runaway is an agent above this many tokens a minute. */
 export const RUNAWAY_FALLBACK = 20_000;
 /** A glide path this far above is red rather than amber. */
@@ -126,6 +130,8 @@ export interface ModelInput {
     scaleMax: number;
     /** Tokens per minute over the last 30 minutes, for the forecast. */
     recentPerMin?: number | null;
+    /** What a point of the 5-hour limit costs (see prices.ts). */
+    pricePerPct?: number | null;
     /** An agent works, tokens still count, or did a moment ago: a moving speed bar moves. */
     moves?: boolean;
   };
@@ -285,8 +291,15 @@ export interface AgentRow {
   focused: boolean;
   ctxPct: number | null;
   ctxLevel: Level;
+  /** Its prompt cache: "41m", "cold ≈ 3%". */
   cache: string | null;
   cacheLevel: Level;
+  /** What that means, in a sentence. */
+  cacheDetail: string | null;
+  /** Seconds until it goes cold. */
+  coldIn: number | null;
+  /** What going on costs once it's cold: "3%" of the 5-hour limit. */
+  coldCost: string | null;
   model: string | null;
   /** It has told Cockpit its numbers. */
   reported: boolean;
@@ -470,18 +483,46 @@ function contextLevel(pct: number | null, cfg: CockpitConfig): Level {
   return "ok";
 }
 
-function cacheState(
-  r: TapReading | null,
-  now: number,
-): { label: string | null; level: Level; left: number | null } {
+type CacheParts = Pick<AgentRow, "cache" | "cacheLevel" | "cacheDetail" | "coldIn" | "coldCost">;
+
+/**
+ * An agent's prompt cache: for how long it stays warm, and what going on costs
+ * once it's cold. Its whole conversation is written to the cache again then.
+ */
+function cacheOf(r: TapReading | null, input: ModelInput): CacheParts {
   const c = r?.cache;
-  if (!c) return { label: null, level: "idle", left: null };
-  if (c.warm === false) return { label: "cache cold", level: "idle", left: null };
-  if (c.expiresAt === null) return { label: c.warm ? "cache warm" : null, level: "ok", left: null };
-  const left = c.expiresAt - now;
-  if (left <= 0) return { label: "cache cold", level: "idle", left };
-  if (left <= CACHE_WARN_SEC) return { label: `cache ${Math.ceil(left)}s`, level: "warn", left };
-  return { label: `cache ${formatDuration(left)}`, level: "ok", left };
+  const none = { cache: null, cacheDetail: null, coldIn: null, coldCost: null };
+  if (!r || !c || (c.warm !== false && c.expiresAt === null))
+    return { ...none, cache: c?.warm ? "warm" : null, cacheLevel: c?.warm ? "ok" : "idle" };
+  const brief = c.ttl === "5m";
+  const { pricePerPct } = input.speed;
+  const pct =
+    c.again !== null && pricePerPct
+      ? writePrice(r.modelId, c.again, brief ? 0 : c.again) / pricePerPct
+      : null;
+  const coldCost = pct !== null && pct >= 0.5 ? `${Math.round(pct)}%` : null;
+  const then = coldCost
+    ? `your next message costs about ${coldCost} of your 5-hour limit, because it reads the whole conversation again.`
+    : "your next message reads the whole conversation again.";
+  const left = c.warm === false || c.expiresAt === null ? 0 : c.expiresAt - input.now;
+  if (left <= 0) {
+    return {
+      cache: coldCost ? `cold ≈ ${coldCost}` : "cold",
+      cacheLevel: "idle",
+      cacheDetail: `Its prompt cache is cold: ${then}`,
+      coldIn: null,
+      coldCost,
+    };
+  }
+  const soon = left <= (brief ? CACHE_WARN_SEC : CACHE_WARN_HOUR_SEC);
+  const time = left <= 60 ? `${Math.ceil(left)}s` : formatDuration(left);
+  return {
+    cache: time,
+    cacheLevel: soon && (pct === null || pct >= COLD_WARN_PCT) ? "warn" : "ok",
+    cacheDetail: `Its prompt cache stays warm for ${time}. After that, ${then}`,
+    coldIn: left,
+    coldCost,
+  };
 }
 
 /** 4.5% below ten, 18% above: a share of the 5-hour limit per hour. */
@@ -854,17 +895,25 @@ function lights(
   }
 
   if (config.lights.cache) {
-    const focused = rows.find((r) => r.focused) ?? null;
-    const reading = focused ? latestFor(input.readings, focused.address) : null;
-    const state = cacheState(reading, now);
-    const on = state.level === "warn";
+    // Where you'd go on: in the agent you're at, or one that waits for you.
+    const next = rows
+      .filter(
+        (r) =>
+          r.cacheLevel === "warn" &&
+          r.hold === null &&
+          (r.status === "blocked" || (r.focused && r.status !== "working")),
+      )
+      .toSorted((a, b) => (a.coldIn ?? 0) - (b.coldIn ?? 0))[0];
+    const name = `${WARNING_NAMES.cache}${next?.coldCost ? ` ≈ ${next.coldCost}` : ""}`;
     add({
       id: "cache",
-      on,
+      on: next !== undefined,
       level: "warn",
-      detail: on
-        ? `${focused?.name ?? "The agent"}'s prompt cache expires in ${Math.ceil(state.left ?? 0)}s. Replying after that re-reads the whole context.`
-        : "The focused agent's prompt cache isn't about to expire.",
+      name,
+      detail: next
+        ? `${next.name}: ${next.cacheDetail?.replace("Its", "its") ?? ""}`
+        : "No prompt cache you'd need is about to go cold.",
+      ...(next ? { action: { kind: "focus" as const, pane: next.pane } } : {}),
     });
   }
 
@@ -1355,7 +1404,6 @@ export function buildModel(input: ModelInput): Model {
   const rows: AgentRow[] = input.agents.map((a, i) => {
     const r = latestFor(readings, a.address);
     const ctxPct = r?.context.usedPct ?? null;
-    const cache = cacheState(r, now);
     return {
       address: a.address,
       pane: a.pane,
@@ -1365,8 +1413,7 @@ export function buildModel(input: ModelInput): Model {
       focused: a.focused || a.address === input.focusedTerminal,
       ctxPct,
       ctxLevel: contextLevel(ctxPct, config),
-      cache: cache.label,
-      cacheLevel: cache.level,
+      ...cacheOf(r, input),
       model: r?.modelName ?? null,
       reported: r !== null,
       silent: isSilent(a, r, input),

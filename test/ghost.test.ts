@@ -1,16 +1,20 @@
 import { describe, expect, it } from "vitest";
+import type { CountMode } from "../src/core/config.ts";
 import {
   findWindow,
   MIN_WINDOWS,
   parseWindows,
+  priceOfUsed,
   recordWindow,
   serializeWindows,
   usedAt,
   usualCost,
   usualWindow,
   WEEK_SHAPE,
+  type Used,
   type WindowRecord,
 } from "../src/core/ghost.ts";
+import { countTokens } from "../src/core/transcript.ts";
 
 const H = 3600;
 // A window that resets on the hour; it opened five hours before.
@@ -163,6 +167,9 @@ describe("usualWindow", () => {
   });
 });
 
+/** So many tokens, counted this way. */
+const by = (mode: CountMode) => (used: Used) => countTokens(used, mode);
+
 describe("usualCost", () => {
   /** A window that used `perPct` new tokens for each of `pct` points. */
   const spent = (i: number, perPct: number, pct = 40): WindowRecord => ({
@@ -173,9 +180,16 @@ describe("usualCost", () => {
 
   it("is the middle one of the last five windows, whichever way tokens are counted", () => {
     const windows = [900, 900, 900, 10, 20, 30, 40, 500].map((k, i) => spent(i, k));
-    expect(usualCost(windows, later, "new")).toBe(30);
-    expect(usualCost(windows, later, "all")).toBe(300);
-    expect(usualCost(windows, later, "output")).toBeNull();
+    expect(usualCost(windows, later, by("new"))).toBe(30);
+    expect(usualCost(windows, later, by("all"))).toBe(300);
+    expect(usualCost(windows, later, by("output"))).toBeNull();
+  });
+
+  it("tells the price too, from the tokens where a window has none on record", () => {
+    // A million tokens written for an hour cost $8 with the newest Opus, and 9 million read again $1.80.
+    expect(usualCost([spent(0, 1_000_000)], later, priceOfUsed)).toBeCloseTo(9800);
+    const used = { pct: 40, input: 0, cacheCreate: 1, cacheRead: 1, output: 1, price: 200 };
+    expect(usualCost([{ ...spent(0, 1), used }], later, priceOfUsed)).toBe(5);
   });
 
   it("leaves out the window that's still open, and ones that say too little", () => {
@@ -185,8 +199,8 @@ describe("usualCost", () => {
       spent(2, 3, 2),
       spent(3, 900),
     ];
-    expect(usualCost(windows, RESET + 2.5 * 5 * H, "new")).toBe(50);
-    expect(usualCost([], later, "new")).toBeNull();
+    expect(usualCost(windows, RESET + 2.5 * 5 * H, by("new"))).toBe(50);
+    expect(usualCost([], later, by("new"))).toBeNull();
   });
 });
 

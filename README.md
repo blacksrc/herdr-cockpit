@@ -59,11 +59,15 @@ click again and it closes. If you'd rather have a window over them, pick that in
 General → Cockpit opens.
 
 - **Claude:** at the top, whether your limit lasts until the reset, when it runs out, or when
-  you can go on. Under it every gauge at full size, charts of the 5-hour window, the week and the last 14 days,
-  and each agent's context, prompt cache, share of the limit and what it's doing. One that
-  waits for you is on top, with what it wants ("wants to run the tests").
-  Click an agent to jump to it, or the model or effort at the top to change them: every
-  version your account can use is there.
+  you can go on. Under it every gauge at full size, charts of the 5-hour window, the week and
+  the last 14 days, and each agent's context, share of the limit and what it's doing. One
+  that waits for you is on top, with what it wants ("wants to run the tests"). Click an agent
+  to jump to it, or the model or effort at the top to change them: every version your account
+  can use is there.
+- **What a break costs:** Claude keeps a conversation in a cache for up to an hour. After a
+  longer break your next message reads all of it again. "cold ≈ 3%" beside an agent means
+  that this takes about 3% of your 5-hour limit, and a warning names the price a few minutes
+  before.
 - **Logbook:** your last four months or the whole year as a calendar, the more a day used
   the brighter; then where your use went, by project and by conversation, and the habit
   whose change would save you the most. Click a day to see only that one, a project for its

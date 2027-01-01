@@ -130,7 +130,8 @@ export const COLUMNS_SAID = {
   lines: (r: AgentRow): Part =>
     (r.linesAdded !== null || r.linesRemoved !== null) &&
     `${r.linesAdded ?? 0} lines added and ${r.linesRemoved ?? 0} removed`,
-  cache: (r: AgentRow): Part => r.cache,
+  cache: (r: AgentRow): Part =>
+    r.cache !== null && `cache ${r.cache.replace(" ≈ ", ", to go on costs about ")}`,
 };
 
 /** A warning and what it's about. */

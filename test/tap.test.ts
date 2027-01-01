@@ -26,7 +26,7 @@ describe("parseTapFile", () => {
       linesRemoved: 30,
       apiMs: 1_200_000,
       context: { usedPct: 64, size: 1_000_000, tokens: 2 + 1298 + 638_700 },
-      cache: { warm: true, expiresAt: 1795808400, ttl: "1h", hitRatio: 0.97 },
+      cache: { warm: true, expiresAt: 1795808400, ttl: "1h", hitRatio: 0.97, again: 45_000 },
       fiveHour: { usedPct: 42.5, resetsAt: 1795810800 },
       sevenDay: { usedPct: 68, resetsAt: 1796281200 },
       spend: null,

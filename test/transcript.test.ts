@@ -37,7 +37,7 @@ function tail(file: string, offset: number, cap = 1_000_000, end = 0) {
 const assistant = (
   id: string,
   ts: string,
-  usage: Record<string, number>,
+  usage: Record<string, unknown>,
   extra: Record<string, unknown> = {},
 ) =>
   JSON.stringify({
@@ -186,6 +186,7 @@ describe("parseUsageLine", () => {
           cache_creation_input_tokens: 1298,
           cache_read_input_tokens: 122_350,
           output_tokens: 2066,
+          cache_creation: { ephemeral_5m_input_tokens: 298, ephemeral_1h_input_tokens: 1000 },
         },
         { isSidechain: true },
       ),
@@ -199,6 +200,7 @@ describe("parseUsageLine", () => {
       cacheCreate: 1298,
       cacheRead: 122_350,
       output: 2066,
+      cacheHour: 1000,
     });
   });
 

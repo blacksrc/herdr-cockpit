@@ -60,9 +60,11 @@ import type { Action } from "../core/doing.ts";
 import type { ForecastInput, LimitId } from "../core/forecast.ts";
 import {
   FIVE_HOUR_SHAPE,
+  priceOfUsed,
   usualCost,
   usualWindow,
   WEEK_SHAPE,
+  type Used,
   type UsualWindow,
 } from "../core/ghost.ts";
 import { emptyHistory } from "../core/history.ts";
@@ -106,9 +108,11 @@ import {
 import { RECENT_MS, type FinishedRequest } from "../core/scenes.ts";
 import { BoundedSet, SpeedMeter, tapeScale } from "../core/speed.ts";
 import { parseStatusSummary, STATUS_SUMMARY } from "../core/status.ts";
+import { usePrice } from "../core/prices.ts";
 import { parseTapFile, type TapReading } from "../core/tap.ts";
 import { trackTurn, turnAction, type TurnTrack } from "../core/turn.ts";
 import {
+  countTokens,
   doneCalls,
   nextOffset,
   parseAssistantLine,
@@ -118,7 +122,6 @@ import {
   sessionOfTranscript,
   TAIL_SCRIPT,
   type TailChunk,
-  type TokenCounts,
 } from "../core/transcript.ts";
 import { DailyUse } from "./daily.ts";
 import { paths } from "./env.ts";
@@ -295,6 +298,8 @@ class Hub {
   private speedPerMin: number | null = null;
   private scaleMax = 1000;
   private tokensPerPct: number | null = null;
+  /** The same in money (see prices.ts). */
+  private pricePerPct: number | null = null;
   private calibration: { at: number; mode: CountMode } | null = null;
   /** Token counts are complete from here on (unix seconds): calibration uses nothing older. */
   private coverageFrom: number | null = null;
@@ -872,10 +877,12 @@ class Hub {
     return latest;
   }
 
-  /** The tokens used here since `from` (unix seconds); null while the transcripts aren't read back to it. */
-  private usedSince(from: number): TokenCounts | null {
+  /** What was used here since `from` (unix seconds); null while the transcripts aren't read back to it. */
+  private usedSince(from: number): Used | null {
     const covered = this.coveredFrom();
-    return covered === null || covered > from ? null : this.meter.counts(from * 1000, Date.now());
+    if (covered === null || covered > from) return null;
+    const [since, now] = [from * 1000, Date.now()];
+    return { ...this.meter.counts(since, now), price: this.meter.price(since, now) };
   }
 
   /** Reads a transcript's slice; counts each new message once. Returns the earliest message's time. */
@@ -925,6 +932,7 @@ class Hub {
         cacheCreate: e.cacheCreate,
         cacheRead: e.cacheRead,
         output: e.output,
+        price: usePrice(e.model, e, e.cacheHour ?? 0),
       };
       this.meter.add(event);
       if (sid !== null && e.t > keepFrom) {
@@ -994,27 +1002,34 @@ class Hub {
     const nowSec = now / 1000;
     this.speedPerMin = this.sawTranscripts ? this.meter.perMinute(now, windowMs, mode) : null;
 
-    // Tokens per point of the 5-hour limit: from the last hour while Cockpit
-    // watched, from the whole window once the transcripts reach back to its
-    // start (which is right after Herdr starts), and from the windows before.
-    const tokensBetween = (a: number, b: number) => this.meter.sum(a * 1000, b * 1000, mode);
+    // What a point of the 5-hour limit takes, in tokens and in money: from the
+    // last hour while Cockpit watched, from the whole window once the transcripts
+    // reach back to its start (which is right after Herdr starts), and from the
+    // windows before.
     const from = this.coverageFrom ?? nowSec;
     const samples = this.history.recent(nowSec, cfg.pace.windowMin * 60).filter((s) => s.t >= from);
     const limits = limitsAt(this.known, nowSec);
     const fiveNow = limits.fiveHour?.window;
-    const learned = pointCost(
-      movedLately(samples, tokensBetween, cfg.pace.minDeltaPct),
-      fiveNow
-        ? movedInWindow(
-            fiveNow.usedPct,
-            fiveNow.resetsAt,
-            FIVE_HOURS,
-            this.coveredFrom(),
-            tokensBetween,
-            nowSec,
-          )
-        : null,
-      usualCost(this.fives.windows, nowSec, mode),
+    const learn = (between: (a: number, b: number) => number, of: (used: Used) => number) =>
+      pointCost(
+        movedLately(samples, between, cfg.pace.minDeltaPct),
+        fiveNow
+          ? movedInWindow(
+              fiveNow.usedPct,
+              fiveNow.resetsAt,
+              FIVE_HOURS,
+              this.coveredFrom(),
+              between,
+              nowSec,
+            )
+          : null,
+        usualCost(this.fives.windows, nowSec, of),
+      );
+    this.pricePerPct =
+      learn((a, b) => this.meter.price(a * 1000, b * 1000), priceOfUsed) ?? this.pricePerPct;
+    const learned = learn(
+      (a, b) => this.meter.sum(a * 1000, b * 1000, mode),
+      (used) => countTokens(used, mode),
     );
     if (learned !== null) {
       this.tokensPerPct = learned;
@@ -1631,7 +1646,10 @@ class Hub {
       speedPerMin: this.speedPerMin,
       recentPerMin: this.recentPerMin,
       tokensPerPct: this.tokensPerPct,
-      usualTokensPerPct: usualCost(this.fives.windows, nowSec, cfg.speed.count),
+      usualTokensPerPct: usualCost(this.fives.windows, nowSec, (used) =>
+        countTokens(used, cfg.speed.count),
+      ),
+      pricePerPct: this.pricePerPct,
       scaleMax: this.scaleMax,
       sessions: this.sessionMeters.size,
       curvePoints: this.curve?.points.length ?? 0,
@@ -1774,6 +1792,7 @@ class Hub {
       readings: [...this.readings.values()],
       speed: {
         ...known.speed,
+        pricePerPct: this.pricePerPct,
         perMin: this.speedPerMin,
         scaleMax: this.scaleMax,
         moves: nowMs - this.lastStir < STILL_AFTER_MS,

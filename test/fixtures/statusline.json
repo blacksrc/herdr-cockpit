@@ -37,6 +37,12 @@
     "five_hour": { "used_percentage": 42.5, "resets_at": 1795810800 },
     "seven_day": { "used_percentage": 68, "resets_at": 1796281200 }
   },
-  "prompt_cache": { "warm": true, "ttl": "1h", "expires_at": 1795808400, "hit_ratio": 0.97 },
+  "prompt_cache": {
+    "warm": true,
+    "ttl": "1h",
+    "expires_at": 1795808400,
+    "hit_ratio": 0.97,
+    "recache_tokens_if_cold": 45000
+  },
   "exceeds_200k_tokens": true
 }

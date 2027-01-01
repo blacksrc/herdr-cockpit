@@ -230,7 +230,7 @@ your use went, and settings for every item.
     read: whichever is behind catches up by itself;
   - agents: column heads, then a row per Claude Code agent (40px, 8px corners, the focused
     one highlighted): a status dot, its name and the chosen columns (context as a bar and
-    percent, prompt cache, speed, 5h share, cost, lines changed, time), and "now doing" under
+    percent, prompt cache: "41m" or "cold ≈ 3%", speed, 5h share, cost, lines changed, time), and "now doing" under
     them, across the row. Who has waited for you for 3 seconds comes first, the longest wait
     on top; then the focused one, those at work and idle ones (Sort by changes that). At the
     side all of them show; in a window up to six, and with more only the rows scroll;
@@ -410,6 +410,12 @@ your use went, and settings for every item.
   most, since use on another computer moves the limit without tokens here. So a new window's
   first points, which can be off a hundredfold, don't throw it. Without earlier windows it
   takes 5 points used; until then the speed shows in tokens.
+- What a break costs: with a cold prompt cache the next message writes the conversation to it
+  again (`recache_tokens_if_cold`), at 1.25 times the price of new tokens, or twice for a
+  cache that lasts an hour. That price ÷ the price of a point of the 5-hour limit, learned the
+  same three ways (`src/core/prices.ts`), is the "≈ 3%" in the cache column. Checked against
+  recorded limits: 40 such messages moved them by 1.25 times as much on average, give or take
+  a lot each time. Under half a percent it only says "cold".
 - When a limit runs out is one forecast for all that says so: the answer at the top, the
   strip, the warning, the chart's dashed line, the fuel saver and Soft landing. The 5-hour limit's
   goes by the mean of two speeds: used% ÷ the time since its window opened, and the tokens a
@@ -421,8 +427,10 @@ your use went, and settings for every item.
 - The glide path is the straight line from 0% at the window's opening to 100% at its reset;
   within 5 points counts as on it.
 - The warnings. Runs out early: a limit runs out before its reset by that forecast. Context
-  nearly full: 80% (red at 90%). Cache going cold: the focused agent's prompt cache expires
-  within a minute. Fast mode: a busy agent runs in it. Not reporting: an agent has worked for
+  nearly full: 80% (red at 90%). Cache going cold: the prompt cache of the focused agent (not at
+  work) or of one that waits for you goes cold within 5 minutes (within one when it lasts
+  for 5), and going on after that would cost 1% of the 5-hour limit or more: "Cache going
+  cold ≈ 7%". A click goes to that agent. Fast mode: a busy agent runs in it. Not reporting: an agent has worked for
   10 minutes without reporting while Claude Code is connected (one long step doesn't count).
   Runaway: one agent's own speed, averaged over 15 minutes of non-stop work (it never waited
   for you), beats the speed limit (20k a minute until it's learned). Waiting for you: an
@@ -558,7 +566,7 @@ your use went, and settings for every item.
   full. Grams are kWh times the power grid's (341 US, 210 EU, 458 world, or `co2.grid`),
   water 4.9 litres per kWh, a phone charge 0.019 kWh, an hour of streaming 0.077 kWh and a
   petrol car 162 g a kilometre. Nothing goes online for it.
-- **The Logbook** weighs use by what it costs on Claude's API (`src/core/logbook.ts` has the
+- **The Logbook** weighs use by what it costs on Claude's API (`src/core/prices.ts` has the
   price list), since tokens aren't alike and Anthropic doesn't say how it counts a limit: a
   token of the answer 5 times a new one, one written to the cache 1.25 times (2 for an hour),
   one read again 0.025 to 0.1 times, each at its model's price. Only shares of that show,

@@ -81,7 +81,7 @@ const AGENTS: readonly SampleAgent[] = [
     name: "api-refactor",
     status: "working",
     ctx: 64,
-    cacheMin: 4,
+    cacheMin: 59,
     perMin: 9800,
     workingMin: 12,
     waitingMin: 0,
@@ -103,7 +103,7 @@ const AGENTS: readonly SampleAgent[] = [
     name: "test-runner",
     status: "blocked",
     ctx: 22,
-    cacheMin: 3,
+    cacheMin: 56,
     perMin: 0,
     workingMin: 0,
     waitingMin: 3.4,
@@ -131,7 +131,7 @@ const AGENTS: readonly SampleAgent[] = [
     workingMin: 0,
     waitingMin: 0,
     sharePct: 9,
-    doing: { text: "writing a reply", plain: "writing a reply", min: 4 },
+    doing: { text: "writing a reply", plain: "writing a reply", min: 19 },
   },
 ];
 
@@ -141,8 +141,9 @@ export const DEMO_OPEN: ReadonlyMap<string, string> = new Map(
 );
 
 const FIVE_HOURS = 5 * 3600;
-/** What one point of the 5-hour limit costs in the sample. */
+/** What one point of the 5-hour limit costs in the sample: in tokens, and in thousandths of a dollar. */
 const TOKENS_PER_PCT = 29_000;
+const PRICE_PER_PCT = 240;
 const USED_5H = 50;
 const USED_7D = 41;
 const SEVEN_DAYS = 7 * 86_400;
@@ -164,10 +165,13 @@ function reading(i: number, a: SampleAgent, now: number, limits: boolean): TapRe
     linesRemoved: 90 + i * 35,
     apiMs: (25 + i * 11) * 60_000,
     context: { usedPct: a.ctx, size: 1_000_000, tokens: a.ctx * 10_000 },
-    cache:
-      a.cacheMin === null
-        ? { warm: false, expiresAt: null, ttl: null, hitRatio: null }
-        : { warm: true, expiresAt: now + a.cacheMin * 60, ttl: "1h", hitRatio: 0.95 },
+    cache: {
+      warm: a.cacheMin !== null,
+      expiresAt: a.cacheMin === null ? null : now + a.cacheMin * 60,
+      ttl: "1h",
+      hitRatio: 0.95,
+      again: a.ctx * 10_000,
+    },
     fiveHour: limits ? { usedPct: USED_5H, resetsAt: now + 2 * 3600 + 50 * 60 } : null,
     sevenDay: limits ? { usedPct: USED_7D, resetsAt: weekReset(now) } : null,
     spend: null,
@@ -323,6 +327,7 @@ export function demoInput(now: number): ModelInput {
       tokensPerPct: TOKENS_PER_PCT,
       scaleMax: 25_000,
       recentPerMin: 12_400,
+      pricePerPct: PRICE_PER_PCT,
       moves: true,
     },
     agents,

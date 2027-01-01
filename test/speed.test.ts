@@ -8,6 +8,7 @@ const ev = (t: number, output: number, cacheRead = 0) => ({
   cacheCreate: 0,
   cacheRead,
   output,
+  price: 0,
 });
 
 describe("BoundedSet", () => {
@@ -52,15 +53,16 @@ describe("SpeedMeter", () => {
 
   it("adds up each kind of token between two moments", () => {
     const m = new SpeedMeter(3_600_000);
-    m.add({ t: T0, input: 1, cacheCreate: 20, cacheRead: 300, output: 4000 });
-    m.add({ t: T0 - 5000, input: 1, cacheCreate: 20, cacheRead: 300, output: 4000 });
-    m.add({ t: T0 - 60_000, input: 9, cacheCreate: 9, cacheRead: 9, output: 9 });
+    m.add({ t: T0, input: 1, cacheCreate: 20, cacheRead: 300, output: 4000, price: 5 });
+    m.add({ t: T0 - 5000, input: 1, cacheCreate: 20, cacheRead: 300, output: 4000, price: 2 });
+    m.add({ t: T0 - 60_000, input: 9, cacheCreate: 9, cacheRead: 9, output: 9, price: 9 });
     expect(m.counts(T0 - 60_000, T0)).toEqual({
       input: 2,
       cacheCreate: 40,
       cacheRead: 600,
       output: 8000,
     });
+    expect(m.price(T0 - 60_000, T0)).toBe(7);
   });
 
   it("lists the requests of the last minute, oldest first, without those that count for nothing", () => {
