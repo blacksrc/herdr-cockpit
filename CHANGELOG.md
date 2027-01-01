@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.16.0](https://github.com/blacksrc/herdr-cockpit/compare/v0.15.0...v0.16.0) (2027-01-01)
+
+
+### Features
+
+* a command, and a key if you like, that goes to the agent that needs you, and on to the next one ([4252940](https://github.com/blacksrc/herdr-cockpit/commit/425294017097deb61a767ed9e7055ec697ccf91d))
+* an agent's row shows its pull request and how the review goes, and a click opens it ([9f394c1](https://github.com/blacksrc/herdr-cockpit/commit/9f394c1c2e14f4956ab8340bbc29f30fc68248c5))
+* point at the speed, a limit or the chart and Cockpit explains it, and a new look of the speed bar says its name ([f5cebf5](https://github.com/blacksrc/herdr-cockpit/commit/f5cebf56f18b27bec7c7cb509ed3ef277ba6cff2))
+* something to read while a limit is used up: who was born on this day, from your calendars ([f76c473](https://github.com/blacksrc/herdr-cockpit/commit/f76c4734d1138957a5fc6f74c10b4e0305fd75cf))
+* the Logbook explains its shades, shows what a click does, and names the conversation that would save the most ([8f7d06f](https://github.com/blacksrc/herdr-cockpit/commit/8f7d06f24ceb6ff25b9406069eb144642c5cd942))
+* the note after an update also tells what skipped versions brought ([0adb054](https://github.com/blacksrc/herdr-cockpit/commit/0adb054539626cecb74377396b3ace6e0e479eb2))
+* with an API key Cockpit shows what you spend: today at the top and in the status bar, each agent's cost, and a break's price in dollars ([e155245](https://github.com/blacksrc/herdr-cockpit/commit/e155245a98ebe9c458c3a083fa9200985b4d1f1b))
+
+
+### Bug Fixes
+
+* one or two lost pings are no reason for amber ([d43819a](https://github.com/blacksrc/herdr-cockpit/commit/d43819a70ce81191cbfa0aa639538c0f3e54ed98))
+* the error bar can't flash any more when the engine cleans up its memory, since that now happens between two drawings ([0ea8260](https://github.com/blacksrc/herdr-cockpit/commit/0ea8260f1086ebd61db9ed767449cff8c2ccc63e))
+
 ## [0.15.0](https://github.com/blacksrc/herdr-cockpit/compare/v0.14.0...v0.15.0) (2027-01-01)
 
 
