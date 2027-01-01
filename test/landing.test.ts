@@ -23,6 +23,7 @@ import {
   type Look,
   type LowLimit,
 } from "../src/core/landing.ts";
+import type { ForecastInput } from "../src/core/forecast.ts";
 import { NO_LIMITS, type AccountLimits } from "../src/core/limits.ts";
 
 /** Mon 28 Dec 2026, 12:00 UTC. */
@@ -42,40 +43,48 @@ const limits = (
 
 const LOW: LowLimit = { kind: "five_hour", usedPct: 95, resetsAt: RESET };
 
+const before = (
+  known: AccountLimits,
+  left: number,
+  speed: ForecastInput["speed"] = { tokensPerPct: null },
+) => landBefore({ now: NOW, limits: known, speed }, left);
+
 describe("landBefore", () => {
   it("waits until no more than the set share is left", () => {
-    expect(landBefore(limits([94, RESET]), 5, NOW)).toBeNull();
-    expect(landBefore(limits([95, RESET]), 5, NOW)).toEqual(LOW);
-    expect(landBefore(limits([91, RESET]), 10, NOW)).toMatchObject({ usedPct: 91 });
+    expect(before(limits([94, RESET]), 5)).toBeNull();
+    expect(before(limits([95, RESET]), 5)).toEqual(LOW);
+    expect(before(limits([91, RESET]), 10)).toMatchObject({ usedPct: 91 });
   });
 
   it("leaves a limit alone that lasts until its reset, or is empty already", () => {
     // 95% used in 4 h 50 min: the rest takes 15 min, and the reset is 10 min off.
-    expect(landBefore(limits([95, NOW + 600]), 5, NOW)).toBeNull();
-    expect(landBefore(limits([100, RESET]), 5, NOW)).toBeNull();
+    expect(before(limits([95, NOW + 600]), 5)).toBeNull();
+    expect(before(limits([100, RESET]), 5)).toBeNull();
   });
 
   it("says nothing without a limit, or without its reset", () => {
-    expect(landBefore(NO_LIMITS, 5, NOW)).toBeNull();
-    expect(landBefore(limits([96, null]), 5, NOW)).toBeNull();
-    expect(landBefore(limits([96, NOW - 1]), 5, NOW)).toBeNull();
+    expect(before(NO_LIMITS, 5)).toBeNull();
+    expect(before(limits([96, null]), 5)).toBeNull();
+    expect(before(limits([96, NOW - 1]), 5)).toBeNull();
   });
 
-  it("takes the pace it's given for the 5-hour limit", () => {
-    const slow = { pctPerMin: 0.01, dryAt: RESET + HOUR, alarm: false };
-    const fast = { pctPerMin: 2, dryAt: NOW + 150, alarm: true };
-    expect(landBefore(limits([95, RESET]), 5, NOW, slow)).toBeNull();
-    expect(landBefore(limits([95, NOW + 600]), 5, NOW, fast)).toMatchObject({ usedPct: 95 });
+  it("goes by the forecast of the 5-hour limit, the last 30 minutes too", () => {
+    // 20 minutes to go with 5% left: that lasts, unless 2% a minute go now.
+    const soon = limits([95, NOW + 1200]);
+    expect(before(soon, 5, { tokensPerPct: 1000, recentPerMin: 0 })).toBeNull();
+    expect(before(soon, 5, { tokensPerPct: 1000, recentPerMin: 2000 })).toMatchObject({
+      usedPct: 95,
+    });
   });
 
-  it("needs no pace just after the window opened", () => {
-    expect(landBefore(limits([96, NOW + 4.95 * HOUR]), 5, NOW)).toMatchObject({ usedPct: 96 });
+  it("lands even minutes after the window opened, with that much used", () => {
+    expect(before(limits([96, NOW + 4.95 * HOUR]), 5)).toMatchObject({ usedPct: 96 });
   });
 
   it("goes by the weekly limit first, at 1% left whatever the setting", () => {
     const friday = NOW + 4 * 24 * HOUR;
-    expect(landBefore(limits(null, [98, friday]), 10, NOW)).toBeNull();
-    expect(landBefore(limits([96, RESET], [99, friday]), 5, NOW)).toEqual({
+    expect(before(limits(null, [98, friday]), 10)).toBeNull();
+    expect(before(limits([96, RESET], [99, friday]), 5)).toEqual({
       kind: "seven_day",
       usedPct: 99,
       resetsAt: friday,

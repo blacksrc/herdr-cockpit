@@ -14,7 +14,7 @@ export const TEXT = {
   body: 12.5,
   /** Window titles. */
   title: 14,
-  /** The speed readout, and today's CO₂. */
+  /** The answer at the top of Claude's page, and today's CO₂. */
   hero: 26,
   /** Herdr's status bar. */
   strip: 11.8,
@@ -69,5 +69,6 @@ export function baselineLift(big: number, small: number): number {
   return Math.round(0.454 * (big - small) * 10) / 10;
 }
 
-/** The small words beside a big number, on its baseline. */
+/** The small words beside a big number, or a plain one, on its baseline. */
 export const HERO_LIFT = baselineLift(TEXT.hero, TEXT.meta);
+export const BODY_LIFT = baselineLift(TEXT.body, TEXT.meta);

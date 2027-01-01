@@ -51,15 +51,15 @@ your use went, and settings for every item.
     the 5-hour limit per hour);
   - `5h` fuel: a 34×4px bar of what's left and the percent (green above 40%, amber below,
     red below 15%), then the glide-slope mark (▲ above the line that empties the window
-    at its reset, ◆ on it, ▼ below), the range ("42m": how long it lasts at this speed,
-    amber when that's before the reset, red under 30 minutes) and the reset ("↻4h41m");
-  - `7d` fuel and its reset, `ctx 64%` for the focused agent;
+    at its reset, ◆ on it, ▼ below), when it runs out if that's before the reset ("out
+    15:50", amber, red in the last 30 minutes) and the reset ("↻4h41m");
+  - `7d` fuel, when it runs out ("out Thu") and its reset, `ctx 64%` for the focused agent;
   - today's CO₂ (Settings → CO₂, off by default): "CO₂ 41 g", not shown while the past month
     is still being read. The first to go when the strip is short of room, before the reset
     times; a click opens the CO₂ page;
   - spare fuel, green like a light: "spare 58%" when at least 40% of the 5-hour limit is
-    left within 30 minutes of its reset (or of the 7-day one within a day), and this speed
-    won't use it up (Settings → Limits);
+    left within 30 minutes of its reset (or of the 7-day one within a day), and you won't
+    use it up (Settings → Limits);
   - lit warning lights as a colored dot and a lowercase word ("wait"; HOLD adds when its
     agent goes on: "hold 16:40"); RUNAWAY, WAIT and HOLD jump to their agent when
     clicked, STATUS opens the status page.
@@ -91,9 +91,14 @@ your use went, and settings for every item.
     Picking one types `/model <alias or id>` or `/effort <level>` into that agent with `hc
     send`, and a note says so. While the agent waits on a question nothing can be picked,
     and the dropdown says why;
-  - speed: a 26px readout and its unit, the speed limit ("speed limit ≈ 22k", red) or
-    "learning the speed limit", the speed bar, then the range line ("Range 42m at this
-    speed · resets in 4h 41m");
+  - the answer, 26px: "Runs out around 15:50" (amber; red and "at 15:52" in the last 30
+    minutes) or "Lasts until the reset", and under it "49m before the reset at 16:39, if you
+    go on like this" or "at 16:39, with about 18% to spare if you go on like this". A third
+    line says when the 7-day limit runs out before its reset; if that one stops you first,
+    the answer is about it. "Just started" in a window's first 15 minutes, "Full again"
+    between two windows. Its tooltip says what the forecast goes by;
+  - speed: the number and its unit in a row of small text, at its end the speed limit ("speed
+    limit ≈ 22k") or "learning the speed limit", and the speed bar under it;
   - the speed bar (Settings → Speed → Speed bar; a click on it goes to the next look): a
     band across the panel, 36px high with 6px corners, filled up to the speed, with round tick
     labels under it and a small red arrow that points up at the speed limit's place between
@@ -154,10 +159,10 @@ your use went, and settings for every item.
     seconds after the last agent did and the speed fell to nothing, or with Settings →
     General → Bar animation off;
 
-  - fuel: 5-hour and 7-day side by side, each with its value ("65% left"), a 6px bar, the
-    reset and the pace ("empty by Sat at this pace", amber), or near a reset with fuel
-    that would go unused, "58% to spare: use it before the reset" in green;
-  - fuel saver (Settings → Limits → Fuel saver, on): while a limit runs dry before its
+  - limits: 5-hour and 7-day side by side, each a line with its reset and its value ("65%
+    left") over a 6px bar. With the answer off (Settings → Limits → When it runs out), each
+    has a line of its own for that under the bar;
+  - fuel saver (Settings → Limits → Fuel saver, on): while a limit runs out before its
     reset (and isn't used up yet), a line in a faint amber box under the gauges: "Make it
     last:" and the agent using the most (by tokens a minute over the runaway window, or
     else by 5-hour share), then a button for the next model down (Fable → Opus → Sonnet →
@@ -167,11 +172,12 @@ your use went, and settings for every item.
     `/model <alias>` or `/effort <level>` as the top bar's dropdowns do, with the same checks;
     their tooltips say a new model starts its own prompt cache (its next reply re-reads
     the whole context once);
-  - glide path: "Glide path · 5-hour" with "▲ 8 pts above" on the right, then a 64px chart
-    from the window's opening to its reset: the dashed glide path, real use as a line with
-    a light fill, a dot at now and a dashed projection at this speed (red when it empties
-    before the reset), with the times underneath; and faintly, your usual window, with
-    "· faster than usual" (or "as usual", "slower than usual") after the title;
+  - glide path: "Glide path" and the switch "5-hour | Weekly | 14 days", with what its lines
+    are on the right where there's room ("even pace", "your usual"), then a 64px chart from
+    the window's opening to its reset: the dashed even pace, real use as a line with a light
+    fill, a dot at now and a bright dashed line to where it ends if you go on like this (red
+    when it runs out before the reset), with the times underneath; and faintly, your usual
+    window. The tooltip says how this one compares ("11 points more");
   - the usual window: Cockpit samples the 5-hour limit as it's reported (when it moves,
     and every 5 minutes) into `data/cockpit/windows.json` (times, percentages and token
     counts only, the last 30 windows), and draws the median of the finished windows it saw
@@ -351,9 +357,8 @@ your use went, and settings for every item.
     row, of which only the picked one moves, and under them a row with a question icon,
     "Surprise me · another look every day"), each agent's speed, the unit, what counts, the
     average, the tape's scale and the speed limit;
-  - Limits: the 5-hour and 7-day gauges, glide-slope mark, range, resets, fuel saver, the
-    charts, the 5-hour share, what's left or used, the run-dry estimate, amber and red, spare
-    fuel;
+  - Limits: the 5-hour and 7-day gauges, glide-slope mark, when it runs out, resets, fuel
+    saver, the charts, the 5-hour share, what's left or used, amber and red, spare fuel;
   - Agents: the agent list, its columns and order, whose context shows, amber and red for it,
     and Hide names (the Logbook's too);
   - Warning lights: in either place, which lights, and what sets off RUNAWAY, WAIT and
@@ -389,10 +394,17 @@ your use went, and settings for every item.
   most, since use on another computer moves the limit without tokens here. So a new window's
   first points, which can be off a hundredfold, don't throw it. Without earlier windows it
   takes 5 points used; until then the speed shows in tokens.
-- Range is `(100 − used%) × tokens per point ÷ speed`. The glide path is the straight line
-  from 0% at the window's opening to 100% at its reset; within 5 points counts as on it.
-- PACE lights when the average pace since a window opened (or the last 30 minutes, a
-  setting) would empty it before it resets. CTX lights at 80% context (red at 90%). CACHE
+- When a limit runs out is one forecast for all that says so: the answer at the top, the
+  strip, PACE, the chart's dashed line, the fuel saver and Soft landing. The 5-hour limit's
+  goes by the mean of two speeds: used% ÷ the time since its window opened, and the tokens a
+  minute of the last 30 minutes ÷ tokens per point (only the first until that's known). The
+  7-day limit's goes by the average of the last whole days since its week opened, so a night
+  isn't a break. Less than 5 minutes (7-day: an hour) before the reset counts as lasting. It
+  shows in steps of 5 minutes, of one minute in the last 30 minutes, and a time stays until
+  the forecast has moved by most of a step, so it doesn't flicker.
+- The glide path is the straight line from 0% at the window's opening to 100% at its reset;
+  within 5 points counts as on it.
+- PACE lights when a limit runs out before its reset by that forecast. CTX lights at 80% context (red at 90%). CACHE
   lights when the focused agent's prompt cache expires within a minute. FAST lights when a
   busy agent runs in fast mode. STALE lights when an agent has worked for 10 minutes
   without reporting while Claude Code is connected (one long step doesn't count). RUNAWAY lights when one agent's own speed,
@@ -413,8 +425,8 @@ your use went, and settings for every item.
   (or low enough to land) or an agent waits, Cockpit keeps reading every 30 s even with
   Herdr's window hidden.
 - Soft landing (off by default): once at most 5% of the 5-hour limit is left (3 and 10% to
-  choose), or 1% of the weekly one, and at the pace PACE goes by it runs dry before its
-  reset, Cockpit types this into each agent at work with `hc send --if working` (Claude Code
+  choose), or 1% of the weekly one, and it runs out before its reset by the forecast
+  above, Cockpit types this into each agent at work with `hc send --if working` (Claude Code
   hands it over between two steps): "Automatic message from Cockpit: 95% of the 5-hour limit
   is used. It resets at 16:40. Finish the step you are on, leave the files in a working state
   and start nothing new. Then stop with a short note: what is done, and what comes next."

@@ -19,7 +19,7 @@ describe("demo", () => {
   it("shows every instrument in an interesting state", () => {
     expect(m.tape.level).toBe("crit");
     expect(m.fiveHour?.glide?.mark).toBe("above");
-    expect(m.fiveHour?.range?.level).toBe("warn");
+    expect(m.outlook?.title).toBe("Runs out around 14:00");
     expect(m.glide?.curve.length).toBeGreaterThan(100);
     expect(m.lights.filter((l) => l.on).map((l) => l.id)).toEqual(["pace", "wait"]);
   });

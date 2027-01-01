@@ -70,10 +70,12 @@ function model() {
     if (agent?.activity) agent.activity.perMin = agent.activity.ratePerMin = perMin * share;
     if (agent && perMin === 0) agent.status = "idle";
   }
+  // The last 30 minutes don't go up and down with it; a picked speed is taken for theirs too.
+  const recentPerMin = picked === null ? input.speed.recentPerMin : picked * 0.82;
   return buildModel({
     ...input,
     config: hub.config,
-    speed: { ...input.speed, perMin, recentPerMin: perMin * 0.82, moves: perMin > 0 },
+    speed: { ...input.speed, perMin, recentPerMin, moves: perMin > 0 },
   });
 }
 

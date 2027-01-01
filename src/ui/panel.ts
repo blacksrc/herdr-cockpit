@@ -7,7 +7,6 @@ import { div, type Color, type Context, type NativeElement } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import type { Choice, CockpitConfig } from "../core/config.ts";
 import type { ModelFamily } from "../core/catalog.ts";
-import { choicesWidth, noteFits } from "../core/fit.ts";
 import { formatDuration, formatTokens, hoverText } from "../core/format.ts";
 import type {
   AgentRow,
@@ -15,12 +14,12 @@ import type {
   DailyChart,
   FuelModel,
   HeaderTarget,
-  Level,
   Light,
   LightAction,
   Model,
   SaverModel,
 } from "../core/model.ts";
+import type { Outlook } from "../core/outlook.ts";
 import { PAGE_NAMES, type HomePage, type Page } from "../core/pages.ts";
 import {
   energyOf,
@@ -37,7 +36,9 @@ import {
   darkSaid,
   glideSaid,
   limitSaid,
+  listed,
   speedSaid,
+  told,
 } from "../core/spoken.ts";
 import { aloud, catches, control } from "./controls.ts";
 import { boardNow } from "./keyboard.ts";
@@ -72,7 +73,7 @@ import { renderLogbook, type LogbookActions } from "./logbook.ts";
 import { renderNetwork, type NetworkActions, type NetworkInfo } from "./network.ts";
 import { scene } from "./scenes.ts";
 import { alpha, levelColor, MONO, type Palette } from "./theme.ts";
-import { HERO_LIFT, RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
+import { BODY_LIFT, RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
 
 /**
  * The height an open dropdown needs from the panel's top, so a short panel
@@ -86,7 +87,7 @@ const NOTE_HEIGHT = 30;
 const NOTE_MAX = 86;
 
 export type DropdownKind = "model" | "effort";
-/** What the chart under the fuel gauges shows: a limit's glide path, or daily use. */
+/** What the chart under the limits shows: a limit's glide path, or daily use. */
 export type GlideSpan = "fiveHour" | "sevenDay" | "days";
 
 export interface PanelActions {
@@ -166,10 +167,6 @@ const BLOCKED: AgentStatus = "blocked";
 /** About how wide a run of text is, for placing a dropdown under it. */
 function textWidth(text: string, size: number, em = 0.56): number {
   return Math.ceil(text.length * size * em);
-}
-
-function levelText(p: Palette, level: Level): Color {
-  return level === "ok" ? p.muted : level === "idle" ? p.dim : levelColor(p, level);
 }
 
 // ---- top bar -----------------------------------------------------------------
@@ -594,21 +591,26 @@ function setupCard(m: Model, s: SetupState, p: Palette, a: PanelActions): Native
     );
 }
 
-// ---- speed, range, fuel, glide -------------------------------------------------
+// ---- the answer at the top, speed, limits, glide ---------------------------------
 
-function rangeRow(m: Model, p: Palette): NativeElement | null {
-  if (!m.range) return null;
-  return div()
-    .id("panel-range")
-    .text_size(TEXT.meta)
-    .text_color(levelText(p, m.range.level))
-    .tooltip(
-      hoverText(
-        "Range: how long what's left of the 5-hour limit lasts at your current speed. Amber when that's before the reset, red under 30 minutes.",
-      ),
-    )
-    .child(m.range.text)
-    .child(aloud("range", "paragraph", m.range.text));
+/** A text that wraps when the panel is narrow. */
+function words(text: string, size: number, color: Color): NativeElement {
+  return div().text_size(size).text_color(color).whitespace_normal().child(text);
+}
+
+/** What Cockpit is opened for: whether the limit lasts. */
+function headline(o: Outlook, p: Palette): NativeElement {
+  const color = o.level === "ok" ? p.foreground : levelColor(p, o.level);
+  return v_flex()
+    .id("panel-outlook")
+    .gap(2)
+    .tooltip(hoverText(o.why))
+    .child(aloud("outlook", "paragraph", told(listed(o.title, o.detail), o.more?.text)))
+    .child(words(o.title, TEXT.hero, color).font_semibold())
+    .child(words(o.detail, TEXT.body, p.muted))
+    .when(o.more !== null, (el) =>
+      el.child(words(o.more?.text ?? "", TEXT.body, levelColor(p, o.more?.level ?? "ok"))),
+    );
 }
 
 /** The speed on its scale: the plain bar, or a moving look. A click goes to the next one. */
@@ -681,10 +683,9 @@ function speed(
   const color = t.level === "crit" ? p.crit : t.level === "warn" ? p.warn : p.foreground;
   const note =
     t.perMin === null
-      ? div().text_color(p.dim).child("waiting for transcripts")
+      ? div().child("waiting for transcripts")
       : t.limitLabel
         ? div()
-            .text_color(p.crit)
             .tooltip(
               hoverText(
                 "The speed that would use exactly what's left of the 5-hour limit by its reset.",
@@ -693,7 +694,6 @@ function speed(
             .child(`speed limit ≈ ${t.limitLabel}`)
         : t.learning
           ? div()
-              .text_color(p.dim)
               .tooltip(
                 hoverText(
                   "It shows once the transcripts are read back to the start of the 5-hour window.",
@@ -701,7 +701,6 @@ function speed(
               )
               .child("learning the speed limit")
           : null;
-  const range = cfg.panel.range ? rangeRow(m, p) : null;
   return v_flex()
     .id("panel-speed")
     .gap(SPACE.md)
@@ -710,10 +709,10 @@ function speed(
       h_flex()
         .items_end()
         .gap(SPACE.sm)
-        .child(div().text_size(TEXT.hero).font_semibold().text_color(color).child(t.label))
+        .child(div().text_size(TEXT.body).font_semibold().text_color(color).child(t.label))
         .child(
           div()
-            .pb(HERO_LIFT)
+            .pb(BODY_LIFT)
             .text_size(TEXT.meta)
             .text_color(p.muted)
             .when(t.unitPending, (el) =>
@@ -727,15 +726,21 @@ function speed(
         )
         .child(div().flex_1())
         .when(note !== null, (el) =>
-          el.child((note ?? div()).flex_none().pb(HERO_LIFT).text_size(TEXT.meta)),
+          el.child(
+            (note ?? div()).flex_none().pb(BODY_LIFT).text_size(TEXT.meta).text_color(p.dim),
+          ),
         ),
     )
-    .child(speedBar(m, cfg, p, width, state, a))
-    .when(range !== null, (el) => el.child(range ?? div()));
+    .child(speedBar(m, cfg, p, width, state, a));
 }
 
-function fuelColumn(f: FuelModel, p: Palette, width: number): NativeElement {
+/** Narrower than this, a limit's row has no room for "resets in", only for when. */
+const RESET_ROOM = 190;
+
+/** A limit: what's left of it, until when. `noted`: the line at the top says how it goes on. */
+function fuelColumn(f: FuelModel, p: Palette, width: number, noted: boolean): NativeElement {
   const color = levelColor(p, f.level);
+  const reset = f.reset ?? "";
   return v_flex()
     .id(`panel-${f.id}`)
     .flex_1()
@@ -745,36 +750,35 @@ function fuelColumn(f: FuelModel, p: Palette, width: number): NativeElement {
     .child(
       h_flex()
         .items_end()
-        .justify_between()
-        .child(div().text_size(TEXT.body).font_medium().child(f.title))
-        .child(mono(f.value, TEXT.body, color)),
-    )
-    .child(bar(`panel-${f.id}-bar`, width, 6, f.fraction, color, p))
-    .child(
-      v_flex()
-        .gap(2)
+        .gap(SPACE.sm)
+        .child(div().flex_none().text_size(TEXT.body).font_medium().child(f.title))
         .child(
           div()
-            .text_size(TEXT.meta)
-            .text_color(p.muted)
+            .flex_1()
+            .min_w(0)
             .truncate()
-            .child(f.reset ?? ""),
+            .pb(BODY_LIFT)
+            .text_size(TEXT.meta)
+            .text_color(p.dim)
+            .child(width < RESET_ROOM ? reset.replace(/^resets (in )?| window$/g, "") : reset),
         )
-        .when(f.note !== null, (el) =>
-          el.child(
-            div()
-              .text_size(TEXT.meta)
-              .text_color(f.noteLevel === "idle" ? p.dim : levelColor(p, f.noteLevel))
-              .truncate()
-              .child(f.note ?? ""),
-          ),
-        ),
+        .child(mono(f.value, TEXT.body, color).flex_none()),
+    )
+    .child(bar(`panel-${f.id}-bar`, width, 6, f.fraction, color, p))
+    .when(!noted && f.note !== null, (el) =>
+      el.child(
+        div()
+          .text_size(TEXT.meta)
+          .text_color(levelColor(p, f.noteLevel))
+          .truncate()
+          .child(f.note ?? ""),
+      ),
     );
 }
 
 const FROM_STATUS_LINE = "Your 5-hour and 7-day limits come from Claude Code's status line.";
 
-function fuel(m: Model, p: Palette, width: number, a: PanelActions): NativeElement {
+function fuel(m: Model, p: Palette, width: number, a: PanelActions, noted: boolean): NativeElement {
   const cols = [m.fiveHour, m.sevenDay].filter((f): f is FuelModel => f !== null);
   if (cols.length > 0) {
     const gap = SPACE.xl;
@@ -783,7 +787,7 @@ function fuel(m: Model, p: Palette, width: number, a: PanelActions): NativeEleme
       .id("panel-fuel")
       .items_start()
       .gap(gap)
-      .children(cols.map((f) => fuelColumn(f, p, colWidth)));
+      .children(cols.map((f) => fuelColumn(f, p, colWidth, noted)));
   }
   if (m.connected === false) {
     return h_flex()
@@ -844,11 +848,38 @@ const SPAN_NAMES: Record<GlideSpan, string> = {
 /** Room for either title ("Glide path", "Daily use"), so the switch beside it stays put. */
 const TITLE_W = 62;
 
+/** From this width on, the chart's row has room for what its lines are. */
+const LEGEND_MIN = 400;
+
+/** One of the chart's lines as it looks there, and what it is. */
+function lineKey(strokes: readonly number[], color: Color, name: string): NativeElement {
+  return h_flex()
+    .gap(SPACE.xs)
+    .items_center()
+    .child(
+      h_flex()
+        .gap(2)
+        .items_center()
+        .children(strokes.map((w) => div().w(w).h(1).bg(color))),
+    )
+    .child(div().child(name));
+}
+
+/** What the chart's lines are. */
+function legend(usual: boolean, p: Palette): NativeElement {
+  return h_flex()
+    .gap(SPACE.md)
+    .text_size(TEXT.micro)
+    .text_color(p.dim)
+    .child(lineKey([4, 4, 4], p.dim, "even pace"))
+    .when(usual, (el) => el.child(lineKey([16], alpha(p.muted, "90"), "your usual")));
+}
+
 /** A weekly chart's day this narrow (px) goes without its name. */
 const DAY_LABEL_MIN = 26;
 
 /**
- * The fuel saver: while a limit runs dry before its reset, one step down for
+ * The fuel saver: while a limit runs out before its reset, one step down for
  * the agent using the most. Each button types into it, as the top bar's dropdowns do.
  */
 function saverRow(s: SaverModel, p: Palette, a: PanelActions): NativeElement {
@@ -917,7 +948,6 @@ function spanHead(
   span: GlideSpan,
   p: Palette,
   a: PanelActions,
-  after: NativeElement | null,
   mark: NativeElement,
 ): NativeElement {
   const many = spans.length > 1;
@@ -927,7 +957,6 @@ function spanHead(
     .justify_between()
     .gap(SPACE.sm)
     .child(
-      // Only the note after the switch gives way when the row runs short.
       h_flex()
         .flex_1()
         .min_w(0)
@@ -951,8 +980,7 @@ function spanHead(
           el.child(
             div().flex_none().text_size(TEXT.meta).text_color(p.dim).child(SPAN_NAMES[span]),
           ),
-        )
-        .when(after !== null, (el) => el.child(after ?? div())),
+        ),
     )
     .child(mark);
 }
@@ -975,7 +1003,6 @@ function daily(
         "days",
         p,
         a,
-        null,
         div()
           .id("daily-mark")
           .flex_none()
@@ -1031,17 +1058,18 @@ function glide(
   const showNow = nowX > 56 && nowX < width - 56;
   const explain = weekly
     ? [
-        `The weekly glide path runs straight from nothing used when the week opens (${g.openedLabel}) to everything used at its reset (${g.resetLabel}). Above it you burn too fast to last the week; below it you have fuel to spare. The dashed line ahead is where the average pace since the week opened takes you.`,
+        `The even pace runs straight from nothing used when the week opens (${g.openedLabel}) to everything used at its reset (${g.resetLabel}). Above it you use more than that, below it less. The bright dashed line is where you get if you go on like this.`,
         g.curveNote,
       ]
         .filter(Boolean)
         .join(" ")
-    : "The glide path runs straight from nothing used when the window opens to everything used at its reset. Above it you burn too fast to last; below it you have fuel to spare.";
+    : [
+        "The even pace runs straight from nothing used when the window opens to everything used at its reset. Above it you use more than that, below it less. The bright dashed line is where you get if you go on like this.",
+        g.usual?.detail,
+      ]
+        .filter(Boolean)
+        .join(" ");
   const days = g.days ?? [];
-  // Against your usual window, the faint line; in a narrow column there's no room to say so.
-  const usual = g.usual === null ? "" : `· ${g.usual.text}`;
-  const names = spans.length > 1 ? choicesWidth(spans.map((s) => s.label)) : 40;
-  const room = width - TITLE_W - names - gl.label.length * 6 - SPACE.sm * 3;
   return v_flex()
     .id("panel-glide")
     .gap(SPACE.sm)
@@ -1052,23 +1080,11 @@ function glide(
         g.span,
         p,
         a,
-        g.usual === null || !noteFits(usual, room)
-          ? null
-          : div()
-              .id("glide-usual")
-              .min_w(0)
-              .truncate()
-              .text_size(TEXT.meta)
-              .text_color(p.muted)
-              .tooltip(hoverText(g.usual.detail))
-              .child(usual),
         div()
           .id("glide-mark")
           .flex_none()
-          .text_size(TEXT.meta)
-          .text_color(gl.level === "idle" ? p.muted : color)
           .tooltip(hoverText(explain))
-          .child(gl.label)
+          .when(width >= LEGEND_MIN, (el) => el.child(legend(g.ghost !== null, p)))
           .child(aloud("glide", "image", `${glideSaid(g)} ${explain}`)),
       ),
     )
@@ -1520,10 +1536,10 @@ function claudePage(
   a: PanelActions,
 ): void {
   if (state.setup !== null) lines.add(setupCard(m, state.setup, p, a));
-  const range = cfg.panel.range && !cfg.panel.speed ? rangeRow(m, p) : null;
+  const top = cfg.panel.range ? m.outlook : null;
+  if (top !== null) lines.add(headline(top, p));
   if (cfg.panel.speed) lines.add(speed(m, cfg, p, width, state, a));
-  else if (range !== null) lines.add(range);
-  if (cfg.panel.fuel) lines.add(fuel(m, p, width, a));
+  if (cfg.panel.fuel) lines.add(fuel(m, p, width, a, top !== null));
   if (m.saver !== null && m.saver.key !== state.hiddenSaver) lines.add(saverRow(m.saver, p, a));
   const chart = glide(m, p, width, state.glideSpan, a, cfg);
   if (chart !== null) lines.add(chart);

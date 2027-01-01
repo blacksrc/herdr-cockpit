@@ -114,14 +114,6 @@ export function stackChoices(
   return room < Math.max(label.length * 7, Math.min(HINT_WIDTH, (hint ?? "").length * 6));
 }
 
-/** Cut shorter than this, a note at the end of a row says nothing any more. */
-const NOTE_MIN = 48;
-
-/** Whether a note is worth showing in `room`: all of it fits, or enough of its beginning. */
-export function noteFits(text: string, room: number): boolean {
-  return room >= Math.min(NOTE_MIN, text.length * 6);
-}
-
 export interface StripItem extends Sized {
   key: string;
   /** A light that repeats a gauge (CTX and "ctx 82%"): shown only when that gauge isn't. */

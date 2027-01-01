@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   FIVE_HOURS,
   LimitHistory,
-  SEVEN_DAYS,
-  averagePace,
   movedInWindow,
   movedLately,
   pointCost,
@@ -11,51 +9,6 @@ import {
 } from "../src/core/pace.ts";
 
 const NOW = 1_795_800_000;
-
-describe("averagePace", () => {
-  it("raises the alarm when the average pace runs dry before the reset", () => {
-    // 2 hours into the 5-hour window, 60% used: 0.5 %/min, 40% left lasts 80 min, reset is in 3 h.
-    const p = averagePace(60, NOW + 3 * 3600, FIVE_HOURS, NOW);
-    expect(p?.pctPerMin).toBeCloseTo(0.5);
-    expect(p?.dryAt).toBe(NOW + 80 * 60);
-    expect(p?.alarm).toBe(true);
-  });
-
-  it("stays quiet on pace", () => {
-    const p = averagePace(20, NOW + 3 * 3600, FIVE_HOURS, NOW);
-    expect(p?.alarm).toBe(false);
-  });
-
-  it("works for the 7-day window too", () => {
-    // Day 3 of 7, 70% used: runs dry about 1.3 days later, before the reset in 4 days.
-    const p = averagePace(70, NOW + 4 * 86_400, SEVEN_DAYS, NOW);
-    expect(p?.alarm).toBe(true);
-  });
-
-  it("is too early to tell in the first 5% of a window", () => {
-    expect(averagePace(10, NOW + FIVE_HOURS - 600, FIVE_HOURS, NOW)).toBeNull();
-  });
-
-  it("knows nothing without a reset time or after it", () => {
-    expect(averagePace(10, null, FIVE_HOURS, NOW)).toBeNull();
-    expect(averagePace(10, NOW - 1, FIVE_HOURS, NOW)).toBeNull();
-  });
-
-  it("says the window is spent at 100%", () => {
-    expect(averagePace(100, NOW + 3600, FIVE_HOURS, NOW)).toMatchObject({
-      dryAt: NOW,
-      alarm: true,
-    });
-  });
-
-  it("never runs dry with nothing used", () => {
-    expect(averagePace(0, NOW + 3600, FIVE_HOURS, NOW)).toEqual({
-      pctPerMin: 0,
-      dryAt: null,
-      alarm: false,
-    });
-  });
-});
 
 describe("LimitHistory", () => {
   it("keeps one sample per change, in time order", () => {

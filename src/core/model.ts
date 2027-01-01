@@ -15,7 +15,6 @@ import {
   formatAgo,
   formatClock,
   formatDate,
-  formatDeadline,
   formatDuration,
   formatMoment,
   formatPercent,
@@ -31,12 +30,11 @@ import {
   glideCurve,
   glideLabel,
   glideSlope,
-  projection,
-  rangeSec,
   type CurvePoint,
   type GlideMark,
 } from "./glide.ts";
 import type { Action } from "./doing.ts";
+import { forecast, type Forecast, type ForecastInput, type LimitId } from "./forecast.ts";
 import { findWindow, usedAt, type UsualWindow, type WindowRecord } from "./ghost.ts";
 import { co2Model, type AgentUse, type Co2Model } from "./co2.ts";
 import {
@@ -51,14 +49,15 @@ import {
 import { limitName, RESUME_DELAY_SEC, type LimitHit } from "./hold.ts";
 import type { AccountLimits } from "./limits.ts";
 import {
-  averagePace,
-  FIVE_HOURS,
-  NEAR_LIMIT,
-  recentPace,
-  SEVEN_DAYS,
-  speedLimit,
-  type PaceInfo,
-} from "./pace.ts";
+  outLevel,
+  outlookOf,
+  outSaid,
+  outShort,
+  outWhen,
+  runsOut,
+  type Outlook,
+} from "./outlook.ts";
+import { FIVE_HOURS, NEAR_LIMIT, SEVEN_DAYS, speedLimit } from "./pace.ts";
 import { scaleTicks } from "./speed.ts";
 import { STATUS_PAGE, type ServiceStatus } from "./status.ts";
 import type { TapReading } from "./tap.ts";
@@ -129,7 +128,7 @@ export interface ModelInput {
     tokensPerPct: number | null;
     /** The tape's end, in tokens per minute. */
     scaleMax: number;
-    /** Tokens per minute over the last 30 minutes, for the recent run-dry estimate. */
+    /** Tokens per minute over the last 30 minutes, for the forecast. */
     recentPerMin?: number | null;
     /** An agent works, tokens still count, or did a moment ago: a moving speed bar moves. */
     moves?: boolean;
@@ -149,8 +148,10 @@ export interface ModelInput {
   service?: { status: ServiceStatus | null; error: boolean } | null;
   /** Your usual 5-hour window, once enough windows were seen. */
   usual?: UsualWindow | null;
-  /** The weekly windows Cockpit recorded (weeks.json), for the weekly chart's line. */
+  /** The weekly windows Cockpit recorded (weeks.json), for the weekly chart's line and forecast. */
   weeks?: readonly WindowRecord[];
+  /** When each limit runs out, as it showed last. */
+  shown?: ForecastInput["shown"];
   /** The tokens counted per day (days.json), for the daily use chart and the CO₂ page. */
   daily?: Counted | null;
   /** Claude Code's list of the models the account can use; null without one. */
@@ -183,14 +184,6 @@ export interface TapeModel {
   moves: boolean;
 }
 
-export interface RangeModel {
-  sec: number;
-  /** "42m", "2h12m". */
-  label: string;
-  /** Red under 30 minutes, amber when it runs out before the reset. */
-  level: Level;
-}
-
 export interface GlideModel {
   mark: GlideMark;
   /** ▲ ◆ ▼ */
@@ -203,26 +196,31 @@ export interface GlideModel {
 }
 
 export interface FuelModel {
-  id: "fiveHour" | "sevenDay";
+  id: LimitId;
   title: string;
   short: string;
+  /** In a sentence: "the 5-hour limit", "the weekly limit". */
+  name: string;
   usedPct: number;
   shownPct: number;
   fraction: number;
   level: Level;
   value: string;
+  /** Unix seconds; null in a new window, until Claude Code reports it. */
+  resetsAt: number | null;
   /** "resets in 2h 12m", "resets Thu", "resets at 07:20", or "new window". */
   reset: string | null;
   /** "2h12m", "Thu", "07:20". */
   resetShort: string | null;
-  pace: PaceInfo | null;
+  forecast: Forecast | null;
+  /** "runs out around 15:50", "used up until it resets"; null when all is well. */
   note: string | null;
   noteLevel: Level;
+  /** What the status bar says after the percentage: "out 15:50". */
+  ends: { text: string; level: Level } | null;
   /** The 5-hour window only. */
   glide: GlideModel | null;
-  /** The 5-hour window only: how long it lasts at this speed. */
-  range: RangeModel | null;
-  /** Much is left, the reset is near, and this speed won't use it up. */
+  /** Much is left, the reset is near, and it won't be used up. */
   spare: boolean;
 }
 
@@ -257,9 +255,9 @@ export interface GlideChart {
   usedPct: number;
   /** Real use so far, oldest first; empty while the transcripts are still being read. */
   curve: CurvePoint[];
-  /** Where this speed takes the window. */
+  /** Where it goes from here, if you go on like this. */
   projection: CurvePoint | null;
-  /** Red when the projection runs dry before the reset. */
+  /** Red when it runs out before the reset. */
   projectionLevel: Level;
   glide: GlideModel;
   openedLabel: string;
@@ -356,11 +354,11 @@ export interface Light {
   action?: LightAction;
 }
 
-/** A one-step-down offer for the agent using the most, while a limit runs dry before its reset. */
+/** A one-step-down offer for the agent using the most, while a limit runs out before its reset. */
 export interface SaverModel {
   /** The limit and its reset: hiding the offer lasts until that reset. */
   key: string;
-  /** "5-hour" or "7-day": the first that runs dry. */
+  /** "5-hour" or "weekly": the one that runs out. */
   limit: string;
   /** The agent to type into. */
   target: HeaderTarget;
@@ -407,8 +405,8 @@ export interface DailyChart {
 
 export interface Model {
   tape: TapeModel;
-  /** The panel's range line. */
-  range: { text: string; level: Level } | null;
+  /** The line at the top: whether the limit lasts. */
+  outlook: Outlook | null;
   fiveHour: FuelModel | null;
   sevenDay: FuelModel | null;
   glide: GlideChart | null;
@@ -416,7 +414,7 @@ export interface Model {
   weekGlide: GlideChart | null;
   /** The limit to use before it resets, if any (the 5-hour one first). */
   spare: SpareModel | null;
-  /** While a limit runs dry before its reset: an agent to step down. */
+  /** While a limit runs out before its reset: an agent to step down. */
   saver: SaverModel | null;
   /** Tokens per day over the last two weeks. */
   daily: DailyChart | null;
@@ -571,59 +569,15 @@ function glideModel(
   };
 }
 
-function rangeModel(
-  usedPct: number,
-  resetsAt: number | null,
-  input: ModelInput,
-): RangeModel | null {
-  const sec = rangeSec(usedPct, input.speed.tokensPerPct, input.speed.perMin);
-  if (sec === null) return null;
-  const short = resetsAt !== null && input.now + sec < resetsAt;
-  return {
-    sec,
-    label: sec >= 100 * 3600 ? "99h+" : formatDuration(sec),
-    level: sec < 1800 ? "crit" : short ? "warn" : "ok",
-  };
-}
-
-function fuel(id: "fiveHour" | "sevenDay", input: ModelInput): FuelModel | null {
+function fuel(id: LimitId, input: ModelInput): FuelModel | null {
   const seen = input.limits[id];
   if (!seen) return null;
   const { config, now } = input;
   const style = timeStyle(config);
   const w = seen.window;
-  const windowSec = id === "fiveHour" ? FIVE_HOURS : SEVEN_DAYS;
   const used = clamp(w.usedPct, 0, 100);
   const left = 100 - used;
   const shown = config.fuel.show === "left" ? left : used;
-  const level: Level =
-    left < config.fuel.critBelow ? "crit" : left < config.fuel.warnBelow ? "warn" : "ok";
-  const pace =
-    (id === "fiveHour" && config.fuel.paceFrom === "recent"
-      ? recentPace(
-          used,
-          w.resetsAt,
-          input.speed.tokensPerPct,
-          input.speed.recentPerMin ?? null,
-          now,
-        )
-      : null) ?? averagePace(used, w.resetsAt, windowSec, now);
-  const range = id === "fiveHour" ? rangeModel(used, w.resetsAt, input) : null;
-  const spare = isSpare(id, left, w.resetsAt, range, input);
-  let note: string | null = null;
-  let noteLevel: Level = "idle";
-  if (used >= 100 && w.resetsAt !== null) {
-    note = "empty until it resets";
-    noteLevel = "crit";
-  } else if (pace?.alarm && pace.dryAt !== null) {
-    note = `empty ${formatDeadline(pace.dryAt, now, style.clock)} at this pace`;
-    noteLevel = pace.dryAt - now < 1800 ? "crit" : "warn";
-  } else if (spare) {
-    note = `${formatPercent(left)} to spare: use it before the reset`;
-    noteLevel = "ok";
-  } else if (pace) {
-    note = "on pace";
-  }
   let reset: string | null = "new window";
   let resetShort: string | null = null;
   if (w.resetsAt !== null) {
@@ -631,44 +585,54 @@ function fuel(id: "fiveHour" | "sevenDay", input: ModelInput): FuelModel | null 
     reset = r.long;
     resetShort = r.short;
   }
-  return {
+  const five = id === "fiveHour";
+  const f: FuelModel = {
     id,
-    title: id === "fiveHour" ? "5-hour" : "7-day",
-    short: id === "fiveHour" ? "5h" : "7d",
+    title: five ? "5-hour" : "7-day",
+    short: five ? "5h" : "7d",
+    name: five ? "5-hour" : "weekly",
     usedPct: used,
     shownPct: shown,
     fraction: shown / 100,
-    level,
+    level: left < config.fuel.critBelow ? "crit" : left < config.fuel.warnBelow ? "warn" : "ok",
     value: `${formatPercent(shown)} ${config.fuel.show}`,
+    resetsAt: w.resetsAt,
     reset,
     resetShort,
-    pace,
-    note,
-    noteLevel,
-    glide: id === "fiveHour" ? glideModel(used, w.resetsAt, FIVE_HOURS, input) : null,
-    range,
-    spare,
+    forecast: forecast(id, input),
+    note: null,
+    noteLevel: "idle",
+    ends: null,
+    glide: five ? glideModel(used, w.resetsAt, FIVE_HOURS, input) : null,
+    spare: false,
   };
+  f.spare = isSpare(f, input);
+  if (used >= 100 && w.resetsAt !== null) {
+    f.note = "used up until it resets";
+    f.noteLevel = "crit";
+  } else if (runsOut(f)) {
+    f.note = `runs out ${outWhen(f, now, style.clock)}`;
+    f.noteLevel = outLevel(f, now);
+    f.ends = { text: outShort(f, now, style.clock), level: f.noteLevel };
+  } else if (f.spare) {
+    f.note = `${formatPercent(left)} to spare: use it before the reset`;
+    f.noteLevel = "ok";
+  }
+  return f;
 }
 
 /**
  * Whether what's left of a limit would go unused: at least the set share is
  * left, the reset is close (the set time for the 5-hour limit, a day for the
- * 7-day one), and at this speed it wouldn't run out first.
+ * 7-day one), and it wouldn't run out first.
  */
-function isSpare(
-  id: "fiveHour" | "sevenDay",
-  left: number,
-  resetsAt: number | null,
-  range: RangeModel | null,
-  input: ModelInput,
-): boolean {
+function isSpare(f: FuelModel, input: ModelInput): boolean {
   const cfg = input.config.fuel;
-  if (!cfg.spare || resetsAt === null) return false;
-  const toReset = resetsAt - input.now;
-  const within = id === "fiveHour" ? cfg.spareWithin * 60 : 86_400;
-  if (toReset <= 0 || toReset > within || left < cfg.spareLeft) return false;
-  return range === null || input.now + range.sec >= resetsAt;
+  if (!cfg.spare || f.resetsAt === null) return false;
+  const toReset = f.resetsAt - input.now;
+  const within = f.id === "fiveHour" ? cfg.spareWithin * 60 : 86_400;
+  if (toReset <= 0 || toReset > within || 100 - f.usedPct < cfg.spareLeft) return false;
+  return !runsOut(f);
 }
 
 function spareModel(five: FuelModel | null, seven: FuelModel | null): SpareModel | null {
@@ -684,18 +648,6 @@ function spareModel(five: FuelModel | null, seven: FuelModel | null): SpareModel
   };
 }
 
-function rangeLine(five: FuelModel | null, input: ModelInput): Model["range"] {
-  if (!five) return null;
-  const reset = five.resetShort !== null && five.reset ? ` · ${five.reset}` : "";
-  if (five.range) {
-    return { text: `Range ${five.range.label} at this speed${reset}`, level: five.range.level };
-  }
-  if (input.speed.tokensPerPct === null) {
-    return { text: "Range shows once the speed limit is learned", level: "idle" };
-  }
-  return { text: `Range: nothing is burning right now${reset}`, level: "idle" };
-}
-
 function glideChart(five: FuelModel | null, input: ModelInput): GlideChart | null {
   const resetsAt = input.limits.fiveHour?.window.resetsAt ?? null;
   if (!five?.glide || resetsAt === null) return null;
@@ -709,7 +661,7 @@ function glideChart(five: FuelModel | null, input: ModelInput): GlideChart | nul
         input.curve.fromStart,
       ).filter((p) => p.t >= opened && p.t <= now)
     : [];
-  const proj = projection(five.usedPct, now, resetsAt, five.range?.sec ?? null);
+  const proj = projection(five, now, resetsAt);
   const usual = config.panel.ghost ? (input.usual ?? null) : null;
   return {
     span: "fiveHour",
@@ -719,7 +671,7 @@ function glideChart(five: FuelModel | null, input: ModelInput): GlideChart | nul
     usedPct: five.usedPct,
     curve,
     projection: proj,
-    projectionLevel: proj && proj.pct >= 100 && proj.t < resetsAt ? "crit" : "ok",
+    projectionLevel: runsOut(five) ? "crit" : "ok",
     glide: five.glide,
     openedLabel: formatClock(opened, config.display.clock),
     resetLabel: formatClock(resetsAt, config.display.clock),
@@ -735,8 +687,7 @@ const LATE_START_MIN = 60;
 
 /**
  * The weekly glide path chart: the same as the 5-hour one over the week, with
- * real use from what Cockpit recorded (weeks.json) and the projection at the
- * average pace since the week opened, the one the 7-day gauge goes by.
+ * real use from what Cockpit recorded (weeks.json).
  */
 function weekChart(seven: FuelModel | null, input: ModelInput): GlideChart | null {
   const resetsAt = input.limits.sevenDay?.window.resetsAt ?? null;
@@ -756,7 +707,7 @@ function weekChart(seven: FuelModel | null, input: ModelInput): GlideChart | nul
     : first.t - opened > LATE_START_MIN * 60
       ? `Cockpit has drawn this week's use since ${formatWeekday(first.t)} ${formatClock(first.t, clock)}.`
       : null;
-  const proj = paceProjection(seven.usedPct, now, resetsAt, seven.pace);
+  const proj = projection(seven, now, resetsAt);
   return {
     span: "sevenDay",
     opened,
@@ -765,7 +716,7 @@ function weekChart(seven: FuelModel | null, input: ModelInput): GlideChart | nul
     usedPct: seven.usedPct,
     curve,
     projection: proj,
-    projectionLevel: proj && proj.pct >= 100 && proj.t < resetsAt ? "crit" : "ok",
+    projectionLevel: runsOut(seven) ? "crit" : "ok",
     glide,
     openedLabel: `${formatWeekday(opened)} ${formatClock(opened, clock)}`,
     resetLabel: `${formatWeekday(resetsAt)} ${formatClock(resetsAt, clock)}`,
@@ -776,16 +727,10 @@ function weekChart(seven: FuelModel | null, input: ModelInput): GlideChart | nul
   };
 }
 
-/** Where a pace takes the window: 100% when it runs dry before the reset, or the level at the reset. */
-function paceProjection(
-  usedPct: number,
-  now: number,
-  resetsAt: number,
-  pace: PaceInfo | null,
-): CurvePoint | null {
-  if (!pace || usedPct >= 100 || resetsAt <= now) return null;
-  if (pace.dryAt !== null && pace.dryAt <= resetsAt) return { t: pace.dryAt, pct: 100 };
-  return { t: resetsAt, pct: clamp(usedPct + (pace.pctPerMin * (resetsAt - now)) / 60, 0, 100) };
+/** Where a limit goes from here: to 100% when it runs out before the reset, or to its level at the reset. */
+function projection(f: FuelModel, now: number, resetsAt: number): CurvePoint | null {
+  if (f.forecast === null || f.forecast.dryAt === null || resetsAt <= now) return null;
+  return runsOut(f) ? { t: f.forecast.dryAt, pct: 100 } : { t: resetsAt, pct: f.forecast.endPct };
 }
 
 /** The days from `from` to `to`, split at local midnights. */
@@ -853,24 +798,16 @@ function lights(
   const out: Light[] = [];
 
   if (config.lights.pace) {
-    const alarms = [five, seven].filter((f): f is FuelModel => Boolean(f?.pace?.alarm));
-    const detail =
-      alarms.length > 0
-        ? alarms
-            .map((f) =>
-              f.usedPct >= 100
-                ? `The ${f.title} limit is used up until it resets.`
-                : `The ${f.title} limit runs dry ${formatDeadline(f.pace?.dryAt ?? now, now, clock)}, before it resets.`,
-            )
-            .join(" ")
-        : "Both limits last until they reset at the current pace.";
-    const crit = alarms.some((f) => f.noteLevel === "crit");
+    const early = [five, seven].filter((f) => runsOut(f));
     out.push({
       id: "pace",
       label: "PACE",
-      on: alarms.length > 0,
-      level: crit ? "crit" : "warn",
-      detail,
+      on: early.length > 0,
+      level: early.some((f) => outLevel(f, now) === "crit") ? "crit" : "warn",
+      detail:
+        early.length > 0
+          ? `${early.map((f) => outSaid(f, now, clock)).join(". ")}, if you go on like this.`
+          : "Your limits last until their resets, if you go on like this.",
     });
   }
 
@@ -1084,7 +1021,7 @@ function shareOf(
 const EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
 
 /**
- * While a limit runs dry before its reset: the agent using the most (over the
+ * While a limit runs out before its reset: the agent using the most (over the
  * runaway window, or else of the 5-hour window), with the next model and the
  * next effort level down. An agent already on the cheapest of both gives way
  * to the next one.
@@ -1097,8 +1034,8 @@ function saverModel(
 ): SaverModel | null {
   const { config, readings, now } = input;
   if (!config.panel.saver) return null;
-  const dry = [five, seven].find((f) => f?.pace?.alarm === true && f.usedPct < 100);
-  if (!dry) return null;
+  const out = [five, seven].find((f) => runsOut(f));
+  if (!out) return null;
   const busiest = rows
     .filter((r) => (r.ratePerMin ?? 0) > 0 || (r.share ?? 0) > 0)
     .toSorted((a, b) => desc(a.ratePerMin, b.ratePerMin) || desc(a.share, b.share));
@@ -1111,14 +1048,10 @@ function saverModel(
     const nextEffort = at > 0 ? EFFORT_LEVELS[at - 1] : undefined;
     if (nextModel === null && nextEffort === undefined) continue;
     const rate = r.ratePerMin ?? 0;
-    const dryAt = dry.pace?.dryAt ?? null;
-    const when =
-      dryAt === null
-        ? ""
-        : ` At this pace the ${dry.title} limit runs dry ${formatDeadline(dryAt, now, config.display.clock)}, before it resets.`;
+    const when = ` ${outSaid(out, now, config.display.clock)}, if you go on like this.`;
     return {
-      key: `${dry.id}:${input.limits[dry.id]?.window.resetsAt ?? 0}`,
-      limit: dry.title,
+      key: `${out.id}:${input.limits[out.id]?.window.resetsAt ?? 0}`,
+      limit: out.name,
       target: {
         terminal: r.address,
         name: r.name,
@@ -1249,6 +1182,7 @@ export function smartPick(
   context: ContextModel | null,
 ): StripKey | null {
   const s = cfg.strip;
+  if (s.fiveHour && runsOut(five)) return "fiveHour";
   if (s.speed && tapeModel.level === "crit") return "speed";
   if (s.fiveHour && five && (five.level === "crit" || five.level === "warn")) return "fiveHour";
   if (s.context && context?.level === "crit") return "context";
@@ -1443,7 +1377,7 @@ export function buildModel(input: ModelInput): Model {
 
   return {
     tape: tapeModel,
-    range: rangeLine(fiveHour, input),
+    outlook: outlookOf(fiveHour, sevenDay, now, config.display.clock),
     fiveHour,
     sevenDay,
     glide: glideChart(fiveHour, input),

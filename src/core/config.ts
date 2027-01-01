@@ -12,7 +12,6 @@ export type CountMode = "new" | "all" | "output";
 export type SpeedUnit = "tokens" | "pctPerHour";
 export type ScaleMode = "15m" | "1h" | "25k" | "50k" | "100k";
 export type FuelShow = "left" | "used";
-export type PaceFrom = "window" | "recent";
 export type ContextSource = "focused" | "highest";
 export type AgentSort = "focus" | "speed" | "share" | "context" | "name";
 export type RunawayOver = "limit" | "10k" | "20k" | "50k";
@@ -86,7 +85,6 @@ export interface CockpitConfig {
   };
   fuel: {
     show: FuelShow;
-    paceFrom: PaceFrom;
     warnBelow: number;
     critBelow: number;
     spare: boolean;
@@ -205,8 +203,8 @@ export const FIELDS: readonly Field[] = [
   bool(
     "strip.range",
     true,
-    "Range",
-    "How long the 5-hour limit lasts at your current speed, next to the 5h gauge: amber when it runs out before the reset, red under 30 minutes.",
+    "When it runs out",
+    'After a limit\'s percentage, when it runs out before its reset if you go on like this: "out 15:50", red in the last 30 minutes. Nothing when it lasts.',
   ),
   bool(
     "strip.fiveHour",
@@ -283,26 +281,26 @@ export const FIELDS: readonly Field[] = [
   bool(
     "panel.range",
     true,
-    "Range",
-    "A line under the tape: how long the 5-hour limit lasts at this speed, and when it resets.",
+    "When it runs out",
+    "The big line at the top: when your limit runs out if you go on like this, or that it lasts until the reset. It goes by two speeds, half and half: your average since the 5-hour window opened, and your last 30 minutes. The weekly limit goes by your average day.",
   ),
   bool(
     "panel.fuel",
     true,
     "Fuel gauges",
-    "The 5-hour and 7-day limits side by side, with their reset times and run-dry estimates.",
+    "The 5-hour and 7-day limits side by side, with their reset times.",
   ),
   bool(
     "panel.saver",
     true,
     "Fuel saver",
-    "When a limit is set to run dry before it resets (the PACE light), a line under the fuel gauges offers to step the agent using the most down one model (Opus to Sonnet, say) or one effort level. Nothing changes until you click; it types /model or /effort, as the header's menus do.",
+    "When a limit runs out before its reset (the PACE light), a line under the fuel gauges offers to step the agent using the most down one model (Opus to Sonnet, say) or one effort level. Nothing changes until you click; it types /model or /effort, as the header's menus do.",
   ),
   bool(
     "panel.glide",
     true,
     "Glide path chart",
-    "A chart of the 5-hour window, or of the week (the switch beside its title): your real use against the straight line that would empty it exactly at the reset, with where this pace takes you. The week's line is drawn from what Cockpit sees, kept in weeks.json next to config.json (times and percentages only).",
+    "A chart of the 5-hour window, or of the week (the switch beside its title): your real use against the straight line that would empty it exactly at the reset, with where you end up if you go on like this. The week's line is drawn from what Cockpit sees, kept in weeks.json next to config.json (times and percentages only).",
   ),
   bool(
     "panel.ghost",
@@ -395,12 +393,7 @@ export const FIELDS: readonly Field[] = [
     ],
   ),
 
-  bool(
-    "lights.pace",
-    true,
-    "PACE",
-    "At the average pace since a limit's window opened, it runs dry before it resets.",
-  ),
+  bool("lights.pace", true, "PACE", "A limit runs out before its reset, if you go on like this."),
   bool(
     "lights.context",
     true,
@@ -493,7 +486,7 @@ export const FIELDS: readonly Field[] = [
     "landing.auto",
     false,
     "Soft landing",
-    "Shortly before a limit runs dry, Cockpit types a message into each agent at work: finish the step you're on, leave the files working, and stop with a note on what comes next. So the limit stops nothing half-way. Each agent is asked once, never while it's asking you something, and only when the limit won't last until its reset. With Resume at reset on, Cockpit tells it to go on after the reset, unless you talked to it since. For the weekly limit it asks when 1% is left. Off until you turn it on.",
+    "Shortly before a limit runs out, Cockpit types a message into each agent at work: finish the step you're on, leave the files working, and stop with a note on what comes next. So the limit stops nothing half-way. Each agent is asked once, never while it's asking you something, and only when the limit won't last until its reset. With Resume at reset on, Cockpit tells it to go on after the reset, unless you talked to it since. For the weekly limit it asks when 1% is left. Off until you turn it on.",
     "Asks agents to finish before a limit",
   ),
   numbers(
@@ -595,16 +588,6 @@ export const FIELDS: readonly Field[] = [
       ["used", "What's used"],
     ],
   ),
-  choice(
-    "fuel.paceFrom",
-    "window",
-    "Run-dry estimate",
-    "How the 5-hour 'empty at … at this pace' note and the PACE light judge your pace: the average since the window opened (steady), or the last 30 minutes (quick to react, needs the speed limit learned). The 7-day limit always uses its window's average.",
-    [
-      ["window", "Whole window"],
-      ["recent", "Last 30 min"],
-    ],
-  ),
   numbers(
     "fuel.warnBelow",
     40,
@@ -634,7 +617,7 @@ export const FIELDS: readonly Field[] = [
     "fuel.spare",
     true,
     "Spare fuel",
-    "When much of a limit is left close to its reset and this speed won't use it up, its gauge says so in green and the status bar shows \"spare 58%\": what's left doesn't carry over, so it's a good time to start something big. The 5-hour limit within the time below; the 7-day one within a day of its reset.",
+    "When much of a limit is left close to its reset and you won't use it up, the page says so and the status bar shows \"spare 58%\": what's left doesn't carry over, so it's a good time to start something big. The 5-hour limit within the time below; the 7-day one within a day of its reset.",
     "Use it or lose it, near a reset",
   ),
   numbers(
@@ -945,9 +928,9 @@ export const SETTINGS_GROUPS: ReadonlyArray<{
       {
         title: PANEL,
         settings: [
+          "panel.range",
           "panel.fuel",
           "panel.saver",
-          "panel.range",
           "panel.glide",
           "panel.ghost",
           "panel.days",
@@ -958,7 +941,6 @@ export const SETTINGS_GROUPS: ReadonlyArray<{
         title: HOW,
         settings: [
           "fuel.show",
-          "fuel.paceFrom",
           "fuel.warnBelow",
           "fuel.critBelow",
           "fuel.spare",
@@ -1098,9 +1080,10 @@ const FIELD_BY_PATH = new Map(FIELDS.map((f) => [f.path, f]));
 /**
  * Settings an earlier version wrote, read once into today's and otherwise
  * ignored without a warning: speed.scaleMax (a fixed tape end, or null for
- * automatic) became speed.scale.
+ * automatic) became speed.scale; fuel.paceFrom (which speed to judge by) went
+ * when one forecast took the place of two.
  */
-const RETIRED = new Set(["speed.scaleMax"]);
+const RETIRED = new Set(["speed.scaleMax", "fuel.paceFrom"]);
 
 function migrate(raw: Record<string, unknown>, record: Record<string, unknown>): void {
   const old = getAt(raw, "speed.scaleMax");

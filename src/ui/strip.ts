@@ -9,7 +9,7 @@ import { h_flex } from "gpui-base";
 import type { CockpitConfig } from "../core/config.ts";
 import { fitWithRepeats, overflow } from "../core/fit.ts";
 import { formatPercent, hoverText } from "../core/format.ts";
-import type { FuelModel, Level, LightAction, Model } from "../core/model.ts";
+import type { FuelModel, Level, Light, LightAction, Model } from "../core/model.ts";
 import type { Page } from "../core/pages.ts";
 import type { NetLight } from "../host/net.ts";
 import type { DatesDot } from "../core/dates.ts";
@@ -117,7 +117,7 @@ function fuelItem(f: FuelModel, p: Palette, cfg: CockpitConfig, withReset: boole
   const color = levelColor(p, f.level);
   const pct = formatPercent(f.shownPct);
   const glide = cfg.strip.glide ? f.glide : null;
-  const range = cfg.strip.range ? f.range : null;
+  const ends = cfg.strip.range ? f.ends : null;
   const reset = withReset && f.resetShort !== null ? `↻${f.resetShort}` : null;
   const tip = limitSaid(f);
   return {
@@ -130,7 +130,7 @@ function fuelItem(f: FuelModel, p: Palette, cfg: CockpitConfig, withReset: boole
       INNER +
       textWidth(pct, true) +
       (glide ? INNER - 2 + textWidth("▲") : 0) +
-      (range ? INNER + textWidth(range.label, true) : 0) +
+      (ends ? INNER + textWidth(ends.text, true) : 0) +
       (reset ? INNER + textWidth(reset) : 0),
     el: h_flex()
       .id(`strip-${f.id}`)
@@ -155,8 +155,8 @@ function fuelItem(f: FuelModel, p: Palette, cfg: CockpitConfig, withReset: boole
             ),
           ),
       )
-      .when(range !== null, (el) =>
-        el.child(mono(range?.label ?? "", TEXT.strip, quietColor(p, range?.level ?? "ok"))),
+      .when(ends !== null, (el) =>
+        el.child(mono(ends?.text ?? "", TEXT.strip, levelColor(p, ends?.level ?? "ok"))),
       )
       .when(reset !== null, (el) =>
         el.child(
@@ -166,6 +166,16 @@ function fuelItem(f: FuelModel, p: Palette, cfg: CockpitConfig, withReset: boole
         ),
       ),
   };
+}
+
+/** The gauge that says what a light says, if it shows. */
+function repeats(l: Light, m: Model, cfg: CockpitConfig): Pick<Item, "repeats"> {
+  const s = cfg.strip;
+  if (l.id === "context") return { repeats: "context" };
+  const gauge =
+    l.id === "pace" &&
+    [s.fiveHour ? m.fiveHour : null, s.sevenDay ? m.sevenDay : null].find((f) => f?.ends);
+  return gauge && s.range ? { repeats: gauge.id } : {};
 }
 
 function items(
@@ -372,7 +382,7 @@ function items(
         key: `light-${l.id}`,
         priority: PRIORITY.light,
         width: 6 + 5 + textWidth(word),
-        ...(l.id === "context" ? { repeats: "context" } : {}),
+        ...repeats(l, m, cfg),
         el: action
           ? control(
               id,

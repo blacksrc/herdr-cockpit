@@ -90,7 +90,6 @@ export function limitSaid(f: FuelModel): string {
   return [
     `${f.title} limit: ${f.value}`,
     f.glide ? `${f.glide.label.slice(2)} the glide path` : null,
-    f.range ? `range ${f.range.label} at this speed` : null,
     f.reset,
     f.note,
   ]

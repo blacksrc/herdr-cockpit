@@ -28,7 +28,7 @@ function reading(over: Partial<TapReading> = {}): TapReading {
     cache: { warm: true, expiresAt: NOW + 240, ttl: "5m", hitRatio: 0.9 },
     // 2 hours into the window with 35% used: on pace (65 points last 3h43m; the reset is in 3h).
     fiveHour: { usedPct: 35, resetsAt: NOW + 3 * 3600 },
-    // Day 3 of 7 with 68% used: runs dry on Saturday, before Tuesday's reset.
+    // Day 3 of 7 with 68% used: runs out on Saturday, before Tuesday's reset.
     sevenDay: { usedPct: 68, resetsAt: NOW + 4 * 86_400 },
     spend: null,
     ...over,
@@ -127,14 +127,16 @@ describe("fuel", () => {
       level: "ok",
       reset: "resets in 3h",
       resetShort: "3h",
-      note: "on pace",
+      note: null,
+      ends: null,
     });
     expect(sevenDay).toMatchObject({
       value: "32% left",
       level: "warn",
       reset: "resets Tue",
-      note: "empty by Sat 21:52 at this pace",
+      note: "runs out tomorrow around 22:00",
       noteLevel: "warn",
+      ends: { text: "out Sat", level: "warn" },
     });
   });
 
@@ -156,14 +158,16 @@ describe("fuel", () => {
     expect(none.sevenDay).toBeNull();
   });
 
-  it("says a used-up limit is empty until it resets, not when it runs dry", () => {
+  it("says a used-up limit is that until it resets, not when it runs out", () => {
     const m = buildModel(
       input({ readings: [reading({ fiveHour: { usedPct: 100, resetsAt: NOW + 3600 } })] }),
     );
-    expect(m.fiveHour).toMatchObject({ value: "0% left", note: "empty until it resets" });
-    expect(m.lights.find((l) => l.id === "pace")?.detail).toContain(
-      "The 5-hour limit is used up until it resets.",
-    );
+    expect(m.fiveHour).toMatchObject({
+      value: "0% left",
+      note: "used up until it resets",
+      forecast: null,
+    });
+    expect(m.lights.find((l) => l.id === "pace")?.detail).not.toContain("5-hour");
   });
 
   it("shows a window that has reset as full, with a new window to come", () => {
@@ -277,11 +281,11 @@ describe("agent order", () => {
 });
 
 describe("lights", () => {
-  it("turns on PACE when a limit runs dry before its reset", () => {
+  it("turns on PACE when a limit runs out before its reset", () => {
     const m = buildModel(input());
     expect(lit(m)).toEqual(["pace"]);
     expect(m.lights.find((l) => l.id === "pace")?.detail).toBe(
-      "The 7-day limit runs dry by Sat 21:52, before it resets.",
+      "The weekly limit runs out tomorrow around 22:00, 3 days before its reset, if you go on like this.",
     );
   });
 
@@ -361,31 +365,7 @@ describe("speed unit", () => {
   });
 });
 
-describe("range and glide slope", () => {
-  it("tells how long the 5-hour limit lasts at this speed", () => {
-    // 65 points left at 10k a point, 3k a minute: 3h37m, past the reset in 3h.
-    const calm = buildModel(
-      input({ speed: { perMin: 3000, tokensPerPct: 10_000, scaleMax: 25_000 } }),
-    );
-    expect(calm.fiveHour?.range).toMatchObject({ label: "3h37m", level: "ok" });
-    expect(calm.range).toEqual({ text: "Range 3h37m at this speed · resets in 3h", level: "ok" });
-    // At 18.4k a minute and 1k a point it lasts minutes: red.
-    expect(buildModel(input()).fiveHour?.range).toMatchObject({ label: "4m", level: "crit" });
-  });
-
-  it("is amber when it runs out before the reset", () => {
-    const m = buildModel(
-      input({ speed: { perMin: 5000, tokensPerPct: 10_000, scaleMax: 25_000 } }),
-    );
-    expect(m.fiveHour?.range).toMatchObject({ label: "2h10m", level: "warn" });
-  });
-
-  it("waits for the speed limit to be learned", () => {
-    const m = buildModel(input({ speed: { perMin: 3000, tokensPerPct: null, scaleMax: 25_000 } }));
-    expect(m.fiveHour?.range).toBeNull();
-    expect(m.range?.text).toBe("Range shows once the speed limit is learned");
-  });
-
+describe("glide slope", () => {
   it("marks the 5-hour gauge against its glide path", () => {
     // Two hours into the window, the path is at 40%: 35% used is on it, 50% above.
     expect(buildModel(input()).fiveHour?.glide).toMatchObject({ mark: "on", symbol: "◆" });
@@ -718,9 +698,8 @@ describe("weekly glide path", () => {
     expect(g).toMatchObject({ span: "sevenDay", opened, resetsAt, usedPct: 68, ghost: null });
     // 3 days of 7 is 43% of the way: 25 points above.
     expect(g?.glide).toMatchObject({ mark: "above", label: "▲ 25 pts above", level: "crit" });
-    // 68 points in 3 days runs dry 1.4 days later, before the reset.
-    expect(g?.projection?.pct).toBe(100);
-    expect(g?.projection?.t).toBeCloseTo(NOW + (32 / 68) * 3 * 86_400, 0);
+    // 68 points in 3 days: the rest is gone 34 hours later, before the reset.
+    expect(g?.projection).toEqual({ t: NOW + 34 * 3600, pct: 100 });
     expect(g?.projectionLevel).toBe("crit");
     expect(g?.openedLabel).toBe("Tue 12:00");
     expect(g?.resetLabel).toBe("Tue 12:00");
@@ -776,7 +755,7 @@ describe("weekly glide path", () => {
     const g = buildModel(input({ readings: [slow] })).weekGlide;
     // 30 points in 3 days: 40 more by the reset.
     expect(g?.projection?.t).toBe(resetsAt);
-    expect(g?.projection?.pct).toBeCloseTo(70, 5);
+    expect(g?.projection?.pct).toBeCloseTo(70, 1);
     expect(g?.projectionLevel).toBe("ok");
     expect(g?.glide.mark).toBe("below");
   });
@@ -863,7 +842,7 @@ function runner(address: string, rate: number, modelId: string, effort: string |
   };
 }
 
-/** The fuel saver, with the 7-day limit running dry (the default readings). */
+/** The fuel saver, with the weekly limit running out (the default readings). */
 function saverFor(
   list: Array<ReturnType<typeof runner>>,
   over: Partial<ModelInput> = {},
@@ -884,14 +863,14 @@ describe("fuel saver", () => {
       runner("b", 9000, "claude-sonnet-5-6", "high"),
     ]);
     expect(s).toMatchObject({
-      limit: "7-day",
+      limit: "weekly",
       key: `sevenDay:${NOW + 4 * 86_400}`,
       target: { terminal: "b", name: "b", effort: "high" },
       model: { value: "haiku", label: "Haiku", from: "Sonnet" },
       effort: { value: "medium", from: "high" },
     });
     expect(s?.why).toMatch(
-      /^b uses the most right now \(9k tokens a minute\)\. At this pace the 7-day limit runs dry by Sat /,
+      /^b uses the most right now \(9k tokens a minute\)\. The weekly limit runs out tomorrow around /,
     );
   });
 
@@ -958,9 +937,10 @@ describe("spare fuel", () => {
     });
   });
 
-  it("stays quiet when this speed uses it up anyway", () => {
-    // 18.4k a minute at 1000 tokens a point: 60 points last about 3 minutes.
-    expect(buildModel(input({ readings: [nearReset] })).spare).toBeNull();
+  it("stays quiet when you use it up anyway", () => {
+    // 18.4k a minute lately, at 1000 tokens a point: 60 points last a few minutes.
+    const speed = { ...slow, recentPerMin: 18_400 };
+    expect(buildModel(input({ readings: [nearReset], speed })).spare).toBeNull();
   });
 
   it("needs enough left, close enough to the reset, and the setting on", () => {
@@ -1052,22 +1032,6 @@ describe("agent list settings", () => {
       ["Agent 2", ""],
       ["Agent 3", ""],
     ]);
-  });
-});
-
-describe("recent run-dry estimate", () => {
-  it("judges the 5-hour pace by the last 30 minutes when asked", () => {
-    const cfg = withValue(DEFAULT_CONFIG, "fuel.paceFrom", "recent");
-    // 10k tokens a minute at 10k a point: 1 point a minute, empty in 65 minutes.
-    const m = buildModel(
-      input(
-        { speed: { perMin: 3000, tokensPerPct: 10_000, scaleMax: 25_000, recentPerMin: 10_000 } },
-        cfg,
-      ),
-    );
-    expect(m.fiveHour?.note).toBe("empty at 13:05 at this pace");
-    // The window average says it's on pace.
-    expect(buildModel(input()).fiveHour?.note).toBe("on pace");
   });
 });
 

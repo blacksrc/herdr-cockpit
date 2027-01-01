@@ -1,4 +1,4 @@
-// Soft landing: shortly before a limit runs dry, Cockpit asks each agent at
+// Soft landing: shortly before a limit runs out, Cockpit asks each agent at
 // work to finish its step and stop with a note, so the limit doesn't stop it
 // half-way. Once the limit has reset, it tells them to go on, as part of
 // Resume at reset (hold.ts, for agents the limit did stop).
@@ -7,9 +7,9 @@
 // restart or another Herdr window then neither asks it twice nor forgets it.
 
 import { formatClock, formatDate, formatPercent, sameLocalDay, type Clock } from "./format.ts";
+import { forecast, type ForecastInput, type LimitId } from "./forecast.ts";
 import { limitName, MAX_TRIES, RESUME_WITHIN_SEC, RETRY_SEC } from "./hold.ts";
-import type { AccountLimits, Seen } from "./limits.ts";
-import { averagePace, FIVE_HOURS, SAME_WINDOW_SEC, SEVEN_DAYS, type PaceInfo } from "./pace.ts";
+import { SAME_WINDOW_SEC } from "./pace.ts";
 import type { LimitWindow } from "./tap.ts";
 
 /** Of the weekly limit, 1% is about as much work as 10% of the 5-hour one. */
@@ -53,35 +53,16 @@ export interface Landing {
 
 /**
  * The limit to land before now, if any: at most `left` percent of the 5-hour
- * one is left, or 1% of the weekly one, and it runs dry before its reset. The
- * weekly one first, since its reset is the one to wait for. `recent` is the
- * 5-hour pace to judge by when it isn't the window's average.
+ * one is left, or 1% of the weekly one, and it runs out before its reset. The
+ * weekly one first, since its reset is the one to wait for.
  */
-export function landBefore(
-  limits: AccountLimits,
-  left: number,
-  now: number,
-  recent: PaceInfo | null = null,
-): LowLimit | null {
-  const low = (
-    kind: LandingKind,
-    seen: Seen<LimitWindow> | null,
-    most: number,
-    windowSec: number,
-  ): LowLimit | null => {
-    if (!seen) return null;
-    const { usedPct, resetsAt } = seen.window;
-    if (resetsAt === null || resetsAt <= now) return null;
-    if (usedPct >= 100 || 100 - usedPct > most) return null;
-    const pace =
-      (kind === "five_hour" ? recent : null) ?? averagePace(usedPct, resetsAt, windowSec, now);
-    // No pace yet, just after it opened: with this much used, it runs dry.
-    return pace === null || pace.alarm ? { kind, usedPct, resetsAt } : null;
+export function landBefore(input: ForecastInput, left: number): LowLimit | null {
+  const low = (kind: LandingKind, id: LimitId, most: number): LowLimit | null => {
+    const w = input.limits[id]?.window;
+    if (!w || w.resetsAt === null || 100 - w.usedPct > most) return null;
+    return forecast(id, input)?.early ? { kind, usedPct: w.usedPct, resetsAt: w.resetsAt } : null;
   };
-  return (
-    low("seven_day", limits.sevenDay, WEEK_LEFT_PCT, SEVEN_DAYS) ??
-    low("five_hour", limits.fiveHour, left, FIVE_HOURS)
-  );
+  return low("seven_day", "sevenDay", WEEK_LEFT_PCT) ?? low("five_hour", "fiveHour", left);
 }
 
 /** Whether a session's own reading is of that limit: another account's agents have other limits. */

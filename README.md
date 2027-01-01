@@ -32,8 +32,9 @@ everything else.
 
 - **Speed:** tokens per minute, all agents together. The red arrow is your speed limit: the
   pace that uses up the 5-hour limit exactly at its reset.
-- **5h and 7d:** what's left of each limit. The 5-hour one also says whether you're too fast
-  (▲), on pace (◆) or have fuel to spare (▼), and how long it lasts at this speed.
+- **5h and 7d:** what's left of each limit, and when it runs out if that's before the reset
+  ("out 15:50"). The 5-hour one also says whether you're too fast (▲), on pace (◆) or have
+  some to spare (▼).
 - **ctx:** how full the focused agent's context is.
 - **Dates:** a dot on a day from your calendars, and on the day before.
 - **CO₂:** today's estimate (off until you turn it on).
@@ -41,7 +42,7 @@ everything else.
 
   | Light         | Means                                                                             |
   | ------------- | --------------------------------------------------------------------------------- |
-  | PACE          | At this pace a limit runs dry before it resets                                    |
+  | PACE          | A limit runs out before its reset, if you go on like this                         |
   | CTX, CACHE    | The agent's context is nearly full, or its prompt cache is about to expire        |
   | WAIT          | An agent has been waiting for you                                                 |
   | FAST, RUNAWAY | An agent is in fast mode, or alone burns faster than the limit without a break    |
@@ -57,8 +58,9 @@ Click the gauges and Cockpit opens next to your terminals, like Herdr's Files an
 click again and it closes. If you'd rather have a window over them, pick that in Settings →
 General → Cockpit opens.
 
-- **Claude:** every gauge at full size, charts of the 5-hour window, the week and the last
-  14 days, and each agent's context, prompt cache, share of the limit and what it's doing.
+- **Claude:** at the top, whether your limit lasts until the reset or when it runs out. Under
+  it every gauge at full size, charts of the 5-hour window, the week and the last 14 days,
+  and each agent's context, prompt cache, share of the limit and what it's doing.
   Click an agent to jump to it, or the model or effort at the top to change them: every
   version your account can use is there.
 - **Logbook:** your last four months or the whole year as a calendar, the more a day used
@@ -92,7 +94,7 @@ gives you another one every day.
 
 ## When a limit runs low
 
-- **Fuel saver:** when a limit would run dry before its reset, a line under the gauges
+- **Fuel saver:** when a limit would run out before its reset, a line under the gauges
   offers one step down for the agent using the most: the next model (Opus to Sonnet, say)
   or less effort. Nothing changes until you click.
 - **Soft landing** (off until you turn it on in Settings → Warning lights): when 5% of the

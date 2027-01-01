@@ -1,60 +1,13 @@
-// Pace: will a limit run dry before it resets, and how fast may you go?
-//
-// - Run-dry time: the average pace since the window opened, as Claude Code's
-//   own numbers show it (usedPct over the time elapsed in the window).
-// - Speed limit: how many tokens per minute the rest of the 5-hour budget can
-//   take until it resets. It's learned by matching how far the 5-hour
-//   percentage moved with how many tokens the transcripts show in that time.
+// Pace: how fast may you go? The speed limit is how many tokens per minute the
+// rest of the 5-hour budget can take until it resets. It's learned by matching
+// how far the 5-hour percentage moved with how many tokens the transcripts show
+// in that time. (When a limit runs out is in forecast.ts.)
 
 export const FIVE_HOURS = 5 * 3600;
 export const SEVEN_DAYS = 7 * 86_400;
 
-/** Too early to tell during the first 5% of a window. */
-const MIN_ELAPSED_SHARE = 0.05;
 /** Two reset times this close apart are the same window's. */
 export const SAME_WINDOW_SEC = 120;
-
-export interface PaceInfo {
-  /** Percentage points per minute, averaged since the window opened. */
-  pctPerMin: number;
-  /** Unix seconds when it would reach 100% at that pace; null when it never would. */
-  dryAt: number | null;
-  /** Runs dry before the window resets. */
-  alarm: boolean;
-}
-
-export function averagePace(
-  usedPct: number,
-  resetsAt: number | null,
-  windowSec: number,
-  now: number,
-): PaceInfo | null {
-  if (resetsAt === null || resetsAt <= now) return null;
-  const elapsed = now - (resetsAt - windowSec);
-  if (elapsed < windowSec * MIN_ELAPSED_SHARE || elapsed > windowSec) return null;
-  const pctPerMin = usedPct / (elapsed / 60);
-  if (usedPct >= 100) return { pctPerMin, dryAt: now, alarm: true };
-  if (pctPerMin <= 0) return { pctPerMin: 0, dryAt: null, alarm: false };
-  const dryAt = now + ((100 - usedPct) / pctPerMin) * 60;
-  return { pctPerMin, dryAt, alarm: dryAt < resetsAt };
-}
-
-/** The 5-hour pace from the last 30 minutes of tokens (`perMin`), when the cost of a point is known. */
-export function recentPace(
-  usedPct: number,
-  resetsAt: number | null,
-  tokensPerPct: number | null,
-  perMin: number | null,
-  now: number,
-): PaceInfo | null {
-  if (resetsAt === null || resetsAt <= now) return null;
-  if (tokensPerPct === null || tokensPerPct <= 0 || perMin === null) return null;
-  const pctPerMin = perMin / tokensPerPct;
-  if (usedPct >= 100) return { pctPerMin, dryAt: now, alarm: true };
-  if (pctPerMin <= 0) return { pctPerMin: 0, dryAt: null, alarm: false };
-  const dryAt = now + ((100 - usedPct) / pctPerMin) * 60;
-  return { pctPerMin, dryAt, alarm: dryAt < resetsAt };
-}
 
 export interface LimitSample {
   /** Unix seconds when this level was first seen. */

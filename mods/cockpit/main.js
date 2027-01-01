@@ -11063,12 +11063,30 @@ function formatMoment(epochSec, now, clock = "24h") {
 	if (delta > 0 && delta < 561600) return formatWeekday(epochSec);
 	return `${Math.round(Math.abs(delta) / 86400)}d`;
 }
-/** "at 16:40" today, "by Thu 04:52" later in the week, "in 9d" beyond: for when something runs out. */
-function formatDeadline(epochSec, now, clock = "24h") {
-	if (sameLocalDay(epochSec, now)) return `at ${formatClock(epochSec, clock)}`;
+/** Whether a moment is on the day after `now`'s, in local time. */
+function isTomorrow(epochSec, now) {
+	const next = /* @__PURE__ */ new Date(now * 1e3);
+	next.setDate(next.getDate() + 1);
+	return sameLocalDay(epochSec, next.getTime() / 1e3);
+}
+/**
+* When something happens, in a sentence: "at 16:40" today and in the next half
+* day, "tomorrow at 07:00", "on Sat at 07:00" within a week, "in 7 days" beyond.
+* `about`: a guess says "around 16:40", and only the day when it's further off.
+*/
+function formatWhen(epochSec, now, clock = "24h", about = false) {
 	const delta = epochSec - now;
-	if (delta > 0 && delta < 561600) return `by ${formatWeekday(epochSec)} ${formatClock(epochSec, clock)}`;
-	return `in ${Math.round(Math.abs(delta) / 86400)}d`;
+	const at = `${about ? "around" : "at"} ${formatClock(epochSec, clock)}`;
+	if (sameLocalDay(epochSec, now) || Math.abs(delta) < 43200) return at;
+	if (isTomorrow(epochSec, now)) return `tomorrow ${at}`;
+	if (delta > 0 && delta < 561600) return `on ${formatWeekday(epochSec)}${about ? "" : ` ${at}`}`;
+	return `in ${Math.round(delta / 86400)} days`;
+}
+/** How long something lasts, in a sentence: "49m", "5h 20m", "2 days". */
+function formatSpan(sec) {
+	if (sec < 86400) return formatDuration(sec, true);
+	const days = Math.round(sec / 86400);
+	return `${days} ${days === 1 ? "day" : "days"}`;
 }
 const DEFAULT_TIME = {
 	clock: "24h",
@@ -11137,7 +11155,7 @@ function isObj$13(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 /** One line of text, at most MAX_WORDS characters; null when empty. */
-function words(v) {
+function words$1(v) {
 	if (typeof v !== "string") return null;
 	const one = v.replace(/\s+/g, " ").trim();
 	if (one === "") return null;
@@ -11147,18 +11165,18 @@ function words(v) {
 /** A path's last part: "src/host/hub.ts" → "hub.ts". */
 function fileName(v) {
 	if (typeof v !== "string") return null;
-	return words(v.split(/[\\/]/).findLast((part) => part !== "") ?? null);
+	return words$1(v.split(/[\\/]/).findLast((part) => part !== "") ?? null);
 }
 /** A URL's host: "https://docs.example.com/a" → "docs.example.com". */
 function host(v) {
 	if (typeof v !== "string") return null;
 	const m = /^[a-z]+:\/\/([^/?#:]+)/i.exec(v.trim());
-	return m?.[1] ? words(m[1]) : null;
+	return m?.[1] ? words$1(m[1]) : null;
 }
 /** The part of a shell line worth showing: its first line, past a leading `cd somewhere &&`. */
 function shell(v) {
 	if (typeof v !== "string") return null;
-	return words((v.trim().split("\n")[0] ?? "").replace(/^cd\s+[^&;|]+(?:&&|;)\s*/, ""));
+	return words$1((v.trim().split("\n")[0] ?? "").replace(/^cd\s+[^&;|]+(?:&&|;)\s*/, ""));
 }
 /** "Run the tests" → "run the tests"; a name with more capitals stays: "SSH into it", "GitHub…". */
 function lowerFirst(s) {
@@ -11187,7 +11205,7 @@ function toolAction(name, input) {
 		case "Read": return named("reading", fileName(input.file_path), "a file");
 		case "NotebookEdit": return named("editing", fileName(input.notebook_path), "a notebook");
 		case "Bash": {
-			const why = words(input.description);
+			const why = words$1(input.description);
 			const cmd = shell(input.command);
 			return {
 				text: why ? lowerFirst(why) : cmd ? `running ${cmd}` : "running a command",
@@ -11198,16 +11216,16 @@ function toolAction(name, input) {
 		case "KillShell":
 		case "KillBash": return same("stopping a background command");
 		case "Grep": {
-			const pattern = words(input.pattern);
+			const pattern = words$1(input.pattern);
 			return {
 				text: pattern ? `searching for ${pattern}` : "searching",
 				plain: "searching the code"
 			};
 		}
-		case "Glob": return named("finding", words(input.pattern), "files");
+		case "Glob": return named("finding", words$1(input.pattern), "files");
 		case "WebFetch": return named("reading", host(input.url), "a web page");
 		case "WebSearch": {
-			const query = words(input.query);
+			const query = words$1(input.query);
 			return {
 				text: query ? `searching the web for ${query}` : "searching the web",
 				plain: "searching the web"
@@ -11215,7 +11233,7 @@ function toolAction(name, input) {
 		}
 		case "Task":
 		case "Agent": {
-			const what = words(input.description);
+			const what = words$1(input.description);
 			return {
 				text: what ? `delegating: ${lowerFirst(what)}` : "running a subagent",
 				plain: "running a subagent"
@@ -11224,7 +11242,7 @@ function toolAction(name, input) {
 		case "TodoWrite": return same("updating its to-do list");
 		case "AskUserQuestion": return same("asking you a question");
 		case "ExitPlanMode": return same("proposing a plan");
-		case "Skill": return named("using the skill", words(input.skill), "a skill");
+		case "Skill": return named("using the skill", words$1(input.skill), "a skill");
 		default:
 			if (name.startsWith("mcp__")) return {
 				text: `using ${(name.split("__").slice(2).join("__") || name).replace(/_/g, " ")}`,
@@ -12837,54 +12855,8 @@ function dice(seed) {
 // src/core/pace.ts
 const FIVE_HOURS$1 = 18e3;
 const SEVEN_DAYS$1 = 604800;
-/** Too early to tell during the first 5% of a window. */
-const MIN_ELAPSED_SHARE = .05;
 /** Two reset times this close apart are the same window's. */
 const SAME_WINDOW_SEC = 120;
-function averagePace(usedPct, resetsAt, windowSec, now) {
-	if (resetsAt === null || resetsAt <= now) return null;
-	const elapsed = now - (resetsAt - windowSec);
-	if (elapsed < windowSec * MIN_ELAPSED_SHARE || elapsed > windowSec) return null;
-	const pctPerMin = usedPct / (elapsed / 60);
-	if (usedPct >= 100) return {
-		pctPerMin,
-		dryAt: now,
-		alarm: true
-	};
-	if (pctPerMin <= 0) return {
-		pctPerMin: 0,
-		dryAt: null,
-		alarm: false
-	};
-	const dryAt = now + (100 - usedPct) / pctPerMin * 60;
-	return {
-		pctPerMin,
-		dryAt,
-		alarm: dryAt < resetsAt
-	};
-}
-/** The 5-hour pace from the last 30 minutes of tokens (`perMin`), when the cost of a point is known. */
-function recentPace(usedPct, resetsAt, tokensPerPct, perMin, now) {
-	if (resetsAt === null || resetsAt <= now) return null;
-	if (tokensPerPct === null || tokensPerPct <= 0 || perMin === null) return null;
-	const pctPerMin = perMin / tokensPerPct;
-	if (usedPct >= 100) return {
-		pctPerMin,
-		dryAt: now,
-		alarm: true
-	};
-	if (pctPerMin <= 0) return {
-		pctPerMin: 0,
-		dryAt: null,
-		alarm: false
-	};
-	const dryAt = now + (100 - usedPct) / pctPerMin * 60;
-	return {
-		pctPerMin,
-		dryAt,
-		alarm: dryAt < resetsAt
-	};
-}
 /** The 5-hour percentage over time, one sample per change. */
 var LimitHistory = class {
 	keepSec;
@@ -13910,7 +13882,7 @@ function numbers$2(path, def, range, label, help, choices, hint) {
 /** Every setting, in the order config.json lists them. */
 const FIELDS = [
 	bool("strip.speed", true, "Speed tape", "Your token speed in the status bar: a small tape with a red arrow under it at the speed limit, and the number beside it."),
-	bool("strip.range", true, "Range", "How long the 5-hour limit lasts at your current speed, next to the 5h gauge: amber when it runs out before the reset, red under 30 minutes."),
+	bool("strip.range", true, "When it runs out", "After a limit's percentage, when it runs out before its reset if you go on like this: \"out 15:50\", red in the last 30 minutes. Nothing when it lasts."),
 	bool("strip.fiveHour", true, "5-hour fuel", "How much of the 5-hour usage limit is left, as a small bar and a percentage."),
 	bool("strip.glide", true, "Glide-slope mark", "A mark after the 5-hour percentage: ◆ on pace to last exactly until the reset, ▲ above that line (burning too fast), ▼ below it (fuel to spare)."),
 	bool("strip.sevenDay", true, "7-day fuel", "How much of the weekly usage limit is left. It's the first gauge to go when the status bar is narrow."),
@@ -13922,10 +13894,10 @@ const FIELDS = [
 	choice("panel.place", "side", "Cockpit opens", "At the side is a column next to your terminals, like Files and Changes: it can stay open while you work, and the terminals are narrower for as long. Drag its edge to make it wider or narrower. A window goes over the terminals, just above the status bar, and you can drag it anywhere.", [["side", "At the side"], ["window", "In a window"]], "Where you see its pages"),
 	bool("panel.setup", true, "Setup card", "A card at the top of the panel until Cockpit is in your status bar and Claude Code is connected, with a button for each. Hide it to set Cockpit up your own way."),
 	bool("panel.speed", true, "Speed tape", "The big speed readout and tape, with its scale and a red arrow at the speed limit."),
-	bool("panel.range", true, "Range", "A line under the tape: how long the 5-hour limit lasts at this speed, and when it resets."),
-	bool("panel.fuel", true, "Fuel gauges", "The 5-hour and 7-day limits side by side, with their reset times and run-dry estimates."),
-	bool("panel.saver", true, "Fuel saver", "When a limit is set to run dry before it resets (the PACE light), a line under the fuel gauges offers to step the agent using the most down one model (Opus to Sonnet, say) or one effort level. Nothing changes until you click; it types /model or /effort, as the header's menus do."),
-	bool("panel.glide", true, "Glide path chart", "A chart of the 5-hour window, or of the week (the switch beside its title): your real use against the straight line that would empty it exactly at the reset, with where this pace takes you. The week's line is drawn from what Cockpit sees, kept in weeks.json next to config.json (times and percentages only)."),
+	bool("panel.range", true, "When it runs out", "The big line at the top: when your limit runs out if you go on like this, or that it lasts until the reset. It goes by two speeds, half and half: your average since the 5-hour window opened, and your last 30 minutes. The weekly limit goes by your average day."),
+	bool("panel.fuel", true, "Fuel gauges", "The 5-hour and 7-day limits side by side, with their reset times."),
+	bool("panel.saver", true, "Fuel saver", "When a limit runs out before its reset (the PACE light), a line under the fuel gauges offers to step the agent using the most down one model (Opus to Sonnet, say) or one effort level. Nothing changes until you click; it types /model or /effort, as the header's menus do."),
+	bool("panel.glide", true, "Glide path chart", "A chart of the 5-hour window, or of the week (the switch beside its title): your real use against the straight line that would empty it exactly at the reset, with where you end up if you go on like this. The week's line is drawn from what Cockpit sees, kept in weeks.json next to config.json (times and percentages only)."),
 	bool("panel.ghost", true, "Usual window", "A faint line on the glide path chart: how much of your 5-hour limit you usually use by each point of the window, the median of the last windows Cockpit saw (kept in windows.json next to config.json: times, percentages and token counts only). It shows once Cockpit has seen 3 windows.", "A faint line of your usual 5-hour window"),
 	bool("panel.days", true, "Daily use", "A chart of the last 14 days, a bar a day, as the third choice beside the glide paths. The first time, Cockpit reads a month of transcripts in the background; then only what's new, every few minutes. It keeps totals per day in days.json next to config.json (dates and numbers only). Cost shows from the day Cockpit first saw a session: Claude Code's own estimate, from its status line.", "A bar a day for the last 14 days"),
 	bool("panel.agents", true, "Agents", "Every Claude Code agent in Herdr, one row each. Click a row to jump to its pane."),
@@ -13945,7 +13917,7 @@ const FIELDS = [
 		["context", "Context"],
 		["name", "Name"]
 	]),
-	bool("lights.pace", true, "PACE", "At the average pace since a limit's window opened, it runs dry before it resets."),
+	bool("lights.pace", true, "PACE", "A limit runs out before its reset, if you go on like this."),
 	bool("lights.context", true, "CTX", "The agent's context is nearly full: over \"Context amber at\", 80% at first. Claude Code compacts or stops soon after."),
 	bool("lights.cache", true, "CACHE", "The focused agent's prompt cache expires within a minute. Reply before then and the next turn is cheap; after, it re-reads the whole context."),
 	bool("lights.fast", true, "FAST", "An agent runs in fast mode, which costs more per token."),
@@ -13971,7 +13943,7 @@ const FIELDS = [
 		[5, "5 min"]
 	]),
 	bool("resume.auto", true, "Resume at reset", "When a usage limit stops an agent, its work goes on without you after the reset. Newer Claude Code carries on by itself; if an agent hasn't 5 minutes after the reset, Cockpit types \"continue\" into it. Only agents the limit stopped, only within half an hour of the reset, and never one that's asking you something or showing a menu. Type into it yourself any time.", "Types \"continue\" when the limit resets"),
-	bool("landing.auto", false, "Soft landing", "Shortly before a limit runs dry, Cockpit types a message into each agent at work: finish the step you're on, leave the files working, and stop with a note on what comes next. So the limit stops nothing half-way. Each agent is asked once, never while it's asking you something, and only when the limit won't last until its reset. With Resume at reset on, Cockpit tells it to go on after the reset, unless you talked to it since. For the weekly limit it asks when 1% is left. Off until you turn it on.", "Asks agents to finish before a limit"),
+	bool("landing.auto", false, "Soft landing", "Shortly before a limit runs out, Cockpit types a message into each agent at work: finish the step you're on, leave the files working, and stop with a note on what comes next. So the limit stops nothing half-way. Each agent is asked once, never while it's asking you something, and only when the limit won't last until its reset. With Resume at reset on, Cockpit tells it to go on after the reset, unless you talked to it since. For the weekly limit it asks when 1% is left. Off until you turn it on.", "Asks agents to finish before a limit"),
 	numbers$2("landing.left", 5, [1, 50], "Land with this much left", "How much of the 5-hour limit is left when Soft landing asks agents to finish. Several agents at once, or big steps, need more room.", [
 		[3, "3%"],
 		[5, "5%"],
@@ -14014,7 +13986,6 @@ const FIELDS = [
 	]),
 	bool("speed.limitLine", true, "Speed limit", "The red arrow under the tape: the speed that would use exactly what's left of the 5-hour limit by its reset. Needs a Pro, Max or Ultra plan, whose limits Claude Code reports."),
 	choice("fuel.show", "left", "Show", "Whether the fuel gauges count down what's left of each limit, or count up what's used.", [["left", "What's left"], ["used", "What's used"]]),
-	choice("fuel.paceFrom", "window", "Run-dry estimate", "How the 5-hour 'empty at … at this pace' note and the PACE light judge your pace: the average since the window opened (steady), or the last 30 minutes (quick to react, needs the speed limit learned). The 7-day limit always uses its window's average.", [["window", "Whole window"], ["recent", "Last 30 min"]]),
 	numbers$2("fuel.warnBelow", 40, [1, 99], "Amber below", "A fuel gauge turns amber when less than this much of its limit is left.", [
 		[30, "30%"],
 		[40, "40%"],
@@ -14026,7 +13997,7 @@ const FIELDS = [
 		[15, "15%"],
 		[20, "20%"]
 	]),
-	bool("fuel.spare", true, "Spare fuel", "When much of a limit is left close to its reset and this speed won't use it up, its gauge says so in green and the status bar shows \"spare 58%\": what's left doesn't carry over, so it's a good time to start something big. The 5-hour limit within the time below; the 7-day one within a day of its reset.", "Use it or lose it, near a reset"),
+	bool("fuel.spare", true, "Spare fuel", "When much of a limit is left close to its reset and you won't use it up, the page says so and the status bar shows \"spare 58%\": what's left doesn't carry over, so it's a good time to start something big. The 5-hour limit within the time below; the 7-day one within a day of its reset.", "Use it or lose it, near a reset"),
 	numbers$2("fuel.spareLeft", 40, [10, 90], "Spare at", "How much of a limit must be left, close to its reset, for the spare-fuel nudge.", [
 		[25, "25% left"],
 		[40, "40% left"],
@@ -14177,9 +14148,9 @@ const SETTINGS_GROUPS = [
 			{
 				title: PANEL,
 				settings: [
+					"panel.range",
 					"panel.fuel",
 					"panel.saver",
-					"panel.range",
 					"panel.glide",
 					"panel.ghost",
 					"panel.days",
@@ -14190,7 +14161,6 @@ const SETTINGS_GROUPS = [
 				title: HOW,
 				settings: [
 					"fuel.show",
-					"fuel.paceFrom",
 					"fuel.warnBelow",
 					"fuel.critBelow",
 					"fuel.spare",
@@ -14368,9 +14338,10 @@ const FIELD_BY_PATH = new Map(FIELDS.map((f) => [f.path, f]));
 /**
 * Settings an earlier version wrote, read once into today's and otherwise
 * ignored without a warning: speed.scaleMax (a fixed tape end, or null for
-* automatic) became speed.scale.
+* automatic) became speed.scale; fuel.paceFrom (which speed to judge by) went
+* when one forecast took the place of two.
 */
-const RETIRED = /* @__PURE__ */ new Set(["speed.scaleMax"]);
+const RETIRED = /* @__PURE__ */ new Set(["speed.scaleMax", "fuel.paceFrom"]);
 function migrate(raw, record) {
 	const old = getAt(raw, "speed.scaleMax");
 	if (typeof old === "number" && Number.isFinite(old) && getAt(raw, "speed.scale") === void 0) setAt(record, "speed.scale", `${[
@@ -15047,15 +15018,6 @@ function glideLabel(g) {
 	return `${GLIDE_SYMBOL[g.mark]} ${pts} ${pts === 1 ? "pt" : "pts"} ${g.mark}`;
 }
 /**
-* Seconds what's left of the 5-hour limit lasts at `perMin` tokens a minute,
-* given what one percentage point costs; null when either isn't known or
-* nothing is being used.
-*/
-function rangeSec(usedPct, tokensPerPct, perMin) {
-	if (tokensPerPct === null || tokensPerPct <= 0 || perMin === null || !(perMin > 0)) return null;
-	return Math.max(0, 100 - usedPct) * tokensPerPct / perMin * 60;
-}
-/**
 * The window's use over time, from token counts added up at evenly spaced
 * moments (`cum`, the last one now). Counts that reach back to the window's
 * opening (`fromStart`) go from nothing used there to the current percentage.
@@ -15074,22 +15036,6 @@ function glideCurve(cum, usedPct, tokensPerPct, fromStart) {
 		t: c.t,
 		pct: clamp(usedPct - (last.tokens - c.tokens) / tokensPerPct, 0, 100)
 	}));
-}
-/**
-* Where the current speed takes the window: 100% at the moment it runs dry,
-* if that's before the reset, or else the level it reaches at the reset.
-*/
-function projection(usedPct, now, resetsAt, range) {
-	if (resetsAt === null || range === null || range <= 0 || usedPct >= 100 || resetsAt <= now) return null;
-	const emptyAt = now + range;
-	if (emptyAt <= resetsAt) return {
-		t: emptyAt,
-		pct: 100
-	};
-	return {
-		t: resetsAt,
-		pct: usedPct + (100 - usedPct) * (resetsAt - now) / range
-	};
 }
 
 // src/core/ghost.ts
@@ -15243,6 +15189,156 @@ function parseWindows(text, shape = FIVE_HOUR_SHAPE) {
 		});
 	}
 	return out.toSorted((a, b) => a.resetsAt - b.resetsAt).slice(-shape.keep);
+}
+
+// src/core/forecast.ts
+/** Too early to tell: so short after a window opened, with so little used. */
+const EARLY_SEC = 900;
+const EARLY_PCT = 10;
+/** Running out this close to the reset is lasting until it. */
+const MARGIN = {
+	fiveHour: 300,
+	sevenDay: 3600
+};
+const DAY_MIN$1 = 1440;
+/** Up to here a forecast is good to the minute. */
+const CLOSE_SEC = 1800;
+/** Farther away it's known less well, and shows in bigger steps (seconds). */
+function stepOf(ahead) {
+	return ahead <= 1800 ? 60 : ahead <= 21600 ? 300 : 1800;
+}
+/** The time as it shows: in steps, and the one `shown` stays while the forecast is still near it. */
+function steady(at, now, shown = null) {
+	const step = stepOf(at - now);
+	if (shown !== null && shown > now && shown % step === 0 && Math.abs(at - shown) < step * .8) return shown;
+	return Math.max(Math.round(at / step), Math.floor(now / step) + 1) * step;
+}
+function fiveHourSpeed(used, elapsedMin, speed) {
+	const whole = used / elapsedMin;
+	const { tokensPerPct, recentPerMin = null } = speed;
+	if (tokensPerPct === null || !(tokensPerPct > 0) || recentPerMin === null) return whole;
+	return (whole + recentPerMin / tokensPerPct) / 2;
+}
+/** The average of the last whole days since the week opened; on its first day, what was used so far. */
+function weekSpeed(used, elapsedMin, week) {
+	const span = Math.max(1, Math.floor(elapsedMin / DAY_MIN$1)) * DAY_MIN$1;
+	if (elapsedMin <= span) return used / span;
+	const seen = (week?.samples ?? []).filter(([m]) => m < elapsedMin);
+	const before = usedAt([...seen, [elapsedMin, used]], elapsedMin - span);
+	return Math.max(0, used - before) / span;
+}
+/** How a limit goes on; null when it's used up, has just reset, or it's too early to tell. */
+function forecast(id, input) {
+	const { now } = input;
+	const seen = input.limits[id];
+	const resetsAt = seen?.window.resetsAt ?? null;
+	if (!seen || resetsAt === null || resetsAt <= now) return null;
+	const used = clamp(seen.window.usedPct, 0, 100);
+	const elapsed = now - (resetsAt - (id === "fiveHour" ? FIVE_HOURS$1 : SEVEN_DAYS$1));
+	if (used >= 100 || elapsed < 60) return null;
+	if (id === "fiveHour" && elapsed < EARLY_SEC && used < EARLY_PCT) return null;
+	const pctPerMin = id === "fiveHour" ? fiveHourSpeed(used, elapsed / 60, input.speed) : weekSpeed(used, elapsed / 60, findWindow(input.weeks ?? [], resetsAt));
+	if (!(pctPerMin > 0)) return {
+		pctPerMin: 0,
+		dryAt: null,
+		early: false,
+		endPct: used
+	};
+	const from = clamp(seen.firstSeen, now - 60 / pctPerMin, now);
+	const dryAt = steady(from + (100 - used) / pctPerMin * 60, now, input.shown?.[id]);
+	const early = dryAt < resetsAt - MARGIN[id];
+	return {
+		pctPerMin,
+		dryAt,
+		early,
+		endPct: early ? 100 : clamp(used + pctPerMin * (resetsAt - from) / 60, used, 100)
+	};
+}
+
+// src/core/outlook.ts
+const LIKE_THIS = "if you go on like this";
+const BIG$1 = "a good time to start something big";
+/** Less than this to spare is hardly any. */
+const HARDLY_PCT = 2.5;
+const WHY = {
+	fiveHour: "A forecast from two speeds, half and half: your average since this 5-hour window opened, and your last 30 minutes. A break makes the limit last longer. The further off the time is, the less exact it is.",
+	sevenDay: "A forecast from your average day since the week opened. Quieter days make the limit last longer."
+};
+function runsOut(f) {
+	return f !== null && f.forecast?.early === true && f.forecast.dryAt !== null;
+}
+/** Red in the last half hour. */
+function outLevel(f, now) {
+	return f.forecast.dryAt - now < 1800 ? "crit" : "warn";
+}
+/** "at 15:52" when it's close, "around 15:50" before that, "on Thu" days ahead. */
+function outWhen(f, now, clock) {
+	const { dryAt } = f.forecast;
+	return formatWhen(dryAt, now, clock, dryAt - now > CLOSE_SEC);
+}
+/** For the status bar, after the percentage: "out 15:50", "out Thu". */
+function outShort(f, now, clock) {
+	return `out ${formatMoment(f.forecast.dryAt, now, clock)}`;
+}
+/** "49m before": between the two times as they show, to the minute. */
+function before(f) {
+	return `${formatSpan(Math.floor(f.resetsAt / 60) * 60 - f.forecast.dryAt)} before`;
+}
+/** In a sentence of its own: "The 5-hour limit runs out around 15:50, 49m before its reset". */
+function outSaid(f, now, clock) {
+	return `The ${f.name} limit runs out ${outWhen(f, now, clock)}, ${before(f)} its reset`;
+}
+function weekly(seven, now, clock) {
+	if (runsOut(seven)) return {
+		text: `${outSaid(seven, now, clock)}.`,
+		level: outLevel(seven, now)
+	};
+	if (seven?.spare && seven.resetsAt !== null) return {
+		text: `The weekly limit resets ${formatWhen(seven.resetsAt, now, clock)} with ${formatPercent(100 - seven.usedPct)} left: ${BIG$1}.`,
+		level: "ok"
+	};
+	return null;
+}
+/** Null without limits, or once one is used up. */
+function outlookOf(five, seven, now, clock) {
+	const until = runsOut(five) ? five.forecast.dryAt : five?.resetsAt ?? now + 18e3;
+	const main = runsOut(seven) && seven.forecast.dryAt < until ? seven : five ?? seven;
+	if (main === null || [five, seven].some((f) => f !== null && f.usedPct >= 100)) return null;
+	const more = main === five ? weekly(seven, now, clock) : null;
+	const why = WHY[main.id];
+	const own = main.id === "sevenDay";
+	const { resetsAt } = main;
+	if (resetsAt === null) return {
+		title: "Full again",
+		level: "ok",
+		detail: `The ${main.name} limit has reset. It counts again from your next message`,
+		more,
+		why
+	};
+	const reset = formatWhen(resetsAt, now, clock);
+	if (runsOut(main)) return {
+		title: `Runs out ${outWhen(main, now, clock)}`,
+		level: outLevel(main, now),
+		detail: own ? `That's the weekly limit, ${before(main)} its reset ${reset}, ${LIKE_THIS}` : `${before(main)} the reset ${reset}, ${LIKE_THIS}`,
+		more,
+		why
+	};
+	if (main.forecast === null) return {
+		title: "Just started",
+		level: "ok",
+		detail: `This ${own ? "week" : "5-hour window"} goes on until the reset ${reset}. In a few minutes Cockpit can tell if the limit lasts`,
+		more,
+		why
+	};
+	const spare = 100 - main.forecast.endPct;
+	const rest = main.spare ? `with about ${formatPercent(spare)} to spare. It doesn't carry over: ${BIG$1}` : spare < HARDLY_PCT ? `but only just, ${LIKE_THIS}` : `with about ${formatPercent(spare)} to spare ${LIKE_THIS}`;
+	return {
+		title: "Lasts until the reset",
+		level: "ok",
+		detail: own ? `The weekly limit resets ${reset}, ${rest}` : `${reset}, ${rest}`,
+		more,
+		why
+	};
 }
 
 // src/core/speed.ts
@@ -15626,42 +15722,15 @@ function glideModel(usedPct, resetsAt, windowSec, input) {
 		level
 	};
 }
-function rangeModel(usedPct, resetsAt, input) {
-	const sec = rangeSec(usedPct, input.speed.tokensPerPct, input.speed.perMin);
-	if (sec === null) return null;
-	const short = resetsAt !== null && input.now + sec < resetsAt;
-	return {
-		sec,
-		label: sec >= 36e4 ? "99h+" : formatDuration(sec),
-		level: sec < 1800 ? "crit" : short ? "warn" : "ok"
-	};
-}
 function fuel$1(id, input) {
 	const seen = input.limits[id];
 	if (!seen) return null;
 	const { config, now } = input;
 	const style = timeStyle(config);
 	const w = seen.window;
-	const windowSec = id === "fiveHour" ? FIVE_HOURS$1 : SEVEN_DAYS$1;
 	const used = clamp(w.usedPct, 0, 100);
 	const left = 100 - used;
 	const shown = config.fuel.show === "left" ? left : used;
-	const level = left < config.fuel.critBelow ? "crit" : left < config.fuel.warnBelow ? "warn" : "ok";
-	const pace = (id === "fiveHour" && config.fuel.paceFrom === "recent" ? recentPace(used, w.resetsAt, input.speed.tokensPerPct, input.speed.recentPerMin ?? null, now) : null) ?? averagePace(used, w.resetsAt, windowSec, now);
-	const range = id === "fiveHour" ? rangeModel(used, w.resetsAt, input) : null;
-	const spare = isSpare(id, left, w.resetsAt, range, input);
-	let note = null;
-	let noteLevel = "idle";
-	if (used >= 100 && w.resetsAt !== null) {
-		note = "empty until it resets";
-		noteLevel = "crit";
-	} else if (pace?.alarm && pace.dryAt !== null) {
-		note = `empty ${formatDeadline(pace.dryAt, now, style.clock)} at this pace`;
-		noteLevel = pace.dryAt - now < 1800 ? "crit" : "warn";
-	} else if (spare) {
-		note = `${formatPercent(left)} to spare: use it before the reset`;
-		noteLevel = "ok";
-	} else if (pace) note = "on pace";
 	let reset = "new window";
 	let resetShort = null;
 	if (w.resetsAt !== null) {
@@ -15669,37 +15738,56 @@ function fuel$1(id, input) {
 		reset = r.long;
 		resetShort = r.short;
 	}
-	return {
+	const five = id === "fiveHour";
+	const f = {
 		id,
-		title: id === "fiveHour" ? "5-hour" : "7-day",
-		short: id === "fiveHour" ? "5h" : "7d",
+		title: five ? "5-hour" : "7-day",
+		short: five ? "5h" : "7d",
+		name: five ? "5-hour" : "weekly",
 		usedPct: used,
 		shownPct: shown,
 		fraction: shown / 100,
-		level,
+		level: left < config.fuel.critBelow ? "crit" : left < config.fuel.warnBelow ? "warn" : "ok",
 		value: `${formatPercent(shown)} ${config.fuel.show}`,
+		resetsAt: w.resetsAt,
 		reset,
 		resetShort,
-		pace,
-		note,
-		noteLevel,
-		glide: id === "fiveHour" ? glideModel(used, w.resetsAt, FIVE_HOURS$1, input) : null,
-		range,
-		spare
+		forecast: forecast(id, input),
+		note: null,
+		noteLevel: "idle",
+		ends: null,
+		glide: five ? glideModel(used, w.resetsAt, FIVE_HOURS$1, input) : null,
+		spare: false
 	};
+	f.spare = isSpare(f, input);
+	if (used >= 100 && w.resetsAt !== null) {
+		f.note = "used up until it resets";
+		f.noteLevel = "crit";
+	} else if (runsOut(f)) {
+		f.note = `runs out ${outWhen(f, now, style.clock)}`;
+		f.noteLevel = outLevel(f, now);
+		f.ends = {
+			text: outShort(f, now, style.clock),
+			level: f.noteLevel
+		};
+	} else if (f.spare) {
+		f.note = `${formatPercent(left)} to spare: use it before the reset`;
+		f.noteLevel = "ok";
+	}
+	return f;
 }
 /**
 * Whether what's left of a limit would go unused: at least the set share is
 * left, the reset is close (the set time for the 5-hour limit, a day for the
-* 7-day one), and at this speed it wouldn't run out first.
+* 7-day one), and it wouldn't run out first.
 */
-function isSpare(id, left, resetsAt, range, input) {
+function isSpare(f, input) {
 	const cfg = input.config.fuel;
-	if (!cfg.spare || resetsAt === null) return false;
-	const toReset = resetsAt - input.now;
-	const within = id === "fiveHour" ? cfg.spareWithin * 60 : 86400;
-	if (toReset <= 0 || toReset > within || left < cfg.spareLeft) return false;
-	return range === null || input.now + range.sec >= resetsAt;
+	if (!cfg.spare || f.resetsAt === null) return false;
+	const toReset = f.resetsAt - input.now;
+	const within = f.id === "fiveHour" ? cfg.spareWithin * 60 : 86400;
+	if (toReset <= 0 || toReset > within || 100 - f.usedPct < cfg.spareLeft) return false;
+	return !runsOut(f);
 }
 function spareModel(five, seven) {
 	const f = five?.spare ? five : seven?.spare ? seven : null;
@@ -15713,29 +15801,13 @@ function spareModel(five, seven) {
 		detail: `${pct} of your ${f.title} limit is left, and it ${f.reset ?? "resets soon"}. What's left doesn't carry over: a good time to start something big.`
 	};
 }
-function rangeLine(five, input) {
-	if (!five) return null;
-	const reset = five.resetShort !== null && five.reset ? ` · ${five.reset}` : "";
-	if (five.range) return {
-		text: `Range ${five.range.label} at this speed${reset}`,
-		level: five.range.level
-	};
-	if (input.speed.tokensPerPct === null) return {
-		text: "Range shows once the speed limit is learned",
-		level: "idle"
-	};
-	return {
-		text: `Range: nothing is burning right now${reset}`,
-		level: "idle"
-	};
-}
 function glideChart$1(five, input) {
 	const resetsAt = input.limits.fiveHour?.window.resetsAt ?? null;
 	if (!five?.glide || resetsAt === null) return null;
 	const { now, config } = input;
 	const opened = resetsAt - FIVE_HOURS$1;
 	const curve = input.curve ? glideCurve(input.curve.points, five.usedPct, input.speed.tokensPerPct, input.curve.fromStart).filter((p) => p.t >= opened && p.t <= now) : [];
-	const proj = projection(five.usedPct, now, resetsAt, five.range?.sec ?? null);
+	const proj = projection(five, now, resetsAt);
 	const usual = config.panel.ghost ? input.usual ?? null : null;
 	return {
 		span: "fiveHour",
@@ -15745,7 +15817,7 @@ function glideChart$1(five, input) {
 		usedPct: five.usedPct,
 		curve,
 		projection: proj,
-		projectionLevel: proj && proj.pct >= 100 && proj.t < resetsAt ? "crit" : "ok",
+		projectionLevel: runsOut(five) ? "crit" : "ok",
 		glide: five.glide,
 		openedLabel: formatClock(opened, config.display.clock),
 		resetLabel: formatClock(resetsAt, config.display.clock),
@@ -15760,8 +15832,7 @@ function glideChart$1(five, input) {
 }
 /**
 * The weekly glide path chart: the same as the 5-hour one over the week, with
-* real use from what Cockpit recorded (weeks.json) and the projection at the
-* average pace since the week opened, the one the 7-day gauge goes by.
+* real use from what Cockpit recorded (weeks.json).
 */
 function weekChart(seven, input) {
 	const resetsAt = input.limits.sevenDay?.window.resetsAt ?? null;
@@ -15777,7 +15848,7 @@ function weekChart(seven, input) {
 	const first = curve[0];
 	const clock = config.display.clock;
 	const curveNote = !first ? "Cockpit draws this week's use from now on." : first.t - opened > 3600 ? `Cockpit has drawn this week's use since ${formatWeekday(first.t)} ${formatClock(first.t, clock)}.` : null;
-	const proj = paceProjection(seven.usedPct, now, resetsAt, seven.pace);
+	const proj = projection(seven, now, resetsAt);
 	return {
 		span: "sevenDay",
 		opened,
@@ -15786,7 +15857,7 @@ function weekChart(seven, input) {
 		usedPct: seven.usedPct,
 		curve,
 		projection: proj,
-		projectionLevel: proj && proj.pct >= 100 && proj.t < resetsAt ? "crit" : "ok",
+		projectionLevel: runsOut(seven) ? "crit" : "ok",
 		glide,
 		openedLabel: `${formatWeekday(opened)} ${formatClock(opened, clock)}`,
 		resetLabel: `${formatWeekday(resetsAt)} ${formatClock(resetsAt, clock)}`,
@@ -15796,16 +15867,15 @@ function weekChart(seven, input) {
 		curveNote
 	};
 }
-/** Where a pace takes the window: 100% when it runs dry before the reset, or the level at the reset. */
-function paceProjection(usedPct, now, resetsAt, pace) {
-	if (!pace || usedPct >= 100 || resetsAt <= now) return null;
-	if (pace.dryAt !== null && pace.dryAt <= resetsAt) return {
-		t: pace.dryAt,
+/** Where a limit goes from here: to 100% when it runs out before the reset, or to its level at the reset. */
+function projection(f, now, resetsAt) {
+	if (f.forecast === null || f.forecast.dryAt === null || resetsAt <= now) return null;
+	return runsOut(f) ? {
+		t: f.forecast.dryAt,
 		pct: 100
-	};
-	return {
+	} : {
 		t: resetsAt,
-		pct: clamp(usedPct + pace.pctPerMin * (resetsAt - now) / 60, 0, 100)
+		pct: f.forecast.endPct
 	};
 }
 /** The days from `from` to `to`, split at local midnights. */
@@ -15855,15 +15925,13 @@ function lights(input, tapeModel, five, seven, context, rows) {
 	const clock = config.display.clock;
 	const out = [];
 	if (config.lights.pace) {
-		const alarms = [five, seven].filter((f) => Boolean(f?.pace?.alarm));
-		const detail = alarms.length > 0 ? alarms.map((f) => f.usedPct >= 100 ? `The ${f.title} limit is used up until it resets.` : `The ${f.title} limit runs dry ${formatDeadline(f.pace?.dryAt ?? now, now, clock)}, before it resets.`).join(" ") : "Both limits last until they reset at the current pace.";
-		const crit = alarms.some((f) => f.noteLevel === "crit");
+		const early = [five, seven].filter((f) => runsOut(f));
 		out.push({
 			id: "pace",
 			label: "PACE",
-			on: alarms.length > 0,
-			level: crit ? "crit" : "warn",
-			detail
+			on: early.length > 0,
+			level: early.some((f) => outLevel(f, now) === "crit") ? "crit" : "warn",
+			detail: early.length > 0 ? `${early.map((f) => outSaid(f, now, clock)).join(". ")}, if you go on like this.` : "Your limits last until their resets, if you go on like this."
 		});
 	}
 	if (config.lights.context) {
@@ -16015,7 +16083,7 @@ const EFFORT_LEVELS = [
 	"max"
 ];
 /**
-* While a limit runs dry before its reset: the agent using the most (over the
+* While a limit runs out before its reset: the agent using the most (over the
 * runaway window, or else of the 5-hour window), with the next model and the
 * next effort level down. An agent already on the cheapest of both gives way
 * to the next one.
@@ -16023,8 +16091,8 @@ const EFFORT_LEVELS = [
 function saverModel(input, rows, five, seven) {
 	const { config, readings, now } = input;
 	if (!config.panel.saver) return null;
-	const dry = [five, seven].find((f) => f?.pace?.alarm === true && f.usedPct < 100);
-	if (!dry) return null;
+	const out = [five, seven].find((f) => runsOut(f));
+	if (!out) return null;
 	const busiest = rows.filter((r) => (r.ratePerMin ?? 0) > 0 || (r.share ?? 0) > 0).toSorted((a, b) => desc(a.ratePerMin, b.ratePerMin) || desc(a.share, b.share));
 	for (const r of busiest) {
 		const reading = latestFor(readings, r.address);
@@ -16035,11 +16103,10 @@ function saverModel(input, rows, five, seven) {
 		const nextEffort = at > 0 ? EFFORT_LEVELS[at - 1] : void 0;
 		if (nextModel === null && nextEffort === void 0) continue;
 		const rate = r.ratePerMin ?? 0;
-		const dryAt = dry.pace?.dryAt ?? null;
-		const when = dryAt === null ? "" : ` At this pace the ${dry.title} limit runs dry ${formatDeadline(dryAt, now, config.display.clock)}, before it resets.`;
+		const when = ` ${outSaid(out, now, config.display.clock)}, if you go on like this.`;
 		return {
-			key: `${dry.id}:${input.limits[dry.id]?.window.resetsAt ?? 0}`,
-			limit: dry.title,
+			key: `${out.id}:${input.limits[out.id]?.window.resetsAt ?? 0}`,
+			limit: out.name,
 			target: {
 				terminal: r.address,
 				name: r.name,
@@ -16156,6 +16223,7 @@ function holdOf(a, config, now) {
 /** The one instrument a smart strip shows: whichever matters most right now. */
 function smartPick(cfg, tapeModel, five, seven, context) {
 	const s = cfg.strip;
+	if (s.fiveHour && runsOut(five)) return "fiveHour";
 	if (s.speed && tapeModel.level === "crit") return "speed";
 	if (s.fiveHour && five && (five.level === "crit" || five.level === "warn")) return "fiveHour";
 	if (s.context && context?.level === "crit") return "context";
@@ -16322,7 +16390,7 @@ function buildModel(input) {
 	} : null;
 	return {
 		tape: tapeModel,
-		range: rangeLine(fiveHour, input),
+		outlook: outlookOf(fiveHour, sevenDay, now, config.display.clock),
 		fiveHour,
 		sevenDay,
 		glide: glideChart$1(fiveHour, input),
@@ -16976,24 +17044,20 @@ const STIR_SEC = 2;
 const GO_ON_DELAY_SEC = 60;
 /**
 * The limit to land before now, if any: at most `left` percent of the 5-hour
-* one is left, or 1% of the weekly one, and it runs dry before its reset. The
-* weekly one first, since its reset is the one to wait for. `recent` is the
-* 5-hour pace to judge by when it isn't the window's average.
+* one is left, or 1% of the weekly one, and it runs out before its reset. The
+* weekly one first, since its reset is the one to wait for.
 */
-function landBefore(limits, left, now, recent = null) {
-	const low = (kind, seen, most, windowSec) => {
-		if (!seen) return null;
-		const { usedPct, resetsAt } = seen.window;
-		if (resetsAt === null || resetsAt <= now) return null;
-		if (usedPct >= 100 || 100 - usedPct > most) return null;
-		const pace = (kind === "five_hour" ? recent : null) ?? averagePace(usedPct, resetsAt, windowSec, now);
-		return pace === null || pace.alarm ? {
+function landBefore(input, left) {
+	const low = (kind, id, most) => {
+		const w = input.limits[id]?.window;
+		if (!w || w.resetsAt === null || 100 - w.usedPct > most) return null;
+		return forecast(id, input)?.early ? {
 			kind,
-			usedPct,
-			resetsAt
+			usedPct: w.usedPct,
+			resetsAt: w.resetsAt
 		} : null;
 	};
-	return low("seven_day", limits.sevenDay, 1, 604800) ?? low("five_hour", limits.fiveHour, left, 18e3);
+	return low("seven_day", "sevenDay", 1) ?? low("five_hour", "fiveHour", left);
 }
 /** Whether a session's own reading is of that limit: another account's agents have other limits. */
 function sharesLimit(reading, low) {
@@ -18108,6 +18172,8 @@ var Hub = class {
 	/** Tokens added up over the 5-hour window, for the glide chart. */
 	curve = null;
 	recentPerMin = null;
+	/** When each limit runs out, as it showed last, so the time doesn't flicker. */
+	shownOut = {};
 	/** Showing sample data (`cockpit.demo`), for screenshots. */
 	demo = false;
 	/** The strips showing now: without one, the panel answers commands itself. */
@@ -18916,12 +18982,18 @@ var Hub = class {
 		else this.say(`Couldn't resume ${who}: ${refused.why}`, true);
 		return refused === null;
 	}
-	/** The limit agents should land before now, judged by the pace the panel shows; null when none is that low. */
-	lowLimit(now) {
-		const limits = limitsAt(this.known, now);
-		const five = limits.fiveHour?.window;
-		const recent = five && this.config.fuel.paceFrom === "recent" ? recentPace(five.usedPct, five.resetsAt, this.tokensPerPct, this.recentPerMin, now) : null;
-		return landBefore(limits, this.config.landing.left, now, recent);
+	/** What the forecast of both limits goes by. */
+	forecastInput(now) {
+		return {
+			now,
+			limits: limitsAt(this.known, now),
+			speed: {
+				tokensPerPct: this.tokensPerPct,
+				recentPerMin: this.recentPerMin
+			},
+			weeks: this.weeks.windows,
+			shown: this.shownOut
+		};
 	}
 	/** For how many seconds Cockpit has seen an agent at work, or else done or idle. */
 	seenFor(a, nowMs) {
@@ -18930,7 +19002,7 @@ var Hub = class {
 	/**
 	* Soft landing (see core/landing.ts), one step per tick: follows the agents
 	* it asked, tells them to go on after the reset, and asks the next one at
-	* work to land while a limit is about to run dry.
+	* work to land while a limit is about to run out.
 	*/
 	land(view, cx) {
 		if (this.landing || this.demo) return;
@@ -18964,7 +19036,7 @@ var Hub = class {
 			});
 			return;
 		}
-		const low = this.config.landing.auto ? this.lowLimit(now) : null;
+		const low = this.config.landing.auto ? landBefore(this.forecastInput(now), this.config.landing.left) : null;
 		for (const { agent, reading } of seats) {
 			if (!reading || agent.status === "blocked") continue;
 			const { address, status } = agent;
@@ -19355,23 +19427,21 @@ var Hub = class {
 			landing: this.landingAt(a.address, latest, now),
 			action: this.actionOf(a.address, a.status, latest)
 		}));
-		return buildModel({
-			now,
+		const known = this.forecastInput(now);
+		const model = buildModel({
+			...known,
 			config: this.config,
 			readings: [...this.readings.values()],
-			limits: limitsAt(this.known, now),
 			speed: {
+				...known.speed,
 				perMin: this.speedPerMin,
-				tokensPerPct: this.tokensPerPct,
 				scaleMax: this.scaleMax,
-				recentPerMin: this.recentPerMin,
 				moves: nowMs - this.lastStir < STILL_AFTER_MS
 			},
 			curve: this.curve,
 			windowTokens: share?.total ?? null,
 			service: this.service(),
 			usual: this.usual,
-			weeks: this.weeks.windows,
 			daily: this.daily.history ?? emptyHistory(now),
 			agents: list,
 			focusedTerminal: focused()?.terminal ?? null,
@@ -19379,6 +19449,8 @@ var Hub = class {
 			connectedAt: this.connectedAt,
 			catalog: this.catalog
 		});
+		for (const f of [model.fiveHour, model.sevenDay]) if (f) this.shownOut[f.id] = f.forecast?.dryAt ?? null;
+		return model;
 	}
 };
 const hub = new Hub();
@@ -22285,7 +22357,6 @@ function limitSaid(f) {
 	return [
 		`${f.title} limit: ${f.value}`,
 		f.glide ? `${f.glide.label.slice(2)} the glide path` : null,
-		f.range ? `range ${f.range.label} at this speed` : null,
 		f.reset,
 		f.note
 	].filter(Boolean).join(" · ");
@@ -22423,7 +22494,7 @@ const TEXT = {
 	body: 12.5,
 	/** Window titles. */
 	title: 14,
-	/** The speed readout, and today's CO₂. */
+	/** The answer at the top of Claude's page, and today's CO₂. */
 	hero: 26,
 	/** Herdr's status bar. */
 	strip: 11.8
@@ -22491,8 +22562,9 @@ const SIZE = {
 function baselineLift(big, small) {
 	return Math.round(.454 * (big - small) * 10) / 10;
 }
-/** The small words beside a big number, on its baseline. */
+/** The small words beside a big number, or a plain one, on its baseline. */
 const HERO_LIFT = baselineLift(TEXT.hero, TEXT.meta);
+const BODY_LIFT = baselineLift(TEXT.body, TEXT.meta);
 
 // src/ui/keyboard.ts
 const KEYS = "CockpitKeys";
@@ -23507,98 +23579,6 @@ function renderNetwork(lines, info, width, p, a) {
 /** The top bar's right side on the Network page: when it last looked. */
 function checkedWords(check, clock) {
 	return check ? `checked ${formatClock(check.at / 1e3, clock)}` : null;
-}
-
-// src/core/fit.ts
-function totalWidth(items, o) {
-	return items.reduce((w, i) => w + i.width, 0) + o.gap * Math.max(0, items.length - 1) + o.padding * 2;
-}
-/**
-* The items that fit in `available`, dropping the highest priority numbers
-* first; at least one stays. One with a `minWidth` shrinks to it before it's
-* dropped (`overflow` then says by how much the shown items are too wide).
-* Then the dropped ones come back, most important first, if they fit after
-* all: dropping a wide item (the dates dot) can leave room for a narrower one
-* dropped before it (the 7-day gauge).
-*/
-function fitByPriority(items, available, o) {
-	if (available <= 0) return [...items];
-	let shown = [...items];
-	const order = items.toSorted((a, b) => b.priority - a.priority);
-	const shrunk = /* @__PURE__ */ new Set();
-	const least = (list) => totalWidth(list.map((i) => shrunk.has(i) ? {
-		...i,
-		width: i.minWidth ?? i.width
-	} : i), o);
-	const dropped = [];
-	while (shown.length > 1 && least(shown) > available) {
-		const next = order[0];
-		if (next === void 0) break;
-		if (next.minWidth !== void 0 && next.minWidth < next.width && !shrunk.has(next)) {
-			shrunk.add(next);
-			continue;
-		}
-		order.shift();
-		dropped.unshift(next);
-		shown = shown.filter((i) => i !== next);
-	}
-	for (const back of dropped) {
-		const tried = items.filter((i) => i === back || shown.includes(i));
-		if (least(tried) <= available) shown = tried;
-	}
-	return shown;
-}
-/** How much wider than `available` the items are: what one that shrinks has to give. */
-function overflow(items, available, o) {
-	return available <= 0 ? 0 : Math.max(0, totalWidth(items, o) - available);
-}
-/** All but the extras; those too when there's nothing else. */
-function withoutExtras(items) {
-	const rest = items.filter((i) => i.extra !== true);
-	return rest.length > 0 ? rest : [...items];
-}
-/**
-* Tries the full layout, then the one without its extras, then the compact one
-* (no reset times either), then drops items.
-*/
-function fitStrip(full, compact, available, o) {
-	if (available <= 0 || totalWidth(full, o) <= available) return [...full];
-	for (const list of [withoutExtras(full), withoutExtras(compact)]) if (totalWidth(list, o) <= available) return list;
-	return fitByPriority(withoutExtras(compact), available, o);
-}
-/** About how wide a row of choices is in Settings: labels at 11.5px, padding and gaps. */
-function choicesWidth(labels) {
-	return labels.reduce((w, l) => w + l.length * 6.4 + 20, 4);
-}
-/** Beside the choices, a hint that's longer than this wraps. */
-const HINT_WIDTH = 240;
-/**
-* Whether a row of choices goes under its label in Settings: beside it, the
-* label would get less room than it needs, or a hint would wrap into a column
-* of short lines.
-*/
-function stackChoices(label, hint, labels, available) {
-	return available - choicesWidth(labels) - 12 < Math.max(label.length * 7, Math.min(HINT_WIDTH, (hint ?? "").length * 6));
-}
-/** Cut shorter than this, a note at the end of a row says nothing any more. */
-const NOTE_MIN = 48;
-/** Whether a note is worth showing in `room`: all of it fits, or enough of its beginning. */
-function noteFits(text, room) {
-	return room >= Math.min(NOTE_MIN, text.length * 6);
-}
-/**
-* fitStrip, minding lights that repeat a gauge: fit without them first, so
-* they take no room while their gauge shows; only if a gauge has to go does
-* its light come back in its place.
-*/
-function fitWithRepeats(full, compact, available, o) {
-	const plain = (list) => list.filter((i) => i.repeats === void 0);
-	const first = fitStrip(plain(full), plain(compact), available, o);
-	const shown = new Set(first.map((i) => i.key));
-	if (!full.some((i) => i.repeats !== void 0 && !shown.has(i.repeats))) return first;
-	const second = fitStrip(full, compact, available, o);
-	const keys = new Set(second.map((i) => i.key));
-	return second.filter((i) => i.repeats === void 0 || !keys.has(i.repeats));
 }
 
 // src/ui/lines.ts
@@ -26840,9 +26820,6 @@ const BLOCKED = "blocked";
 function textWidth$1(text, size, em = .56) {
 	return Math.ceil(text.length * size * em);
 }
-function levelText(p, level) {
-	return level === "ok" ? p.muted : level === "idle" ? p.dim : levelColor(p, level);
-}
 /** A word in the top bar that opens a dropdown. */
 function chip(id, text, open, tip, said, p, onClick) {
 	return control(id, h_flex().flex_none().px(5).py(2).gap(3).items_center().rounded(RADIUS.sm).text_size(TEXT.meta).text_color(open ? p.foreground : p.muted).when(open, (el) => el.bg(p.selected)).hover((s) => s.bg(p.hover).text_color(p.foreground)).tooltip(hoverText(tip)).child(text).child(div$1().text_size(TEXT.micro - 2).text_color(p.dim).child("▼")), said, onClick);
@@ -26936,9 +26913,14 @@ function setupCard(m, s, p, a) {
 		if (!s.busy) a.addToStatusBar(cx);
 	}, s.busy ? "Adding Cockpit to your status bar" : "Add Cockpit to your status bar"), p)).child(setupStep("setup-connect", connected, "Claude Code reports to Cockpit.", "Connect Claude Code", "So Cockpit sees your limits and context. It shows the change to settings.json first.", () => button("setup-connect-button", "Connect…", s.placed ? "solid" : "quiet", p, (cx) => a.connect(cx), "Connect Claude Code"), p)).when(s.note !== null, (el) => el.child(div$1().text_size(TEXT.meta).text_color(s.note?.ok ? p.muted : p.crit).whitespace_normal().child(s.note?.text ?? "").child(aloud("setup-note", "paragraph", s.note?.text ?? ""))));
 }
-function rangeRow(m, p) {
-	if (!m.range) return null;
-	return div$1().id("panel-range").text_size(TEXT.meta).text_color(levelText(p, m.range.level)).tooltip(hoverText("Range: how long what's left of the 5-hour limit lasts at your current speed. Amber when that's before the reset, red under 30 minutes.")).child(m.range.text).child(aloud("range", "paragraph", m.range.text));
+/** A text that wraps when the panel is narrow. */
+function words(text, size, color) {
+	return div$1().text_size(size).text_color(color).whitespace_normal().child(text);
+}
+/** What Cockpit is opened for: whether the limit lasts. */
+function headline(o, p) {
+	const color = o.level === "ok" ? p.foreground : levelColor(p, o.level);
+	return v_flex().id("panel-outlook").gap(2).tooltip(hoverText(o.why)).child(aloud("outlook", "paragraph", told(listed(o.title, o.detail), o.more?.text))).child(words(o.title, TEXT.hero, color).font_semibold()).child(words(o.detail, TEXT.body, p.muted)).when(o.more !== null, (el) => el.child(words(o.more?.text ?? "", TEXT.body, levelColor(p, o.more?.level ?? "ok"))));
 }
 /** The speed on its scale: the plain bar, or a moving look. A click goes to the next one. */
 function speedBar(m, cfg, p, width, state, a) {
@@ -26971,21 +26953,24 @@ function speedBar(m, cfg, p, width, state, a) {
 function speed(m, cfg, p, width, state, a) {
 	const t = m.tape;
 	const color = t.level === "crit" ? p.crit : t.level === "warn" ? p.warn : p.foreground;
-	const note = t.perMin === null ? div$1().text_color(p.dim).child("waiting for transcripts") : t.limitLabel ? div$1().text_color(p.crit).tooltip(hoverText("The speed that would use exactly what's left of the 5-hour limit by its reset.")).child(`speed limit ≈ ${t.limitLabel}`) : t.learning ? div$1().text_color(p.dim).tooltip(hoverText("It shows once the transcripts are read back to the start of the 5-hour window.")).child("learning the speed limit") : null;
-	const range = cfg.panel.range ? rangeRow(m, p) : null;
-	return v_flex().id("panel-speed").gap(SPACE.md).child(aloud("speed", "image", speedSaid(t))).child(h_flex().items_end().gap(SPACE.sm).child(div$1().text_size(TEXT.hero).font_semibold().text_color(color).child(t.label)).child(div$1().pb(HERO_LIFT).text_size(TEXT.meta).text_color(p.muted).when(t.unitPending, (el) => el.tooltip(hoverText("The speed shows as a share of the 5-hour limit once the speed limit is learned."))).child(t.unit)).child(div$1().flex_1()).when(note !== null, (el) => el.child((note ?? div$1()).flex_none().pb(HERO_LIFT).text_size(TEXT.meta)))).child(speedBar(m, cfg, p, width, state, a)).when(range !== null, (el) => el.child(range ?? div$1()));
+	const note = t.perMin === null ? div$1().child("waiting for transcripts") : t.limitLabel ? div$1().tooltip(hoverText("The speed that would use exactly what's left of the 5-hour limit by its reset.")).child(`speed limit ≈ ${t.limitLabel}`) : t.learning ? div$1().tooltip(hoverText("It shows once the transcripts are read back to the start of the 5-hour window.")).child("learning the speed limit") : null;
+	return v_flex().id("panel-speed").gap(SPACE.md).child(aloud("speed", "image", speedSaid(t))).child(h_flex().items_end().gap(SPACE.sm).child(div$1().text_size(TEXT.body).font_semibold().text_color(color).child(t.label)).child(div$1().pb(BODY_LIFT).text_size(TEXT.meta).text_color(p.muted).when(t.unitPending, (el) => el.tooltip(hoverText("The speed shows as a share of the 5-hour limit once the speed limit is learned."))).child(t.unit)).child(div$1().flex_1()).when(note !== null, (el) => el.child((note ?? div$1()).flex_none().pb(BODY_LIFT).text_size(TEXT.meta).text_color(p.dim)))).child(speedBar(m, cfg, p, width, state, a));
 }
-function fuelColumn(f, p, width) {
+/** Narrower than this, a limit's row has no room for "resets in", only for when. */
+const RESET_ROOM = 190;
+/** A limit: what's left of it, until when. `noted`: the line at the top says how it goes on. */
+function fuelColumn(f, p, width, noted) {
 	const color = levelColor(p, f.level);
-	return v_flex().id(`panel-${f.id}`).flex_1().min_w(0).gap(SPACE.sm).child(aloud(f.id, "image", limitSaid(f))).child(h_flex().items_end().justify_between().child(div$1().text_size(TEXT.body).font_medium().child(f.title)).child(mono(f.value, TEXT.body, color))).child(bar(`panel-${f.id}-bar`, width, 6, f.fraction, color, p)).child(v_flex().gap(2).child(div$1().text_size(TEXT.meta).text_color(p.muted).truncate().child(f.reset ?? "")).when(f.note !== null, (el) => el.child(div$1().text_size(TEXT.meta).text_color(f.noteLevel === "idle" ? p.dim : levelColor(p, f.noteLevel)).truncate().child(f.note ?? ""))));
+	const reset = f.reset ?? "";
+	return v_flex().id(`panel-${f.id}`).flex_1().min_w(0).gap(SPACE.sm).child(aloud(f.id, "image", limitSaid(f))).child(h_flex().items_end().gap(SPACE.sm).child(div$1().flex_none().text_size(TEXT.body).font_medium().child(f.title)).child(div$1().flex_1().min_w(0).truncate().pb(BODY_LIFT).text_size(TEXT.meta).text_color(p.dim).child(width < RESET_ROOM ? reset.replace(/^resets (in )?| window$/g, "") : reset)).child(mono(f.value, TEXT.body, color).flex_none())).child(bar(`panel-${f.id}-bar`, width, 6, f.fraction, color, p)).when(!noted && f.note !== null, (el) => el.child(div$1().text_size(TEXT.meta).text_color(levelColor(p, f.noteLevel)).truncate().child(f.note ?? "")));
 }
 const FROM_STATUS_LINE = "Your 5-hour and 7-day limits come from Claude Code's status line.";
-function fuel(m, p, width, a) {
+function fuel(m, p, width, a, noted) {
 	const cols = [m.fiveHour, m.sevenDay].filter((f) => f !== null);
 	if (cols.length > 0) {
 		const gap = SPACE.xl;
 		const colWidth = Math.floor((width - gap * (cols.length - 1)) / cols.length);
-		return h_flex().id("panel-fuel").items_start().gap(gap).children(cols.map((f) => fuelColumn(f, p, colWidth)));
+		return h_flex().id("panel-fuel").items_start().gap(gap).children(cols.map((f) => fuelColumn(f, p, colWidth, noted)));
 	}
 	if (m.connected === false) return h_flex().id("panel-fuel").gap(SPACE.lg).items_center().p(SPACE.lg).rounded(RADIUS.lg).bg(p.raised).child(icon("plug", SIZE.icon, p.accent)).child(div$1().flex_1().min_w(0).text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(FROM_STATUS_LINE).child(aloud("limits", "paragraph", FROM_STATUS_LINE))).child(button("panel-connect", "Connect…", "solid", p, (cx) => a.connect(cx), "Connect Claude Code"));
 	const waiting = m.connected === null ? "Looking for Claude Code…" : "Your limits show after Claude Code's next reply (Pro, Max and Ultra plans).";
@@ -27014,10 +26999,24 @@ const SPAN_NAMES = {
 };
 /** Room for either title ("Glide path", "Daily use"), so the switch beside it stays put. */
 const TITLE_W = 62;
+/** From this width on, the chart's row has room for what its lines are. */
+const LEGEND_MIN = 400;
+/** One of the chart's lines as it looks there, and what it is. */
+function lineKey(strokes, color, name) {
+	return h_flex().gap(SPACE.xs).items_center().child(h_flex().gap(2).items_center().children(strokes.map((w) => div$1().w(w).h(1).bg(color)))).child(div$1().child(name));
+}
+/** What the chart's lines are. */
+function legend(usual, p) {
+	return h_flex().gap(SPACE.md).text_size(TEXT.micro).text_color(p.dim).child(lineKey([
+		4,
+		4,
+		4
+	], p.dim, "even pace")).when(usual, (el) => el.child(lineKey([16], alpha(p.muted, "90"), "your usual")));
+}
 /** A weekly chart's day this narrow (px) goes without its name. */
 const DAY_LABEL_MIN = 26;
 /**
-* The fuel saver: while a limit runs dry before its reset, one step down for
+* The fuel saver: while a limit runs out before its reset, one step down for
 * the agent using the most. Each button types into it, as the top bar's dropdowns do.
 */
 function saverRow(s, p, a) {
@@ -27028,13 +27027,13 @@ function saverRow(s, p, a) {
 	return h_flex().id("panel-saver").items_center().gap(SPACE.md).pl(SPACE.lg).pr(SPACE.sm).py(SPACE.sm).rounded(RADIUS.lg).bg(alpha(p.warn, "14")).border_1().border_color(alpha(p.warn, "40")).child(h_flex().id("saver-why").flex_1().min_w(0).gap(SPACE.sm).text_size(TEXT.meta).tooltip(hoverText(s.why)).child(aloud("saver", "paragraph", `Make it last: ${target.name}. ${s.why}`)).child(div$1().flex_none().text_color(p.warn).child("Make it last:")).child(div$1().min_w(0).truncate().text_color(p.foreground).child(target.name))).when(model !== null, (el) => el.child(button("saver-model", model?.label ?? "", "quiet", p, (cx) => a.pick("model", model?.value ?? "", target, cx), `${model?.label ?? ""}. ${cheaper}`).tooltip(hoverText(cheaper)))).when(effort !== null, (el) => el.child(button("saver-effort", label, "quiet", p, (cx) => a.pick("effort", effort?.value ?? "", target, cx), `${label}. ${lighter}`).tooltip(hoverText(lighter)))).child(iconButton("saver-hide", "close", `Hide until the ${s.limit} limit resets`, p, (cx) => a.hideSaver(s.key, cx)));
 }
 /** The chart's title row: the title, the switch (or the lone choice's name), and its mark on the right. */
-function spanHead(title, spans, span, p, a, after, mark) {
+function spanHead(title, spans, span, p, a, mark) {
 	const many = spans.length > 1;
-	return h_flex().when(many, (el) => el.items_center()).when(!many, (el) => el.items_end()).justify_between().gap(SPACE.sm).child(h_flex().flex_1().min_w(0).when(many, (el) => el.items_center()).when(!many, (el) => el.items_end()).gap(SPACE.sm).child(div$1().flex_none().when(many, (el) => el.min_w(TITLE_W)).child(sectionTitle(title, p))).when(many, (el) => el.child(segmented("glide-span", "Chart", spans, span, p, (v, cx) => a.glideSpan(v === "sevenDay" || v === "days" ? v : "fiveHour", cx)))).when(!many, (el) => el.child(div$1().flex_none().text_size(TEXT.meta).text_color(p.dim).child(SPAN_NAMES[span]))).when(after !== null, (el) => el.child(after ?? div$1()))).child(mark);
+	return h_flex().when(many, (el) => el.items_center()).when(!many, (el) => el.items_end()).justify_between().gap(SPACE.sm).child(h_flex().flex_1().min_w(0).when(many, (el) => el.items_center()).when(!many, (el) => el.items_end()).gap(SPACE.sm).child(div$1().flex_none().when(many, (el) => el.min_w(TITLE_W)).child(sectionTitle(title, p))).when(many, (el) => el.child(segmented("glide-span", "Chart", spans, span, p, (v, cx) => a.glideSpan(v === "sevenDay" || v === "days" ? v : "fiveHour", cx)))).when(!many, (el) => el.child(div$1().flex_none().text_size(TEXT.meta).text_color(p.dim).child(SPAN_NAMES[span])))).child(mark);
 }
 /** Daily use: a bar a day for the last two weeks, today's brightest, each day's numbers on hover. */
 function daily(d, p, width, spans, a) {
-	return v_flex().id("panel-glide").gap(SPACE.sm).child(spanHead("Daily use", spans, "days", p, a, null, div$1().id("daily-mark").flex_none().text_size(TEXT.meta).text_color(p.muted).tooltip(hoverText(d.detail)).child(d.label).child(aloud("daily", "paragraph", `${d.label}. ${d.detail}`)))).child(dayBars("daily", d.bars.map((b) => ({
+	return v_flex().id("panel-glide").gap(SPACE.sm).child(spanHead("Daily use", spans, "days", p, a, div$1().id("daily-mark").flex_none().text_size(TEXT.meta).text_color(p.muted).tooltip(hoverText(d.detail)).child(d.label).child(aloud("daily", "paragraph", `${d.label}. ${d.detail}`)))).child(dayBars("daily", d.bars.map((b) => ({
 		...b,
 		fraction: b.tokens / d.max
 	})), width, CHART_HEIGHT, p));
@@ -27054,12 +27053,9 @@ function glide(m, p, width, pick, a, cfg) {
 	const xOf = (t) => Math.round((t - g.opened) / span * width);
 	const nowX = xOf(g.now);
 	const showNow = nowX > 56 && nowX < width - 56;
-	const explain = weekly ? [`The weekly glide path runs straight from nothing used when the week opens (${g.openedLabel}) to everything used at its reset (${g.resetLabel}). Above it you burn too fast to last the week; below it you have fuel to spare. The dashed line ahead is where the average pace since the week opened takes you.`, g.curveNote].filter(Boolean).join(" ") : "The glide path runs straight from nothing used when the window opens to everything used at its reset. Above it you burn too fast to last; below it you have fuel to spare.";
+	const explain = weekly ? [`The even pace runs straight from nothing used when the week opens (${g.openedLabel}) to everything used at its reset (${g.resetLabel}). Above it you use more than that, below it less. The bright dashed line is where you get if you go on like this.`, g.curveNote].filter(Boolean).join(" ") : ["The even pace runs straight from nothing used when the window opens to everything used at its reset. Above it you use more than that, below it less. The bright dashed line is where you get if you go on like this.", g.usual?.detail].filter(Boolean).join(" ");
 	const days = g.days ?? [];
-	const usual = g.usual === null ? "" : `· ${g.usual.text}`;
-	const names = spans.length > 1 ? choicesWidth(spans.map((s) => s.label)) : 40;
-	const room = width - TITLE_W - names - gl.label.length * 6 - SPACE.sm * 3;
-	return v_flex().id("panel-glide").gap(SPACE.sm).child(spanHead("Glide path", spans, g.span, p, a, g.usual === null || !noteFits(usual, room) ? null : div$1().id("glide-usual").min_w(0).truncate().text_size(TEXT.meta).text_color(p.muted).tooltip(hoverText(g.usual.detail)).child(usual), div$1().id("glide-mark").flex_none().text_size(TEXT.meta).text_color(gl.level === "idle" ? p.muted : color).tooltip(hoverText(explain)).child(gl.label).child(aloud("glide", "image", `${glideSaid(g)} ${explain}`)))).child(glideChart({
+	return v_flex().id("panel-glide").gap(SPACE.sm).child(spanHead("Glide path", spans, g.span, p, a, div$1().id("glide-mark").flex_none().tooltip(hoverText(explain)).when(width >= LEGEND_MIN, (el) => el.child(legend(g.ghost !== null, p))).child(aloud("glide", "image", `${glideSaid(g)} ${explain}`)))).child(glideChart({
 		id: weekly ? "glide-chart-week" : "glide-chart",
 		width,
 		height: CHART_HEIGHT,
@@ -27215,10 +27211,10 @@ function lightsFooter(lights, p, a) {
 /** Claude's page: what's left to set up, then each thing that's on in Settings. */
 function claudePage(lines, m, cfg, warnings, width, p, state, a) {
 	if (state.setup !== null) lines.add(setupCard(m, state.setup, p, a));
-	const range = cfg.panel.range && !cfg.panel.speed ? rangeRow(m, p) : null;
+	const top = cfg.panel.range ? m.outlook : null;
+	if (top !== null) lines.add(headline(top, p));
 	if (cfg.panel.speed) lines.add(speed(m, cfg, p, width, state, a));
-	else if (range !== null) lines.add(range);
-	if (cfg.panel.fuel) lines.add(fuel(m, p, width, a));
+	if (cfg.panel.fuel) lines.add(fuel(m, p, width, a, top !== null));
 	if (m.saver !== null && m.saver.key !== state.hiddenSaver) lines.add(saverRow(m.saver, p, a));
 	const chart = glide(m, p, width, state.glideSpan, a, cfg);
 	if (chart !== null) lines.add(chart);
@@ -27263,6 +27259,92 @@ const NO_TARGET = {
 	status: "idle",
 	effort: null
 };
+
+// src/core/fit.ts
+function totalWidth(items, o) {
+	return items.reduce((w, i) => w + i.width, 0) + o.gap * Math.max(0, items.length - 1) + o.padding * 2;
+}
+/**
+* The items that fit in `available`, dropping the highest priority numbers
+* first; at least one stays. One with a `minWidth` shrinks to it before it's
+* dropped (`overflow` then says by how much the shown items are too wide).
+* Then the dropped ones come back, most important first, if they fit after
+* all: dropping a wide item (the dates dot) can leave room for a narrower one
+* dropped before it (the 7-day gauge).
+*/
+function fitByPriority(items, available, o) {
+	if (available <= 0) return [...items];
+	let shown = [...items];
+	const order = items.toSorted((a, b) => b.priority - a.priority);
+	const shrunk = /* @__PURE__ */ new Set();
+	const least = (list) => totalWidth(list.map((i) => shrunk.has(i) ? {
+		...i,
+		width: i.minWidth ?? i.width
+	} : i), o);
+	const dropped = [];
+	while (shown.length > 1 && least(shown) > available) {
+		const next = order[0];
+		if (next === void 0) break;
+		if (next.minWidth !== void 0 && next.minWidth < next.width && !shrunk.has(next)) {
+			shrunk.add(next);
+			continue;
+		}
+		order.shift();
+		dropped.unshift(next);
+		shown = shown.filter((i) => i !== next);
+	}
+	for (const back of dropped) {
+		const tried = items.filter((i) => i === back || shown.includes(i));
+		if (least(tried) <= available) shown = tried;
+	}
+	return shown;
+}
+/** How much wider than `available` the items are: what one that shrinks has to give. */
+function overflow(items, available, o) {
+	return available <= 0 ? 0 : Math.max(0, totalWidth(items, o) - available);
+}
+/** All but the extras; those too when there's nothing else. */
+function withoutExtras(items) {
+	const rest = items.filter((i) => i.extra !== true);
+	return rest.length > 0 ? rest : [...items];
+}
+/**
+* Tries the full layout, then the one without its extras, then the compact one
+* (no reset times either), then drops items.
+*/
+function fitStrip(full, compact, available, o) {
+	if (available <= 0 || totalWidth(full, o) <= available) return [...full];
+	for (const list of [withoutExtras(full), withoutExtras(compact)]) if (totalWidth(list, o) <= available) return list;
+	return fitByPriority(withoutExtras(compact), available, o);
+}
+/** About how wide a row of choices is in Settings: labels at 11.5px, padding and gaps. */
+function choicesWidth(labels) {
+	return labels.reduce((w, l) => w + l.length * 6.4 + 20, 4);
+}
+/** Beside the choices, a hint that's longer than this wraps. */
+const HINT_WIDTH = 240;
+/**
+* Whether a row of choices goes under its label in Settings: beside it, the
+* label would get less room than it needs, or a hint would wrap into a column
+* of short lines.
+*/
+function stackChoices(label, hint, labels, available) {
+	return available - choicesWidth(labels) - 12 < Math.max(label.length * 7, Math.min(HINT_WIDTH, (hint ?? "").length * 6));
+}
+/**
+* fitStrip, minding lights that repeat a gauge: fit without them first, so
+* they take no room while their gauge shows; only if a gauge has to go does
+* its light come back in its place.
+*/
+function fitWithRepeats(full, compact, available, o) {
+	const plain = (list) => list.filter((i) => i.repeats === void 0);
+	const first = fitStrip(plain(full), plain(compact), available, o);
+	const shown = new Set(first.map((i) => i.key));
+	if (!full.some((i) => i.repeats !== void 0 && !shown.has(i.repeats))) return first;
+	const second = fitStrip(full, compact, available, o);
+	const keys = new Set(second.map((i) => i.key));
+	return second.filter((i) => i.repeats === void 0 || !keys.has(i.repeats));
+}
 
 // src/ui/settings.ts
 function label(f, p) {
@@ -27572,15 +27654,22 @@ function fuelItem(f, p, cfg, withReset) {
 	const color = levelColor(p, f.level);
 	const pct = formatPercent(f.shownPct);
 	const glide = cfg.strip.glide ? f.glide : null;
-	const range = cfg.strip.range ? f.range : null;
+	const ends = cfg.strip.range ? f.ends : null;
 	const reset = withReset && f.resetShort !== null ? `↻${f.resetShort}` : null;
 	const tip = limitSaid(f);
 	return {
 		key: f.id,
 		priority: f.id === "fiveHour" ? PRIORITY.fiveHour : PRIORITY.sevenDay,
-		width: textWidth(f.short) + INNER + 34 + INNER + textWidth(pct, true) + (glide ? 4 + textWidth("▲") : 0) + (range ? INNER + textWidth(range.label, true) : 0) + (reset ? INNER + textWidth(reset) : 0),
-		el: h_flex().id(`strip-${f.id}`).flex_none().gap(INNER).items_center().tooltip(hoverText(tip)).child(aloud(f.id, "image", tip)).child(div$1().child(f.short)).child(bar(`strip-${f.id}-bar`, 34, 4, f.fraction, color, p)).child(h_flex().gap(4).items_center().child(mono(pct, TEXT.strip, f.level === "ok" ? p.foreground : color)).when(glide !== null, (el) => el.child(div$1().text_size(TEXT.strip - 2).text_color(glide?.mark === "on" ? p.ok : quietColor(p, glide?.level ?? "idle")).child(glide?.symbol ?? "")))).when(range !== null, (el) => el.child(mono(range?.label ?? "", TEXT.strip, quietColor(p, range?.level ?? "ok")))).when(reset !== null, (el) => el.child(div$1().text_color(p.dim).child(reset ?? "")))
+		width: textWidth(f.short) + INNER + 34 + INNER + textWidth(pct, true) + (glide ? 4 + textWidth("▲") : 0) + (ends ? INNER + textWidth(ends.text, true) : 0) + (reset ? INNER + textWidth(reset) : 0),
+		el: h_flex().id(`strip-${f.id}`).flex_none().gap(INNER).items_center().tooltip(hoverText(tip)).child(aloud(f.id, "image", tip)).child(div$1().child(f.short)).child(bar(`strip-${f.id}-bar`, 34, 4, f.fraction, color, p)).child(h_flex().gap(4).items_center().child(mono(pct, TEXT.strip, f.level === "ok" ? p.foreground : color)).when(glide !== null, (el) => el.child(div$1().text_size(TEXT.strip - 2).text_color(glide?.mark === "on" ? p.ok : quietColor(p, glide?.level ?? "idle")).child(glide?.symbol ?? "")))).when(ends !== null, (el) => el.child(mono(ends?.text ?? "", TEXT.strip, levelColor(p, ends?.level ?? "ok")))).when(reset !== null, (el) => el.child(div$1().text_color(p.dim).child(reset ?? "")))
 	};
+}
+/** The gauge that says what a light says, if it shows. */
+function repeats(l, m, cfg) {
+	const s = cfg.strip;
+	if (l.id === "context") return { repeats: "context" };
+	const gauge = l.id === "pace" && [s.fiveHour ? m.fiveHour : null, s.sevenDay ? m.sevenDay : null].find((f) => f?.ends);
+	return gauge && s.range ? { repeats: gauge.id } : {};
 }
 function items(m, cfg, p, withResets, a, net, dot) {
 	const out = [];
@@ -27662,7 +27751,7 @@ function items(m, cfg, p, withResets, a, net, dot) {
 			key: `light-${l.id}`,
 			priority: PRIORITY.light,
 			width: 11 + textWidth(word),
-			...l.id === "context" ? { repeats: "context" } : {},
+			...repeats(l, m, cfg),
 			el: action ? control(id, pill.hover((st) => st.opacity(.8)), said, () => a.act(action)) : pill.child(aloud(id, "paragraph", said))
 		});
 	}

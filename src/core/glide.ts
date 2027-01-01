@@ -1,7 +1,7 @@
 // The glide path of a limit window: the straight line from nothing used when
 // it opens to everything used when it resets. Above the line you burn too fast
-// to last until the reset; below it you have fuel to spare. Plus range (how
-// long what's left lasts at the current speed) and the chart's data.
+// to last until the reset; below it you have some to spare. Plus the chart's line
+// of real use.
 
 import { clamp } from "./format.ts";
 
@@ -40,20 +40,6 @@ export function glideLabel(g: Glide): string {
   return `${GLIDE_SYMBOL[g.mark]} ${pts} ${pts === 1 ? "pt" : "pts"} ${g.mark}`;
 }
 
-/**
- * Seconds what's left of the 5-hour limit lasts at `perMin` tokens a minute,
- * given what one percentage point costs; null when either isn't known or
- * nothing is being used.
- */
-export function rangeSec(
-  usedPct: number,
-  tokensPerPct: number | null,
-  perMin: number | null,
-): number | null {
-  if (tokensPerPct === null || tokensPerPct <= 0 || perMin === null || !(perMin > 0)) return null;
-  return ((Math.max(0, 100 - usedPct) * tokensPerPct) / perMin) * 60;
-}
-
 export interface CurvePoint {
   /** Unix seconds. */
   t: number;
@@ -84,21 +70,4 @@ export function glideCurve(
     t: c.t,
     pct: clamp(usedPct - (last.tokens - c.tokens) / tokensPerPct, 0, 100),
   }));
-}
-
-/**
- * Where the current speed takes the window: 100% at the moment it runs dry,
- * if that's before the reset, or else the level it reaches at the reset.
- */
-export function projection(
-  usedPct: number,
-  now: number,
-  resetsAt: number | null,
-  range: number | null,
-): CurvePoint | null {
-  if (resetsAt === null || range === null || range <= 0 || usedPct >= 100 || resetsAt <= now)
-    return null;
-  const emptyAt = now + range;
-  if (emptyAt <= resetsAt) return { t: emptyAt, pct: 100 };
-  return { t: resetsAt, pct: usedPct + ((100 - usedPct) * (resetsAt - now)) / range };
 }

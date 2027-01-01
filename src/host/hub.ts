@@ -56,6 +56,7 @@ import {
 import { demoConfig, demoInput, demoRequests } from "../core/demo.ts";
 import { OWN_DATES_EXAMPLE, parseOwnDates, type OwnDates } from "../core/dates.ts";
 import type { Action } from "../core/doing.ts";
+import type { ForecastInput, LimitId } from "../core/forecast.ts";
 import {
   FIVE_HOUR_SHAPE,
   usualCost,
@@ -99,7 +100,6 @@ import {
   movedInWindow,
   movedLately,
   pointCost,
-  recentPace,
   speedLimit,
 } from "../core/pace.ts";
 import { RECENT_MS, type FinishedRequest } from "../core/scenes.ts";
@@ -263,6 +263,8 @@ class Hub {
   /** Tokens added up over the 5-hour window, for the glide chart. */
   private curve: { points: Array<{ t: number; tokens: number }>; fromStart: boolean } | null = null;
   private recentPerMin: number | null = null;
+  /** When each limit runs out, as it showed last, so the time doesn't flicker. */
+  private shownOut: Partial<Record<LimitId, number | null>> = {};
   /** Showing sample data (`cockpit.demo`), for screenshots. */
   demo = false;
   /** The strips showing now: without one, the panel answers commands itself. */
@@ -1265,15 +1267,15 @@ class Hub {
     return refused === null;
   }
 
-  /** The limit agents should land before now, judged by the pace the panel shows; null when none is that low. */
-  private lowLimit(now: number): LowLimit | null {
-    const limits = limitsAt(this.known, now);
-    const five = limits.fiveHour?.window;
-    const recent =
-      five && this.config.fuel.paceFrom === "recent"
-        ? recentPace(five.usedPct, five.resetsAt, this.tokensPerPct, this.recentPerMin, now)
-        : null;
-    return landBefore(limits, this.config.landing.left, now, recent);
+  /** What the forecast of both limits goes by. */
+  private forecastInput(now: number): ForecastInput {
+    return {
+      now,
+      limits: limitsAt(this.known, now),
+      speed: { tokensPerPct: this.tokensPerPct, recentPerMin: this.recentPerMin },
+      weeks: this.weeks.windows,
+      shown: this.shownOut,
+    };
   }
 
   /** For how many seconds Cockpit has seen an agent at work, or else done or idle. */
@@ -1288,7 +1290,7 @@ class Hub {
   /**
    * Soft landing (see core/landing.ts), one step per tick: follows the agents
    * it asked, tells them to go on after the reset, and asks the next one at
-   * work to land while a limit is about to run dry.
+   * work to land while a limit is about to run out.
    */
   private land(view: HubView, cx: AsyncContext): void {
     if (this.landing || this.demo) return;
@@ -1321,7 +1323,9 @@ class Hub {
       });
       return;
     }
-    const low = this.config.landing.auto ? this.lowLimit(now) : null;
+    const low = this.config.landing.auto
+      ? landBefore(this.forecastInput(now), this.config.landing.left)
+      : null;
     for (const { agent, reading } of seats) {
       if (!reading || agent.status === "blocked") continue;
       const { address, status } = agent;
@@ -1744,23 +1748,21 @@ class Hub {
         landing: this.landingAt(a.address, latest, now),
         action: this.actionOf(a.address, a.status, latest),
       }));
-    return buildModel({
-      now,
+    const known = this.forecastInput(now);
+    const model = buildModel({
+      ...known,
       config: this.config,
       readings: [...this.readings.values()],
-      limits: limitsAt(this.known, now),
       speed: {
+        ...known.speed,
         perMin: this.speedPerMin,
-        tokensPerPct: this.tokensPerPct,
         scaleMax: this.scaleMax,
-        recentPerMin: this.recentPerMin,
         moves: nowMs - this.lastStir < STILL_AFTER_MS,
       },
       curve: this.curve,
       windowTokens: share?.total ?? null,
       service: this.service(),
       usual: this.usual,
-      weeks: this.weeks.windows,
       daily: this.daily.history ?? emptyHistory(now),
       agents: list,
       focusedTerminal: focused()?.terminal ?? null,
@@ -1768,6 +1770,9 @@ class Hub {
       connectedAt: this.connectedAt,
       catalog: this.catalog,
     });
+    for (const f of [model.fiveHour, model.sevenDay])
+      if (f) this.shownOut[f.id] = f.forecast?.dryAt ?? null;
+    return model;
   }
 }
 

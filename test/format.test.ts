@@ -3,14 +3,15 @@ import {
   clamp,
   formatAgo,
   formatClock,
-  formatDeadline,
   formatDuration,
   formatMoment,
   formatPercent,
   formatReset,
+  formatSpan,
   formatTokens,
   formatUntil,
   formatWeekday,
+  formatWhen,
   hoverText,
   niceCeil,
 } from "../src/core/format.ts";
@@ -91,14 +92,43 @@ describe("formatUntil", () => {
   });
 });
 
-describe("formatMoment and formatDeadline", () => {
+describe("formatMoment", () => {
   it("uses the clock today and the weekday later in the week", () => {
     expect(formatMoment(NOON + 3600, NOON)).toBe("13:00");
     expect(formatMoment(NOON + 3 * 86_400, NOON)).toBe("Mon");
     expect(formatMoment(NOON + 20 * 86_400, NOON)).toBe("20d");
-    expect(formatDeadline(NOON + 3600, NOON)).toBe("at 13:00");
-    expect(formatDeadline(NOON + 3 * 86_400 + 1800, NOON)).toBe("by Mon 12:30");
-    expect(formatDeadline(NOON + 20 * 86_400, NOON)).toBe("in 20d");
+  });
+});
+
+describe("formatWhen", () => {
+  it.each([
+    [3600, "at 13:00", "around 13:00"],
+    // After midnight, but still tonight.
+    [11.5 * 3600, "at 23:30", "around 23:30"],
+    [13 * 3600, "tomorrow at 01:00", "tomorrow around 01:00"],
+    [35 * 3600, "tomorrow at 23:00", "tomorrow around 23:00"],
+    [3 * 86_400 + 1800, "on Mon at 12:30", "on Mon"],
+    [7 * 86_400, "in 7 days", "in 7 days"],
+  ])("%d s ahead → %s", (sec, exact, about) => {
+    expect(formatWhen(NOON + sec, NOON)).toBe(exact);
+    expect(formatWhen(NOON + sec, NOON, "24h", true)).toBe(about);
+  });
+
+  it("names no day for a time a few hours after midnight", () => {
+    const late = NOON + 10 * 3600;
+    expect(formatWhen(late + 4 * 3600, late)).toBe("at 02:00");
+    expect(formatWhen(late + 4 * 3600, late, "12h")).toBe("at 2:00 AM");
+  });
+});
+
+describe("formatSpan", () => {
+  it.each([
+    [47 * 60, "47m"],
+    [5 * 3600 + 1200, "5h 20m"],
+    [25 * 3600, "1 day"],
+    [62 * 3600, "3 days"],
+  ])("%d s → %s", (sec, text) => {
+    expect(formatSpan(sec)).toBe(text);
   });
 });
 
@@ -182,10 +212,10 @@ describe("hoverText", () => {
 
   it("puts a long one in lines that aren't too long, and loses nothing", () => {
     const help =
-      "Shortly before a limit runs dry, Cockpit types a message into each agent at work: finish the step you're on, leave the files working, and stop with a note on what comes next.";
+      "Shortly before a limit runs out, Cockpit types a message into each agent at work: finish the step you're on, leave the files working, and stop with a note on what comes next.";
     const lines = hoverText(help).split("\n");
     expect(lines).toEqual([
-      "Shortly before a limit runs dry, Cockpit types a message into each agent",
+      "Shortly before a limit runs out, Cockpit types a message into each agent",
       "at work: finish the step you're on, leave the files working, and stop",
       "with a note on what comes next.",
     ]);

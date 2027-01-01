@@ -149,13 +149,38 @@ export function formatMoment(epochSec: number, now: number, clock: Clock = "24h"
   return `${Math.round(Math.abs(delta) / 86_400)}d`;
 }
 
-/** "at 16:40" today, "by Thu 04:52" later in the week, "in 9d" beyond: for when something runs out. */
-export function formatDeadline(epochSec: number, now: number, clock: Clock = "24h"): string {
-  if (sameLocalDay(epochSec, now)) return `at ${formatClock(epochSec, clock)}`;
+/** Whether a moment is on the day after `now`'s, in local time. */
+function isTomorrow(epochSec: number, now: number): boolean {
+  const next = new Date(now * 1000);
+  next.setDate(next.getDate() + 1);
+  return sameLocalDay(epochSec, next.getTime() / 1000);
+}
+
+/**
+ * When something happens, in a sentence: "at 16:40" today and in the next half
+ * day, "tomorrow at 07:00", "on Sat at 07:00" within a week, "in 7 days" beyond.
+ * `about`: a guess says "around 16:40", and only the day when it's further off.
+ */
+export function formatWhen(
+  epochSec: number,
+  now: number,
+  clock: Clock = "24h",
+  about = false,
+): string {
   const delta = epochSec - now;
+  const at = `${about ? "around" : "at"} ${formatClock(epochSec, clock)}`;
+  if (sameLocalDay(epochSec, now) || Math.abs(delta) < 43_200) return at;
+  if (isTomorrow(epochSec, now)) return `tomorrow ${at}`;
   if (delta > 0 && delta < 6.5 * 86_400)
-    return `by ${formatWeekday(epochSec)} ${formatClock(epochSec, clock)}`;
-  return `in ${Math.round(Math.abs(delta) / 86_400)}d`;
+    return `on ${formatWeekday(epochSec)}${about ? "" : ` ${at}`}`;
+  return `in ${Math.round(delta / 86_400)} days`;
+}
+
+/** How long something lasts, in a sentence: "49m", "5h 20m", "2 days". */
+export function formatSpan(sec: number): string {
+  if (sec < 86_400) return formatDuration(sec, true);
+  const days = Math.round(sec / 86_400);
+  return `${days} ${days === 1 ? "day" : "days"}`;
 }
 
 export interface TimeStyle {

@@ -71,7 +71,7 @@ describe("sentences", () => {
     const f = sample.fiveHour;
     if (f === null) throw new Error("the sample has a 5-hour limit");
     expect(spoken(limitSaid(f))).toMatch(
-      /^5-hour limit: 50% left, 7 points above the glide path, range 1 hour 36 minutes at this speed, resets in 2 hours 50 minutes, empty at \d\d:\d\d at this pace$/,
+      /^5-hour limit: 50% left, 7 points above the glide path, resets in 2 hours 50 minutes, runs out around \d\d:\d\d$/,
     );
   });
 

@@ -3,7 +3,6 @@ import {
   fitByPriority,
   fitStrip,
   fitWithRepeats,
-  noteFits,
   overflow,
   stackChoices,
   totalWidth,
@@ -145,16 +144,6 @@ describe("stackChoices", () => {
 const strip = { gap: 14, padding: 12 };
 const five = (w: number) => ({ key: "fiveHour", priority: 1, width: w });
 const seven = (w: number) => ({ key: "sevenDay", priority: 4, width: w });
-
-describe("noteFits", () => {
-  it('shows a note whole, or cut to a few words, but never as a lonely "…"', () => {
-    expect(noteFits("· faster than usual", 120)).toBe(true);
-    expect(noteFits("· faster than usual", 60)).toBe(true);
-    expect(noteFits("· faster than usual", 20)).toBe(false);
-    expect(noteFits("· faster than usual", -8)).toBe(false);
-    expect(noteFits("· ok", 30)).toBe(true);
-  });
-});
 
 describe("fitWithRepeats", () => {
   const speed = { key: "speed", priority: 0, width: 134 };
