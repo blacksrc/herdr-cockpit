@@ -36,6 +36,7 @@ import {
   until,
   type SetupResult,
 } from "./host/setup.ts";
+import { nextWaiting } from "./core/asking.ts";
 import { Copies } from "./core/copies.ts";
 import type { LightAction } from "./core/model.ts";
 import { net } from "./host/net.ts";
@@ -566,6 +567,7 @@ export default class Cockpit extends View implements HubView {
     } else if (c === "panel") {
       if (this.role === "strip" || this.atSide) this.toggle(cx);
     } else if (c === "keys") this.toggleKeys(cx);
+    else if (c === "waiting") this.toWaiting();
     else if (c === "demo") hub.toggleDemo();
     else if (c === "update") updater.checkNow(true);
     else if (c === "whatsnew") this.whatsNew();
@@ -607,9 +609,14 @@ export default class Cockpit extends View implements HubView {
     else this.show(lastPage, cx);
   }
 
+  /** The open panel; this one where no other is known. */
+  private get openCopy(): Cockpit | null {
+    return (sideOpen() ? side.copy : panel?.copy) ?? (this.role === "panel" ? this : null);
+  }
+
   /** Takes the keyboard into the panel, which opens for it, or back to the terminal. */
   private toggleKeys(cx: AsyncContext): void {
-    const open = (sideOpen() ? side.copy : panel?.copy) ?? (this.role === "panel" ? this : null);
+    const open = this.openCopy;
     if (open?.board?.memory) open.leaveKeys();
     else if (open !== null) open.board?.come(open.door);
     else {
@@ -944,8 +951,24 @@ export default class Cockpit extends View implements HubView {
   /** What a warning does when clicked: jump to the agent it's about, or open its page. */
   private act(action: LightAction): void {
     if (hub.demo) return;
-    if (action.kind === "focus") run("pane.focus", { pane: action.pane });
+    if (action.kind === "focus") jumpTo(action.pane);
+    else if (action.kind === "waiting") this.toWaiting();
     else void hub.openUrl(action.url);
+  }
+
+  /** Goes to the agent that has waited for you the longest, or from there to the next one that waits. */
+  private toWaiting(): void {
+    if (hub.demo) return;
+    const waiting = hub.waitingPanes();
+    // With the keyboard in Cockpit you're at none of them.
+    const at = this.openCopy?.board?.memory ? null : (focused()?.pane ?? null);
+    const next = nextWaiting(waiting, at);
+    if (next !== null) jumpTo(next);
+    else
+      notify({
+        title: waiting.length === 0 ? "No agent needs you right now" : "No other agent needs you",
+        timeout: 3000,
+      });
   }
 
   private panelActions(): PanelActions {

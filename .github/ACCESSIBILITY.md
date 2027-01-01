@@ -18,8 +18,9 @@ work yet, and how to report a barrier.
   | Page Down, Page Up | Scroll a long page                                                                       |
   | Escape             | Closes a dropdown, or else goes back to your terminal; a window closes                   |
 
-  Every page is in the command palette as well ("Cockpit: network", "Cockpit: logbook"), and
-  [keys.json](../keys.json) has a key that opens and closes Cockpit.
+  Every page is in the command palette as well ("Cockpit: network", "Cockpit: logbook"), and so
+  is "Cockpit: go to the agent that needs you". [keys.json](../keys.json) has a key for that,
+  and one that opens and closes Cockpit.
 
 - **Screen readers:** every button, switch, gauge and chart has a name in words, and settings say
   what they're for. With the keyboard in Cockpit, a screen reader reads each control as you get to

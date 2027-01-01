@@ -360,7 +360,11 @@ export interface AgentHold {
   label: string;
 }
 
-export type LightAction = { kind: "focus"; pane: string } | { kind: "open"; url: string };
+/** Goes to one agent, or to the next one that waits for you, or opens a page. */
+export type LightAction =
+  | { kind: "focus"; pane: string }
+  | { kind: "waiting" }
+  | { kind: "open"; url: string };
 
 export interface Light {
   id: LightId;
@@ -999,7 +1003,7 @@ function lights(
             )
             .join(" ")
         : `No agent has waited for you for ${config.wait.minutes} min or more.`,
-      ...(top ? { action: { kind: "focus" as const, pane: top.pane } } : {}),
+      ...(top ? { action: { kind: "waiting" as const } } : {}),
       ...(waiting.length > 1
         ? { name: `${waiting.length} waiting for you`, word: `${waiting.length} need you` }
         : {}),

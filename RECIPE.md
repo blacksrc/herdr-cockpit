@@ -40,7 +40,8 @@ your use went, and settings for every item.
    `config.json`). `herdr-app do cockpit.remove` takes all of it out again.
 4. Ask before connecting Claude Code. With their yes, run `herdr-app do cockpit.connect`,
    or let them click Connect on Claude's page, which says what it changes in settings.json.
-5. Offer `keys.json` (`ctrl-shift-g` opens the panel); ask before replacing a key they use.
+5. Offer `keys.json` (`ctrl-shift-g` opens the panel, `alt-shift-down` goes to the agent that
+   has waited for them the longest); ask before replacing a key they use.
 
 ## What you see
 
@@ -519,6 +520,10 @@ your use went, and settings for every item.
   keyboard back to the terminal. A page change hands it on to the new window. Clicking an
   agent gives it to that agent's pane.
 - The window can be dragged; its controls don't start a drag.
+- `cockpit.waiting` ("Cockpit: go to the agent that needs you") focuses the pane of the agent
+  that has waited for you the longest, and from one that waits the next, round and round; with
+  the keyboard in Cockpit it starts at the first. With nobody to go to a note says so, for 3
+  seconds. A click on "needs you" does the same.
 - **Without a mouse:** Herdr's keys from pane to pane (Alt+L) go into the column, and "Cockpit:
   use the keyboard" (`cockpit.keys`) goes into the panel wherever it is, opens it first if it's
   closed, and goes back the second time. Tab and Shift-Tab go round the controls; the arrows
@@ -661,6 +666,7 @@ your use went, and settings for every item.
 - **Commands:** `cockpit.panel`, `cockpit.settings`, `cockpit.connect`, `cockpit.disconnect`,
   `cockpit.claude`, `cockpit.network`, `cockpit.dates`, `cockpit.co2` and `cockpit.logbook`
   (the panel on that page), `cockpit.keys` (the keyboard into the panel, or back),
+  `cockpit.waiting` (the agent that needs you),
   `cockpit.speedtest`, `cockpit.update` (check now and install a newer version),
   `cockpit.whatsnew` (the notes). Herdr itself sends `focus` when the keyboard comes in.
 - **Releases:** release-please (`.github/workflows/release.yml`,

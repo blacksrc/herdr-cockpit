@@ -49,7 +49,8 @@ everything else.
   | not reporting                  | A working agent has stopped reporting to Cockpit                                                  |
   | no internet, trouble at Claude | The internet is down, or Claude's status page reports a problem (both off until you turn them on) |
 
-A click opens the page behind it, or jumps to the agent a warning is about. A right click
+A click opens the page behind it, or jumps to the agent a warning is about (with several
+that wait, click again for the next). A right click
 hides it, and Settings brings it back: Settings → Status bar has three ready sizes (Small,
 Normal and Everything) and a switch for each thing, also for a mark that says whether you're
 too fast (▲), on pace (◆) or have some to spare (▼), and for the time to each reset.
@@ -98,6 +99,21 @@ in Cockpit shows the next one. Settings → Speed shows them all, and **Surprise
 gives you another one every day.
 
 ![The speed bar's sixteen looks, moving: Tide, Flight, Fire, Equalizer, Stars, Waves, Heartbeat, Snake, Hamster, Race, City, Train, Aquarium, Popcorn, Storm and Bar go from calm to fast, turn amber near the speed limit's red arrow and red past it, and calm down again (sample data)](looks.gif)
+
+## Keys
+
+Every page is in the command palette, and Cockpit works [without a mouse](.github/ACCESSIBILITY.md).
+Two things are worth a key of their own. Put them in the `global` part of
+`~/.config/herdr-app/keys.json`, with any keys you like:
+
+```json
+"alt-shift-down": "cockpit.waiting",
+"ctrl-shift-g": "cockpit.panel"
+```
+
+The first goes to the agent that has waited for you the longest; press it again for the next
+one. (Herdr's own Alt+Down goes to the next agent, waiting or not.) The second opens and
+closes Cockpit.
 
 ## When a limit runs low
 

@@ -11321,6 +11321,15 @@ function actionOf(o, t) {
 }
 
 // src/core/asking.ts
+/**
+* Where you go next, out of the panes whose agents wait for you (the longest
+* wait first): to the first, or from one of them to the next, round and round.
+* Null when there's no other.
+*/
+function nextWaiting(panes, at) {
+	const next = panes[(panes.indexOf(at ?? "") + 1) % panes.length];
+	return next === void 0 || next === at ? null : next;
+}
 function isObj$13(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
@@ -16330,10 +16339,7 @@ function lights(input, tapeModel, five, seven, context, rows) {
 			on: top !== void 0,
 			level: "warn",
 			detail: top ? waiting.map((r) => `${r.name}${r.ask ? ` ${r.ask}, and` : ""} has waited for you for ${formatDuration(r.waitingSec)}.`).join(" ") : `No agent has waited for you for ${config.wait.minutes} min or more.`,
-			...top ? { action: {
-				kind: "focus",
-				pane: top.pane
-			} } : {},
+			...top ? { action: { kind: "waiting" } } : {},
 			...waiting.length > 1 ? {
 				name: `${waiting.length} waiting for you`,
 				word: `${waiting.length} need you`
@@ -18541,6 +18547,12 @@ var Hub = class {
 	/** Runs work for a copy, safely cut short if that copy closes (see Jobs). */
 	job(view, cx, body, end) {
 		this.jobs.run(view, cx, body, end);
+	}
+	/** The panes whose agents wait for you, the longest wait first, as on Claude's page. */
+	waitingPanes() {
+		const now = Date.now();
+		const since = (a) => this.waiting.get(a.address) ?? now;
+		return agents$2().filter((a) => isClaude(a) && a.status === "blocked").toSorted((a, b) => since(a) - since(b)).map((a) => a.pane);
 	}
 	/** A page that shows the counts is open: keep them fresh. */
 	watchingUse() {
@@ -29248,6 +29260,7 @@ var Cockpit = class extends View {
 		} else if (c === "panel") {
 			if (this.role === "strip" || this.atSide) this.toggle(cx);
 		} else if (c === "keys") this.toggleKeys(cx);
+		else if (c === "waiting") this.toWaiting();
 		else if (c === "demo") hub.toggleDemo();
 		else if (c === "update") updater.checkNow(true);
 		else if (c === "whatsnew") this.whatsNew();
@@ -29276,9 +29289,13 @@ var Cockpit = class extends View {
 		if (shown() !== null) this.shut();
 		else this.show(lastPage, cx);
 	}
+	/** The open panel; this one where no other is known. */
+	get openCopy() {
+		return (sideOpen() ? side.copy : panel?.copy) ?? (this.role === "panel" ? this : null);
+	}
 	/** Takes the keyboard into the panel, which opens for it, or back to the terminal. */
 	toggleKeys(cx) {
-		const open = (sideOpen() ? side.copy : panel?.copy) ?? (this.role === "panel" ? this : null);
+		const open = this.openCopy;
 		if (open?.board?.memory) open.leaveKeys();
 		else if (open !== null) open.board?.come(open.door);
 		else {
@@ -29591,8 +29608,21 @@ var Cockpit = class extends View {
 	/** What a warning does when clicked: jump to the agent it's about, or open its page. */
 	act(action) {
 		if (hub.demo) return;
-		if (action.kind === "focus") run("pane.focus", { pane: action.pane });
+		if (action.kind === "focus") jumpTo(action.pane);
+		else if (action.kind === "waiting") this.toWaiting();
 		else hub.openUrl(action.url);
+	}
+	/** Goes to the agent that has waited for you the longest, or from there to the next one that waits. */
+	toWaiting() {
+		if (hub.demo) return;
+		const waiting = hub.waitingPanes();
+		const at = this.openCopy?.board?.memory ? null : focused()?.pane ?? null;
+		const next = nextWaiting(waiting, at);
+		if (next !== null) jumpTo(next);
+		else notify({
+			title: waiting.length === 0 ? "No agent needs you right now" : "No other agent needs you",
+			timeout: 3e3
+		});
 	}
 	panelActions() {
 		return {

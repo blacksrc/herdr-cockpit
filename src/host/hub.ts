@@ -382,6 +382,16 @@ class Hub {
     this.jobs.run(view, cx, body, end);
   }
 
+  /** The panes whose agents wait for you, the longest wait first, as on Claude's page. */
+  waitingPanes(): string[] {
+    const now = Date.now();
+    const since = (a: AgentInfo): number => this.waiting.get(a.address) ?? now;
+    return agents()
+      .filter((a) => isClaude(a) && a.status === "blocked")
+      .toSorted((a, b) => since(a) - since(b))
+      .map((a) => a.pane);
+  }
+
   /** A page that shows the counts is open: keep them fresh. */
   watchingUse(): void {
     this.daily.looking();

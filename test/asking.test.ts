@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { askedFor, callOf, withCall, withResults, type LatestCalls } from "../src/core/asking.ts";
+import {
+  askedFor,
+  callOf,
+  nextWaiting,
+  withCall,
+  withResults,
+  type LatestCalls,
+} from "../src/core/asking.ts";
 
 /** A transcript line with one tool call. */
 const line = (id: string, name: string, input: Record<string, unknown> = {}) =>
@@ -19,6 +26,27 @@ function message(
 }
 
 const edit = { file_path: "/work/app/src/hub.ts" };
+
+describe("the agent to go to, of those that wait for you", () => {
+  const panes = ["p1", "p2", "p3"];
+
+  it("is the one that has waited the longest, from anywhere else", () => {
+    expect(nextWaiting(panes, "p7")).toBe("p1");
+    expect(nextWaiting(panes, null)).toBe("p1");
+  });
+
+  it("is the next one when you're at one of them, and the first again after the last", () => {
+    expect(nextWaiting(panes, "p1")).toBe("p2");
+    expect(nextWaiting(panes, "p2")).toBe("p3");
+    expect(nextWaiting(panes, "p3")).toBe("p1");
+  });
+
+  it("is none when nobody waits, or only the one you're at", () => {
+    expect(nextWaiting([], "p1")).toBeNull();
+    expect(nextWaiting(["p1"], "p1")).toBeNull();
+    expect(nextWaiting(["p1"], null)).toBe("p1");
+  });
+});
 
 describe("what an agent asks for", () => {
   it("is the one call it has just made", () => {

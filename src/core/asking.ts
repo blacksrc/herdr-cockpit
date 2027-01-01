@@ -22,6 +22,16 @@ export interface LatestCalls {
   done: ReadonlySet<string>;
 }
 
+/**
+ * Where you go next, out of the panes whose agents wait for you (the longest
+ * wait first): to the first, or from one of them to the next, round and round.
+ * Null when there's no other.
+ */
+export function nextWaiting(panes: readonly string[], at: string | null): string | null {
+  const next = panes[(panes.indexOf(at ?? "") + 1) % panes.length];
+  return next === undefined || next === at ? null : next;
+}
+
 type Obj = Record<string, unknown>;
 
 function isObj(v: unknown): v is Obj {

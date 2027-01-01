@@ -1,5 +1,6 @@
 {
   "global": {
-    "ctrl-shift-g": "cockpit.panel"
+    "ctrl-shift-g": "cockpit.panel",
+    "alt-shift-down": "cockpit.waiting"
   }
 }

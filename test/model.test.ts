@@ -543,14 +543,14 @@ describe("runaway, waiting and the status page", () => {
       name: "Waiting for you",
       word: "needs you",
       detail: "api-refactor has waited for you for 3m.",
-      action: { kind: "focus", pane: "p1" },
+      action: { kind: "waiting" },
     });
     expect(lit(buildModel(input({ agents: [waitingAgent(60)] })))).not.toContain("wait");
     const two = [waitingAgent(150), { ...waitingAgent(200), address: "t2", pane: "p2" }];
     expect(buildModel(input({ agents: two })).lights.find((l) => l.id === "wait")).toMatchObject({
       name: "2 waiting for you",
       word: "2 need you",
-      action: { kind: "focus", pane: "p2" },
+      action: { kind: "waiting" },
     });
   });
 
