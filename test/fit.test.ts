@@ -154,7 +154,7 @@ describe("fitWithRepeats", () => {
   const compact = [speed, five(82), seven(82), ctx, pace, ctxLight];
 
   it("gives a repeating light no room while its gauge shows, so reset times fit", () => {
-    // Without the CTX light the full strip is 542px: it fits 580.
+    // Without the context warning the full strip is 542px: it fits 580.
     const shown = fitWithRepeats(full, compact, 580, strip);
     expect(shown.map((i) => i.key)).toEqual([
       "speed",

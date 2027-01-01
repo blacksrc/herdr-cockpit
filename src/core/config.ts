@@ -7,6 +7,7 @@ import { CALENDARS } from "./calendars/index.ts";
 import { GRIDS } from "./co2.ts";
 import { DATE_KINDS, type DateKind } from "./dates.ts";
 import { SPEED_STYLES, SURPRISE, type SpeedChoice } from "./scenes.ts";
+import { WARNING_NAMES } from "./warnings.ts";
 
 export type CountMode = "new" | "all" | "output";
 export type SpeedUnit = "tokens" | "pctPerHour";
@@ -233,8 +234,8 @@ export const FIELDS: readonly Field[] = [
   bool(
     "strip.lights",
     true,
-    "Warning lights",
-    "Warning lights that are on, as colored dots with a word. Lights that are off never show in the status bar.",
+    "Warnings",
+    "Each as a colored dot with a word or two, only while it's on.",
   ),
   bool(
     "strip.resetTimes",
@@ -246,13 +247,13 @@ export const FIELDS: readonly Field[] = [
     "strip.smart",
     false,
     "Smart strip",
-    "One instrument instead of all of them: whichever matters most right now. The speed normally; the 5-hour fuel when it runs low; the context when it's nearly full. Warning lights still show.",
+    "One instrument instead of all of them: whichever matters most right now. The speed normally; the 5-hour fuel when it runs low; the context when it's nearly full. Warnings still show.",
   ),
   bool(
     "strip.quiet",
     false,
     "Quiet while idle",
-    "While no agent is working, the status bar shows only the gauge icon and any warning lights that are on.",
+    "While no agent is working, the status bar shows only the gauge icon and the warnings that are on.",
   ),
 
   choice(
@@ -294,7 +295,7 @@ export const FIELDS: readonly Field[] = [
     "panel.saver",
     true,
     "Fuel saver",
-    "When a limit runs out before its reset (the PACE light), a line under the fuel gauges offers to step the agent using the most down one model (Opus to Sonnet, say) or one effort level. Nothing changes until you click; it types /model or /effort, as the header's menus do.",
+    "When a limit runs out before its reset, a line under the fuel gauges offers to step the agent using the most down one model (Opus to Sonnet, say) or one effort level. Nothing changes until you click; it types /model or /effort, as the header's menus do.",
   ),
   bool(
     "panel.glide",
@@ -325,8 +326,8 @@ export const FIELDS: readonly Field[] = [
   bool(
     "panel.lights",
     true,
-    "Warning lights",
-    "Every warning light at the bottom of the panel, lit or dark, so you can see what's being watched.",
+    "Warnings",
+    "The warnings that are on, in a row at the bottom of Claude's page. Hover over one for what it means; a click on one about an agent goes there.",
   ),
 
   bool(
@@ -393,49 +394,59 @@ export const FIELDS: readonly Field[] = [
     ],
   ),
 
-  bool("lights.pace", true, "PACE", "A limit runs out before its reset, if you go on like this."),
+  bool(
+    "lights.pace",
+    true,
+    WARNING_NAMES.pace,
+    "A limit runs out before its reset, if you go on like this.",
+  ),
   bool(
     "lights.context",
     true,
-    "CTX",
+    WARNING_NAMES.context,
     'The agent\'s context is nearly full: over "Context amber at", 80% at first. Claude Code compacts or stops soon after.',
   ),
   bool(
     "lights.cache",
     true,
-    "CACHE",
+    WARNING_NAMES.cache,
     "The focused agent's prompt cache expires within a minute. Reply before then and the next turn is cheap; after, it re-reads the whole context.",
   ),
-  bool("lights.fast", true, "FAST", "An agent runs in fast mode, which costs more per token."),
+  bool(
+    "lights.fast",
+    true,
+    WARNING_NAMES.fast,
+    "An agent runs in fast mode, which costs more per token.",
+  ),
   bool(
     "lights.stale",
     true,
-    "STALE",
+    WARNING_NAMES.stale,
     "An agent has worked for 10 minutes without reporting to Cockpit. A project's own statusLine setting can bypass Cockpit's tap.",
   ),
   bool(
     "lights.runaway",
     true,
-    "RUNAWAY",
+    WARNING_NAMES.runaway,
     "One agent, by itself, has burned faster than the speed limit (or the rate set below) for a stretch of non-stop work, without once stopping to wait for you. Click it to jump to that agent.",
   ),
   bool(
     "lights.wait",
     true,
-    "WAIT",
+    WARNING_NAMES.wait,
     "An agent has been waiting for you (a question or a permission) for longer than the time set below. Click it to jump to that agent.",
   ),
   bool(
     "lights.hold",
     true,
-    "HOLD",
+    WARNING_NAMES.hold,
     "A usage limit stopped an agent, or it landed before one (Soft landing, below), and it waits for the limit to reset. With Resume at reset on, it goes on by itself after that. Click it to jump to that agent.",
   ),
   bool(
     "lights.status",
     false,
-    "STATUS",
-    "Claude's status page reports a problem. Cockpit reads status.claude.com every 5 minutes for this, and sends nothing about you. Off until you turn it on. Click the light to open the page.",
+    WARNING_NAMES.status,
+    "Claude's status page reports a problem. Cockpit reads status.claude.com every 5 minutes for this, and sends nothing about you. Off until you turn it on. Click the warning to open the page.",
     "Reads status.claude.com every 5 minutes",
   ),
 
@@ -456,7 +467,7 @@ export const FIELDS: readonly Field[] = [
     15,
     [5, 120],
     "Runaway after",
-    "For how long an agent must keep that pace, working without a stop, before RUNAWAY lights. Its speed is averaged over this time.",
+    "For how long an agent must keep that pace, working without a stop, before the warning comes on. Its speed is averaged over this time.",
     [
       [10, "10 min"],
       [15, "15 min"],
@@ -467,8 +478,8 @@ export const FIELDS: readonly Field[] = [
     "wait.minutes",
     2,
     [1, 60],
-    "Wait after",
-    "How long an agent may wait for you before WAIT lights.",
+    "Waiting after",
+    "How long an agent may wait for you before the warning comes on.",
     [
       [1, "1 min"],
       [2, "2 min"],
@@ -505,7 +516,7 @@ export const FIELDS: readonly Field[] = [
     "status.watch",
     "claude",
     "Status watches",
-    "Which parts of the status page light STATUS: only Claude Code and the Claude API it runs on, or anything on the page (claude.ai, the console, cloud platforms…).",
+    "Which parts of the status page count: only Claude Code and the Claude API it runs on, or anything on the page (claude.ai, the console, cloud platforms…).",
     [
       ["claude", "Claude Code + API"],
       ["all", "Everything"],
@@ -649,7 +660,7 @@ export const FIELDS: readonly Field[] = [
     "context.source",
     "focused",
     "Show the context of",
-    "Which agent's context the status bar and the CTX light follow: the one you're focused on (or the latest to report), or whichever is fullest.",
+    "Which agent's context the status bar and the warning follow: the one you're focused on (or the latest to report), or whichever is fullest.",
     [
       ["focused", "Focused agent"],
       ["highest", "Fullest agent"],
@@ -660,7 +671,7 @@ export const FIELDS: readonly Field[] = [
     80,
     [1, 100],
     "Context amber at",
-    "A context turns amber, and CTX lights, when it's at least this full.",
+    "A context turns amber, and the warning comes on, when it's at least this full.",
     [
       [60, "60%"],
       [70, "70%"],
@@ -742,8 +753,8 @@ export const FIELDS: readonly Field[] = [
   bool(
     "net.light",
     false,
-    "NET light",
-    "A light in the status bar when the internet is down or a sign-in page is in the way, and a note when it's back. It checks once a minute with a tiny request to Cloudflare (1.1.1.1), only while this is on.",
+    "Warn when it's down",
+    "A warning in the status bar when the internet is down or a sign-in page is in the way, and a note when it's back. It checks once a minute with a tiny request to Cloudflare (1.1.1.1), only while this is on.",
     "Checks once a minute while on",
   ),
   bool(
@@ -977,13 +988,13 @@ export const SETTINGS_GROUPS: ReadonlyArray<{
   },
   {
     id: "lights",
-    label: "Warning lights",
-    about: "Which lights, and when",
+    label: "Warnings",
+    about: "Which ones, and when",
     parts: [
       { title: STRIP, settings: ["strip.lights"] },
       { title: PANEL, settings: ["panel.lights"] },
       {
-        title: "Which lights",
+        title: "Which ones",
         settings: [
           "lights.pace",
           "lights.context",
@@ -1013,7 +1024,7 @@ export const SETTINGS_GROUPS: ReadonlyArray<{
   {
     id: "network",
     label: "Network",
-    about: "NET light, ping, IP address",
+    about: "Warning, ping, IP address",
     parts: [
       { title: STRIP, settings: ["net.light"] },
       { title: PANEL, settings: ["net.ping", "net.hideIp"] },

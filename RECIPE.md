@@ -2,7 +2,7 @@
 
 Claude Code usage in Herdr. In the status bar: a speed tape of tokens per minute with a red
 arrow at the speed limit, fuel gauges for the 5-hour and 7-day limits, the focused agent's
-context, and warning lights. A click opens the rest in a column next to the terminals:
+context, and warnings. A click opens the rest in a column next to the terminals:
 charts, every agent's context, prompt cache and share of the limit, a network page with a
 speed test, days off and birthdays of writers and artists, a CO₂ estimate, a logbook of where
 your use went, and settings for every item.
@@ -15,7 +15,7 @@ your use went, and settings for every item.
    taken) and run `herdr-app check` on it.
 2. Tell the person: Cockpit runs `sh`, `tail`, `awk`, `wc`, `find`, `mkdir` and `hc` (to
    type `/model` or `/effort` into an agent when they pick one, and "continue" into one a
-   limit stopped, after a look at its screen: Settings → Warning lights → Resume at reset
+   limit stopped, after a look at its screen: Settings → Warnings → Resume at reset
    switches that off; Soft landing beside it, off at first, asks agents to finish before a
    limit); reads `~/.claude/projects/**/*.jsonl`, `~/.claude/settings.json` and Claude
    Code's list of models in `~/.claude/cache/model-catalog`; edits `~/.claude/settings.json`
@@ -25,7 +25,8 @@ your use went, and settings for every item.
    page is open (Cloudflare's 1.1.1.1 every 30 s and when the connection changes, and
    cp.cloudflare.com when that fails, a DNS lookup, pings to the router and 1.1.1.1 once a
    second), when they press Run test (speed.cloudflare.com, about 60 MB), when they turn on
-   the STATUS light (status.claude.com) or the NET light (1.1.1.1 once a minute), and once a
+   the warning about Claude's status page (status.claude.com) or the one about the internet
+   (1.1.1.1 once a minute), and once a
    day to ask api.github.com for a newer release, which it then installs over its own
    folder, with `curl`, `tar` and `herdr-app check` (Settings → General → Updates switches
    either off). Dates are worked out on the computer; clicking one opens a web search for it
@@ -58,12 +59,14 @@ your use went, and settings for every item.
   - today's CO₂ (Settings → CO₂, off by default): "CO₂ 41 g", not shown while the past month
     is still being read. The first to go when the strip is short of room, before the reset
     times; a click opens the CO₂ page;
-  - spare fuel, green like a light: "spare 58%" when at least 40% of the 5-hour limit is
+  - spare fuel, green like a warning: "spare 58%" when at least 40% of the 5-hour limit is
     left within 30 minutes of its reset (or of the 7-day one within a day), and you won't
     use it up (Settings → Limits);
-  - lit warning lights as a colored dot and a lowercase word ("wait"; HOLD adds when its
-    agent goes on: "hold 16:40"); RUNAWAY, WAIT and HOLD jump to their agent when
-    clicked, STATUS opens the status page.
+  - the warnings that are on, as a colored dot and a word or two: "runs out early", "context
+    full", "cache going cold", "fast mode", "not reporting", "runaway", "needs you" ("2 need
+    you"), "back 16:40" (a limit stopped an agent), "trouble at Claude". Those about an agent
+    that waits, runs away or was stopped jump to it when clicked; the last one opens the
+    status page.
   - a date today or tomorrow (Settings → Dates → Dot for today and tomorrow, on by
     default): a dot and "Juldagen & Rudaki Day today" in the accent, or "Franz Kafka's
     birthday tomorrow" dimmer; three or more name two and count the rest ("+1"), days off
@@ -74,7 +77,7 @@ your use went, and settings for every item.
     (and the 7-day gauge comes back).
   - Before Claude Code is connected: "connect Claude" in the accent color with a plug icon.
   - Smart strip (a setting): only the instrument that matters most right now. Quiet (a
-    setting): only the icon and lit lights while no agent works.
+    setting): only the icon and the warnings that are on while no agent works.
 - **Panel**: a column at the right, next to the terminals or to Files and Changes when they
   show (28% of Herdr's window to begin with, 368 to 460px; drag its edge for 368 to 640px),
   in the terminals' background color. A page taller than the column scrolls, between its top
@@ -245,7 +248,10 @@ your use went, and settings for every item.
     the first of its last message's tool calls without a result. Otherwise "finished 4m ago"
     or "idle for 25m", and a stop at a limit ("resumes 16:40") first. Privacy mode leaves out
     names ("editing a file", "wants to run a command"). Off: 28px one-line rows;
-  - a footer with a divider above: every enabled light as a pill, lit ones tinted;
+  - a footer with a divider above, only while a warning is on: each as a tinted pill in
+    words ("Runs out early", "Waiting for you", "Context nearly full", "Cache going cold",
+    "Fast mode", "Not reporting", "Runaway", "Stopped at the limit", "Trouble at Claude"),
+    its sentence in the tooltip, and the same clicks as in the strip;
   - the menu, on every page and always in the same place: "Claude | Logbook | CO₂ |
     Network | Dates", five equal cells, what's about Claude first; then Settings behind a
     divider: a gear in a cell of 52px, with its name in a tooltip and an amber dot at its
@@ -349,9 +355,9 @@ your use went, and settings for every item.
     10% of all use) or "After a long break the whole conversation is written to the cache
     again. …" (from 5%). None for a single day;
   - or only a sentence while the past month is read, or without any use.
-- **NET light** (Settings → Network, off by default): "net no internet" / "net offline" /
-  "net sign in" in the strip after two failed checks in a row; a Herdr toast "Back online"
-  when it goes out. With the page closed its check is one HTTPS request a minute; the steps
+- **No internet** (Settings → Network → Warn when it's down, off by default): "no internet",
+  "offline" or "Wi-Fi sign-in" in the strip after two failed checks in a row; a Herdr toast
+  "Back online" when it's over. With the page closed its check is one HTTPS request a minute; the steps
   run only when that fails. Clicking it opens the Network page.
 - **Setup card** at the top of the panel until both are done: "Put Cockpit in your status
   bar" with Add, and "Connect Claude Code" with Connect…; each turns into a tick. An ×
@@ -371,9 +377,9 @@ your use went, and settings for every item.
     saver, the charts, the 5-hour share, what's left or used, amber and red, spare fuel;
   - Agents: the agent list, its columns and order, whose context shows, amber and red for it,
     and Hide names (the Logbook's too);
-  - Warning lights: in either place, which lights, and what sets off RUNAWAY, WAIT and
-    STATUS, with Resume at reset and Soft landing (off by default; with 3, 5 or 10% left);
-  - Network: NET light, Ping chart and Hide external IP (off by default);
+  - Warnings: in either place, which ones, and what sets off Runaway, Waiting for you and
+    Trouble at Claude, with Resume at reset and Soft landing (off by default; with 3, 5 or 10% left);
+  - Network: Warn when it's down, Ping chart and Hide external IP (off by default);
   - Dates: Calendars (36, from African to World, each off until picked: a small button each,
     side by side, tinted with an accent border when picked; "3 picked. Hover one to see
     what's in it." above them), Kinds of date (Days off, Flag and national days, Traditions
@@ -405,7 +411,7 @@ your use went, and settings for every item.
   first points, which can be off a hundredfold, don't throw it. Without earlier windows it
   takes 5 points used; until then the speed shows in tokens.
 - When a limit runs out is one forecast for all that says so: the answer at the top, the
-  strip, PACE, the chart's dashed line, the fuel saver and Soft landing. The 5-hour limit's
+  strip, the warning, the chart's dashed line, the fuel saver and Soft landing. The 5-hour limit's
   goes by the mean of two speeds: used% ÷ the time since its window opened, and the tokens a
   minute of the last 30 minutes ÷ tokens per point (only the first until that's known). The
   7-day limit's goes by the average of the last whole days since its week opened, so a night
@@ -414,16 +420,16 @@ your use went, and settings for every item.
   the forecast has moved by most of a step, so it doesn't flicker.
 - The glide path is the straight line from 0% at the window's opening to 100% at its reset;
   within 5 points counts as on it.
-- PACE lights when a limit runs out before its reset by that forecast. CTX lights at 80% context (red at 90%). CACHE
-  lights when the focused agent's prompt cache expires within a minute. FAST lights when a
-  busy agent runs in fast mode. STALE lights when an agent has worked for 10 minutes
-  without reporting while Claude Code is connected (one long step doesn't count). RUNAWAY lights when one agent's own speed,
-  averaged over 15 minutes of non-stop work (it never waited for you), beats the speed limit
-  (20k a minute until it's learned). WAIT lights when an agent has waited for you for 2
-  minutes. HOLD lights when a usage limit stopped an agent (its row says "resumes 16:40") or
-  it landed before one ("landed, resumes 16:40").
-  STATUS (off by default) lights when status.claude.com reports Claude Code or the
-  Claude API degraded (amber) or down (red); it's read every 5 minutes.
+- The warnings. Runs out early: a limit runs out before its reset by that forecast. Context
+  nearly full: 80% (red at 90%). Cache going cold: the focused agent's prompt cache expires
+  within a minute. Fast mode: a busy agent runs in it. Not reporting: an agent has worked for
+  10 minutes without reporting while Claude Code is connected (one long step doesn't count).
+  Runaway: one agent's own speed, averaged over 15 minutes of non-stop work (it never waited
+  for you), beats the speed limit (20k a minute until it's learned). Waiting for you: an
+  agent has for 2 minutes. Stopped at the limit: a usage limit stopped an agent (its row says
+  "resumes 16:40") or it landed before one ("landed, resumes 16:40"). Trouble at Claude (off
+  by default): status.claude.com reports Claude Code or the Claude API degraded (amber) or
+  down (red); it's read every 5 minutes.
 - Resume at reset (on by default): Claude Code writes a limit's refusal into the transcript
   (`apiError: "usage_limit_reached"` with `resetsAt` and `rateLimitType`). When an agent's
   last main-thread turn is one and it hasn't carried on by itself 5 minutes after the reset
@@ -458,7 +464,7 @@ your use went, and settings for every item.
   Refresh every setting while an agent works (every 30 s when none does); limits update the
   moment Claude Code reports them.
 - A click on the strip opens the panel on the page of what was clicked: the gauges' is
-  Claude, whatever page was shown last, the NET light's Network, the dates dot's Dates,
+  Claude, whatever page was shown last, the internet warning's Network, the dates dot's Dates,
   today's CO₂'s is CO₂ and "connect Claude"'s Settings → General. A second click on the same
   item closes the panel, wherever the menu went since, and so does a click on an item whose
   page is already showing. "Cockpit" in the command palette and `cockpit.panel` open the page
@@ -604,7 +610,7 @@ your use went, and settings for every item.
   - Status-line fields used: `rate_limits.five_hour`, `rate_limits.seven_day`,
     `context_window`, `prompt_cache`, `model`, `effort`, `fast_mode`, `cost` (USD, lines
     added and removed, API time), `session_id`, `transcript_path`.
-  - STATUS only: `fetch("https://status.claude.com/api/v2/summary.json")` every 5 minutes.
+  - Trouble at Claude only: `fetch("https://status.claude.com/api/v2/summary.json")` every 5 minutes.
   - Network page: see above; curl when it's there, else `fetch` (timed as a whole, and no
     speed test).
   - Dates: a file per calendar in `src/core/calendars/` (its sources named at the top;
@@ -754,7 +760,7 @@ your use went, and settings for every item.
   each release and an id doesn't, so the newest version types its alias, as in Claude Code's
   own list. What's typed comes from a file: let nothing through but an id's letters.
 - status.claude.com lists every Claude product; most incidents (claude.ai, add-ins) don't
-  touch Claude Code. By default STATUS watches only the "Claude Code" and "Claude API"
+  touch Claude Code. By default Cockpit watches only the "Claude Code" and "Claude API"
   components and the open incidents that name them.
 - Keep what Cockpit writes private: the tap folder is 700 and its readings 600, and the
   settings.json backup, like the files it counts in, is created empty under `umask 077`

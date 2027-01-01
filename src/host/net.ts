@@ -1,7 +1,7 @@
 // The Network page's engine, apart from Claude's. It reads the connection
 // from this computer's own tools, checks whether the internet answers, and
 // runs the speed test and the ping chart. Nothing reaches the network unless
-// the Network page is open, you press Run test, or the NET light is on.
+// the Network page is open, you press Run test, or its warning is on.
 //
 // Like the Claude hub, one copy of the view (the owner) does the work, and
 // every copy redraws when the engine publishes.
@@ -61,7 +61,7 @@ import { Jobs } from "./jobs.ts";
 /** While the page is open: the connection's details this often, the online check this often. */
 const GATHER_MS = 10_000;
 const CHECK_MS = 30_000;
-/** The NET light's own check, and how soon a failed one is checked again before it lights. */
+/** The warning's own check, and how soon a failed one is checked again before it shows. */
 const LIGHT_MS = 60_000;
 const CONFIRM_MS = 10_000;
 /** The page counts as open this long after it was last drawn. */
@@ -72,7 +72,7 @@ const STALE_PING_MS = 10_000;
 export interface NetOptions {
   /** The ping chart is on. */
   ping: boolean;
-  /** The NET light is on. */
+  /** The warning in the status bar is switched on. */
   light: boolean;
 }
 
@@ -111,12 +111,12 @@ class NetHub {
   private lastLightCheck = 0;
   private gathering = false;
   private checking = false;
-  /** The last check was the NET light's quick one: the open page wants the full one. */
+  /** The last check was the warning's quick one: the open page wants the full one. */
   private quick = false;
   private pinging = false;
   private testing = false;
   private testWanted = false;
-  /** The NET light: lit, and a failure waiting to be confirmed. */
+  /** The warning: showing, and a failure waiting to be confirmed. */
   private lightState: LightState = { lit: null, suspect: false };
   private waiters: Array<() => void> = [];
 
@@ -164,7 +164,7 @@ class NetHub {
     this.pingAgainAt = 0;
   }
 
-  /** The NET light, when it's on and lit. */
+  /** The warning that the internet is down, when it's switched on and is. */
   light(on: boolean): NetLight | null {
     return on ? this.lightState.lit : null;
   }
@@ -226,7 +226,7 @@ class NetHub {
       this.checking = true;
       this.lastCheck = now;
       this.lastLightCheck = now;
-      // With the page closed, the light's check is one request unless it fails.
+      // With the page closed, the warning's check is one request unless it fails.
       const quick = !open;
       this.jobs.run(
         view,
@@ -334,7 +334,7 @@ class NetHub {
 
   /**
    * Link → router → DNS → internet, plus what Cloudflare sees. `quick` (the
-   * NET light's check with the page closed) asks Cloudflare once, and goes
+   * warning's check with the page closed) asks Cloudflare once, and goes
    * through the steps only when that fails.
    */
   private async checkOnline(cx: AsyncContext, quick: boolean): Promise<void> {
@@ -413,7 +413,7 @@ class NetHub {
     this.publish();
   }
 
-  /** Lights NET after two failed checks in a row; a note when it's back. */
+  /** Warns after two failed checks in a row; a note when it's back. */
   private judgeLight(): void {
     const before = this.lightState.lit;
     const { state, back } = nextLight(this.lightState, this.check);

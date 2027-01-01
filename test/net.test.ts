@@ -325,7 +325,7 @@ describe("nextLight", () => {
 
   it("names a sign-in page and a lost link, and says when it's back", () => {
     const portal = nextLight({ lit: null, suspect: true }, { ...down, portal: true });
-    expect(portal.state.lit).toMatchObject({ level: "warn", word: "sign in" });
+    expect(portal.state.lit).toMatchObject({ level: "warn", word: "Wi-Fi sign-in" });
     const gone = nextLight({ lit: null, suspect: true }, { ...down, link: false });
     expect(gone.state.lit?.word).toBe("offline");
     expect(nextLight(gone.state, up)).toEqual({ state: off, back: true });

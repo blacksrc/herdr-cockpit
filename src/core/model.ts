@@ -65,24 +65,15 @@ import { scaleTicks } from "./speed.ts";
 import { STATUS_PAGE, type ServiceStatus } from "./status.ts";
 import type { LimitWindow, TapReading } from "./tap.ts";
 import { countTokens } from "./transcript.ts";
+import { WARNING_NAMES, WARNING_WORDS, type LightId } from "./warnings.ts";
 
 export type Level = "ok" | "warn" | "crit" | "idle";
 export type AgentStatus = "working" | "blocked" | "done" | "idle";
-export type LightId =
-  | "pace"
-  | "context"
-  | "cache"
-  | "fast"
-  | "stale"
-  | "runaway"
-  | "wait"
-  | "hold"
-  | "status";
 export type StripKey = "speed" | "fiveHour" | "sevenDay" | "context";
 
 /** An agent that works on for this long without reporting isn't reporting any more. */
 export const STALE_SEC = 600;
-/** The CACHE light comes on this close to the prompt cache expiring. */
+/** "Cache going cold" comes on this close to the prompt cache expiring. */
 export const CACHE_WARN_SEC = 60;
 /** Until the speed limit is learned, a runaway is an agent above this many tokens a minute. */
 export const RUNAWAY_FALLBACK = 20_000;
@@ -149,7 +140,7 @@ export interface ModelInput {
   curve?: { points: ReadonlyArray<{ t: number; tokens: number }>; fromStart: boolean } | null;
   /** Tokens used in the 5-hour window so far by every session Cockpit reads, for each agent's share. */
   windowTokens?: number | null;
-  /** The status page, once read; null while STATUS is off. */
+  /** The status page, once read; null while "Trouble at Claude" is off. */
   service?: { status: ServiceStatus | null; error: boolean } | null;
   /** Your usual 5-hour window, once enough windows were seen. */
   usual?: UsualWindow | null;
@@ -357,12 +348,13 @@ export type LightAction = { kind: "focus"; pane: string } | { kind: "open"; url:
 
 export interface Light {
   id: LightId;
-  label: string;
+  /** "Waiting for you". */
+  name: string;
+  /** In the status bar: "needs you". */
+  word: string;
   on: boolean;
   level: Level;
   detail: string;
-  /** A few characters the status bar shows after the light's name: "hold 16:40". */
-  value?: string;
   /** What clicking the light does, if anything. */
   action?: LightAction;
 }
@@ -830,12 +822,16 @@ function lights(
   const { config, now } = input;
   const clock = config.display.clock;
   const out: Light[] = [];
+  const add = (l: Omit<Light, "name" | "word"> & { name?: string; word?: string }): void => {
+    const name = l.name ?? WARNING_NAMES[l.id];
+    const word = l.word ?? WARNING_WORDS[l.id] ?? name.charAt(0).toLowerCase() + name.slice(1);
+    out.push({ ...l, name, word });
+  };
 
   if (config.lights.pace) {
     const early = [five, seven].filter((f) => runsOut(f));
-    out.push({
+    add({
       id: "pace",
-      label: "PACE",
       on: early.length > 0,
       level: early.some((f) => outLevel(f, now) === "crit") ? "crit" : "warn",
       detail:
@@ -847,9 +843,8 @@ function lights(
 
   if (config.lights.context) {
     const on = context !== null && context.pct >= config.context.warnAt;
-    out.push({
+    add({
       id: "context",
-      label: "CTX",
       on,
       level: context?.level === "crit" ? "crit" : "warn",
       detail: context
@@ -863,9 +858,8 @@ function lights(
     const reading = focused ? latestFor(input.readings, focused.address) : null;
     const state = cacheState(reading, now);
     const on = state.level === "warn";
-    out.push({
+    add({
       id: "cache",
-      label: "CACHE",
       on,
       level: "warn",
       detail: on
@@ -878,9 +872,8 @@ function lights(
     const fast = rows.filter(
       (r) => latestFor(input.readings, r.address)?.fast && r.status !== "idle",
     );
-    out.push({
+    add({
       id: "fast",
-      label: "FAST",
       on: fast.length > 0,
       level: "warn",
       detail:
@@ -892,9 +885,8 @@ function lights(
 
   if (config.lights.stale) {
     const stale = rows.filter((r) => r.silent);
-    out.push({
+    add({
       id: "stale",
-      label: "STALE",
       on: stale.length > 0,
       level: "warn",
       detail:
@@ -920,9 +912,8 @@ function lights(
       )
       .toSorted((a, b) => (b.ratePerMin ?? 0) - (a.ratePerMin ?? 0));
     const top = runaways[0];
-    out.push({
+    add({
       id: "runaway",
-      label: "RUNAWAY",
       on: top !== undefined,
       level: "warn",
       detail: top
@@ -943,9 +934,8 @@ function lights(
       .filter((r) => r.status === "blocked" && r.waitingSec >= after)
       .toSorted((a, b) => b.waitingSec - a.waitingSec);
     const top = waiting[0];
-    out.push({
+    add({
       id: "wait",
-      label: "WAIT",
       on: top !== undefined,
       level: "warn",
       detail: top
@@ -957,6 +947,9 @@ function lights(
             .join(" ")
         : `No agent has waited for you for ${config.wait.minutes} min or more.`,
       ...(top ? { action: { kind: "focus" as const, pane: top.pane } } : {}),
+      ...(waiting.length > 1
+        ? { name: `${waiting.length} waiting for you`, word: `${waiting.length} need you` }
+        : {}),
     });
   }
 
@@ -986,9 +979,8 @@ function lights(
       : goOn !== ""
         ? goOn
         : ` Cockpit doesn't type into ${held.length === 1 ? "an agent" : "agents"} asking you something.`;
-    out.push({
+    add({
       id: "hold",
-      label: "HOLD",
       on: first !== undefined,
       level: "warn",
       detail: first
@@ -1001,7 +993,13 @@ function lights(
         : "No agent is stopped at a usage limit.",
       ...(first
         ? {
-            value: formatMoment(first.hold.until, now, clock),
+            ...(landed === held.length ? { name: "Stopped before the limit" } : {}),
+            word:
+              first.hold.until > now
+                ? `back ${formatMoment(first.hold.until, now, clock)}`
+                : first.hold.auto
+                  ? "goes on soon"
+                  : "can go on",
             action: { kind: "focus" as const, pane: first.pane },
           }
         : {}),
@@ -1011,9 +1009,8 @@ function lights(
   if (config.lights.status) {
     const s = input.service ?? null;
     const status = s?.status ?? null;
-    out.push({
+    add({
       id: "status",
-      label: "STATUS",
       on: status !== null && status.level !== "none",
       level: status?.level === "major" ? "crit" : "warn",
       detail: status

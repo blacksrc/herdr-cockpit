@@ -37,7 +37,7 @@ describe("defaults", () => {
     expect(Object.values(DEFAULT_CONFIG.panel).every(Boolean)).toBe(true);
   });
 
-  it("lights every warning but STATUS, which reads the network and waits for a yes", () => {
+  it("warns about everything but the status page, which reads the network and waits for a yes", () => {
     const { status, ...rest } = DEFAULT_CONFIG.lights;
     expect(status).toBe(false);
     expect(Object.values(rest).every(Boolean)).toBe(true);
@@ -192,7 +192,7 @@ describe("Settings' groups", () => {
       "Speed",
       "Limits",
       "Agents",
-      "Warning lights",
+      "Warnings",
       "Network",
       "Dates",
       "CO₂",
@@ -240,7 +240,7 @@ describe("update settings", () => {
 });
 
 describe("network settings", () => {
-  it("charts pings, shows the external IP and leaves the NET light off by default", () => {
+  it("charts pings, shows the external IP and leaves its warning off by default", () => {
     expect(DEFAULT_CONFIG.net).toEqual({ ping: true, light: false, hideIp: false });
   });
 });

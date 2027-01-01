@@ -4,7 +4,6 @@ import { buildModel, type AgentRow } from "../src/core/model.ts";
 import {
   agentSaid,
   COLUMNS_SAID,
-  darkSaid,
   dateSaid,
   glideSaid,
   laneSaid,
@@ -136,19 +135,11 @@ describe("sentences", () => {
     expect(listed(...Object.values(COLUMNS_SAID).map((said) => said(none)))).toBe("");
   });
 
-  test("a light, not in capitals", () => {
-    expect(lightSaid({ label: "WAIT", detail: "api waits for you." })).toBe(
-      "Wait: api waits for you.",
-    );
-  });
-
-  test("the dark lights, together", () => {
-    const dark = sample.lights.filter((l) => !l.on);
-    expect(dark.length).toBeGreaterThan(1);
-    expect(darkSaid(sample.lights)).toBe(
-      `Lights that are off: ${dark.map((l) => l.label.toLowerCase()).join(", ")}`,
-    );
-    expect(darkSaid(sample.lights.filter((l) => l.on))).toBe("All lights are on");
+  test("a warning", () => {
+    expect(sample.lights.filter((l) => l.on).map(lightSaid)).toEqual([
+      expect.stringMatching(/^Runs out early: The 5-hour limit runs out /),
+      expect.stringMatching(/^Waiting for you: test-runner wants to run /),
+    ]);
   });
 
   test("dates", () => {

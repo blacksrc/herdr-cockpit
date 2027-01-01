@@ -133,15 +133,9 @@ export const COLUMNS_SAID = {
   cache: (r: AgentRow): Part => r.cache,
 };
 
-/** A light and what it's about. Its name is in capitals, which could be spelled out. */
-export function lightSaid({ label, detail }: Pick<Light, "label" | "detail">): string {
-  return `${label.slice(0, 1)}${label.slice(1).toLowerCase()}: ${detail}`;
-}
-
-/** The lights that are dark, in one sentence: each by itself is a long way to nothing new. */
-export function darkSaid(lights: readonly Light[]): string {
-  const names = lights.filter((l) => !l.on).map((l) => l.label.toLowerCase());
-  return names.length === 0 ? "All lights are on" : `Lights that are off: ${names.join(", ")}`;
+/** A warning and what it's about. */
+export function lightSaid({ name, detail }: Pick<Light, "name" | "detail">): string {
+  return `${name}: ${detail}`;
 }
 
 /** A calendar's next four weeks. */

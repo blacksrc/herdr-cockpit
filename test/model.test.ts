@@ -297,8 +297,8 @@ describe("agent order", () => {
   });
 });
 
-describe("lights", () => {
-  it("turns on PACE when a limit runs out before its reset", () => {
+describe("warnings", () => {
+  it("warns when a limit runs out before its reset", () => {
     const m = buildModel(input());
     expect(lit(m)).toEqual(["pace"]);
     expect(m.lights.find((l) => l.id === "pace")?.detail).toBe(
@@ -306,7 +306,7 @@ describe("lights", () => {
     );
   });
 
-  it("turns on CTX, CACHE, FAST and STALE when they apply", () => {
+  it("warns about a full context, a cache going cold, fast mode and one that stopped reporting", () => {
     const m = buildModel(
       input({
         readings: [
@@ -435,8 +435,8 @@ const waitingAgent = (sec: number) =>
     activity: { perMin: 0, ratePerMin: 0, workingSec: 0, waitingSec: sec },
   });
 
-describe("runaway, wait and status lights", () => {
-  it("lights RUNAWAY for an agent over the speed limit for long enough, and jumps to it", () => {
+describe("runaway, waiting and the status page", () => {
+  it("warns about an agent over the speed limit for long enough, and jumps to it", () => {
     const m = buildModel(input({ agents: [busy()] }));
     const light = m.lights.find((l) => l.id === "runaway");
     expect(light).toMatchObject({ on: true, action: { kind: "focus", pane: "p1" } });
@@ -451,17 +451,25 @@ describe("runaway, wait and status lights", () => {
     expect(lit(buildModel(input({ agents: [busy()] }, fixed)))).not.toContain("runaway");
   });
 
-  it("lights WAIT for an agent that has waited for you long enough", () => {
+  it("warns about an agent that has waited for you long enough, and counts them", () => {
     const m = buildModel(input({ agents: [waitingAgent(150)] }));
     expect(m.lights.find((l) => l.id === "wait")).toMatchObject({
       on: true,
+      name: "Waiting for you",
+      word: "needs you",
       detail: "api-refactor has waited for you for 3m.",
       action: { kind: "focus", pane: "p1" },
     });
     expect(lit(buildModel(input({ agents: [waitingAgent(60)] })))).not.toContain("wait");
+    const two = [waitingAgent(150), { ...waitingAgent(200), address: "t2", pane: "p2" }];
+    expect(buildModel(input({ agents: two })).lights.find((l) => l.id === "wait")).toMatchObject({
+      name: "2 waiting for you",
+      word: "2 need you",
+      action: { kind: "focus", pane: "p2" },
+    });
   });
 
-  it("lights STATUS from the status page, and opens it", () => {
+  it("warns about trouble on the status page, and opens it", () => {
     const on = withValue(DEFAULT_CONFIG, "lights.status", true);
     const m = buildModel(
       input(
@@ -489,18 +497,19 @@ describe("runaway, wait and status lights", () => {
   });
 });
 
-describe("HOLD and Resume at reset", () => {
+describe("stopped at a limit, and Resume at reset", () => {
   // NOW is 12:00 UTC; the 5-hour limit resets at 13:40.
   const hit = { resetsAt: NOW + 100 * 60, kind: "five_hour" };
   const held = (over: Partial<AgentLite> = {}) =>
     agent({ status: "done", focused: false, hold: hit, ...over });
 
-  it("lights HOLD for an agent a limit stopped, with when it goes on", () => {
+  it("warns about an agent a limit stopped, with when it goes on", () => {
     const m = buildModel(input({ agents: [held()] }));
     expect(m.lights.find((l) => l.id === "hold")).toMatchObject({
       on: true,
       level: "warn",
-      value: "13:40",
+      name: "Stopped at the limit",
+      word: "back 13:40",
       detail:
         'api-refactor stopped at the 5-hour limit, which resets at 13:40. If it hasn\'t carried on by itself 5 minutes after, Cockpit types "continue" into it.',
       action: { kind: "focus", pane: "p1" },
@@ -540,7 +549,7 @@ describe("HOLD and Resume at reset", () => {
       }),
     );
     const light = m.lights.find((l) => l.id === "hold");
-    expect(light).toMatchObject({ value: "13:40", action: { kind: "focus", pane: "p1" } });
+    expect(light).toMatchObject({ word: "back 13:40", action: { kind: "focus", pane: "p1" } });
     expect(light?.detail).toContain("docs stopped at the weekly limit, which resets Sun 12:00.");
     expect(light?.detail).toContain(
       'If one hasn\'t carried on by itself 5 minutes after, Cockpit types "continue" into it.',
@@ -551,7 +560,11 @@ describe("HOLD and Resume at reset", () => {
     expect(lit(buildModel(input()))).not.toContain("hold");
     const passed = buildModel(input({ now: NOW + 101 * 60, agents: [held()] }));
     expect(passed.agents[0]?.hold?.label).toBe("resuming");
-    expect(passed.lights.find((l) => l.id === "hold")?.detail).toContain("which has reset");
+    const light = passed.lights.find((l) => l.id === "hold");
+    expect(light?.detail).toContain("which has reset");
+    expect(light?.word).toBe("goes on soon");
+    const asking = input({ now: NOW + 101 * 60, agents: [held({ status: "blocked" })] });
+    expect(buildModel(asking).lights.find((l) => l.id === "hold")?.word).toBe("can go on");
   });
 });
 
@@ -563,7 +576,7 @@ describe("Soft landing", () => {
   const landing = (over: Partial<AgentLite> = {}, landed = true) =>
     agent({ status: "done", focused: false, landing: { ...low, landed }, ...over });
 
-  it("shows an agent asked to finish as landing, without a light", () => {
+  it("shows an agent asked to finish as landing, without a warning", () => {
     const m = buildModel(input({ agents: [landing({ status: "working" }, false)] }));
     expect(m.agents[0]).toMatchObject({
       landing: true,
@@ -578,7 +591,7 @@ describe("Soft landing", () => {
     expect(m.agents[0]).toMatchObject({ landing: false, doing: { text: "waiting for you" } });
   });
 
-  it("shows a landed one with when it goes on, and lights HOLD", () => {
+  it("shows a landed one with when it goes on, and warns", () => {
     const m = buildModel(input({ agents: [landing()] }));
     expect(m.agents[0]).toMatchObject({
       landing: false,
@@ -593,7 +606,8 @@ describe("Soft landing", () => {
     });
     expect(holdLight(m)).toMatchObject({
       on: true,
-      value: "13:40",
+      name: "Stopped before the limit",
+      word: "back 13:40",
       detail:
         "api-refactor landed before the 5-hour limit, which resets at 13:40. Cockpit tells it to go on then.",
       action: { kind: "focus", pane: "p1" },

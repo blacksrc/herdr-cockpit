@@ -13932,6 +13932,24 @@ function heartLine(beats, width, height) {
 	};
 }
 
+// src/core/warnings.ts
+const WARNING_NAMES = {
+	pace: "Runs out early",
+	context: "Context nearly full",
+	cache: "Cache going cold",
+	fast: "Fast mode",
+	stale: "Not reporting",
+	runaway: "Runaway",
+	wait: "Waiting for you",
+	hold: "Stopped at the limit",
+	status: "Trouble at Claude"
+};
+/** In the status bar, where its name is too long. */
+const WARNING_WORDS = {
+	context: "context full",
+	wait: "needs you"
+};
+
 // src/core/config.ts
 const SWITCH = { kind: "switch" };
 const FILE = { kind: "file" };
@@ -13991,21 +14009,21 @@ const FIELDS = [
 	bool("strip.glide", true, "Glide-slope mark", "A mark after the 5-hour percentage: ◆ on pace to last exactly until the reset, ▲ above that line (burning too fast), ▼ below it (fuel to spare)."),
 	bool("strip.sevenDay", true, "7-day fuel", "How much of the weekly usage limit is left. It's the first gauge to go when the status bar is narrow."),
 	bool("strip.context", true, "Context", "How full the agent's context window is. \"Show the context of\" picks which agent."),
-	bool("strip.lights", true, "Warning lights", "Warning lights that are on, as colored dots with a word. Lights that are off never show in the status bar."),
+	bool("strip.lights", true, "Warnings", "Each as a colored dot with a word or two, only while it's on."),
 	bool("strip.resetTimes", false, "Time to reset", "When each limit refills, after its gauge (↻3h12m). Dropped first when the status bar is narrow."),
-	bool("strip.smart", false, "Smart strip", "One instrument instead of all of them: whichever matters most right now. The speed normally; the 5-hour fuel when it runs low; the context when it's nearly full. Warning lights still show."),
-	bool("strip.quiet", false, "Quiet while idle", "While no agent is working, the status bar shows only the gauge icon and any warning lights that are on."),
+	bool("strip.smart", false, "Smart strip", "One instrument instead of all of them: whichever matters most right now. The speed normally; the 5-hour fuel when it runs low; the context when it's nearly full. Warnings still show."),
+	bool("strip.quiet", false, "Quiet while idle", "While no agent is working, the status bar shows only the gauge icon and the warnings that are on."),
 	choice("panel.place", "side", "Cockpit opens", "At the side is a column next to your terminals, like Files and Changes: it can stay open while you work, and the terminals are narrower for as long. Drag its edge to make it wider or narrower. A window goes over the terminals, just above the status bar, and you can drag it anywhere.", [["side", "At the side"], ["window", "In a window"]], "Where you see its pages"),
 	bool("panel.setup", true, "Setup card", "A card at the top of the panel until Cockpit is in your status bar and Claude Code is connected, with a button for each. Hide it to set Cockpit up your own way."),
 	bool("panel.speed", true, "Speed tape", "The big speed readout and tape, with its scale and a red arrow at the speed limit."),
 	bool("panel.range", true, "When it runs out", "The big line at the top: when your limit runs out if you go on like this, or that it lasts until the reset. It goes by two speeds, half and half: your average since the 5-hour window opened, and your last 30 minutes. The weekly limit goes by your average day."),
 	bool("panel.fuel", true, "Fuel gauges", "The 5-hour and 7-day limits side by side, with their reset times."),
-	bool("panel.saver", true, "Fuel saver", "When a limit runs out before its reset (the PACE light), a line under the fuel gauges offers to step the agent using the most down one model (Opus to Sonnet, say) or one effort level. Nothing changes until you click; it types /model or /effort, as the header's menus do."),
+	bool("panel.saver", true, "Fuel saver", "When a limit runs out before its reset, a line under the fuel gauges offers to step the agent using the most down one model (Opus to Sonnet, say) or one effort level. Nothing changes until you click; it types /model or /effort, as the header's menus do."),
 	bool("panel.glide", true, "Glide path chart", "A chart of the 5-hour window, or of the week (the switch beside its title): your real use against the straight line that would empty it exactly at the reset, with where you end up if you go on like this. The week's line is drawn from what Cockpit sees, kept in weeks.json next to config.json (times and percentages only)."),
 	bool("panel.ghost", true, "Usual window", "A faint line on the glide path chart: how much of your 5-hour limit you usually use by each point of the window, the median of the last windows Cockpit saw (kept in windows.json next to config.json: times, percentages and token counts only). It shows once Cockpit has seen 3 windows.", "A faint line of your usual 5-hour window"),
 	bool("panel.days", true, "Daily use", "A chart of the last 14 days, a bar a day, as the third choice beside the glide paths. The first time, Cockpit reads a month of transcripts in the background; then only what's new, every few minutes. It keeps totals per day in days.json next to config.json (dates and numbers only). Cost shows from the day Cockpit first saw a session: Claude Code's own estimate, from its status line.", "A bar a day for the last 14 days"),
 	bool("panel.agents", true, "Agents", "Every Claude Code agent in Herdr, one row each. Click a row to jump to its pane."),
-	bool("panel.lights", true, "Warning lights", "Every warning light at the bottom of the panel, lit or dark, so you can see what's being watched."),
+	bool("panel.lights", true, "Warnings", "The warnings that are on, in a row at the bottom of Claude's page. Hover over one for what it means; a click on one about an agent goes there."),
 	bool("agents.context", true, "Context", "How full each agent's context window is, as a bar and a percentage."),
 	bool("agents.cache", true, "Prompt cache", "How long each agent's prompt cache stays warm. Replying after it goes cold re-reads the whole context."),
 	bool("agents.speed", false, "Speed", "Each agent's own tokens per minute, so the one burning the most stands out.", "Each agent's own, in the agent list"),
@@ -14021,27 +14039,27 @@ const FIELDS = [
 		["context", "Context"],
 		["name", "Name"]
 	]),
-	bool("lights.pace", true, "PACE", "A limit runs out before its reset, if you go on like this."),
-	bool("lights.context", true, "CTX", "The agent's context is nearly full: over \"Context amber at\", 80% at first. Claude Code compacts or stops soon after."),
-	bool("lights.cache", true, "CACHE", "The focused agent's prompt cache expires within a minute. Reply before then and the next turn is cheap; after, it re-reads the whole context."),
-	bool("lights.fast", true, "FAST", "An agent runs in fast mode, which costs more per token."),
-	bool("lights.stale", true, "STALE", "An agent has worked for 10 minutes without reporting to Cockpit. A project's own statusLine setting can bypass Cockpit's tap."),
-	bool("lights.runaway", true, "RUNAWAY", "One agent, by itself, has burned faster than the speed limit (or the rate set below) for a stretch of non-stop work, without once stopping to wait for you. Click it to jump to that agent."),
-	bool("lights.wait", true, "WAIT", "An agent has been waiting for you (a question or a permission) for longer than the time set below. Click it to jump to that agent."),
-	bool("lights.hold", true, "HOLD", "A usage limit stopped an agent, or it landed before one (Soft landing, below), and it waits for the limit to reset. With Resume at reset on, it goes on by itself after that. Click it to jump to that agent."),
-	bool("lights.status", false, "STATUS", "Claude's status page reports a problem. Cockpit reads status.claude.com every 5 minutes for this, and sends nothing about you. Off until you turn it on. Click the light to open the page.", "Reads status.claude.com every 5 minutes"),
+	bool("lights.pace", true, WARNING_NAMES.pace, "A limit runs out before its reset, if you go on like this."),
+	bool("lights.context", true, WARNING_NAMES.context, "The agent's context is nearly full: over \"Context amber at\", 80% at first. Claude Code compacts or stops soon after."),
+	bool("lights.cache", true, WARNING_NAMES.cache, "The focused agent's prompt cache expires within a minute. Reply before then and the next turn is cheap; after, it re-reads the whole context."),
+	bool("lights.fast", true, WARNING_NAMES.fast, "An agent runs in fast mode, which costs more per token."),
+	bool("lights.stale", true, WARNING_NAMES.stale, "An agent has worked for 10 minutes without reporting to Cockpit. A project's own statusLine setting can bypass Cockpit's tap."),
+	bool("lights.runaway", true, WARNING_NAMES.runaway, "One agent, by itself, has burned faster than the speed limit (or the rate set below) for a stretch of non-stop work, without once stopping to wait for you. Click it to jump to that agent."),
+	bool("lights.wait", true, WARNING_NAMES.wait, "An agent has been waiting for you (a question or a permission) for longer than the time set below. Click it to jump to that agent."),
+	bool("lights.hold", true, WARNING_NAMES.hold, "A usage limit stopped an agent, or it landed before one (Soft landing, below), and it waits for the limit to reset. With Resume at reset on, it goes on by itself after that. Click it to jump to that agent."),
+	bool("lights.status", false, WARNING_NAMES.status, "Claude's status page reports a problem. Cockpit reads status.claude.com every 5 minutes for this, and sends nothing about you. Off until you turn it on. Click the warning to open the page.", "Reads status.claude.com every 5 minutes"),
 	choice("runaway.over", "limit", "Runaway above", "How fast one agent must burn to count as a runaway: faster than the speed limit (20k tokens per minute until the limit is learned), or a fixed rate.", [
 		["limit", "Speed limit"],
 		["10k", "10k/min"],
 		["20k", "20k/min"],
 		["50k", "50k/min"]
 	]),
-	numbers$2("runaway.minutes", 15, [5, 120], "Runaway after", "For how long an agent must keep that pace, working without a stop, before RUNAWAY lights. Its speed is averaged over this time.", [
+	numbers$2("runaway.minutes", 15, [5, 120], "Runaway after", "For how long an agent must keep that pace, working without a stop, before the warning comes on. Its speed is averaged over this time.", [
 		[10, "10 min"],
 		[15, "15 min"],
 		[30, "30 min"]
 	]),
-	numbers$2("wait.minutes", 2, [1, 60], "Wait after", "How long an agent may wait for you before WAIT lights.", [
+	numbers$2("wait.minutes", 2, [1, 60], "Waiting after", "How long an agent may wait for you before the warning comes on.", [
 		[1, "1 min"],
 		[2, "2 min"],
 		[5, "5 min"]
@@ -14053,7 +14071,7 @@ const FIELDS = [
 		[5, "5%"],
 		[10, "10%"]
 	]),
-	choice("status.watch", "claude", "Status watches", "Which parts of the status page light STATUS: only Claude Code and the Claude API it runs on, or anything on the page (claude.ai, the console, cloud platforms…).", [["claude", "Claude Code + API"], ["all", "Everything"]]),
+	choice("status.watch", "claude", "Status watches", "Which parts of the status page count: only Claude Code and the Claude API it runs on, or anything on the page (claude.ai, the console, cloud platforms…).", [["claude", "Claude Code + API"], ["all", "Everything"]]),
 	{
 		path: "speed.style",
 		type: "enum",
@@ -14112,8 +14130,8 @@ const FIELDS = [
 		[30, "30 min"],
 		[60, "1 hour"]
 	]),
-	choice("context.source", "focused", "Show the context of", "Which agent's context the status bar and the CTX light follow: the one you're focused on (or the latest to report), or whichever is fullest.", [["focused", "Focused agent"], ["highest", "Fullest agent"]]),
-	numbers$2("context.warnAt", 80, [1, 100], "Context amber at", "A context turns amber, and CTX lights, when it's at least this full.", [
+	choice("context.source", "focused", "Show the context of", "Which agent's context the status bar and the warning follow: the one you're focused on (or the latest to report), or whichever is fullest.", [["focused", "Focused agent"], ["highest", "Fullest agent"]]),
+	numbers$2("context.warnAt", 80, [1, 100], "Context amber at", "A context turns amber, and the warning comes on, when it's at least this full.", [
 		[60, "60%"],
 		[70, "70%"],
 		[80, "80%"]
@@ -14140,7 +14158,7 @@ const FIELDS = [
 		["smooth", "Smooth"]
 	]),
 	bool("net.ping", true, "Ping chart", "While the Network page is open, pings your router and Cloudflare (1.1.1.1) once a second and charts the last 3 minutes. Spikes on the router's line are your Wi-Fi or cable; on the internet's alone, something past your router."),
-	bool("net.light", false, "NET light", "A light in the status bar when the internet is down or a sign-in page is in the way, and a note when it's back. It checks once a minute with a tiny request to Cloudflare (1.1.1.1), only while this is on.", "Checks once a minute while on"),
+	bool("net.light", false, "Warn when it's down", "A warning in the status bar when the internet is down or a sign-in page is in the way, and a note when it's back. It checks once a minute with a tiny request to Cloudflare (1.1.1.1), only while this is on.", "Checks once a minute while on"),
 	bool("net.hideIp", false, "Hide external IP", "Shows the address the internet sees as dots until you click it, so it doesn't end up in a screen share or a screenshot."),
 	...CALENDARS.map((c) => bool(`calendars.${c.id}`, false, c.label, c.about)),
 	bool("dates.dayOff", true, "Days off", "Public holidays and the days most people have off: Juldagen, Nowruz, bank holidays."),
@@ -14309,8 +14327,8 @@ const SETTINGS_GROUPS = [
 	},
 	{
 		id: "lights",
-		label: "Warning lights",
-		about: "Which lights, and when",
+		label: "Warnings",
+		about: "Which ones, and when",
 		parts: [
 			{
 				title: STRIP,
@@ -14321,7 +14339,7 @@ const SETTINGS_GROUPS = [
 				settings: ["panel.lights"]
 			},
 			{
-				title: "Which lights",
+				title: "Which ones",
 				settings: [
 					"lights.pace",
 					"lights.context",
@@ -14351,7 +14369,7 @@ const SETTINGS_GROUPS = [
 	{
 		id: "network",
 		label: "Network",
-		about: "NET light, ping, IP address",
+		about: "Warning, ping, IP address",
 		parts: [{
 			title: STRIP,
 			settings: ["net.light"]
@@ -15369,7 +15387,7 @@ const WHY = {
 	sevenDay: "A forecast from your average day since the week opened. Quieter days make the limit last longer.",
 	back: "Claude Code says when a limit resets. ",
 	resume: `Most versions of it wake the agents it stopped. Into one it hasn't, Cockpit types "continue" ${300 / 60} minutes after the reset.`,
-	noResume: "Cockpit doesn't wake the agents it stopped: Resume at reset is off (Settings → Warning lights).",
+	noResume: "Cockpit doesn't wake the agents it stopped: Resume at reset is off (Settings → Warnings).",
 	extra: "Your agents still get answers after the limit was used up. Usage credits pay for that, or an API key in one of them: both cost money on top of your plan."
 };
 function runsOut(f) {
@@ -15742,7 +15760,7 @@ function parseStatusSummary(json, watch) {
 // src/core/model.ts
 /** An agent that works on for this long without reporting isn't reporting any more. */
 const STALE_SEC = 600;
-/** The CACHE light comes on this close to the prompt cache expiring. */
+/** "Cache going cold" comes on this close to the prompt cache expiring. */
 const CACHE_WARN_SEC = 60;
 /** Until the speed limit is learned, a runaway is an agent above this many tokens a minute. */
 const RUNAWAY_FALLBACK = 2e4;
@@ -16093,33 +16111,36 @@ function lights(input, tapeModel, five, seven, context, rows) {
 	const { config, now } = input;
 	const clock = config.display.clock;
 	const out = [];
+	const add = (l) => {
+		const name = l.name ?? WARNING_NAMES[l.id];
+		const word = l.word ?? WARNING_WORDS[l.id] ?? name.charAt(0).toLowerCase() + name.slice(1);
+		out.push({
+			...l,
+			name,
+			word
+		});
+	};
 	if (config.lights.pace) {
 		const early = [five, seven].filter((f) => runsOut(f));
-		out.push({
+		add({
 			id: "pace",
-			label: "PACE",
 			on: early.length > 0,
 			level: early.some((f) => outLevel(f, now) === "crit") ? "crit" : "warn",
 			detail: early.length > 0 ? `${early.map((f) => outSaid(f, now, clock)).join(". ")}, if you go on like this.` : "No limit is about to run out before its reset."
 		});
 	}
-	if (config.lights.context) {
-		const on = context !== null && context.pct >= config.context.warnAt;
-		out.push({
-			id: "context",
-			label: "CTX",
-			on,
-			level: context?.level === "crit" ? "crit" : "warn",
-			detail: context ? `${context.of ?? "The agent"}'s context is ${formatPercent(context.pct)} full.` : "No context reported yet."
-		});
-	}
+	if (config.lights.context) add({
+		id: "context",
+		on: context !== null && context.pct >= config.context.warnAt,
+		level: context?.level === "crit" ? "crit" : "warn",
+		detail: context ? `${context.of ?? "The agent"}'s context is ${formatPercent(context.pct)} full.` : "No context reported yet."
+	});
 	if (config.lights.cache) {
 		const focused = rows.find((r) => r.focused) ?? null;
 		const state = cacheState(focused ? latestFor(input.readings, focused.address) : null, now);
 		const on = state.level === "warn";
-		out.push({
+		add({
 			id: "cache",
-			label: "CACHE",
 			on,
 			level: "warn",
 			detail: on ? `${focused?.name ?? "The agent"}'s prompt cache expires in ${Math.ceil(state.left ?? 0)}s. Replying after that re-reads the whole context.` : "The focused agent's prompt cache isn't about to expire."
@@ -16127,9 +16148,8 @@ function lights(input, tapeModel, five, seven, context, rows) {
 	}
 	if (config.lights.fast) {
 		const fast = rows.filter((r) => latestFor(input.readings, r.address)?.fast && r.status !== "idle");
-		out.push({
+		add({
 			id: "fast",
-			label: "FAST",
 			on: fast.length > 0,
 			level: "warn",
 			detail: fast.length > 0 ? `${fast.map((r) => r.name).join(", ")} ${fast.length === 1 ? "runs" : "run"} in fast mode, which costs more per token.` : "No agent runs in fast mode."
@@ -16137,9 +16157,8 @@ function lights(input, tapeModel, five, seven, context, rows) {
 	}
 	if (config.lights.stale) {
 		const stale = rows.filter((r) => r.silent);
-		out.push({
+		add({
 			id: "stale",
-			label: "STALE",
 			on: stale.length > 0,
 			level: "warn",
 			detail: stale.length > 0 ? `${stale.map((r) => r.name).join(", ")} ${stale.length === 1 ? "has" : "have"} worked for ${600 / 60} minutes without reporting. A project's own statusLine setting can bypass Cockpit.` : "Every working agent reports to Cockpit."
@@ -16152,9 +16171,8 @@ function lights(input, tapeModel, five, seven, context, rows) {
 		const minutes = config.runaway.minutes;
 		const runaways = rows.filter((r) => r.workingSec >= minutes * 60 && r.ratePerMin !== null && r.ratePerMin > threshold).toSorted((a, b) => (b.ratePerMin ?? 0) - (a.ratePerMin ?? 0));
 		const top = runaways[0];
-		out.push({
+		add({
 			id: "runaway",
-			label: "RUNAWAY",
 			on: top !== void 0,
 			level: "warn",
 			detail: top ? runaways.map((r) => `${r.name} has burned ${formatTokens(r.ratePerMin ?? 0)} tokens a minute for ${minutes} min without a stop, over ${over}.`).join(" ") : `No agent has burned faster than ${over} for ${minutes} min straight.`,
@@ -16168,16 +16186,19 @@ function lights(input, tapeModel, five, seven, context, rows) {
 		const after = config.wait.minutes * 60;
 		const waiting = rows.filter((r) => r.status === "blocked" && r.waitingSec >= after).toSorted((a, b) => b.waitingSec - a.waitingSec);
 		const top = waiting[0];
-		out.push({
+		add({
 			id: "wait",
-			label: "WAIT",
 			on: top !== void 0,
 			level: "warn",
 			detail: top ? waiting.map((r) => `${r.name}${r.ask ? ` ${r.ask}, and` : ""} has waited for you for ${formatDuration(r.waitingSec)}.`).join(" ") : `No agent has waited for you for ${config.wait.minutes} min or more.`,
 			...top ? { action: {
 				kind: "focus",
 				pane: top.pane
-			} } : {}
+			} } : {},
+			...waiting.length > 1 ? {
+				name: `${waiting.length} waiting for you`,
+				word: `${waiting.length} need you`
+			} : {}
 		});
 	}
 	if (config.lights.hold) {
@@ -16192,14 +16213,14 @@ function lights(input, tapeModel, five, seven, context, rows) {
 		const landed = held.filter((r) => r.hold.landed).length;
 		const goOn = [held.filter((r) => !r.hold.landed && r.status !== "blocked").length > 0 ? ` If ${held.length === 1 ? "it hasn't" : "one hasn't"} carried on by itself ${300 / 60} minutes after, Cockpit types "continue" into it.` : "", landed > 0 ? ` Cockpit tells ${held.length === 1 ? "it" : landed === 1 ? "the one that landed" : "those that landed"} to go on then.` : ""].join("");
 		const then = !config.resume.auto ? " Resume at reset is off." : goOn !== "" ? goOn : ` Cockpit doesn't type into ${held.length === 1 ? "an agent" : "agents"} asking you something.`;
-		out.push({
+		add({
 			id: "hold",
-			label: "HOLD",
 			on: first !== void 0,
 			level: "warn",
 			detail: first ? held.map((r) => `${r.name} ${r.hold.landed ? "landed before" : "stopped at"} the ${r.hold.limit} limit, ${resets(r.hold.until)}.`).join(" ") + then : "No agent is stopped at a usage limit.",
 			...first ? {
-				value: formatMoment(first.hold.until, now, clock),
+				...landed === held.length ? { name: "Stopped before the limit" } : {},
+				word: first.hold.until > now ? `back ${formatMoment(first.hold.until, now, clock)}` : first.hold.auto ? "goes on soon" : "can go on",
 				action: {
 					kind: "focus",
 					pane: first.pane
@@ -16210,9 +16231,8 @@ function lights(input, tapeModel, five, seven, context, rows) {
 	if (config.lights.status) {
 		const s = input.service ?? null;
 		const status = s?.status ?? null;
-		out.push({
+		add({
 			id: "status",
-			label: "STATUS",
 			on: status !== null && status.level !== "none",
 			level: status?.level === "major" ? "crit" : "warn",
 			detail: status ? status.summary : s?.error ? "Couldn't read status.claude.com; Cockpit tries again in 5 minutes." : "Reading status.claude.com…",
@@ -19031,7 +19051,7 @@ var Hub = class {
 			} : null;
 		} else this.curve = null;
 	}
-	/** Reads status.claude.com every few minutes while the STATUS light is on. */
+	/** Reads status.claude.com every few minutes while the warning about it is on. */
 	async checkStatus(cx) {
 		if (!this.config.lights.status) {
 			this.serviceRaw = null;
@@ -20560,7 +20580,7 @@ function kindName(kind) {
 		default: return "Unknown";
 	}
 }
-/** The NET light after a check: lit after two failures in a row; `back` when it goes out. */
+/** That warning after a check: on after two failures in a row; `back` when it goes off. */
 function nextLight(state, check) {
 	const v = verdict(check);
 	if (v.level !== "crit" && v.level !== "warn") return {
@@ -20577,7 +20597,7 @@ function nextLight(state, check) {
 		},
 		back: false
 	};
-	const word = check?.portal ? "sign in" : check?.link === false ? "offline" : "no internet";
+	const word = check?.portal ? "Wi-Fi sign-in" : check?.link === false ? "offline" : "no internet";
 	return {
 		state: {
 			lit: {
@@ -20595,7 +20615,7 @@ function nextLight(state, check) {
 /** While the page is open: the connection's details this often, the online check this often. */
 const GATHER_MS = 1e4;
 const CHECK_MS = 3e4;
-/** The NET light's own check, and how soon a failed one is checked again before it lights. */
+/** The warning's own check, and how soon a failed one is checked again before it shows. */
 const LIGHT_MS = 6e4;
 const CONFIRM_MS = 1e4;
 /** The page counts as open this long after it was last drawn. */
@@ -20634,12 +20654,12 @@ var NetHub = class {
 	lastLightCheck = 0;
 	gathering = false;
 	checking = false;
-	/** The last check was the NET light's quick one: the open page wants the full one. */
+	/** The last check was the warning's quick one: the open page wants the full one. */
 	quick = false;
 	pinging = false;
 	testing = false;
 	testWanted = false;
-	/** The NET light: lit, and a failure waiting to be confirmed. */
+	/** The warning: showing, and a failure waiting to be confirmed. */
 	lightState = {
 		lit: null,
 		suspect: false
@@ -20680,7 +20700,7 @@ var NetHub = class {
 		this.lastCheck = 0;
 		this.pingAgainAt = 0;
 	}
-	/** The NET light, when it's on and lit. */
+	/** The warning that the internet is down, when it's switched on and is. */
 	light(on) {
 		return on ? this.lightState.lit : null;
 	}
@@ -20833,7 +20853,7 @@ var NetHub = class {
 	}
 	/**
 	* Link → router → DNS → internet, plus what Cloudflare sees. `quick` (the
-	* NET light's check with the page closed) asks Cloudflare once, and goes
+	* warning's check with the page closed) asks Cloudflare once, and goes
 	* through the steps only when that fails.
 	*/
 	async checkOnline(cx, quick) {
@@ -20910,7 +20930,7 @@ var NetHub = class {
 		};
 		this.publish();
 	}
-	/** Lights NET after two failed checks in a row; a note when it's back. */
+	/** Warns after two failed checks in a row; a note when it's back. */
 	judgeLight() {
 		const before = this.lightState.lit;
 		const { state, back } = nextLight(this.lightState, this.check);
@@ -22603,14 +22623,9 @@ const COLUMNS_SAID = {
 	lines: (r) => (r.linesAdded !== null || r.linesRemoved !== null) && `${r.linesAdded ?? 0} lines added and ${r.linesRemoved ?? 0} removed`,
 	cache: (r) => r.cache
 };
-/** A light and what it's about. Its name is in capitals, which could be spelled out. */
-function lightSaid({ label, detail }) {
-	return `${label.slice(0, 1)}${label.slice(1).toLowerCase()}: ${detail}`;
-}
-/** The lights that are dark, in one sentence: each by itself is a long way to nothing new. */
-function darkSaid(lights) {
-	const names = lights.filter((l) => !l.on).map((l) => l.label.toLowerCase());
-	return names.length === 0 ? "All lights are on" : `Lights that are off: ${names.join(", ")}`;
+/** A warning and what it's about. */
+function lightSaid({ name, detail }) {
+	return `${name}: ${detail}`;
 }
 /** A calendar's next four weeks. */
 function laneSaid(l) {
@@ -23441,20 +23456,20 @@ function dayBars(id, days, width, height, p) {
 	const row = (h) => h_flex().w(width).h(h).pl(pad).gap(DAY_GAP$1);
 	return v_flex().gap(SPACE.sm).child(row(height).id(`${id}-chart`).items_end().children(days.map((d, i) => v_flex().id(`${id}-bar-${i}`).flex_none().w(barW).h(height).justify_end().tooltip(hoverText(d.tip)).child(aloud(`${id}-day-${i}`, "list_item", d.tip)).child(div$1().w(barW).h(d.fraction > 0 ? Math.max(2, Math.round(d.fraction * height)) : 1).rounded_t(2).bg(d.today ? p.accent : d.fraction > 0 ? alpha(p.accent, "73") : p.border))))).child(row(14).text_size(TEXT.micro).text_color(p.dim).children(days.map((d) => div$1().flex_none().w(barW).text_center().when(d.today, (el) => el.text_color(p.foreground).font_medium()).child(d.label))));
 }
-/** A warning light, lit or dark; a lit one with something to do is a button. */
+/** A warning that's on, in words; one with something to do is a button. */
 function lightPill(l, p, act) {
 	const color = levelColor(p, l.level);
 	const id = `light-${l.id}`;
 	const said = lightSaid(l);
-	const box = h_flex().id(id).flex_none().h(20).px(SPACE.xs + 1).items_center().rounded(RADIUS.sm + 1).border_1().border_color(l.on ? alpha(color, "99") : p.border).when(l.on, (el) => el.bg(alpha(color, "22"))).text_size(TEXT.micro).font_semibold().text_color(l.on ? color : p.dim).tooltip(hoverText(l.detail)).child(l.label);
-	if (act && l.on) {
+	const box = h_flex().id(id).flex_none().h(20).px(SPACE.xs + 1).items_center().rounded(RADIUS.sm + 1).border_1().border_color(alpha(color, "99")).bg(alpha(color, "22")).text_size(TEXT.meta).font_medium().text_color(color).tooltip(hoverText(l.detail)).child(l.name);
+	if (act) {
 		const role = l.action?.kind === "open" ? "link" : void 0;
 		return control(id, box.hover((st) => st.opacity(.8)), {
 			name: said,
 			...role && { role }
 		}, act);
 	}
-	return l.on ? box.child(aloud(id, "paragraph", said)) : box;
+	return box.child(aloud(id, "paragraph", said));
 }
 /**
 * Solid for the one thing to do, quiet (outlined) for the rest, danger for
@@ -27421,8 +27436,9 @@ function agents(lines, m, cfg, p, a) {
 function noteToast(note, p) {
 	return h_flex().absolute().left(0).bottom(SIZE.menu + SPACE.md).w_full().px(SIZE.pad).justify_center().child(h_flex().id("agent-note").min_w(0).min_h(NOTE_HEIGHT).max_h(NOTE_MAX).overflow_hidden().px(SPACE.lg).py(SPACE.sm).items_center().rounded(RADIUS.lg).bg(p.popover).border_1().border_color(note.error ? alpha(p.crit, "99") : p.border).shadow_lg().tooltip(hoverText(note.text)).child(div$1().min_w(0).whitespace_normal().text_size(TEXT.meta).text_color(note.error ? p.crit : p.foreground).child(note.text).child(aloud("note", "paragraph", note.text))));
 }
+/** The warnings that are on; without any, there's no row for them. */
 function lightsFooter(lights, p, a) {
-	return h_flex().id("panel-lights").flex_none().flex_wrap().gap(SPACE.xs).px(SIZE.pad).py(SPACE.md + 2).border_t(1).border_color(p.border).child(aloud("lights", "paragraph", darkSaid(lights))).children(lights.map((l) => {
+	return h_flex().id("panel-lights").flex_none().flex_wrap().gap(SPACE.sm).px(SIZE.pad).py(SPACE.md + 2).border_t(1).border_color(p.border).children(lights.map((l) => {
 		const action = l.action;
 		return lightPill(l, p, action ? () => a.act(action) : void 0);
 	}));
@@ -27451,7 +27467,7 @@ function renderPanel(m, cfg, warnings, p, state, a) {
 	const inner = Math.max(240, width - SIZE.pad * 2);
 	const claude = state.page === "claude";
 	const { network, dates, logbook } = state;
-	const lights = cfg.panel.lights && claude ? m.lights : [];
+	const lights = cfg.panel.lights && claude ? m.lights.filter((l) => l.on) : [];
 	const target = m.header.target;
 	const top = claude ? claudeBar(m, p, state, a) : null;
 	const head = network ? networkBar(network.checked, p, a) : dates ? datesBar(dates.view.today, p, a) : top?.el ?? plainBar(state.page, p, a);
@@ -27551,9 +27567,9 @@ function stackChoices(label, hint, labels, available) {
 	return available - choicesWidth(labels) - 12 < Math.max(label.length * 7, Math.min(HINT_WIDTH, (hint ?? "").length * 6));
 }
 /**
-* fitStrip, minding lights that repeat a gauge: fit without them first, so
+* fitStrip, minding warnings that repeat a gauge: fit without them first, so
 * they take no room while their gauge shows; only if a gauge has to go does
-* its light come back in its place.
+* its warning come back in its place.
 */
 function fitWithRepeats(full, compact, available, o) {
 	const plain = (list) => list.filter((i) => i.repeats === void 0);
@@ -27888,7 +27904,7 @@ function fuelItem(f, p, cfg, withReset) {
 function repeats(l, m, cfg) {
 	const s = cfg.strip;
 	if (l.id === "context") return { repeats: "context" };
-	const gauge = [s.fiveHour ? m.fiveHour : null, s.sevenDay ? m.sevenDay : null].find((f) => l.id === "pace" ? runsOut(f) : l.id === "hold" && f?.ends?.text === `back ${l.value}`);
+	const gauge = [s.fiveHour ? m.fiveHour : null, s.sevenDay ? m.sevenDay : null].find((f) => l.id === "pace" ? runsOut(f) : l.id === "hold" && f?.ends?.text === l.word);
 	return gauge && s.range ? { repeats: gauge.id } : {};
 }
 function items(m, cfg, p, withResets, a, net, dot) {
@@ -27951,7 +27967,7 @@ function items(m, cfg, p, withResets, a, net, dot) {
 	}
 	if (net) {
 		const color = levelColor(p, net.level);
-		const word = `net ${net.word}`;
+		const { word } = net;
 		out.push({
 			key: "light-net",
 			priority: PRIORITY.light,
@@ -27962,7 +27978,7 @@ function items(m, cfg, p, withResets, a, net, dot) {
 	if (dot) out.push(dotItem(dot, withResets, p, a));
 	if (s.lights) for (const l of m.lights.filter((x) => x.on)) {
 		const color = levelColor(p, l.level);
-		const word = l.value ? `${l.label.toLowerCase()} ${l.value}` : l.label.toLowerCase();
+		const word = l.word;
 		const id = `strip-light-${l.id}`;
 		const said = lightSaid(l);
 		const pill = h_flex().id(id).flex_none().gap(5).items_center().tooltip(hoverText(l.action ? `${l.detail} Click to ${l.action.kind === "open" ? "open the page" : "go there"}.` : l.detail)).child(div$1().size(6).rounded(3).bg(color)).child(div$1().text_color(color).child(word));
@@ -28762,7 +28778,7 @@ var Cockpit = class extends View {
 			cx.notify();
 		});
 	}
-	/** What a lit warning light does: jump to the agent it's about, or open its page. */
+	/** What a warning does when clicked: jump to the agent it's about, or open its page. */
 	act(action) {
 		if (hub.demo) return;
 		if (action.kind === "focus") run("pane.focus", { pane: action.pane });

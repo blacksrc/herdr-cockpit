@@ -1,7 +1,7 @@
 # Cockpit for Herdr
 
 See how fast your Claude Code agents use up your limits, when you'll run out, and who is
-waiting for you: gauges and warning lights in [Herdr](https://herdr.dev)'s status bar, and
+waiting for you: gauges and warnings in [Herdr](https://herdr.dev)'s status bar, and
 the rest a click away at the side.
 
 **[Try it in your browser](https://blacksrc.github.io/herdr-cockpit/)**, with made-up
@@ -38,19 +38,19 @@ everything else.
 - **ctx:** how full the focused agent's context is.
 - **Dates:** a dot on a day from your calendars, and on the day before.
 - **CO₂:** today's estimate (off until you turn it on).
-- **Warning lights**, each only while it has something to say:
+- **Warnings**, each only while there is one:
 
-  | Light         | Means                                                                             |
-  | ------------- | --------------------------------------------------------------------------------- |
-  | PACE          | A limit runs out before its reset, if you go on like this                         |
-  | CTX, CACHE    | The agent's context is nearly full, or its prompt cache is about to expire        |
-  | WAIT          | An agent has been waiting for you                                                 |
-  | FAST, RUNAWAY | An agent is in fast mode, or alone burns faster than the limit without a break    |
-  | HOLD          | A limit stopped an agent, or it landed before one                                 |
-  | STALE         | A working agent has stopped reporting to Cockpit                                  |
-  | NET, STATUS   | No internet, or trouble on Claude's status page (both off until you turn them on) |
+  | In the status bar              | Means                                                                                             |
+  | ------------------------------ | ------------------------------------------------------------------------------------------------- |
+  | needs you                      | An agent has been waiting for you                                                                 |
+  | runs out early                 | A limit runs out before its reset, if you go on like this                                         |
+  | back 16:40                     | A limit stopped an agent, or it landed before one                                                 |
+  | context full, cache going cold | The agent's context is nearly full, or its prompt cache is about to expire                        |
+  | runaway, fast mode             | An agent alone burns faster than the limit without a break, or is in fast mode                    |
+  | not reporting                  | A working agent has stopped reporting to Cockpit                                                  |
+  | no internet, trouble at Claude | The internet is down, or Claude's status page reports a problem (both off until you turn them on) |
 
-A click opens the page behind it, or jumps to the agent a light is about.
+A click opens the page behind it, or jumps to the agent a warning is about.
 
 ## At the side
 
@@ -98,13 +98,13 @@ gives you another one every day.
 - **Fuel saver:** when a limit would run out before its reset, a line under the gauges
   offers one step down for the agent using the most: the next model (Opus to Sonnet, say)
   or less effort. Nothing changes until you click.
-- **Soft landing** (off until you turn it on in Settings → Warning lights): when 5% of the
+- **Soft landing** (off until you turn it on in Settings → Warnings): when 5% of the
   5-hour limit is left and it won't last until the reset, Cockpit asks each agent at work to
   finish its step, leave the files working and stop with a note on what comes next. Nothing
   is cut off half-way, and after the reset it tells them to go on.
 - **Resume at reset:** when a limit stopped an agent and it hasn't carried on by itself 5
   minutes after the reset, Cockpit looks at its screen and, unless it's asking you
-  something, types "continue" into it. Settings → Warning lights switches this off.
+  something, types "continue" into it. Settings → Warnings switches this off.
 - **Spare fuel:** a green "spare 58%" shortly before a reset, when much would go unused: a
   good time to start something big.
 
@@ -226,13 +226,13 @@ command, which keeps printing what it did.
 
 It goes online only for these:
 
-| For          | It asks                                                                                                                                        | When                                                                        |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| Updates      | api.github.com, and github.com for a new version                                                                                               | Once a day; Settings → General switches it off                              |
-| Network page | Cloudflare's 1.1.1.1 (its answer has your external IP), cp.cloudflare.com if that fails, your DNS server, and pings to 1.1.1.1 and your router | While it's open: every 30 s, when your network changes, and a ping a second |
-| Speed test   | speed.cloudflare.com, about 60 MB                                                                                                              | When you click Run test                                                     |
-| NET light    | 1.1.1.1, and the rest of the Network page's checks if that fails                                                                               | Once a minute, if you turn it on                                            |
-| STATUS light | status.claude.com                                                                                                                              | Every 5 minutes, if you turn it on                                          |
+| For             | It asks                                                                                                                                        | When                                                                        |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Updates         | api.github.com, and github.com for a new version                                                                                               | Once a day; Settings → General switches it off                              |
+| Network page    | Cloudflare's 1.1.1.1 (its answer has your external IP), cp.cloudflare.com if that fails, your DNS server, and pings to 1.1.1.1 and your router | While it's open: every 30 s, when your network changes, and a ping a second |
+| Speed test      | speed.cloudflare.com, about 60 MB                                                                                                              | When you click Run test                                                     |
+| No internet     | 1.1.1.1, and the rest of the Network page's checks if that fails                                                                               | Once a minute, if you turn it on                                            |
+| Claude's status | status.claude.com                                                                                                                              | Every 5 minutes, if you turn it on                                          |
 
 Clicking a date opens a Google search for it in your browser.
 

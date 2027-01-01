@@ -432,7 +432,7 @@ export default class Cockpit extends View implements HubView {
         }
       });
     }
-    // The network's news redraws the strip only when its light changes, and
+    // The network's news redraws the strip only when its warning changes, and
     // the panel only while it shows the Network page.
     cx.spawn(async (cx) => {
       for (;;) {
@@ -877,7 +877,7 @@ export default class Cockpit extends View implements HubView {
     });
   }
 
-  /** What a lit warning light does: jump to the agent it's about, or open its page. */
+  /** What a warning does when clicked: jump to the agent it's about, or open its page. */
   private act(action: LightAction): void {
     if (hub.demo) return;
     if (action.kind === "focus") run("pane.focus", { pane: action.pane });

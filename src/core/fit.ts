@@ -116,14 +116,14 @@ export function stackChoices(
 
 export interface StripItem extends Sized {
   key: string;
-  /** A light that repeats a gauge (CTX and "ctx 82%"): shown only when that gauge isn't. */
+  /** A warning that repeats a gauge ("context full" and "ctx 82%"): shown only without it. */
   repeats?: string;
 }
 
 /**
- * fitStrip, minding lights that repeat a gauge: fit without them first, so
+ * fitStrip, minding warnings that repeat a gauge: fit without them first, so
  * they take no room while their gauge shows; only if a gauge has to go does
- * its light come back in its place.
+ * its warning come back in its place.
  */
 export function fitWithRepeats<T extends StripItem>(
   full: readonly T[],

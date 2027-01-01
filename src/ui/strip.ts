@@ -2,7 +2,7 @@
 // shipped status bar (chrome background, top border, 11.8px muted text). When
 // the block is narrow it drops today's CO₂ first, then reset times (shortening
 // the dates dot), then whole items: the 7-day gauge, the dates dot (after it's
-// down to a name), then context, while warning lights stay as long as they can.
+// down to a name), then context, while warnings stay as long as they can.
 
 import { div, type Color, type Context, type NativeElement } from "gpui-kit";
 import { h_flex } from "gpui-base";
@@ -25,7 +25,7 @@ interface Item {
   /** Lower stays longer when space runs out. */
   priority: number;
   width: number;
-  /** A light that repeats a gauge: shown only when that gauge isn't. */
+  /** A warning that repeats a gauge: shown only when that gauge isn't. */
   repeats?: string;
   /** What it can shrink to, and itself drawn that narrow. */
   minWidth?: number;
@@ -38,11 +38,11 @@ interface Item {
 export interface StripActions {
   /**
    * Opens the panel on an item's page, or closes it at a second click: the
-   * gauges' is Claude, today's CO₂'s is CO₂, the NET light's Network, the dates
+   * gauges' is Claude, today's CO₂'s is CO₂, the internet warning's Network, the dates
    * dot's Dates and "connect Claude"'s Settings.
    */
   open(page: Page, cx: Context): void;
-  /** What a lit light does when clicked: jump to an agent, or open a page. */
+  /** What a warning does when clicked: jump to an agent, or open a page. */
   act(action: LightAction): void;
 }
 
@@ -182,7 +182,7 @@ function repeats(l: Light, m: Model, cfg: CockpitConfig): Pick<Item, "repeats"> 
   const s = cfg.strip;
   if (l.id === "context") return { repeats: "context" };
   const gauge = [s.fiveHour ? m.fiveHour : null, s.sevenDay ? m.sevenDay : null].find((f) =>
-    l.id === "pace" ? runsOut(f) : l.id === "hold" && f?.ends?.text === `back ${l.value}`,
+    l.id === "pace" ? runsOut(f) : l.id === "hold" && f?.ends?.text === l.word,
   );
   return gauge && s.range ? { repeats: gauge.id } : {};
 }
@@ -338,10 +338,10 @@ function items(
     });
   }
 
-  // The network's own light: apart from Claude's, with its own setting.
+  // The network's own warning: apart from Claude's, with its own setting.
   if (net) {
     const color = levelColor(p, net.level);
-    const word = `net ${net.word}`;
+    const { word } = net;
     out.push({
       key: "light-net",
       priority: PRIORITY.light,
@@ -369,7 +369,7 @@ function items(
   if (s.lights) {
     for (const l of m.lights.filter((x) => x.on)) {
       const color = levelColor(p, l.level);
-      const word = l.value ? `${l.label.toLowerCase()} ${l.value}` : l.label.toLowerCase();
+      const word = l.word;
       const id = `strip-light-${l.id}`;
       const said = lightSaid(l);
       const pill = h_flex()

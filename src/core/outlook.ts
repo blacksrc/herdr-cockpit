@@ -33,7 +33,7 @@ const WHY = {
   back: "Claude Code says when a limit resets. ",
   resume: `Most versions of it wake the agents it stopped. Into one it hasn't, Cockpit types "continue" ${RESUME_DELAY_SEC / 60} minutes after the reset.`,
   noResume:
-    "Cockpit doesn't wake the agents it stopped: Resume at reset is off (Settings → Warning lights).",
+    "Cockpit doesn't wake the agents it stopped: Resume at reset is off (Settings → Warnings).",
   extra:
     "Your agents still get answers after the limit was used up. Usage credits pay for that, or an API key in one of them: both cost money on top of your plan.",
 };

@@ -38,7 +38,7 @@ describe("pages", () => {
 
   it("shows a status bar item's page while the panel is closed or on another page", () => {
     for (const page of MENU) expect(clickCloses(page, null)).toBe(false);
-    // The gauges, with the panel open on Network from the NET light.
+    // The gauges, with the panel open on Network from the internet warning.
     expect(clickCloses("claude", { page: "network", by: "network" })).toBe(false);
     expect(clickCloses("dates", { page: "claude", by: null })).toBe(false);
     // "connect Claude" is about General, not the group that's open.

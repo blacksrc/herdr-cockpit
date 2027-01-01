@@ -318,7 +318,7 @@ export function dayBars(
     );
 }
 
-/** A warning light, lit or dark; a lit one with something to do is a button. */
+/** A warning that's on, in words; one with something to do is a button. */
 export function lightPill(l: Light, p: Palette, act?: (cx: Context) => void): NativeElement {
   const color = levelColor(p, l.level);
   const id = `light-${l.id}`;
@@ -331,14 +331,14 @@ export function lightPill(l: Light, p: Palette, act?: (cx: Context) => void): Na
     .items_center()
     .rounded(RADIUS.sm + 1)
     .border_1()
-    .border_color(l.on ? alpha(color, "99") : p.border)
-    .when(l.on, (el) => el.bg(alpha(color, "22")))
-    .text_size(TEXT.micro)
-    .font_semibold()
-    .text_color(l.on ? color : p.dim)
+    .border_color(alpha(color, "99"))
+    .bg(alpha(color, "22"))
+    .text_size(TEXT.meta)
+    .font_medium()
+    .text_color(color)
     .tooltip(hoverText(l.detail))
-    .child(l.label);
-  if (act && l.on) {
+    .child(l.name);
+  if (act) {
     const role = l.action?.kind === "open" ? "link" : undefined;
     return control(
       id,
@@ -347,8 +347,7 @@ export function lightPill(l: Light, p: Palette, act?: (cx: Context) => void): Na
       act,
     );
   }
-  // The dark ones are told together, in one sentence.
-  return l.on ? box.child(aloud(id, "paragraph", said)) : box;
+  return box.child(aloud(id, "paragraph", said));
 }
 
 export type ButtonKind = "solid" | "quiet" | "danger";

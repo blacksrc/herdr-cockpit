@@ -1,7 +1,7 @@
 // The panel: every instrument at full size, in a small window above the strip
 // (or a dialog from the palette). A page has a top bar, its body, on Claude's
-// page the warning lights, and the menu along the bottom edge. Each section can
-// be switched off in Settings, and the panel is only as tall as what it shows.
+// page the warnings that are on, and the menu along the bottom edge. Each section
+// can be switched off in Settings, and the panel is only as tall as what it shows.
 
 import { div, type Color, type Context, type NativeElement } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -33,7 +33,6 @@ import {
 import {
   agentSaid,
   COLUMNS_SAID,
-  darkSaid,
   glideSaid,
   limitSaid,
   listed,
@@ -110,7 +109,7 @@ export interface PanelActions {
   pick(kind: DropdownKind, value: string, target: HeaderTarget, cx: Context): void;
   /** The top bar's agent name was drawn this wide, which places the dropdowns after it. */
   nameWidth(width: number, cx: Context): void;
-  /** What a lit warning light does when clicked. */
+  /** What a warning does when clicked. */
   act(action: LightAction): void;
   /** The setup card's buttons; connecting shows the change in Settings first. */
   addToStatusBar(cx: Context): void;
@@ -1513,18 +1512,17 @@ function noteToast(note: { text: string; error: boolean }, p: Palette): NativeEl
     );
 }
 
+/** The warnings that are on; without any, there's no row for them. */
 function lightsFooter(lights: readonly Light[], p: Palette, a: PanelActions): NativeElement {
   return h_flex()
     .id("panel-lights")
     .flex_none()
     .flex_wrap()
-    // Tight enough for all nine lights on one line.
-    .gap(SPACE.xs)
+    .gap(SPACE.sm)
     .px(SIZE.pad)
     .py(SPACE.md + 2)
     .border_t(1)
     .border_color(p.border)
-    .child(aloud("lights", "paragraph", darkSaid(lights)))
     .children(
       lights.map((l) => {
         const action = l.action;
@@ -1582,7 +1580,7 @@ export function renderPanel(
   const inner = Math.max(240, width - SIZE.pad * 2);
   const claude = state.page === "claude";
   const { network, dates, logbook } = state;
-  const lights = cfg.panel.lights && claude ? m.lights : [];
+  const lights = cfg.panel.lights && claude ? m.lights.filter((l) => l.on) : [];
   const target = m.header.target;
   // Everything is built in the order it shows in, which is the keyboard's too.
   const top = claude ? claudeBar(m, p, state, a) : null;

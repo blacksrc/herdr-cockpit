@@ -498,7 +498,7 @@ export interface Verdict {
   level: Level;
   /** "Online · 18 ms to the internet", "No internet". */
   text: string;
-  /** A sentence more, for the tooltip and the NET light. */
+  /** A sentence more, for the tooltip and the status bar's warning. */
   detail: string;
 }
 
@@ -575,21 +575,21 @@ export function kindName(kind: LinkKind | null): string {
   }
 }
 
-/** What the NET light shows while it's lit. */
+/** The warning that the internet is down. */
 export interface NetLight {
   level: "warn" | "crit";
-  /** After "net" in the status bar: "offline", "no internet", "sign in". */
+  /** In the status bar: "offline", "no internet", "Wi-Fi sign-in". */
   word: string;
   detail: string;
 }
 
 export interface LightState {
   lit: NetLight | null;
-  /** One check failed: the next one decides, so a blip doesn't light it. */
+  /** One check failed: the next one decides, so a blip doesn't count. */
   suspect: boolean;
 }
 
-/** The NET light after a check: lit after two failures in a row; `back` when it goes out. */
+/** That warning after a check: on after two failures in a row; `back` when it goes off. */
 export function nextLight(
   state: LightState,
   check: OnlineCheck | null,
@@ -600,7 +600,7 @@ export function nextLight(
   }
   if (state.lit === null && !state.suspect)
     return { state: { lit: null, suspect: true }, back: false };
-  const word = check?.portal ? "sign in" : check?.link === false ? "offline" : "no internet";
+  const word = check?.portal ? "Wi-Fi sign-in" : check?.link === false ? "offline" : "no internet";
   return {
     state: { lit: { level: v.level, word, detail: `${v.text}. ${v.detail}` }, suspect: false },
     back: false,

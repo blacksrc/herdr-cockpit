@@ -1058,9 +1058,9 @@ class Hub {
     }
   }
 
-  // ---- the status page (only when STATUS is on) ------------------------------
+  // ---- the status page (only when its warning is on) -------------------------
 
-  /** Reads status.claude.com every few minutes while the STATUS light is on. */
+  /** Reads status.claude.com every few minutes while the warning about it is on. */
   private async checkStatus(cx: AsyncContext): Promise<void> {
     if (!this.config.lights.status) {
       this.serviceRaw = null;
