@@ -26,7 +26,7 @@ work yet, and how to report a barrier.
   it. Tested with Orca on Linux.
 - **Colors:** Settings → General → **Color-blind palette** shows blue, orange and vermillion in
   place of green, amber and red. Most colors also come with a word, a number or a mark, like
-  ▲ ◆ ▼ in the status bar.
+  "out 15:50" in the status bar.
 - **Motion:** Settings → General → **Bar animation** → Off. Bars then jump to their new value, and
   everything that moves by itself stands still, like the looks of the speed bar and the dot of a
   working agent.

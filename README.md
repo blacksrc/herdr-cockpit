@@ -7,7 +7,7 @@ the rest a click away at the side.
 **[Try it in your browser](https://blacksrc.github.io/herdr-cockpit/)**, with made-up
 numbers, before you install it.
 
-![Herdr with Cockpit at its side, next to an agent at work: the speed past its limit, what's left of both limits, the fuel saver, the 5-hour window's chart and each agent's share of it. Below, Cockpit's gauges in the status bar (sample data)](preview.png)
+![Herdr with Cockpit at its side, next to an agent at work: the 5-hour limit runs out around 12:05, 50 minutes before its reset. Under that the speed, past its limit, what's left of both limits, the fuel saver, the 5-hour window's chart and the agents, the one that waits for an answer on top. Below, Cockpit's gauges in the status bar (sample data)](preview.png)
 
 ## Install
 
