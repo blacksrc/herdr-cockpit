@@ -10,6 +10,7 @@ import type { CockpitConfig } from "../core/config.ts";
 import { fitWithRepeats, overflow } from "../core/fit.ts";
 import { formatPercent, hoverText } from "../core/format.ts";
 import type { FuelModel, Level, Light, LightAction, Model } from "../core/model.ts";
+import { runsOut } from "../core/outlook.ts";
 import type { Page } from "../core/pages.ts";
 import type { NetLight } from "../host/net.ts";
 import type { DatesDot } from "../core/dates.ts";
@@ -116,9 +117,11 @@ function quietColor(p: Palette, level: Level): Color {
 function fuelItem(f: FuelModel, p: Palette, cfg: CockpitConfig, withReset: boolean): Item {
   const color = levelColor(p, f.level);
   const pct = formatPercent(f.shownPct);
-  const glide = cfg.strip.glide ? f.glide : null;
+  const glide = cfg.strip.glide && !f.usedUp ? f.glide : null;
   const ends = cfg.strip.range ? f.ends : null;
-  const reset = withReset && f.resetShort !== null ? `↻${f.resetShort}` : null;
+  // Once it's used up, "back 14:41" says that already.
+  const back = f.usedUp && ends !== null;
+  const reset = withReset && f.resetShort !== null && !back ? `↻${f.resetShort}` : null;
   const tip = limitSaid(f);
   return {
     key: f.id,
@@ -156,7 +159,13 @@ function fuelItem(f: FuelModel, p: Palette, cfg: CockpitConfig, withReset: boole
           ),
       )
       .when(ends !== null, (el) =>
-        el.child(mono(ends?.text ?? "", TEXT.strip, levelColor(p, ends?.level ?? "ok"))),
+        el.child(
+          mono(
+            ends?.text ?? "",
+            TEXT.strip,
+            ends?.level === "idle" ? p.foreground : levelColor(p, ends?.level ?? "ok"),
+          ),
+        ),
       )
       .when(reset !== null, (el) =>
         el.child(
@@ -172,9 +181,9 @@ function fuelItem(f: FuelModel, p: Palette, cfg: CockpitConfig, withReset: boole
 function repeats(l: Light, m: Model, cfg: CockpitConfig): Pick<Item, "repeats"> {
   const s = cfg.strip;
   if (l.id === "context") return { repeats: "context" };
-  const gauge =
-    l.id === "pace" &&
-    [s.fiveHour ? m.fiveHour : null, s.sevenDay ? m.sevenDay : null].find((f) => f?.ends);
+  const gauge = [s.fiveHour ? m.fiveHour : null, s.sevenDay ? m.sevenDay : null].find((f) =>
+    l.id === "pace" ? runsOut(f) : l.id === "hold" && f?.ends?.text === `back ${l.value}`,
+  );
   return gauge && s.range ? { repeats: gauge.id } : {};
 }
 

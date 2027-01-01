@@ -95,6 +95,8 @@ describe("formatUntil", () => {
 describe("formatMoment", () => {
   it("uses the clock today and the weekday later in the week", () => {
     expect(formatMoment(NOON + 3600, NOON)).toBe("13:00");
+    // Past midnight, a few hours away: the time says more than the day.
+    expect(formatMoment(NOON + 13 * 3600, NOON + 10 * 3600)).toBe("01:00");
     expect(formatMoment(NOON + 3 * 86_400, NOON)).toBe("Mon");
     expect(formatMoment(NOON + 20 * 86_400, NOON)).toBe("20d");
   });

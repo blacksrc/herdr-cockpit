@@ -1,7 +1,7 @@
 // Cockpit for Herdr, built from src/ by Rolldown. Edit the TypeScript in src/, not this file.
 
 import { Background, PathBuilder, View, div as div$1, image, svg } from "gpui-kit";
-import { agents as agents$1, appHome, checking, closeOverlay, exec, focused, home, layout, layouts, nextCommand, notify, openOverlay, props, readTextFile, run, settings, shared, theme, watchFolder, window as window$1, writeTextFile } from "herdr";
+import { agents as agents$2, appHome, checking, closeOverlay, exec, focused, home, layout, layouts, nextCommand, notify, openOverlay, props, readTextFile, run, settings, shared, theme, watchFolder, window as window$1, writeTextFile } from "herdr";
 import * as fs from "fs/promises";
 import { Button, Checkbox, Radio, ScrollHandle, Scrollbar, h_flex, v_flex } from "gpui-base";
 
@@ -11056,10 +11056,10 @@ function formatUntil(epochSec, now, spaced = false) {
 	const day = formatWeekday(epochSec);
 	return day === formatWeekday(now) ? `${Math.round(delta / 86400)}d` : day;
 }
-/** When a moment falls, for "empty by …": "16:40" today, "Fri" within a week, else "9d". */
+/** When a moment falls, in a word: "16:40" today and in the next half day, "Fri" within a week, else "9d". */
 function formatMoment(epochSec, now, clock = "24h") {
-	if (sameLocalDay(epochSec, now)) return formatClock(epochSec, clock);
 	const delta = epochSec - now;
+	if (sameLocalDay(epochSec, now) || Math.abs(delta) < 43200) return formatClock(epochSec, clock);
 	if (delta > 0 && delta < 561600) return formatWeekday(epochSec);
 	return `${Math.round(Math.abs(delta) / 86400)}d`;
 }
@@ -15055,7 +15055,7 @@ const WEEK_SHAPE = {
 	keepDays: 22
 };
 /** Resets this close together are the same one, reported a little differently. */
-const SAME_RESET_SEC = 120;
+const SAME_RESET_SEC$1 = 120;
 /** The usual line shows once this many windows were seen. */
 const MIN_WINDOWS = 3;
 const COST_MIN_PCT = 5;
@@ -15100,7 +15100,7 @@ function recordWindow(windows, resetsAt, now, usedPct, shape = FIVE_HOUR_SHAPE, 
 }
 /** The window recorded for the reset at `resetsAt`, give or take a little. */
 function findWindow(windows, resetsAt) {
-	return windows.find((w) => Math.abs(w.resetsAt - resetsAt) <= SAME_RESET_SEC);
+	return windows.find((w) => Math.abs(w.resetsAt - resetsAt) <= SAME_RESET_SEC$1);
 }
 /** The newest windows, none too old, oldest first. */
 function prune(windows, now, shape) {
@@ -15262,10 +15262,17 @@ const BIG$1 = "a good time to start something big";
 const HARDLY_PCT = 2.5;
 const WHY = {
 	fiveHour: "A forecast from two speeds, half and half: your average since this 5-hour window opened, and your last 30 minutes. A break makes the limit last longer. The further off the time is, the less exact it is.",
-	sevenDay: "A forecast from your average day since the week opened. Quieter days make the limit last longer."
+	sevenDay: "A forecast from your average day since the week opened. Quieter days make the limit last longer.",
+	back: "Claude Code says when a limit resets. ",
+	resume: `Most versions of it wake the agents it stopped. Into one it hasn't, Cockpit types "continue" ${300 / 60} minutes after the reset.`,
+	noResume: "Cockpit doesn't wake the agents it stopped: Resume at reset is off (Settings → Warning lights).",
+	extra: "Your agents still get answers after the limit was used up. Usage credits pay for that, or an API key in one of them: both cost money on top of your plan."
 };
 function runsOut(f) {
 	return f !== null && f.forecast?.early === true && f.forecast.dryAt !== null;
+}
+function isUsedUp(f) {
+	return f?.usedUp === true;
 }
 /** Red in the last half hour. */
 function outLevel(f, now) {
@@ -15279,6 +15286,10 @@ function outWhen(f, now, clock) {
 /** For the status bar, after the percentage: "out 15:50", "out Thu". */
 function outShort(f, now, clock) {
 	return `out ${formatMoment(f.forecast.dryAt, now, clock)}`;
+}
+/** The same once it's used up: "back 14:41", "back Tue". */
+function backShort(f, now, clock) {
+	return `back ${formatMoment(f.resetsAt, now, clock)}`;
 }
 /** "49m before": between the two times as they show, to the minute. */
 function before(f) {
@@ -15299,22 +15310,58 @@ function weekly(seven, now, clock) {
 	};
 	return null;
 }
-/** Null without limits, or once one is used up. */
-function outlookOf(five, seven, now, clock) {
+const agents$1 = (n, one, more) => n === 1 ? `1 agent ${one}` : `${n} agents ${more}`;
+/** "Back at 14:41", and who goes on then. */
+function usedUp(f, now, clock, stop) {
+	const at = formatWhen(f.resetsAt, now, clock);
+	const resets = `resets in ${formatSpan(f.resetsAt - now)}`;
+	if (stop.extra) return {
+		title: `Used up until ${at.replace(/^(at|on) /, "")}`,
+		level: "warn",
+		detail: `The ${f.name} limit ${resets}. What your agents use until then costs extra`,
+		why: WHY.extra
+	};
+	const held = stop.held.filter((h) => Math.abs(h.until - f.resetsAt) < 600);
+	const auto = held.filter((h) => h.auto).length;
+	const then = auto > 0 ? `, and ${agents$1(auto, "goes on by itself", "go on by themselves")} then` : held.length > 0 ? `, and ${agents$1(held.length, "is", "are")} stopped until then` : "";
+	return {
+		title: `Back ${at}`,
+		level: "ok",
+		detail: `The ${f.name} limit is used up. It ${resets}${then}`,
+		why: WHY.back + (stop.resume ? WHY.resume : WHY.noResume)
+	};
+}
+/** Null without limits. */
+function outlookOf(five, seven, now, clock, stop = {
+	held: [],
+	extra: false,
+	resume: true
+}) {
+	const [last] = [five, seven].filter(isUsedUp).toSorted((a, b) => b.resetsAt - a.resetsAt);
+	if (last) {
+		const later = last === five && runsOut(seven) ? weekly(seven, now, clock) : null;
+		return {
+			...usedUp(last, now, clock, stop),
+			more: later
+		};
+	}
 	const until = runsOut(five) ? five.forecast.dryAt : five?.resetsAt ?? now + 18e3;
 	const main = runsOut(seven) && seven.forecast.dryAt < until ? seven : five ?? seven;
-	if (main === null || [five, seven].some((f) => f !== null && f.usedPct >= 100)) return null;
+	if (main === null) return null;
 	const more = main === five ? weekly(seven, now, clock) : null;
 	const why = WHY[main.id];
 	const own = main.id === "sevenDay";
 	const { resetsAt } = main;
-	if (resetsAt === null) return {
-		title: "Full again",
-		level: "ok",
-		detail: `The ${main.name} limit has reset. It counts again from your next message`,
-		more,
-		why
-	};
+	if (resetsAt === null) {
+		const waking = stop.held.filter((h) => h.auto && h.until <= now).length;
+		return {
+			title: "Full again",
+			level: "ok",
+			detail: waking ? `The ${main.name} limit has reset, and ${agents$1(waking, "goes on by itself", "go on by themselves")} in a few minutes` : `The ${main.name} limit has reset. It counts again from your next message`,
+			more,
+			why: waking ? WHY.back + WHY.resume : why
+		};
+	}
 	const reset = formatWhen(resetsAt, now, clock);
 	if (runsOut(main)) return {
 		title: `Runs out ${outWhen(main, now, clock)}`,
@@ -15658,9 +15705,10 @@ function formatPctRate(v) {
 	if (!Number.isFinite(v) || v < 0) return "–";
 	return v < 9.95 ? `${Math.round(v * 10) / 10}%` : `${Math.round(v)}%`;
 }
-function tape$1(input) {
+/** `stopped`: a limit is used up, so there's no speed to keep to. */
+function tape$1(input, stopped) {
 	const { config, speed, limits, now } = input;
-	const five = limits.fiveHour?.window ?? null;
+	const five = stopped ? null : limits.fiveHour?.window ?? null;
 	const limit = config.speed.limitLine && five ? speedLimit(speed.tokensPerPct, five.usedPct, five.resetsAt, now) : null;
 	const perMin = speed.perMin;
 	let level = "ok";
@@ -15722,13 +15770,25 @@ function glideModel(usedPct, resetsAt, windowSec, input) {
 		level
 	};
 }
+/** Two times of a reset this close are the same one. */
+const SAME_RESET_SEC = 600;
+/**
+* Whether Claude Code stopped an agent at this limit: then it's used up, though
+* the last report may still have said 99%.
+*/
+function refusedAt(id, w, agents) {
+	const kind = id === "fiveHour" ? "five_hour" : "seven_day";
+	const at = w.resetsAt;
+	if (at === null || w.usedPct < 95) return false;
+	return agents.some(({ hold }) => hold && (hold.kind ?? kind) === kind && Math.abs(hold.resetsAt - at) < SAME_RESET_SEC);
+}
 function fuel$1(id, input) {
 	const seen = input.limits[id];
 	if (!seen) return null;
 	const { config, now } = input;
 	const style = timeStyle(config);
 	const w = seen.window;
-	const used = clamp(w.usedPct, 0, 100);
+	const used = refusedAt(id, w, input.agents) ? 100 : clamp(w.usedPct, 0, 100);
 	const left = 100 - used;
 	const shown = config.fuel.show === "left" ? left : used;
 	let reset = "new window";
@@ -15752,7 +15812,8 @@ function fuel$1(id, input) {
 		resetsAt: w.resetsAt,
 		reset,
 		resetShort,
-		forecast: forecast(id, input),
+		forecast: used >= 100 ? null : forecast(id, input),
+		usedUp: used >= 100 && w.resetsAt !== null,
 		note: null,
 		noteLevel: "idle",
 		ends: null,
@@ -15760,9 +15821,13 @@ function fuel$1(id, input) {
 		spare: false
 	};
 	f.spare = isSpare(f, input);
-	if (used >= 100 && w.resetsAt !== null) {
-		f.note = "used up until it resets";
+	if (isUsedUp(f)) {
+		f.note = `used up, back ${formatWhen(f.resetsAt, now, style.clock)}`;
 		f.noteLevel = "crit";
+		f.ends = {
+			text: backShort(f, now, style.clock),
+			level: "idle"
+		};
 	} else if (runsOut(f)) {
 		f.note = `runs out ${outWhen(f, now, style.clock)}`;
 		f.noteLevel = outLevel(f, now);
@@ -15791,7 +15856,7 @@ function isSpare(f, input) {
 }
 function spareModel(five, seven) {
 	const f = five?.spare ? five : seven?.spare ? seven : null;
-	if (!f) return null;
+	if (!f || five?.usedUp || seven?.usedUp) return null;
 	const left = 100 - f.usedPct;
 	const pct = formatPercent(left);
 	return {
@@ -15931,7 +15996,7 @@ function lights(input, tapeModel, five, seven, context, rows) {
 			label: "PACE",
 			on: early.length > 0,
 			level: early.some((f) => outLevel(f, now) === "crit") ? "crit" : "warn",
-			detail: early.length > 0 ? `${early.map((f) => outSaid(f, now, clock)).join(". ")}, if you go on like this.` : "Your limits last until their resets, if you go on like this."
+			detail: early.length > 0 ? `${early.map((f) => outSaid(f, now, clock)).join(". ")}, if you go on like this.` : "No limit is about to run out before its reset."
 		});
 	}
 	if (config.lights.context) {
@@ -16204,6 +16269,16 @@ function doingOf(a, hold, config, now) {
 function isLanding(a) {
 	return a.landing?.landed === false && !a.hold && a.status === "working";
 }
+/**
+* Whether agents go on though a limit is used up: tokens still count after the
+* ones from before it are out of the speed's average. Usage credits pay for
+* that, or an API key in one agent; Claude Code doesn't say which.
+*/
+function costsExtra({ config, limits, speed, now }) {
+	if (!(speed.perMin !== null && speed.perMin > 0)) return false;
+	const since = [limits.fiveHour, limits.sevenDay].filter((l) => l !== null && l.window.resetsAt !== null && l.window.usedPct >= 100).map((l) => l?.firstSeen ?? now);
+	return since.length > 0 && now - Math.max(...since) > config.speed.windowSec + 60;
+}
 /** An agent's stop at a usage limit, or its landing before one, worded for its row. */
 function holdOf(a, config, now) {
 	const landed = !a.hold && a.landing?.landed === true;
@@ -16217,13 +16292,15 @@ function holdOf(a, config, now) {
 		until: hit.resetsAt,
 		limit: limitName(hit.kind),
 		landed,
+		auto,
 		label: past ? auto ? "resuming" : "limit reset" : landed ? `landed, ${then}` : then
 	};
 }
 /** The one instrument a smart strip shows: whichever matters most right now. */
 function smartPick(cfg, tapeModel, five, seven, context) {
 	const s = cfg.strip;
-	if (s.fiveHour && runsOut(five)) return "fiveHour";
+	if (s.sevenDay && seven?.usedUp) return "sevenDay";
+	if (s.fiveHour && (five?.usedUp || runsOut(five))) return "fiveHour";
 	if (s.speed && tapeModel.level === "crit") return "speed";
 	if (s.fiveHour && five && (five.level === "crit" || five.level === "warn")) return "fiveHour";
 	if (s.context && context?.level === "crit") return "context";
@@ -16374,9 +16451,9 @@ function buildModel(input) {
 			of: pick.name
 		};
 	}
-	const tapeModel = tape$1(input);
 	const fiveHour = fuel$1("fiveHour", input);
 	const sevenDay = fuel$1("sevenDay", input);
+	const tapeModel = tape$1(input, [fiveHour, sevenDay].some((f) => f?.usedUp));
 	const focusedRow = rows.find((r) => r.focused);
 	const headerReading = (focusedRow ? latestFor(readings, focusedRow.address) : null) ?? readings.reduce((best, r) => !best || r.at > best.at ? r : best, null);
 	const latestAt = readings.reduce((m, r) => Math.max(m, r.at), 0);
@@ -16390,7 +16467,11 @@ function buildModel(input) {
 	} : null;
 	return {
 		tape: tapeModel,
-		outlook: outlookOf(fiveHour, sevenDay, now, config.display.clock),
+		outlook: outlookOf(fiveHour, sevenDay, now, config.display.clock, {
+			held: rows.flatMap((r) => r.hold ?? []),
+			extra: costsExtra(input),
+			resume: config.resume.auto
+		}),
 		fiveHour,
 		sevenDay,
 		glide: glideChart$1(fiveHour, input),
@@ -18257,7 +18338,7 @@ var Hub = class {
 	openSessions() {
 		const latest = this.latestByTerminal();
 		const open = /* @__PURE__ */ new Map();
-		for (const a of agents$1().filter(isClaude)) {
+		for (const a of agents$2().filter(isClaude)) {
 			const session = latest.get(a.address)?.sessionId;
 			if (session) open.set(session, a.pane);
 		}
@@ -18300,7 +18381,7 @@ var Hub = class {
 		});
 	}
 	anyWorking() {
-		return agents$1().some((a) => isClaude(a) && a.status === "working");
+		return agents$2().some((a) => isClaude(a) && a.status === "working");
 	}
 	/**
 	* Notes since when each agent has worked without a stop, or waited for you.
@@ -18309,7 +18390,7 @@ var Hub = class {
 	*/
 	trackAgents(now) {
 		const present = /* @__PURE__ */ new Set();
-		for (const a of agents$1()) {
+		for (const a of agents$2()) {
 			if (!isClaude(a)) continue;
 			present.add(a.address);
 			const w = this.working.get(a.address);
@@ -18645,7 +18726,7 @@ var Hub = class {
 	hotTranscripts() {
 		const hot = /* @__PURE__ */ new Set();
 		for (const file of this.offsets.keys()) if (!this.reach.has(file) && !this.backfill.has(file) || this.behind.has(file)) hot.add(file);
-		const working = new Set(agents$1().filter((a) => isClaude(a) && a.status === "working").map((a) => a.address));
+		const working = new Set(agents$2().filter((a) => isClaude(a) && a.status === "working").map((a) => a.address));
 		const sessions = [];
 		for (const r of this.readings.values()) if (r.transcriptPath && r.terminal !== null && working.has(r.terminal)) {
 			hot.add(r.transcriptPath);
@@ -18843,7 +18924,7 @@ var Hub = class {
 	* own `hc send`, which holds it while you're typing there yourself.
 	*/
 	async typeInto(terminal, text, who) {
-		const agent = agents$1().find((a) => isClaude(a) && a.address === terminal);
+		const agent = agents$2().find((a) => isClaude(a) && a.address === terminal);
 		const refused = !/^\/(model|effort) [a-z0-9][a-z0-9.-]*$/.test(text) ? `${text} isn't a model or effort command.` : !agent ? `${who} isn't running any more.` : agent.status === "blocked" ? `${who} is waiting for you. Answer it first: Enter there would answer its question.` : null;
 		if (refused !== null) {
 			this.say(`Didn't type into ${who}: ${refused}`, true);
@@ -18933,7 +19014,7 @@ var Hub = class {
 		if (!this.config.resume.auto || this.resuming || this.demo) return;
 		const now = Date.now() / 1e3;
 		const latest = this.latestByTerminal();
-		for (const a of agents$1()) {
+		for (const a of agents$2()) {
 			if (!isClaude(a) || a.status === "blocked") continue;
 			const hit = this.holdOf(a.address, a.status, latest, now);
 			const session = latest.get(a.address)?.sessionId;
@@ -18965,7 +19046,7 @@ var Hub = class {
 	*/
 	async resume(terminal, who, kind, text) {
 		const waits = () => {
-			const agent = agents$1().find((a) => isClaude(a) && a.address === terminal);
+			const agent = agents$2().find((a) => isClaude(a) && a.address === terminal);
 			return agent !== void 0 && agent.status !== "working" && agent.status !== "blocked";
 		};
 		if (!waits()) return false;
@@ -19010,7 +19091,7 @@ var Hub = class {
 		const nowMs = Date.now();
 		const now = nowMs / 1e3;
 		const latest = this.latestByTerminal();
-		const seats = agents$1().filter(isClaude).map((agent) => ({
+		const seats = agents$2().filter(isClaude).map((agent) => ({
 			agent,
 			reading: latest.get(agent.address)
 		}));
@@ -19404,7 +19485,7 @@ var Hub = class {
 		const nowMs = Date.now();
 		const latest = this.latestByTerminal();
 		const share = this.windowShare(now, nowMs);
-		const list = agents$1().filter(isClaude).map((a) => ({
+		const list = agents$2().filter(isClaude).map((a) => ({
 			address: a.address,
 			pane: a.pane,
 			status: a.status,
@@ -27653,22 +27734,23 @@ function quietColor(p, level) {
 function fuelItem(f, p, cfg, withReset) {
 	const color = levelColor(p, f.level);
 	const pct = formatPercent(f.shownPct);
-	const glide = cfg.strip.glide ? f.glide : null;
+	const glide = cfg.strip.glide && !f.usedUp ? f.glide : null;
 	const ends = cfg.strip.range ? f.ends : null;
-	const reset = withReset && f.resetShort !== null ? `↻${f.resetShort}` : null;
+	const back = f.usedUp && ends !== null;
+	const reset = withReset && f.resetShort !== null && !back ? `↻${f.resetShort}` : null;
 	const tip = limitSaid(f);
 	return {
 		key: f.id,
 		priority: f.id === "fiveHour" ? PRIORITY.fiveHour : PRIORITY.sevenDay,
 		width: textWidth(f.short) + INNER + 34 + INNER + textWidth(pct, true) + (glide ? 4 + textWidth("▲") : 0) + (ends ? INNER + textWidth(ends.text, true) : 0) + (reset ? INNER + textWidth(reset) : 0),
-		el: h_flex().id(`strip-${f.id}`).flex_none().gap(INNER).items_center().tooltip(hoverText(tip)).child(aloud(f.id, "image", tip)).child(div$1().child(f.short)).child(bar(`strip-${f.id}-bar`, 34, 4, f.fraction, color, p)).child(h_flex().gap(4).items_center().child(mono(pct, TEXT.strip, f.level === "ok" ? p.foreground : color)).when(glide !== null, (el) => el.child(div$1().text_size(TEXT.strip - 2).text_color(glide?.mark === "on" ? p.ok : quietColor(p, glide?.level ?? "idle")).child(glide?.symbol ?? "")))).when(ends !== null, (el) => el.child(mono(ends?.text ?? "", TEXT.strip, levelColor(p, ends?.level ?? "ok")))).when(reset !== null, (el) => el.child(div$1().text_color(p.dim).child(reset ?? "")))
+		el: h_flex().id(`strip-${f.id}`).flex_none().gap(INNER).items_center().tooltip(hoverText(tip)).child(aloud(f.id, "image", tip)).child(div$1().child(f.short)).child(bar(`strip-${f.id}-bar`, 34, 4, f.fraction, color, p)).child(h_flex().gap(4).items_center().child(mono(pct, TEXT.strip, f.level === "ok" ? p.foreground : color)).when(glide !== null, (el) => el.child(div$1().text_size(TEXT.strip - 2).text_color(glide?.mark === "on" ? p.ok : quietColor(p, glide?.level ?? "idle")).child(glide?.symbol ?? "")))).when(ends !== null, (el) => el.child(mono(ends?.text ?? "", TEXT.strip, ends?.level === "idle" ? p.foreground : levelColor(p, ends?.level ?? "ok")))).when(reset !== null, (el) => el.child(div$1().text_color(p.dim).child(reset ?? "")))
 	};
 }
 /** The gauge that says what a light says, if it shows. */
 function repeats(l, m, cfg) {
 	const s = cfg.strip;
 	if (l.id === "context") return { repeats: "context" };
-	const gauge = l.id === "pace" && [s.fiveHour ? m.fiveHour : null, s.sevenDay ? m.sevenDay : null].find((f) => f?.ends);
+	const gauge = [s.fiveHour ? m.fiveHour : null, s.sevenDay ? m.sevenDay : null].find((f) => l.id === "pace" ? runsOut(f) : l.id === "hold" && f?.ends?.text === `back ${l.value}`);
 	return gauge && s.range ? { repeats: gauge.id } : {};
 }
 function items(m, cfg, p, withResets, a, net, dot) {

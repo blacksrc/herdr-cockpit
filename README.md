@@ -32,9 +32,9 @@ everything else.
 
 - **Speed:** tokens per minute, all agents together. The red arrow is your speed limit: the
   pace that uses up the 5-hour limit exactly at its reset.
-- **5h and 7d:** what's left of each limit, and when it runs out if that's before the reset
-  ("out 15:50"). The 5-hour one also says whether you're too fast (▲), on pace (◆) or have
-  some to spare (▼).
+- **5h and 7d:** what's left of each limit, when it runs out if that's before the reset ("out
+  15:50"), and once it's used up, when you can go on ("back 16:40"). The 5-hour one also says
+  whether you're too fast (▲), on pace (◆) or have some to spare (▼).
 - **ctx:** how full the focused agent's context is.
 - **Dates:** a dot on a day from your calendars, and on the day before.
 - **CO₂:** today's estimate (off until you turn it on).
@@ -58,8 +58,8 @@ Click the gauges and Cockpit opens next to your terminals, like Herdr's Files an
 click again and it closes. If you'd rather have a window over them, pick that in Settings →
 General → Cockpit opens.
 
-- **Claude:** at the top, whether your limit lasts until the reset or when it runs out. Under
-  it every gauge at full size, charts of the 5-hour window, the week and the last 14 days,
+- **Claude:** at the top, whether your limit lasts until the reset, when it runs out, or when
+  you can go on. Under it every gauge at full size, charts of the 5-hour window, the week and the last 14 days,
   and each agent's context, prompt cache, share of the limit and what it's doing.
   Click an agent to jump to it, or the model or effort at the top to change them: every
   version your account can use is there.

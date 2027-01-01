@@ -141,10 +141,10 @@ export function formatUntil(epochSec: number, now: number, spaced = false): stri
   return day === formatWeekday(now) ? `${Math.round(delta / 86_400)}d` : day;
 }
 
-/** When a moment falls, for "empty by …": "16:40" today, "Fri" within a week, else "9d". */
+/** When a moment falls, in a word: "16:40" today and in the next half day, "Fri" within a week, else "9d". */
 export function formatMoment(epochSec: number, now: number, clock: Clock = "24h"): string {
-  if (sameLocalDay(epochSec, now)) return formatClock(epochSec, clock);
   const delta = epochSec - now;
+  if (sameLocalDay(epochSec, now) || Math.abs(delta) < 43_200) return formatClock(epochSec, clock);
   if (delta > 0 && delta < 6.5 * 86_400) return formatWeekday(epochSec);
   return `${Math.round(Math.abs(delta) / 86_400)}d`;
 }

@@ -164,7 +164,9 @@ describe("fuel", () => {
     );
     expect(m.fiveHour).toMatchObject({
       value: "0% left",
-      note: "used up until it resets",
+      usedUp: true,
+      note: "used up, back at 13:00",
+      ends: { text: "back 13:00", level: "idle" },
       forecast: null,
     });
     expect(m.lights.find((l) => l.id === "pace")?.detail).not.toContain("5-hour");
@@ -490,6 +492,7 @@ describe("HOLD and Resume at reset", () => {
     });
     expect(m.agents[0]?.hold).toEqual({
       until: hit.resetsAt,
+      auto: true,
       limit: "5-hour",
       landed: false,
       label: "resumes 13:40",
@@ -564,7 +567,13 @@ describe("Soft landing", () => {
     const m = buildModel(input({ agents: [landing()] }));
     expect(m.agents[0]).toMatchObject({
       landing: false,
-      hold: { until: low.resetsAt, limit: "5-hour", landed: true, label: "landed, resumes 13:40" },
+      hold: {
+        until: low.resetsAt,
+        limit: "5-hour",
+        landed: true,
+        auto: true,
+        label: "landed, resumes 13:40",
+      },
       doing: { text: "landed, resumes 13:40", level: "warn" },
     });
     expect(holdLight(m)).toMatchObject({

@@ -22,6 +22,7 @@ import {
   formatShare,
   formatTokens,
   formatWeekday,
+  formatWhen,
   niceCeil,
   type TimeStyle,
 } from "./format.ts";
@@ -49,6 +50,8 @@ import {
 import { limitName, RESUME_DELAY_SEC, type LimitHit } from "./hold.ts";
 import type { AccountLimits } from "./limits.ts";
 import {
+  backShort,
+  isUsedUp,
   outLevel,
   outlookOf,
   outSaid,
@@ -60,7 +63,7 @@ import {
 import { FIVE_HOURS, NEAR_LIMIT, SEVEN_DAYS, speedLimit } from "./pace.ts";
 import { scaleTicks } from "./speed.ts";
 import { STATUS_PAGE, type ServiceStatus } from "./status.ts";
-import type { TapReading } from "./tap.ts";
+import type { LimitWindow, TapReading } from "./tap.ts";
 import { countTokens } from "./transcript.ts";
 
 export type Level = "ok" | "warn" | "crit" | "idle";
@@ -213,10 +216,12 @@ export interface FuelModel {
   /** "2h12m", "Thu", "07:20". */
   resetShort: string | null;
   forecast: Forecast | null;
-  /** "runs out around 15:50", "used up until it resets"; null when all is well. */
+  /** Nothing goes until the reset (unless it costs extra). */
+  usedUp: boolean;
+  /** "runs out around 15:50", "used up, back at 14:41"; null when all is well. */
   note: string | null;
   noteLevel: Level;
-  /** What the status bar says after the percentage: "out 15:50". */
+  /** What the status bar says after the percentage: "out 15:50", "back 14:41". */
   ends: { text: string; level: Level } | null;
   /** The 5-hour window only. */
   glide: GlideModel | null;
@@ -332,6 +337,8 @@ export interface AgentHold {
   limit: string;
   /** It stopped by itself before the limit: Cockpit asked it to land. */
   landed: boolean;
+  /** It goes on by itself after the reset. */
+  auto: boolean;
   /**
    * For the agent's row: "resumes 16:40", or "held till 16:40" with Resume at
    * reset off or while it asks you something; "landed, resumes 16:40", or
@@ -485,9 +492,10 @@ export function formatPctRate(v: number): string {
   return v < 9.95 ? `${Math.round(v * 10) / 10}%` : `${Math.round(v)}%`;
 }
 
-function tape(input: ModelInput): TapeModel {
+/** `stopped`: a limit is used up, so there's no speed to keep to. */
+function tape(input: ModelInput, stopped: boolean): TapeModel {
   const { config, speed, limits, now } = input;
-  const five = limits.fiveHour?.window ?? null;
+  const five = stopped ? null : (limits.fiveHour?.window ?? null);
   const limit =
     config.speed.limitLine && five
       ? speedLimit(speed.tokensPerPct, five.usedPct, five.resetsAt, now)
@@ -569,13 +577,30 @@ function glideModel(
   };
 }
 
+/** Two times of a reset this close are the same one. */
+const SAME_RESET_SEC = 600;
+
+/**
+ * Whether Claude Code stopped an agent at this limit: then it's used up, though
+ * the last report may still have said 99%.
+ */
+function refusedAt(id: LimitId, w: LimitWindow, agents: readonly AgentLite[]): boolean {
+  const kind = id === "fiveHour" ? "five_hour" : "seven_day";
+  const at = w.resetsAt;
+  if (at === null || w.usedPct < 95) return false;
+  return agents.some(
+    ({ hold }) =>
+      hold && (hold.kind ?? kind) === kind && Math.abs(hold.resetsAt - at) < SAME_RESET_SEC,
+  );
+}
+
 function fuel(id: LimitId, input: ModelInput): FuelModel | null {
   const seen = input.limits[id];
   if (!seen) return null;
   const { config, now } = input;
   const style = timeStyle(config);
   const w = seen.window;
-  const used = clamp(w.usedPct, 0, 100);
+  const used = refusedAt(id, w, input.agents) ? 100 : clamp(w.usedPct, 0, 100);
   const left = 100 - used;
   const shown = config.fuel.show === "left" ? left : used;
   let reset: string | null = "new window";
@@ -599,7 +624,8 @@ function fuel(id: LimitId, input: ModelInput): FuelModel | null {
     resetsAt: w.resetsAt,
     reset,
     resetShort,
-    forecast: forecast(id, input),
+    forecast: used >= 100 ? null : forecast(id, input),
+    usedUp: used >= 100 && w.resetsAt !== null,
     note: null,
     noteLevel: "idle",
     ends: null,
@@ -607,9 +633,10 @@ function fuel(id: LimitId, input: ModelInput): FuelModel | null {
     spare: false,
   };
   f.spare = isSpare(f, input);
-  if (used >= 100 && w.resetsAt !== null) {
-    f.note = "used up until it resets";
+  if (isUsedUp(f)) {
+    f.note = `used up, back ${formatWhen(f.resetsAt, now, style.clock)}`;
     f.noteLevel = "crit";
+    f.ends = { text: backShort(f, now, style.clock), level: "idle" };
   } else if (runsOut(f)) {
     f.note = `runs out ${outWhen(f, now, style.clock)}`;
     f.noteLevel = outLevel(f, now);
@@ -637,7 +664,8 @@ function isSpare(f: FuelModel, input: ModelInput): boolean {
 
 function spareModel(five: FuelModel | null, seven: FuelModel | null): SpareModel | null {
   const f = five?.spare ? five : seven?.spare ? seven : null;
-  if (!f) return null;
+  // Nothing big can start while the other one is used up.
+  if (!f || five?.usedUp || seven?.usedUp) return null;
   const left = 100 - f.usedPct;
   const pct = formatPercent(left);
   return {
@@ -807,7 +835,7 @@ function lights(
       detail:
         early.length > 0
           ? `${early.map((f) => outSaid(f, now, clock)).join(". ")}, if you go on like this.`
-          : "Your limits last until their resets, if you go on like this.",
+          : "No limit is about to run out before its reset.",
     });
   }
 
@@ -1155,6 +1183,19 @@ function isLanding(a: AgentLite): boolean {
   return a.landing?.landed === false && !a.hold && a.status === "working";
 }
 
+/**
+ * Whether agents go on though a limit is used up: tokens still count after the
+ * ones from before it are out of the speed's average. Usage credits pay for
+ * that, or an API key in one agent; Claude Code doesn't say which.
+ */
+function costsExtra({ config, limits, speed, now }: ModelInput): boolean {
+  if (!(speed.perMin !== null && speed.perMin > 0)) return false;
+  const since = [limits.fiveHour, limits.sevenDay]
+    .filter((l) => l !== null && l.window.resetsAt !== null && l.window.usedPct >= 100)
+    .map((l) => l?.firstSeen ?? now);
+  return since.length > 0 && now - Math.max(...since) > config.speed.windowSec + 60;
+}
+
 /** An agent's stop at a usage limit, or its landing before one, worded for its row. */
 function holdOf(a: AgentLite, config: CockpitConfig, now: number): AgentHold | null {
   const landed = !a.hold && a.landing?.landed === true;
@@ -1169,6 +1210,7 @@ function holdOf(a: AgentLite, config: CockpitConfig, now: number): AgentHold | n
     until: hit.resetsAt,
     limit: limitName(hit.kind),
     landed,
+    auto,
     label: past ? (auto ? "resuming" : "limit reset") : landed ? `landed, ${then}` : then,
   };
 }
@@ -1182,7 +1224,8 @@ export function smartPick(
   context: ContextModel | null,
 ): StripKey | null {
   const s = cfg.strip;
-  if (s.fiveHour && runsOut(five)) return "fiveHour";
+  if (s.sevenDay && seven?.usedUp) return "sevenDay";
+  if (s.fiveHour && (five?.usedUp || runsOut(five))) return "fiveHour";
   if (s.speed && tapeModel.level === "crit") return "speed";
   if (s.fiveHour && five && (five.level === "crit" || five.level === "warn")) return "fiveHour";
   if (s.context && context?.level === "crit") return "context";
@@ -1353,9 +1396,12 @@ export function buildModel(input: ModelInput): Model {
       context = { pct: pick.ctxPct, level: contextLevel(pick.ctxPct, config), of: pick.name };
   }
 
-  const tapeModel = tape(input);
   const fiveHour = fuel("fiveHour", input);
   const sevenDay = fuel("sevenDay", input);
+  const tapeModel = tape(
+    input,
+    [fiveHour, sevenDay].some((f) => f?.usedUp),
+  );
 
   const focusedRow = rows.find((r) => r.focused);
   const headerReading =
@@ -1377,7 +1423,11 @@ export function buildModel(input: ModelInput): Model {
 
   return {
     tape: tapeModel,
-    outlook: outlookOf(fiveHour, sevenDay, now, config.display.clock),
+    outlook: outlookOf(fiveHour, sevenDay, now, config.display.clock, {
+      held: rows.flatMap((r) => r.hold ?? []),
+      extra: costsExtra(input),
+      resume: config.resume.auto,
+    }),
     fiveHour,
     sevenDay,
     glide: glideChart(fiveHour, input),

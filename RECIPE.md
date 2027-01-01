@@ -52,7 +52,8 @@ your use went, and settings for every item.
   - `5h` fuel: a 34×4px bar of what's left and the percent (green above 40%, amber below,
     red below 15%), then the glide-slope mark (▲ above the line that empties the window
     at its reset, ◆ on it, ▼ below), when it runs out if that's before the reset ("out
-    15:50", amber, red in the last 30 minutes) and the reset ("↻4h41m");
+    15:50", amber, red in the last 30 minutes) and the reset ("↻4h41m"). Used up, it has
+    only when you can go on ("back 16:40");
   - `7d` fuel, when it runs out ("out Thu") and its reset, `ctx 64%` for the focused agent;
   - today's CO₂ (Settings → CO₂, off by default): "CO₂ 41 g", not shown while the past month
     is still being read. The first to go when the strip is short of room, before the reset
@@ -96,9 +97,14 @@ your use went, and settings for every item.
     go on like this" or "at 16:39, with about 18% to spare if you go on like this". A third
     line says when the 7-day limit runs out before its reset; if that one stops you first,
     the answer is about it. "Just started" in a window's first 15 minutes, "Full again"
-    between two windows. Its tooltip says what the forecast goes by;
+    between two windows. Once a limit is used up (the later one, if both are): "Back at
+    16:40" and "The 5-hour limit is used up. It resets in 52m, and 2 agents go on by
+    themselves then"; or in amber "Used up until 16:40" when agents go on and that costs extra
+    (tokens still count 3 minutes later: usage credits, or an API key). Its tooltip says what
+    the answer goes by;
   - speed: the number and its unit in a row of small text, at its end the speed limit ("speed
-    limit ≈ 22k") or "learning the speed limit", and the speed bar under it;
+    limit ≈ 22k", none once a limit is used up) or "learning the speed limit", and the speed
+    bar under it;
   - the speed bar (Settings → Speed → Speed bar; a click on it goes to the next look): a
     band across the panel, 36px high with 6px corners, filled up to the speed, with round tick
     labels under it and a small red arrow that points up at the speed limit's place between

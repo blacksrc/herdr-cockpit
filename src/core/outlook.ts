@@ -1,13 +1,15 @@
 // The one answer Cockpit is opened for, at the top of Claude's page: will the
 // limit last? It's the 5-hour limit's, unless the weekly one stops you first.
+// Once one is used up, it's when you can go on.
 
 import { CLOSE_SEC, type Forecast } from "./forecast.ts";
 import { formatMoment, formatPercent, formatSpan, formatWhen, type Clock } from "./format.ts";
-import type { FuelModel, Level } from "./model.ts";
+import { RESUME_DELAY_SEC } from "./hold.ts";
+import type { AgentHold, FuelModel, Level } from "./model.ts";
 import { FIVE_HOURS } from "./pace.ts";
 
 export interface Outlook {
-  /** "Runs out around 15:50", or "Lasts until the reset". */
+  /** "Runs out around 15:50", "Lasts until the reset", or "Back at 14:41". */
   title: string;
   level: Level;
   /** Under it: "49m before the reset at 16:39, if you go on like this". */
@@ -28,6 +30,12 @@ const WHY = {
     "A forecast from two speeds, half and half: your average since this 5-hour window opened, and your last 30 minutes. A break makes the limit last longer. The further off the time is, the less exact it is.",
   sevenDay:
     "A forecast from your average day since the week opened. Quieter days make the limit last longer.",
+  back: "Claude Code says when a limit resets. ",
+  resume: `Most versions of it wake the agents it stopped. Into one it hasn't, Cockpit types "continue" ${RESUME_DELAY_SEC / 60} minutes after the reset.`,
+  noResume:
+    "Cockpit doesn't wake the agents it stopped: Resume at reset is off (Settings → Warning lights).",
+  extra:
+    "Your agents still get answers after the limit was used up. Usage credits pay for that, or an API key in one of them: both cost money on top of your plan.",
 };
 
 /** A limit that runs out before its reset, if you go on like this. */
@@ -35,6 +43,13 @@ type Early = FuelModel & { forecast: Forecast & { dryAt: number }; resetsAt: num
 
 export function runsOut(f: FuelModel | null): f is Early {
   return f !== null && f.forecast?.early === true && f.forecast.dryAt !== null;
+}
+
+/** A limit with nothing left until its reset. */
+type UsedUp = FuelModel & { resetsAt: number };
+
+export function isUsedUp(f: FuelModel | null): f is UsedUp {
+  return f?.usedUp === true;
 }
 
 /** Red in the last half hour. */
@@ -51,6 +66,11 @@ export function outWhen(f: Early, now: number, clock: Clock): string {
 /** For the status bar, after the percentage: "out 15:50", "out Thu". */
 export function outShort(f: Early, now: number, clock: Clock): string {
   return `out ${formatMoment(f.forecast.dryAt, now, clock)}`;
+}
+
+/** The same once it's used up: "back 14:41", "back Tue". */
+export function backShort(f: UsedUp, now: number, clock: Clock): string {
+  return `back ${formatMoment(f.resetsAt, now, clock)}`;
 }
 
 /** "49m before": between the two times as they show, to the minute. */
@@ -74,30 +94,81 @@ function weekly(seven: FuelModel | null, now: number, clock: Clock): Outlook["mo
   return null;
 }
 
-/** Null without limits, or once one is used up. */
+/** What a used-up limit means for the agents. */
+export interface Stopped {
+  /** The ones a limit stopped, or that landed before it. */
+  held: readonly AgentHold[];
+  /** Others go on, and that costs extra. */
+  extra: boolean;
+  /** Resume at reset is on. */
+  resume: boolean;
+}
+
+const agents = (n: number, one: string, more: string): string =>
+  n === 1 ? `1 agent ${one}` : `${n} agents ${more}`;
+
+/** "Back at 14:41", and who goes on then. */
+function usedUp(f: UsedUp, now: number, clock: Clock, stop: Stopped): Omit<Outlook, "more"> {
+  const at = formatWhen(f.resetsAt, now, clock);
+  const resets = `resets in ${formatSpan(f.resetsAt - now)}`;
+  if (stop.extra)
+    return {
+      title: `Used up until ${at.replace(/^(at|on) /, "")}`,
+      level: "warn",
+      detail: `The ${f.name} limit ${resets}. What your agents use until then costs extra`,
+      why: WHY.extra,
+    };
+  const held = stop.held.filter((h) => Math.abs(h.until - f.resetsAt) < 600);
+  const auto = held.filter((h) => h.auto).length;
+  const then =
+    auto > 0
+      ? `, and ${agents(auto, "goes on by itself", "go on by themselves")} then`
+      : held.length > 0
+        ? `, and ${agents(held.length, "is", "are")} stopped until then`
+        : "";
+  return {
+    title: `Back ${at}`,
+    level: "ok",
+    detail: `The ${f.name} limit is used up. It ${resets}${then}`,
+    why: WHY.back + (stop.resume ? WHY.resume : WHY.noResume),
+  };
+}
+
+/** Null without limits. */
 export function outlookOf(
   five: FuelModel | null,
   seven: FuelModel | null,
   now: number,
   clock: Clock,
+  stop: Stopped = { held: [], extra: false, resume: true },
 ): Outlook | null {
+  // Nothing goes before the last of them has reset.
+  const [last] = [five, seven].filter(isUsedUp).toSorted((a, b) => b.resetsAt - a.resetsAt);
+  if (last) {
+    const later = last === five && runsOut(seven) ? weekly(seven, now, clock) : null;
+    return { ...usedUp(last, now, clock, stop), more: later };
+  }
   // Until when the 5-hour limit is the one that counts.
   const until = runsOut(five) ? five.forecast.dryAt : (five?.resetsAt ?? now + FIVE_HOURS);
   const main = runsOut(seven) && seven.forecast.dryAt < until ? seven : (five ?? seven);
-  if (main === null || [five, seven].some((f) => f !== null && f.usedPct >= 100)) return null;
+  if (main === null) return null;
   const more = main === five ? weekly(seven, now, clock) : null;
   const why = WHY[main.id];
   // The 5-hour limit goes without saying.
   const own = main.id === "sevenDay";
   const { resetsAt } = main;
-  if (resetsAt === null)
+  if (resetsAt === null) {
+    const waking = stop.held.filter((h) => h.auto && h.until <= now).length;
     return {
       title: "Full again",
       level: "ok",
-      detail: `The ${main.name} limit has reset. It counts again from your next message`,
+      detail: waking
+        ? `The ${main.name} limit has reset, and ${agents(waking, "goes on by itself", "go on by themselves")} in a few minutes`
+        : `The ${main.name} limit has reset. It counts again from your next message`,
       more,
-      why,
+      why: waking ? WHY.back + WHY.resume : why,
     };
+  }
   const reset = formatWhen(resetsAt, now, clock);
   if (runsOut(main)) {
     return {

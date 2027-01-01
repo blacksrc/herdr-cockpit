@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CONFIG, withValue } from "../src/core/config.ts";
-import { NO_LIMITS } from "../src/core/limits.ts";
-import { buildModel, type ModelInput } from "../src/core/model.ts";
+import { NO_LIMITS, type AccountLimits } from "../src/core/limits.ts";
+import { buildModel, type AgentLite, type ModelInput } from "../src/core/model.ts";
 
 /** Fri 2026-11-27, 12:00 UTC. */
 const NOW = Date.UTC(2026, 10, 27, 12) / 1000;
@@ -31,6 +31,26 @@ function page(five: Window | null, seven: Window | null = null, over: Partial<Mo
 }
 const line = (...args: Parameters<typeof page>) => page(...args).outlook;
 const CALM: Window = [30, 4 * DAY];
+
+/** What stopped an agent: a limit that resets in so many seconds. */
+const stop = (resetsIn: number, kind = "five_hour") => ({ resetsAt: NOW + resetsIn, kind });
+/** An agent the 5-hour limit stopped. */
+const agent = (name: string, over: Partial<AgentLite> = {}): AgentLite => ({
+  address: name,
+  pane: name,
+  name,
+  space: "shop",
+  status: "done",
+  focused: false,
+  hold: stop(52 * 60),
+  ...over,
+});
+
+/** The 5-hour limit, used up so many seconds ago. */
+const usedUpFor = (sec: number): AccountLimits => ({
+  ...NO_LIMITS,
+  fiveHour: { window: { usedPct: 100, resetsAt: NOW + HOUR }, firstSeen: NOW - sec },
+});
 
 describe("the line at the top", () => {
   it("says when the 5-hour limit runs out, and how long before the reset", () => {
@@ -117,6 +137,104 @@ describe("the line at the top", () => {
         "The weekly limit resets on Tue at 12:00, with about 30% to spare if you go on like this",
     });
     expect(line(null, [68, 4 * DAY])?.title).toBe("Runs out tomorrow around 22:00");
+  });
+
+  describe("once a limit is used up", () => {
+    const agents = [agent("api"), agent("docs"), agent("tests", { hold: null })];
+
+    it("says when you can go on, and which agents do so by themselves", () => {
+      expect(line([100, 52 * 60], CALM, { agents })).toMatchObject({
+        title: "Back at 12:52",
+        level: "ok",
+        detail:
+          "The 5-hour limit is used up. It resets in 52m, and 2 agents go on by themselves then",
+        more: null,
+      });
+      expect(line([100, 52 * 60], CALM, { agents: agents.slice(1) })?.detail).toBe(
+        "The 5-hour limit is used up. It resets in 52m, and 1 agent goes on by itself then",
+      );
+      expect(line([100, 52 * 60], CALM)?.detail).toBe(
+        "The 5-hour limit is used up. It resets in 52m",
+      );
+    });
+
+    it("promises nothing with Resume at reset off, or for an agent that asks you something", () => {
+      const config = withValue(DEFAULT_CONFIG, "resume.auto", false);
+      const off = line([100, 52 * 60], CALM, { agents, config });
+      expect(off?.detail).toBe(
+        "The 5-hour limit is used up. It resets in 52m, and 2 agents are stopped until then",
+      );
+      expect(off?.why).toContain("Resume at reset is off");
+      const asks = [agent("api", { status: "blocked" })];
+      expect(line([100, 52 * 60], CALM, { agents: asks })?.detail).toBe(
+        "The 5-hour limit is used up. It resets in 52m, and 1 agent is stopped until then",
+      );
+    });
+
+    it("counts as used up when an agent was stopped at it, whatever the last report said", () => {
+      const m = page([99, 52 * 60], CALM, { agents });
+      expect(m.outlook?.title).toBe("Back at 12:52");
+      expect(m.fiveHour).toMatchObject({ value: "0% left", usedUp: true, forecast: null });
+      // Another limit's stop, another window's, or much left again: not this one.
+      for (const [pct, hold] of [
+        [99, stop(52 * 60, "seven_day")],
+        [99, stop(-4 * HOUR)],
+        [3, stop(52 * 60)],
+      ] as const)
+        expect(page([pct, 52 * 60], CALM, { agents: [agent("api", { hold })] }).fiveHour).toEqual(
+          page([pct, 52 * 60], CALM).fiveHour,
+        );
+    });
+
+    it("is about the one that resets last", () => {
+      const week = line([100, HOUR], [100, 4 * DAY], { agents });
+      expect(week).toMatchObject({
+        title: "Back on Tue at 12:00",
+        // The two go on after an hour, only to stop at the weekly one.
+        detail: "The weekly limit is used up. It resets in 4 days",
+        more: null,
+      });
+      expect(line([20, 3 * HOUR], [100, 4 * DAY])?.title).toBe("Back on Tue at 12:00");
+      // A weekly limit that runs out later is still worth a line.
+      expect(line([100, HOUR], [68, 4 * DAY])).toMatchObject({
+        title: "Back at 13:00",
+        more: { level: "warn" },
+      });
+    });
+
+    it("says so when agents go on at extra cost", () => {
+      expect(line(null, null, { limits: usedUpFor(600) })).toMatchObject({
+        title: "Used up until 13:00",
+        level: "warn",
+        detail: "The 5-hour limit resets in 1h. What your agents use until then costs extra",
+      });
+      // The speed's average still holds tokens from before.
+      expect(line(null, null, { limits: usedUpFor(120) })?.title).toBe("Back at 13:00");
+      const quiet = { perMin: 0, tokensPerPct: null, scaleMax: 2000 };
+      expect(line(null, null, { limits: usedUpFor(600), speed: quiet })?.title).toBe(
+        "Back at 13:00",
+      );
+    });
+
+    it("has no speed to keep to, no nudge to use more, and is what a smart strip shows", () => {
+      const speed = { perMin: 0, tokensPerPct: 1000, scaleMax: 2000 };
+      const m = page([100, 52 * 60], [30, 20 * HOUR], { speed });
+      expect(m.tape).toMatchObject({ limitPerMin: null, limitLabel: null, learning: false });
+      expect(m.spare).toBeNull();
+      expect(m.smart).toBe("fiveHour");
+      expect(page([20, 3 * HOUR], [100, 4 * DAY], { speed })).toMatchObject({
+        smart: "sevenDay",
+        tape: { limitLabel: null },
+      });
+    });
+
+    it("tells who wakes up after the reset", () => {
+      const woken = [agent("api", { hold: stop(-60) })];
+      expect(line([0, null], CALM, { agents: woken })).toMatchObject({
+        title: "Full again",
+        detail: "The 5-hour limit has reset, and 1 agent goes on by itself in a few minutes",
+      });
+    });
   });
 
   it("has nothing to say without limits", () => {
