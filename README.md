@@ -33,8 +33,7 @@ everything else.
 - **Speed:** tokens per minute, all agents together. The red arrow is your speed limit: the
   pace that uses up the 5-hour limit exactly at its reset.
 - **5h and 7d:** what's left of each limit, when it runs out if that's before the reset ("out
-  15:50"), and once it's used up, when you can go on ("back 16:40"). The 5-hour one also says
-  whether you're too fast (▲), on pace (◆) or have some to spare (▼).
+  15:50"), and once it's used up, when you can go on ("back 16:40").
 - **ctx:** how full the focused agent's context is.
 - **Dates:** a dot on a day from your calendars, and on the day before.
 - **CO₂:** today's estimate (off until you turn it on).
@@ -50,7 +49,10 @@ everything else.
   | not reporting                  | A working agent has stopped reporting to Cockpit                                                  |
   | no internet, trouble at Claude | The internet is down, or Claude's status page reports a problem (both off until you turn them on) |
 
-A click opens the page behind it, or jumps to the agent a warning is about.
+A click opens the page behind it, or jumps to the agent a warning is about. A right click
+hides it, and Settings brings it back: Settings → Status bar has three ready sizes (Small,
+Normal and Everything) and a switch for each thing, also for a mark that says whether you're
+too fast (▲), on pace (◆) or have some to spare (▼), and for the time to each reset.
 
 ## At the side
 

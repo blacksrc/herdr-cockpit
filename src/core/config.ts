@@ -198,62 +198,72 @@ export const FIELDS: readonly Field[] = [
   bool(
     "strip.speed",
     true,
-    "Speed tape",
-    "Your token speed in the status bar: a small tape with a red arrow under it at the speed limit, and the number beside it.",
+    "Speed",
+    "Your token speed, all agents together: a small bar with a red arrow under it at the speed limit, and the number beside it.",
+    "15.1k/min and the small bar",
   ),
   bool(
     "strip.range",
     true,
     "When it runs out",
-    'After a limit\'s percentage, when it runs out before its reset if you go on like this: "out 15:50", red in the last 30 minutes. Nothing when it lasts.',
+    'After a limit\'s percentage: "out 15:50" if you go on like this, red in the last 30 minutes, and nothing when it lasts until the reset. Once the limit is used up, when you can go on: "back 16:40".',
+    "Only when that's before the reset",
   ),
   bool(
     "strip.fiveHour",
     true,
-    "5-hour fuel",
-    "How much of the 5-hour usage limit is left, as a small bar and a percentage.",
+    "5-hour limit",
+    "How much of the 5-hour usage limit is left, or used: Settings → Limits → Show.",
+    "A small bar and a percentage",
   ),
   bool(
     "strip.glide",
-    true,
-    "Glide-slope mark",
-    "A mark after the 5-hour percentage: ◆ on pace to last exactly until the reset, ▲ above that line (burning too fast), ▼ below it (fuel to spare).",
+    false,
+    "Pace mark",
+    "After the 5-hour percentage: whether you're above, on or below the line that would use up the limit exactly at its reset.",
+    "▲ too fast, ◆ on pace, ▼ some to spare",
   ),
   bool(
     "strip.sevenDay",
     true,
-    "7-day fuel",
-    "How much of the weekly usage limit is left. It's the first gauge to go when the status bar is narrow.",
+    "7-day limit",
+    "How much of the weekly usage limit is left, or used. It's the first gauge to go when there's no room.",
+    "A small bar and a percentage",
   ),
   bool(
     "strip.context",
     true,
     "Context",
-    'How full the agent\'s context window is. "Show the context of" picks which agent.',
+    "How full the agent's context window is: the focused agent's, or the fullest one's (Settings → Agents → Show the context of).",
+    "How full the agent's memory is",
   ),
   bool(
     "strip.lights",
     true,
     "Warnings",
-    "Each as a colored dot with a word or two, only while it's on.",
+    "Each as a colored dot with a word or two. Settings → Warnings says which ones, and when.",
+    "Only while there is one",
   ),
   bool(
     "strip.resetTimes",
     false,
-    "Time to reset",
-    "When each limit refills, after its gauge (↻3h12m). Dropped first when the status bar is narrow.",
+    "Time to the reset",
+    "After each limit, when it starts again. It goes first when there's no room.",
+    "Like ↻3h12m, after each limit",
   ),
   bool(
     "strip.smart",
     false,
-    "Smart strip",
-    "One instrument instead of all of them: whichever matters most right now. The speed normally; the 5-hour fuel when it runs low; the context when it's nearly full. Warnings still show.",
+    "Only what matters most",
+    "The speed normally; the 5-hour limit when it runs low; the context when it's nearly full. Warnings still show.",
+    "One of them, instead of all",
   ),
   bool(
     "strip.quiet",
     false,
     "Quiet while idle",
-    "While no agent is working, the status bar shows only the gauge icon and the warnings that are on.",
+    "While no agent is working, the status bar shows only Cockpit's icon and the warnings that are on.",
+    "Only warnings while no agent works",
   ),
 
   choice(
@@ -753,9 +763,9 @@ export const FIELDS: readonly Field[] = [
   bool(
     "net.light",
     false,
-    "Warn when it's down",
-    "A warning in the status bar when the internet is down or a sign-in page is in the way, and a note when it's back. It checks once a minute with a tiny request to Cloudflare (1.1.1.1), only while this is on.",
-    "Checks once a minute while on",
+    "Internet",
+    "A warning when the internet is down or a sign-in page is in the way, and a note when it's back. It checks with a tiny request to Cloudflare (1.1.1.1), only while this is on.",
+    "A warning when it's down. Checks once a minute",
   ),
   bool(
     "net.hideIp",
@@ -799,15 +809,17 @@ export const FIELDS: readonly Field[] = [
   bool(
     "dates.dot",
     true,
-    "Dot for today and tomorrow",
-    'A dot in the status bar on the day of a date and the day before: "● Juldagen & Rudaki Day today". Hover for every date; click for the Dates page.',
+    "Days",
+    'On the day of a date and the day before: "● Juldagen & Rudaki Day today". Hover for every date; click for the Dates page. Settings → Dates picks the calendars.',
+    "Today's and tomorrow's from your calendars",
   ),
 
   bool(
     "co2.strip",
     false,
-    "Today's CO₂",
-    "Today's estimate in the status bar, after the context: \"CO₂ 41 g\". When the bar runs out of room, it's the first to go. Click it for the CO₂ page.",
+    "CO₂",
+    "Today's estimate: \"CO₂ 41 g\". It goes first when there's no room. Click it for the CO₂ page.",
+    "Today's estimate",
   ),
   numbers(
     "co2.grid",
@@ -877,6 +889,7 @@ export const FIELDS: readonly Field[] = [
 ];
 
 export type SettingsGroup =
+  | "bar"
   | "speed"
   | "limits"
   | "agents"
@@ -886,14 +899,13 @@ export type SettingsGroup =
   | "co2"
   | "general";
 
-const STRIP = "Status bar";
 const PANEL = "Panel";
 const HOW = "How it works";
 
 /**
- * Settings' groups, one for each thing Cockpit shows, as its first page lists
- * them. In each: what shows in the status bar, what shows in the panel, and
- * how it works. A setting is in one group; those only config.json has, in none.
+ * Settings' groups, as its first page lists them: the status bar, then one for
+ * each thing Cockpit shows, with what's in the panel and how it works. A
+ * setting is in one group; those only config.json has, in none.
  */
 export const SETTINGS_GROUPS: ReadonlyArray<{
   id: SettingsGroup;
@@ -903,11 +915,34 @@ export const SETTINGS_GROUPS: ReadonlyArray<{
   parts: ReadonlyArray<{ title: string; settings: readonly string[] }>;
 }> = [
   {
+    id: "bar",
+    label: "Status bar",
+    about: "What shows there, and how much",
+    parts: [
+      {
+        title: "Shows",
+        settings: [
+          "strip.speed",
+          "strip.fiveHour",
+          "strip.range",
+          "strip.glide",
+          "strip.sevenDay",
+          "strip.resetTimes",
+          "strip.context",
+          "strip.lights",
+          "dates.dot",
+          "co2.strip",
+          "net.light",
+        ],
+      },
+      { title: HOW, settings: ["strip.smart", "strip.quiet"] },
+    ],
+  },
+  {
     id: "speed",
     label: "Speed",
     about: "How fast you use tokens",
     parts: [
-      { title: STRIP, settings: ["strip.speed"] },
       { title: PANEL, settings: ["panel.speed", "speed.style", "agents.speed"] },
       {
         title: HOW,
@@ -926,16 +961,6 @@ export const SETTINGS_GROUPS: ReadonlyArray<{
     label: "Limits",
     about: "Your 5-hour and 7-day use",
     parts: [
-      {
-        title: STRIP,
-        settings: [
-          "strip.fiveHour",
-          "strip.glide",
-          "strip.range",
-          "strip.sevenDay",
-          "strip.resetTimes",
-        ],
-      },
       {
         title: PANEL,
         settings: [
@@ -966,7 +991,6 @@ export const SETTINGS_GROUPS: ReadonlyArray<{
     label: "Agents",
     about: "The agent list and context",
     parts: [
-      { title: STRIP, settings: ["strip.context"] },
       {
         title: PANEL,
         settings: [
@@ -991,7 +1015,6 @@ export const SETTINGS_GROUPS: ReadonlyArray<{
     label: "Warnings",
     about: "Which ones, and when",
     parts: [
-      { title: STRIP, settings: ["strip.lights"] },
       { title: PANEL, settings: ["panel.lights"] },
       {
         title: "Which ones",
@@ -1024,11 +1047,8 @@ export const SETTINGS_GROUPS: ReadonlyArray<{
   {
     id: "network",
     label: "Network",
-    about: "Warning, ping, IP address",
-    parts: [
-      { title: STRIP, settings: ["net.light"] },
-      { title: PANEL, settings: ["net.ping", "net.hideIp"] },
-    ],
+    about: "Ping chart and IP address",
+    parts: [{ title: PANEL, settings: ["net.ping", "net.hideIp"] }],
   },
   {
     id: "dates",
@@ -1040,17 +1060,13 @@ export const SETTINGS_GROUPS: ReadonlyArray<{
         title: "Kinds of date",
         settings: DATE_KINDS.map((k) => `dates.${k}`),
       },
-      { title: STRIP, settings: ["dates.dot"] },
     ],
   },
   {
     id: "co2",
     label: "CO₂",
     about: "An estimate of what your use puts out",
-    parts: [
-      { title: STRIP, settings: ["co2.strip"] },
-      { title: HOW, settings: ["co2.grid"] },
-    ],
+    parts: [{ title: HOW, settings: ["co2.grid"] }],
   },
   {
     id: "general",
@@ -1063,7 +1079,6 @@ export const SETTINGS_GROUPS: ReadonlyArray<{
         title: "Look",
         settings: ["display.clock", "display.resets", "display.colorBlind", "animation"],
       },
-      { title: STRIP, settings: ["strip.smart", "strip.quiet"] },
       { title: HOW, settings: ["pollSec"] },
     ],
   },

@@ -385,6 +385,29 @@ button.k:focus-visible {
   box-shadow: none;
   pointer-events: none;
 }
+.note {
+  position: absolute;
+  z-index: 8;
+  top: 44px;
+  right: 12px;
+  width: min(300px, calc(100% - 24px));
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--popover);
+  box-shadow: 0 10px 30px var(--shade);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+}
+.note b {
+  display: block;
+  color: var(--foreground);
+  font-weight: 500;
+}
 #tip {
   position: absolute;
   z-index: 9;

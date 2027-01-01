@@ -1,7 +1,7 @@
 // Opens the built web demo (web/out) in Chrome and clicks through it: every
 // page of the panel, at the side and in a window, the Logbook's year, a calendar
-// of the Dates page, every group of settings, every look of the speed bar and
-// every theme. Fails on any error, on anything asked of another site, on a page
+// of the Dates page, the status bar's sizes, every group of settings, every look
+// of the speed bar and every theme. Fails on any error, on anything asked of another site, on a page
 // that's wider than its window, on a text without a size (Herdr's own size for it
 // doesn't follow its zoom), on a hover text that isn't in lines (Herdr shows it as
 // it comes), on a control without a name for screen readers, and on parts
@@ -235,11 +235,11 @@ async function middleOf(element: string): Promise<{ x?: number; y?: number }> {
   const [x, y] = (await askList(middle)).map(Number);
   return { x, y };
 }
-/** A press in the middle of an element, for what looks at where it was pressed. */
-async function press(element: string): Promise<void> {
+/** A press in the middle of an element, for what looks at where it was pressed, or with which button. */
+async function press(element: string, button: "left" | "right" = "left"): Promise<void> {
   const at = await middleOf(element);
   for (const type of ["mousePressed", "mouseReleased"])
-    await send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount: 1 });
+    await send("Input.dispatchMouseEvent", { type, ...at, button, clickCount: 1 });
 }
 /** Points at a part with a hover text of several lines: its label shows them as they are. */
 async function pointAt(id: string): Promise<void> {
@@ -304,6 +304,33 @@ async function pickCalendar(): Promise<void> {
   if (!after.includes(lane) || after.length !== before.length + 1)
     problems.add(`with ${lane} picked the lanes are ${after.join(", ")}`);
 }
+const inBar = (id: string): string => `document.querySelector('#strip [data-id="strip-${id}"]')`;
+/** Whether a switch in Settings is on. */
+const on = (path: string): string =>
+  `${part(`set-${path}`)}.querySelector("button").ariaChecked === "true"`;
+/** In the status bar: what a right click hides, and brings back; in Settings, its sizes and their picture. */
+async function setBar(): Promise<void> {
+  const week = inBar("sevenDay");
+  const note = `document.querySelector(".note")`;
+  await press(week, "right");
+  await until("the 7-day limit gone by a right click, and a note", `!${week} && !!${note}`);
+  await ask(`${note}.click()`);
+  await until("the 7-day limit back by the note", `!!${week} && !${note}`);
+  await click("menu-settings", () => titled("Settings"));
+  await click("group-bar", () => titled("Status bar"));
+  // What each size has that the one before didn't; the last is the sample's own again.
+  for (const [i, path] of ["strip.fiveHour", "strip.sevenDay", "strip.glide"].entries()) {
+    await click(`bar-size-${i}`, () => `${on(path)} && !!${part("picture-fiveHour")}`);
+    const more = ["strip.sevenDay", "strip.glide"].slice(i);
+    for (const other of more)
+      if ((await ask(on(other))) === true) problems.add(`size ${i} of the bar has ${other}`);
+  }
+  await click("bar-size-3", () => `!(${on("strip.glide")}) && ${on("co2.strip")}`);
+  const live = await askList(
+    `[...document.querySelectorAll('${place} [data-id^="picture-"]')].filter((e) => e.style.cursor === "pointer").map((e) => e.dataset.id)`,
+  );
+  for (const id of live) problems.add(`${id} takes clicks, but is only a picture`);
+}
 /** Goes through the menu, and returns its pages. */
 async function turnPages(): Promise<string[]> {
   const pages = await all("menu-");
@@ -339,6 +366,7 @@ async function check(): Promise<string> {
   await openLists();
   await lookBack();
   await pickCalendar();
+  await setBar();
   await click("menu-settings", () => titled("Settings"));
   const groups = await all("group-");
   for (const group of groups) {

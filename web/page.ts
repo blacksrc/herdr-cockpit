@@ -197,6 +197,8 @@ fit();
 begin(mod.version, screen.clientWidth);
 follow();
 start(Cockpit, screen, { strip: $("strip"), side: $("column") });
+// A right click in the status bar is Cockpit's.
+$("strip").addEventListener("contextmenu", (e) => e.preventDefault());
 stretch($("edge"), "side");
 tell();
 setInterval(tell, 1000);

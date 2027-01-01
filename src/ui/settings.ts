@@ -54,6 +54,7 @@ import {
   updateDot,
 } from "./parts.ts";
 import { scene } from "./scenes.ts";
+import { barCard, type BarChoice, type BarInfo } from "./bar.ts";
 import type { Stills } from "./stills.ts";
 import { alpha, type Palette } from "./theme.ts";
 import { RADIUS, SIZE, SPACE, TEXT } from "./tokens.ts";
@@ -64,6 +65,8 @@ export interface SettingsActions extends ConnectActions {
   /** Null in a dialog, which closes with Esc. */
   close: ((cx: Context) => void) | null;
   set(cx: Context, path: string, value: unknown): void;
+  /** One of the status bar's ready sizes, or the person's own again. */
+  setBar(cx: Context, size: BarChoice): void;
   reset(cx: Context): void;
   /** Makes the change that's on show. */
   apply(cx: Context): void;
@@ -107,6 +110,8 @@ export interface SettingsInfo {
   ownLine: boolean;
   configFile: string;
   placement: PlacementInfo;
+  /** For the Status bar group; null on the others. */
+  bar: BarInfo | null;
   /** The group that's open; null for the list of them. */
   group: SettingsGroup | null;
   update: UpdateInfo;
@@ -888,6 +893,7 @@ function groupPage(
   a: SettingsActions,
 ): void {
   const general = group.id === "general";
+  if (info.bar !== null) lines.add(barCard(info.bar, inner, p, (size, cx) => a.setBar(cx, size)));
   if (general) {
     lines.add(claudeCard(info, p, a));
     lines.add(statusBarCard(info.placement, p, a));

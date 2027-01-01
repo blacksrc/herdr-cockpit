@@ -50,7 +50,6 @@ export const props: typeof Herdr.props = currentProps;
 export const agents: typeof Herdr.agents = () => [];
 export const focused: typeof Herdr.focused = () => null;
 export const settings: typeof Herdr.settings = () => ({ zoom: 1 });
-export const notify: typeof Herdr.notify = () => "";
 export const window: typeof Herdr.window = () => ({
   platform: "linux",
   titlebar: "none",
@@ -147,6 +146,8 @@ function showLayout(): void {
 
 let mod: (new () => View) | null = null;
 let into: HTMLElement | null = null;
+/** Counts the windows and notes. */
+let ids = 0;
 /** Starts the mod in the layout: its blocks are drawn `where` their roles say, its windows open in `screen`. */
 export function start(
   Mod: new () => View,
@@ -176,6 +177,26 @@ export function stretch(edge: HTMLElement, role: string): void {
   });
 }
 
+// ---- notes ------------------------------------------------------------------------
+
+/** A note at the top right, for a while. A click on it runs its action. */
+export const notify: typeof Herdr.notify = ({ title, body, timeout = 6000, action }) => {
+  const id = `note-${++ids}`;
+  const note = document.createElement("button");
+  note.className = "note";
+  const head = document.createElement("b");
+  head.textContent = title;
+  note.append(head, body ?? "");
+  const end = (): void => note.remove();
+  note.addEventListener("click", () => {
+    end();
+    if (action) command(action.name.slice(action.name.indexOf(".") + 1));
+  });
+  setTimeout(end, timeout);
+  into?.append(note);
+  return id;
+};
+
 // ---- windows ----------------------------------------------------------------------
 
 interface Open {
@@ -183,7 +204,6 @@ interface Open {
   copy: Copy | null;
 }
 const open = new Map<string, Open>();
-let ids = 0;
 
 export const openOverlay: typeof Herdr.openOverlay = (spec) => {
   const id = `overlay-${++ids}`;

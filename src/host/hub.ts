@@ -1434,10 +1434,17 @@ class Hub {
 
   // ---- settings ------------------------------------------------------------
 
-  async setConfig(path: string, value: unknown): Promise<void> {
+  setConfig(path: string, value: unknown): Promise<void> {
+    return this.setConfigs({ [path]: value });
+  }
+
+  /** Changes several settings in one go, by their paths. */
+  async setConfigs(values: Readonly<Record<string, unknown>>): Promise<void> {
     try {
-      this.useConfig(withValue(this.config, path, value));
-      if (path === "lights.status") this.lastStatusCheck = 0;
+      let next = this.config;
+      for (const [path, value] of Object.entries(values)) next = withValue(next, path, value);
+      this.useConfig(next);
+      if ("lights.status" in values) this.lastStatusCheck = 0;
     } catch (e) {
       this.warnings = [errorText(e)];
       this.publish();

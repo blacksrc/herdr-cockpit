@@ -108,7 +108,7 @@ function modelVersion(id) {
 	return m[2] === void 0 ? m[1] ?? null : `${m[1]}.${m[2]}`;
 }
 /** What /model takes for a version: claude-opus-5-5. */
-function idOf(key, version) {
+function idOf$1(key, version) {
 	return `claude-${key}-${version.replace(".", "-")}`;
 }
 /** Newest first. */
@@ -174,7 +174,7 @@ function modelFamilies(catalog, current) {
 		if (key === currentKey && currentVersion !== null) labels.add(currentVersion);
 		if (labels.size === 0) continue;
 		const versions = [...labels].toSorted(byVersion).map((label) => {
-			const id = ids?.get(label) ?? idOf(key, label);
+			const id = ids?.get(label) ?? idOf$1(key, label);
 			return {
 				label,
 				value: catalog?.newest.get(key) === id ? key : id,
@@ -11881,7 +11881,7 @@ const HISTORY_DAYS = 14;
 /** Days kept one by one, today's included: enough for any whole month. */
 const KEEP_DAYS = 31;
 /** Haiku is small and Sonnet medium; the rest count as large, one Cockpit doesn't know too. */
-function sizeOf(model) {
+function sizeOf$1(model) {
 	const id = model?.toLowerCase() ?? "";
 	return id.includes("haiku") ? "small" : id.includes("sonnet") ? "medium" : "large";
 }
@@ -11906,7 +11906,7 @@ function plus$1(to, tokens) {
 /** Adds one message's tokens. */
 function addEvent(to, e) {
 	plus$1(to, e);
-	const size = sizeOf(e.model);
+	const size = sizeOf$1(e.model);
 	if (size !== "large") plus$1(to[size] ??= noUse(), e);
 }
 /** Adds all of one to another. */
@@ -13207,14 +13207,14 @@ function runnerOf(energy, level, was) {
 /** How long a finished request counts as recent: what the Heartbeat look shows, and a scene remembers. */
 const RECENT_MS = 6e4;
 /** The powers of ten that make the smallest and the biggest accent, by what counts as speed. */
-const SIZES = {
+const SIZES$1 = {
 	new: [.8, 5],
 	all: [3.3, 6],
 	output: [.8, 4.2]
 };
 /** How big a request shows, 0.25 to 1: each ten times the tokens is a step up. */
 function requestSize(tokens, count) {
-	const [least, most] = SIZES[count];
+	const [least, most] = SIZES$1[count];
 	return clamp((Math.log10(Math.max(1, tokens)) - least) / (most - least), .25, 1);
 }
 /** Looks an accent gives a kick, which needs a moment to get to its strongest. In the others it travels. */
@@ -14005,16 +14005,16 @@ function numbers$2(path, def, range, label, help, choices, hint) {
 }
 /** Every setting, in the order config.json lists them. */
 const FIELDS = [
-	bool("strip.speed", true, "Speed tape", "Your token speed in the status bar: a small tape with a red arrow under it at the speed limit, and the number beside it."),
-	bool("strip.range", true, "When it runs out", "After a limit's percentage, when it runs out before its reset if you go on like this: \"out 15:50\", red in the last 30 minutes. Nothing when it lasts."),
-	bool("strip.fiveHour", true, "5-hour fuel", "How much of the 5-hour usage limit is left, as a small bar and a percentage."),
-	bool("strip.glide", true, "Glide-slope mark", "A mark after the 5-hour percentage: ◆ on pace to last exactly until the reset, ▲ above that line (burning too fast), ▼ below it (fuel to spare)."),
-	bool("strip.sevenDay", true, "7-day fuel", "How much of the weekly usage limit is left. It's the first gauge to go when the status bar is narrow."),
-	bool("strip.context", true, "Context", "How full the agent's context window is. \"Show the context of\" picks which agent."),
-	bool("strip.lights", true, "Warnings", "Each as a colored dot with a word or two, only while it's on."),
-	bool("strip.resetTimes", false, "Time to reset", "When each limit refills, after its gauge (↻3h12m). Dropped first when the status bar is narrow."),
-	bool("strip.smart", false, "Smart strip", "One instrument instead of all of them: whichever matters most right now. The speed normally; the 5-hour fuel when it runs low; the context when it's nearly full. Warnings still show."),
-	bool("strip.quiet", false, "Quiet while idle", "While no agent is working, the status bar shows only the gauge icon and the warnings that are on."),
+	bool("strip.speed", true, "Speed", "Your token speed, all agents together: a small bar with a red arrow under it at the speed limit, and the number beside it.", "15.1k/min and the small bar"),
+	bool("strip.range", true, "When it runs out", "After a limit's percentage: \"out 15:50\" if you go on like this, red in the last 30 minutes, and nothing when it lasts until the reset. Once the limit is used up, when you can go on: \"back 16:40\".", "Only when that's before the reset"),
+	bool("strip.fiveHour", true, "5-hour limit", "How much of the 5-hour usage limit is left, or used: Settings → Limits → Show.", "A small bar and a percentage"),
+	bool("strip.glide", false, "Pace mark", "After the 5-hour percentage: whether you're above, on or below the line that would use up the limit exactly at its reset.", "▲ too fast, ◆ on pace, ▼ some to spare"),
+	bool("strip.sevenDay", true, "7-day limit", "How much of the weekly usage limit is left, or used. It's the first gauge to go when there's no room.", "A small bar and a percentage"),
+	bool("strip.context", true, "Context", "How full the agent's context window is: the focused agent's, or the fullest one's (Settings → Agents → Show the context of).", "How full the agent's memory is"),
+	bool("strip.lights", true, "Warnings", "Each as a colored dot with a word or two. Settings → Warnings says which ones, and when.", "Only while there is one"),
+	bool("strip.resetTimes", false, "Time to the reset", "After each limit, when it starts again. It goes first when there's no room.", "Like ↻3h12m, after each limit"),
+	bool("strip.smart", false, "Only what matters most", "The speed normally; the 5-hour limit when it runs low; the context when it's nearly full. Warnings still show.", "One of them, instead of all"),
+	bool("strip.quiet", false, "Quiet while idle", "While no agent is working, the status bar shows only Cockpit's icon and the warnings that are on.", "Only warnings while no agent works"),
 	choice("panel.place", "side", "Cockpit opens", "At the side is a column next to your terminals, like Files and Changes: it can stay open while you work, and the terminals are narrower for as long. Drag its edge to make it wider or narrower. A window goes over the terminals, just above the status bar, and you can drag it anywhere.", [["side", "At the side"], ["window", "In a window"]], "Where you see its pages"),
 	bool("panel.setup", true, "First steps", "On Claude's page, until Cockpit is in your status bar and Claude Code tells it your limits. Without them you see your speed and your agents."),
 	bool("panel.speed", true, "Speed tape", "The big speed readout and tape, with its scale and a red arrow at the speed limit."),
@@ -14160,7 +14160,7 @@ const FIELDS = [
 		["smooth", "Smooth"]
 	]),
 	bool("net.ping", true, "Ping chart", "While the Network page is open, pings your router and Cloudflare (1.1.1.1) once a second and charts the last 3 minutes. Spikes on the router's line are your Wi-Fi or cable; on the internet's alone, something past your router."),
-	bool("net.light", false, "Warn when it's down", "A warning in the status bar when the internet is down or a sign-in page is in the way, and a note when it's back. It checks once a minute with a tiny request to Cloudflare (1.1.1.1), only while this is on.", "Checks once a minute while on"),
+	bool("net.light", false, "Internet", "A warning when the internet is down or a sign-in page is in the way, and a note when it's back. It checks with a tiny request to Cloudflare (1.1.1.1), only while this is on.", "A warning when it's down. Checks once a minute"),
 	bool("net.hideIp", false, "Hide external IP", "Shows the address the internet sees as dots until you click it, so it doesn't end up in a screen share or a screenshot."),
 	...CALENDARS.map((c) => bool(`calendars.${c.id}`, false, c.label, c.about)),
 	bool("dates.dayOff", true, "Days off", "Public holidays and the days most people have off: Juldagen, Nowruz, bank holidays."),
@@ -14168,8 +14168,8 @@ const FIELDS = [
 	bool("dates.tradition", false, "Traditions and food days", "Festivals, traditions and food days: Yalda Night, Kanelbullens dag, Pancake Day, Halloween."),
 	bool("dates.people", true, "People's days", "Birthdays and days of writers, artists, thinkers, royals and other famous people: Franz Kafka, Frida Kahlo, Hafez Day, the King's birthday."),
 	bool("dates.culture", true, "Culture days", "Days for books, art, music and languages: World Poetry Day, Bloomsday, Kalevalan päivä, Hangeul Day."),
-	bool("dates.dot", true, "Dot for today and tomorrow", "A dot in the status bar on the day of a date and the day before: \"● Juldagen & Rudaki Day today\". Hover for every date; click for the Dates page."),
-	bool("co2.strip", false, "Today's CO₂", "Today's estimate in the status bar, after the context: \"CO₂ 41 g\". When the bar runs out of room, it's the first to go. Click it for the CO₂ page."),
+	bool("dates.dot", true, "Days", "On the day of a date and the day before: \"● Juldagen & Rudaki Day today\". Hover for every date; click for the Dates page. Settings → Dates picks the calendars.", "Today's and tomorrow's from your calendars"),
+	bool("co2.strip", false, "CO₂", "Today's estimate: \"CO₂ 41 g\". It goes first when there's no room. Click it for the CO₂ page.", "Today's estimate"),
 	numbers$2("co2.grid", GRIDS[0].grams, [0, 2e3], "Power grid", `How clean the electricity is where Claude runs. ${GRIDS.map((g) => `${g.label}: ${g.grams} g of CO₂ per kWh`).join(", ")}. Anthropic doesn't say where its data centres are, so Cockpit starts with the US average. The past days follow your choice too. For another number, set co2.grid in config.json.`, GRIDS.map((g) => [g.grams, g.label]), "Where Claude runs, not your home"),
 	bool("updates.check", true, "Check for updates", "Once a day Cockpit asks GitHub (api.github.com) for its newest release: one small request. Off, it only looks when you click Check now."),
 	bool("updates.auto", true, "Install updates by themselves", "A newer release is downloaded, checked against its SHA-256 sum and installed as soon as it's found, and a note says so. Off, Settings shows an Update button instead. A developer's copy (a link or a git checkout) never updates itself."),
@@ -14216,126 +14216,118 @@ const FIELDS = [
 		control: FILE
 	}
 ];
-const STRIP = "Status bar";
 const PANEL = "Panel";
 const HOW = "How it works";
 /**
-* Settings' groups, one for each thing Cockpit shows, as its first page lists
-* them. In each: what shows in the status bar, what shows in the panel, and
-* how it works. A setting is in one group; those only config.json has, in none.
+* Settings' groups, as its first page lists them: the status bar, then one for
+* each thing Cockpit shows, with what's in the panel and how it works. A
+* setting is in one group; those only config.json has, in none.
 */
 const SETTINGS_GROUPS = [
+	{
+		id: "bar",
+		label: "Status bar",
+		about: "What shows there, and how much",
+		parts: [{
+			title: "Shows",
+			settings: [
+				"strip.speed",
+				"strip.fiveHour",
+				"strip.range",
+				"strip.glide",
+				"strip.sevenDay",
+				"strip.resetTimes",
+				"strip.context",
+				"strip.lights",
+				"dates.dot",
+				"co2.strip",
+				"net.light"
+			]
+		}, {
+			title: HOW,
+			settings: ["strip.smart", "strip.quiet"]
+		}]
+	},
 	{
 		id: "speed",
 		label: "Speed",
 		about: "How fast you use tokens",
-		parts: [
-			{
-				title: STRIP,
-				settings: ["strip.speed"]
-			},
-			{
-				title: PANEL,
-				settings: [
-					"panel.speed",
-					"speed.style",
-					"agents.speed"
-				]
-			},
-			{
-				title: HOW,
-				settings: [
-					"speed.unit",
-					"speed.count",
-					"speed.windowSec",
-					"speed.scale",
-					"speed.limitLine"
-				]
-			}
-		]
+		parts: [{
+			title: PANEL,
+			settings: [
+				"panel.speed",
+				"speed.style",
+				"agents.speed"
+			]
+		}, {
+			title: HOW,
+			settings: [
+				"speed.unit",
+				"speed.count",
+				"speed.windowSec",
+				"speed.scale",
+				"speed.limitLine"
+			]
+		}]
 	},
 	{
 		id: "limits",
 		label: "Limits",
 		about: "Your 5-hour and 7-day use",
-		parts: [
-			{
-				title: STRIP,
-				settings: [
-					"strip.fiveHour",
-					"strip.glide",
-					"strip.range",
-					"strip.sevenDay",
-					"strip.resetTimes"
-				]
-			},
-			{
-				title: PANEL,
-				settings: [
-					"panel.range",
-					"panel.fuel",
-					"panel.saver",
-					"panel.glide",
-					"panel.ghost",
-					"panel.days",
-					"agents.share"
-				]
-			},
-			{
-				title: HOW,
-				settings: [
-					"fuel.show",
-					"fuel.warnBelow",
-					"fuel.critBelow",
-					"fuel.spare",
-					"fuel.spareLeft",
-					"fuel.spareWithin"
-				]
-			}
-		]
+		parts: [{
+			title: PANEL,
+			settings: [
+				"panel.range",
+				"panel.fuel",
+				"panel.saver",
+				"panel.glide",
+				"panel.ghost",
+				"panel.days",
+				"agents.share"
+			]
+		}, {
+			title: HOW,
+			settings: [
+				"fuel.show",
+				"fuel.warnBelow",
+				"fuel.critBelow",
+				"fuel.spare",
+				"fuel.spareLeft",
+				"fuel.spareWithin"
+			]
+		}]
 	},
 	{
 		id: "agents",
 		label: "Agents",
 		about: "The agent list and context",
-		parts: [
-			{
-				title: STRIP,
-				settings: ["strip.context"]
-			},
-			{
-				title: PANEL,
-				settings: [
-					"panel.agents",
-					"agents.context",
-					"agents.cache",
-					"agents.cost",
-					"agents.lines",
-					"agents.time",
-					"agents.doing",
-					"agents.sort"
-				]
-			},
-			{
-				title: HOW,
-				settings: [
-					"context.source",
-					"context.warnAt",
-					"context.critAt",
-					"display.privacy"
-				]
-			}
-		]
+		parts: [{
+			title: PANEL,
+			settings: [
+				"panel.agents",
+				"agents.context",
+				"agents.cache",
+				"agents.cost",
+				"agents.lines",
+				"agents.time",
+				"agents.doing",
+				"agents.sort"
+			]
+		}, {
+			title: HOW,
+			settings: [
+				"context.source",
+				"context.warnAt",
+				"context.critAt",
+				"display.privacy"
+			]
+		}]
 	},
 	{
 		id: "lights",
 		label: "Warnings",
 		about: "Which ones, and when",
 		parts: [
-			{
-				title: STRIP,
-				settings: ["strip.lights"]
-			},
 			{
 				title: PANEL,
 				settings: ["panel.lights"]
@@ -14371,11 +14363,8 @@ const SETTINGS_GROUPS = [
 	{
 		id: "network",
 		label: "Network",
-		about: "Warning, ping, IP address",
+		about: "Ping chart and IP address",
 		parts: [{
-			title: STRIP,
-			settings: ["net.light"]
-		}, {
 			title: PANEL,
 			settings: ["net.ping", "net.hideIp"]
 		}]
@@ -14384,29 +14373,19 @@ const SETTINGS_GROUPS = [
 		id: "dates",
 		label: "Dates",
 		about: "Calendars and kinds of date",
-		parts: [
-			{
-				title: "Calendars",
-				settings: CALENDARS.map((c) => `calendars.${c.id}`)
-			},
-			{
-				title: "Kinds of date",
-				settings: DATE_KINDS.map((k) => `dates.${k}`)
-			},
-			{
-				title: STRIP,
-				settings: ["dates.dot"]
-			}
-		]
+		parts: [{
+			title: "Calendars",
+			settings: CALENDARS.map((c) => `calendars.${c.id}`)
+		}, {
+			title: "Kinds of date",
+			settings: DATE_KINDS.map((k) => `dates.${k}`)
+		}]
 	},
 	{
 		id: "co2",
 		label: "CO₂",
 		about: "An estimate of what your use puts out",
 		parts: [{
-			title: STRIP,
-			settings: ["co2.strip"]
-		}, {
 			title: HOW,
 			settings: ["co2.grid"]
 		}]
@@ -14432,10 +14411,6 @@ const SETTINGS_GROUPS = [
 					"display.colorBlind",
 					"animation"
 				]
-			},
-			{
-				title: STRIP,
-				settings: ["strip.smart", "strip.quiet"]
 			},
 			{
 				title: HOW,
@@ -19372,10 +19347,16 @@ var Hub = class {
 			url
 		], { timeout: 1e4 }).catch(() => null);
 	}
-	async setConfig(path, value) {
+	setConfig(path, value) {
+		return this.setConfigs({ [path]: value });
+	}
+	/** Changes several settings in one go, by their paths. */
+	async setConfigs(values) {
 		try {
-			this.useConfig(withValue(this.config, path, value));
-			if (path === "lights.status") this.lastStatusCheck = 0;
+			let next = this.config;
+			for (const [path, value] of Object.entries(values)) next = withValue(next, path, value);
+			this.useConfig(next);
+			if ("lights.status" in values) this.lastStatusCheck = 0;
 		} catch (e) {
 			this.warnings = [errorText(e)];
 			this.publish();
@@ -21832,6 +21813,74 @@ var Updater = class {
 };
 const updater = new Updater();
 
+// src/core/bar.ts
+const SMALL = [
+	"strip.speed",
+	"strip.fiveHour",
+	"strip.range",
+	"strip.lights"
+];
+const NORMAL = [
+	...SMALL,
+	"strip.sevenDay",
+	"strip.context",
+	"dates.dot"
+];
+/** All but the internet: looking after that sends requests, so it's only ever turned on by itself. */
+const EVERYTHING = [
+	...NORMAL,
+	"strip.glide",
+	"strip.resetTimes",
+	"co2.strip"
+];
+const SIZES = {
+	small: SMALL,
+	normal: NORMAL,
+	everything: EVERYTHING
+};
+const BAR_SIZES = [
+	{
+		value: "small",
+		label: "Small"
+	},
+	{
+		value: "normal",
+		label: "Normal"
+	},
+	{
+		value: "everything",
+		label: "Everything"
+	}
+];
+/** The settings a size sets. The smart strip shows one thing, whatever is on: it goes off. */
+function barOf(size) {
+	const on = new Set(SIZES[size]);
+	return {
+		...Object.fromEntries(EVERYTHING.map((path) => [path, on.has(path)])),
+		"strip.smart": false
+	};
+}
+const PATHS = Object.keys(barOf("everything"));
+/** The bar as it's set now. */
+function barNow(config) {
+	return Object.fromEntries(PATHS.map((path) => [path, getAt(config, path) === true]));
+}
+/** Which size that is; null when it's the person's own. */
+function sizeOf(bar) {
+	return BAR_SIZES.find(({ value }) => {
+		const size = barOf(value);
+		return PATHS.every((path) => size[path] === bar[path]);
+	})?.value ?? null;
+}
+/** One that was kept, from ui.json: only what's a setting of the bar today, and nothing if one is missing. */
+function keptBar(v) {
+	const kept = PATHS.map((path) => [path, field(v, path)]);
+	return kept.every((e) => typeof e[1] === "boolean") ? Object.fromEntries(kept) : null;
+}
+function field(v, key) {
+	return typeof v === "object" && v !== null ? Object.getOwnPropertyDescriptor(v, key)?.value : null;
+}
+
 // src/core/logbook-folders.ts
 const lastPart = (dir) => dir.slice(dir.lastIndexOf("/") + 1);
 const HERDRS = "/.herdr/worktrees/";
@@ -22345,7 +22394,8 @@ function parseUi(text) {
 		logSpan: SPAN_CHOICES.find((c) => c.value === field("logSpan"))?.value ?? FIRST_ASK.span,
 		logBy: BY_CHOICES.find((c) => c.value === field("logBy"))?.value ?? FIRST_ASK.by,
 		logWhole: field("logWhole") === true,
-		surprises: countOf(field("surprises"))
+		surprises: countOf(field("surprises")),
+		ownBar: keptBar(field("ownBar"))
 	};
 }
 /** What the panel showed last. */
@@ -23201,7 +23251,7 @@ function calm$1(el) {
 }
 /** The unseen control for one of ours: it has the name, takes the clicks, and shows when the keyboard is on it. */
 function layer$1(id, said, onClick) {
-	const { name, role, on, ticked, picked, group, across, back, door = picked } = said;
+	const { name, role, on, ticked, picked, group, across, back, aside, door = picked } = said;
 	const board = boardNow();
 	const here = board?.add({
 		id,
@@ -23218,7 +23268,10 @@ function layer$1(id, said, onClick) {
 	})).absolute().cursor_pointer().tab_stop(false).accessibility_label(spoken(name)).on_mouse_down("left", (_e, cx) => {
 		cx.stop_propagation();
 		board?.press(id);
-	}).on_mouse_down("right", stop).on_mouse_down("middle", stop);
+	}).on_mouse_down("right", (_e, cx) => {
+		cx.stop_propagation();
+		aside?.(cx);
+	}).on_mouse_down("middle", stop);
 	if (board === null || !here) return named;
 	const { ring } = board.look;
 	return named.track_focus(board.keys).focus((s) => s.border_2().border_color(ring).rounded(RADIUS.md));
@@ -27704,6 +27757,28 @@ function fitWithRepeats(full, compact, available, o) {
 	return second.filter((i) => i.repeats === void 0 || !keys.has(i.repeats));
 }
 
+// src/ui/bar.ts
+const HIDES = "A right click on something in the bar hides it.";
+/** About as wide as everything in it together. */
+const FULL = 860;
+const LINE = 18;
+const GAP$1 = 10;
+/** As tall as the picture ever gets, so that nothing under it moves with a click on a switch. */
+function pictureHeight(bar, room) {
+	const lines = Math.ceil(Math.min(bar, FULL) / room + .3);
+	return lines * LINE + (lines - 1) * GAP$1 + 2 * SPACE.md + 2;
+}
+function barCard(info, inner, p, pick) {
+	const names = info.shown.left.flatMap((path) => fieldFor(path)?.label ?? []);
+	const left = names.length > 0 ? `No room in the bar for: ${names.join(", ")}.` : null;
+	return v_flex().id("bar-card").gap(SPACE.md).child(v_flex().id("bar-picture").min_h(pictureHeight(info.width, inner - 2 * SPACE.lg - 2)).justify_center().px(SPACE.lg).py(SPACE.md).rounded(RADIUS.md).border_1().border_color(p.border).bg(p.chrome).text_size(TEXT.strip).text_color(p.muted).child(h_flex().flex_wrap().gap(GAP$1).items_center().children(info.shown.items))).child(h_flex().gap(SPACE.md).items_center().child(div$1().flex_1().min_w(0).text_size(TEXT.body).text_color(p.foreground).child("How much")).child(segmented("bar-size", "How much the status bar shows", [...BAR_SIZES, ...info.own ? [{
+		value: "own",
+		label: "My own"
+	}] : []], info.picked, p, (value, cx) => {
+		pick(BAR_SIZES.find((s) => s.value === value)?.value ?? "own", cx);
+	}))).child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(left ?? HIDES).child(aloud("bar", "paragraph", told(HIDES, left))));
+}
+
 // src/ui/settings.ts
 function label(f, p) {
 	return v_flex().flex_1().min_w(0).gap(2).child(div$1().text_size(TEXT.body).text_color(p.foreground).child(f.label)).when(f.hint !== void 0, (el) => el.child(div$1().text_size(TEXT.meta).text_color(p.muted).whitespace_normal().child(f.hint ?? "")));
@@ -27906,6 +27981,7 @@ function groupList(lines, info, p, a) {
 /** One group: its settings by where they show, with the cards that belong there. */
 function groupPage(lines, group, info, inner, p, a) {
 	const general = group.id === "general";
+	if (info.bar !== null) lines.add(barCard(info.bar, inner, p, (size, cx) => a.setBar(cx, size)));
 	if (general) {
 		lines.add(claudeCard(info, p, a));
 		lines.add(statusBarCard(info.placement, p, a));
@@ -27955,6 +28031,25 @@ function renderSettings(info, p, a, size) {
 }
 
 // src/ui/strip.ts
+const idOf = (key, a) => `${a ? "strip" : "picture"}-${key}`;
+/** The end of a tooltip, where a click does something. */
+const clickTo = (what, a) => a ? ` Click ${what}.` : "";
+/** What's drawn for an item, with its name, what a click on it does, and a right click, which hides it. */
+function touch(key, el, said, setting, a, onClick) {
+	const id = idOf(key, a);
+	if (a === null) return el.id(id);
+	const aside = (cx) => {
+		if (setting !== null) a.hide(setting, cx);
+	};
+	if (onClick) return control(id, el.hover((st) => st.opacity(.8)), {
+		name: said,
+		aside
+	}, (cx) => onClick(a, cx));
+	return el.id(id).child(aloud(id, "paragraph", said)).on_mouse_down("right", (_e, cx) => {
+		cx.stop_propagation();
+		aside(cx);
+	});
+}
 const GAP = 14;
 const PAD = 12;
 const INNER = 6;
@@ -27980,14 +28075,16 @@ function textWidth(text, isMono = false) {
 function dotItem(dot, full, p, a) {
 	const color = dot.today ? p.accent : p.dim;
 	const draw = (text, width) => {
-		let el = h_flex().flex_none().gap(5).items_center().text_color(color).tooltip(hoverText(dot.tip)).hover((st) => st.opacity(.8)).child(div$1().flex_none().size(6).rounded(3).bg(color)).child(text);
+		let el = h_flex().flex_none().gap(5).items_center().text_color(color).tooltip(hoverText(dot.tip)).child(div$1().flex_none().size(6).rounded(3).bg(color)).child(text);
 		if (width !== null) el = el.w(width);
-		return control("strip-dates", el, dot.tip, (cx) => a.open("dates", cx));
+		return touch("dates", el, dot.tip, setting, a, (on, cx) => on.open("dates", cx));
 	};
 	const key = "light-dates";
+	const setting = "dates.dot";
 	const priority = PRIORITY.dates;
 	if (full) return {
 		key,
+		setting,
 		priority,
 		width: 11 + textWidth(dot.word),
 		el: draw(div$1().child(dot.word), null)
@@ -27996,6 +28093,7 @@ function dotItem(dot, full, p, a) {
 	const least = 11 + textWidth(name.length > 7 ? `${name.slice(0, 6)}…` : name);
 	return {
 		key,
+		setting,
 		priority,
 		width: 11 + textWidth(`${name} ${rest}`),
 		minWidth: least,
@@ -28007,7 +28105,7 @@ function dotItem(dot, full, p, a) {
 function quietColor(p, level) {
 	return level === "ok" || level === "idle" ? p.dim : levelColor(p, level);
 }
-function fuelItem(f, p, cfg, withReset) {
+function fuelItem(f, p, cfg, withReset, a) {
 	const color = levelColor(p, f.level);
 	const pct = formatPercent(f.shownPct);
 	const glide = cfg.strip.glide && !f.usedUp ? f.glide : null;
@@ -28015,11 +28113,15 @@ function fuelItem(f, p, cfg, withReset) {
 	const back = f.usedUp && ends !== null;
 	const reset = withReset && f.resetShort !== null && !back ? `↻${f.resetShort}` : null;
 	const tip = limitSaid(f);
+	const setting = `strip.${f.id}`;
+	const gauge = h_flex().flex_none().gap(INNER).items_center().tooltip(hoverText(tip)).child(div$1().child(f.short)).child(bar(`${idOf(f.id, a)}-bar`, 34, 4, f.fraction, color, p)).child(h_flex().gap(4).items_center().child(mono(pct, TEXT.strip, f.level === "ok" ? p.foreground : color)).when(glide !== null, (el) => el.child(div$1().text_size(TEXT.strip - 2).text_color(glide?.mark === "on" ? p.ok : quietColor(p, glide?.level ?? "idle")).child(glide?.symbol ?? "")))).when(ends !== null, (el) => el.child(mono(ends?.text ?? "", TEXT.strip, ends?.level === "idle" ? p.foreground : levelColor(p, ends?.level ?? "ok")))).when(reset !== null, (el) => el.child(div$1().text_color(p.dim).child(reset ?? "")));
 	return {
 		key: f.id,
+		setting,
+		resets: reset !== null,
 		priority: f.id === "fiveHour" ? PRIORITY.fiveHour : PRIORITY.sevenDay,
 		width: textWidth(f.short) + INNER + 34 + INNER + textWidth(pct, true) + (glide ? 4 + textWidth("▲") : 0) + (ends ? INNER + textWidth(ends.text, true) : 0) + (reset ? INNER + textWidth(reset) : 0),
-		el: h_flex().id(`strip-${f.id}`).flex_none().gap(INNER).items_center().tooltip(hoverText(tip)).child(aloud(f.id, "image", tip)).child(div$1().child(f.short)).child(bar(`strip-${f.id}-bar`, 34, 4, f.fraction, color, p)).child(h_flex().gap(4).items_center().child(mono(pct, TEXT.strip, f.level === "ok" ? p.foreground : color)).when(glide !== null, (el) => el.child(div$1().text_size(TEXT.strip - 2).text_color(glide?.mark === "on" ? p.ok : quietColor(p, glide?.level ?? "idle")).child(glide?.symbol ?? "")))).when(ends !== null, (el) => el.child(mono(ends?.text ?? "", TEXT.strip, ends?.level === "idle" ? p.foreground : levelColor(p, ends?.level ?? "ok")))).when(reset !== null, (el) => el.child(div$1().text_color(p.dim).child(reset ?? "")))
+		el: touch(f.id, gauge, tip, setting, a)
 	};
 }
 /** The gauge that says what a light says, if it shows. */
@@ -28037,80 +28139,96 @@ function items(m, cfg, p, withResets, a, net, dot) {
 		const tip = speedSaid(t);
 		const color = t.level === "crit" ? p.crit : t.level === "warn" ? p.warn : p.foreground;
 		const gauge = tape({
-			id: "strip-tape",
+			id: idOf("tape", a),
 			width: 46,
 			height: 5,
 			fraction: t.fraction,
 			level: t.level,
 			p
 		});
+		const setting = "strip.speed";
+		const drawn = h_flex().flex_none().gap(INNER).items_center().tooltip(hoverText(tip)).child(icon("gauge", 13, p.muted)).child(t.limitFraction === null ? gauge : gauge.child(limitArrow(idOf("limit", a), 46, t.limitFraction, SIZE.limitArrowSmall, 6, p))).child(h_flex().items_center().child(mono(t.label, TEXT.strip, color)).child(div$1().child(t.shortUnit)));
 		out.push({
 			key: "speed",
+			setting,
 			priority: PRIORITY.speed,
 			width: 71 + textWidth(t.label, true) + textWidth(t.shortUnit),
-			el: h_flex().id("strip-speed").flex_none().gap(INNER).items_center().tooltip(hoverText(tip)).child(aloud("speed", "image", tip)).child(icon("gauge", 13, p.muted)).child(t.limitFraction === null ? gauge : gauge.child(limitArrow("strip-limit", 46, t.limitFraction, SIZE.limitArrowSmall, 6, p))).child(h_flex().items_center().child(mono(t.label, TEXT.strip, color)).child(div$1().child(t.shortUnit)))
+			el: touch("speed", drawn, tip, setting, a)
 		});
 	}
-	if (s.fiveHour && m.fiveHour) out.push(fuelItem(m.fiveHour, p, cfg, withResets && s.resetTimes));
+	if (s.fiveHour && m.fiveHour) out.push(fuelItem(m.fiveHour, p, cfg, withResets && s.resetTimes, a));
 	if ((s.fiveHour || s.sevenDay) && !m.fiveHour && !m.sevenDay && m.connected === false) out.push({
 		key: "connect",
+		setting: null,
 		priority: PRIORITY.connect,
 		width: 17 + textWidth("connect Claude"),
-		el: control("strip-connect", h_flex().flex_none().gap(5).items_center().text_color(p.accent).hover((st) => st.opacity(.8)).tooltip("See your 5-hour and 7-day limits: connect Claude Code's status line").child(icon("plug", 12, p.accent)).child("connect Claude"), "Connect Claude Code, to see your limits", (cx) => a.open(cfg.panel.setup ? "claude" : "settings/general", cx))
+		el: touch("connect", h_flex().flex_none().gap(5).items_center().text_color(p.accent).tooltip("See your 5-hour and 7-day limits: connect Claude Code's status line").child(icon("plug", 12, p.accent)).child("connect Claude"), "Connect Claude Code, to see your limits", null, a, (on, cx) => on.open(cfg.panel.setup ? "claude" : "settings/general", cx))
 	});
-	if (s.sevenDay && m.sevenDay) out.push(fuelItem(m.sevenDay, p, cfg, withResets && s.resetTimes));
+	if (s.sevenDay && m.sevenDay) out.push(fuelItem(m.sevenDay, p, cfg, withResets && s.resetTimes, a));
 	if (s.context && m.context) {
 		const c = m.context;
 		const pct = formatPercent(c.pct);
 		const tip = `Context${c.of ? ` of ${c.of}` : ""}: ${pct} full`;
+		const setting = "strip.context";
+		const drawn = h_flex().flex_none().gap(5).items_center().tooltip(tip).child(div$1().child("ctx")).child(mono(pct, TEXT.strip, c.level === "ok" ? p.foreground : levelColor(p, c.level)));
 		out.push({
 			key: "context",
+			setting,
 			priority: PRIORITY.context,
 			width: textWidth("ctx") + 5 + textWidth(pct, true),
-			el: h_flex().id("strip-context").flex_none().gap(5).items_center().tooltip(tip).child(aloud("context", "image", tip)).child(div$1().child("ctx")).child(mono(pct, TEXT.strip, c.level === "ok" ? p.foreground : levelColor(p, c.level)))
+			el: touch("context", drawn, tip, setting, a)
 		});
 	}
 	const co2 = cfg.co2.strip ? m.co2.view : null;
-	if (co2) out.push({
-		key: "co2",
-		priority: PRIORITY.co2,
-		extra: true,
-		width: textWidth("CO₂") + 5 + textWidth(co2.today, true),
-		el: control("strip-co2", h_flex().flex_none().gap(5).items_center().tooltip(hoverText(`An estimate: ${co2.todayTip} Click for the CO₂ page.`)).hover((st) => st.opacity(.8)).child(div$1().child("CO₂")).child(h_flex().gap(3).children(co2.today.split(" ").map((t) => mono(t, TEXT.strip, p.foreground)))), `CO₂ today: ${co2.today}. Opens the CO₂ page`, (cx) => a.open("co2", cx))
-	});
+	if (co2) {
+		const setting = "co2.strip";
+		out.push({
+			key: "co2",
+			setting,
+			priority: PRIORITY.co2,
+			extra: true,
+			width: textWidth("CO₂") + 5 + textWidth(co2.today, true),
+			el: touch("co2", h_flex().flex_none().gap(5).items_center().tooltip(hoverText(`An estimate: ${co2.todayTip}${clickTo("for the CO₂ page", a)}`)).child(div$1().child("CO₂")).child(h_flex().gap(3).children(co2.today.split(" ").map((t) => mono(t, TEXT.strip, p.foreground)))), `CO₂ today: ${co2.today}. Opens the CO₂ page`, setting, a, (on, cx) => on.open("co2", cx))
+		});
+	}
 	if (m.spare) {
 		const word = m.spare.label;
+		const setting = "fuel.spare";
+		const drawn = h_flex().flex_none().gap(5).items_center().tooltip(hoverText(m.spare.detail)).child(div$1().size(6).rounded(3).bg(p.ok)).child(div$1().text_color(p.ok).child(word));
 		out.push({
 			key: "light-spare",
+			setting,
 			priority: PRIORITY.light,
 			width: 11 + textWidth(word),
-			el: h_flex().id("strip-spare").flex_none().gap(5).items_center().tooltip(hoverText(m.spare.detail)).child(aloud("spare", "paragraph", m.spare.detail)).child(div$1().size(6).rounded(3).bg(p.ok)).child(div$1().text_color(p.ok).child(word))
+			el: touch("spare", drawn, m.spare.detail, setting, a)
 		});
 	}
 	if (net) {
 		const color = levelColor(p, net.level);
 		const { word } = net;
+		const setting = "net.light";
 		out.push({
 			key: "light-net",
+			setting,
 			priority: PRIORITY.light,
 			width: 11 + textWidth(word),
-			el: control("strip-light-net", h_flex().flex_none().gap(5).items_center().tooltip(hoverText(`${net.detail} Click for the Network page.`)).hover((st) => st.opacity(.8)).child(div$1().size(6).rounded(3).bg(color)).child(div$1().text_color(color).child(word)), `Network: ${net.detail} Opens the Network page`, (cx) => a.open("network", cx))
+			el: touch("light-net", h_flex().flex_none().gap(5).items_center().tooltip(hoverText(`${net.detail}${clickTo("for the Network page", a)}`)).child(div$1().size(6).rounded(3).bg(color)).child(div$1().text_color(color).child(word)), `Network: ${net.detail} Opens the Network page`, setting, a, (on, cx) => on.open("network", cx))
 		});
 	}
 	if (dot) out.push(dotItem(dot, withResets, p, a));
 	if (s.lights) for (const l of m.lights.filter((x) => x.on)) {
 		const color = levelColor(p, l.level);
-		const word = l.word;
-		const id = `strip-light-${l.id}`;
-		const said = lightSaid(l);
-		const pill = h_flex().id(id).flex_none().gap(5).items_center().tooltip(hoverText(l.action ? `${l.detail} Click to ${l.action.kind === "open" ? "open the page" : "go there"}.` : l.detail)).child(div$1().size(6).rounded(3).bg(color)).child(div$1().text_color(color).child(word));
-		const action = l.action;
+		const { word, action } = l;
+		const setting = `lights.${l.id}`;
+		const then = action ? clickTo(action.kind === "open" ? "to open the page" : "to go there", a) : "";
+		const pill = h_flex().flex_none().gap(5).items_center().tooltip(hoverText(`${l.detail}${then}`)).child(div$1().size(6).rounded(3).bg(color)).child(div$1().text_color(color).child(word));
 		out.push({
 			key: `light-${l.id}`,
+			setting,
 			priority: PRIORITY.light,
 			width: 11 + textWidth(word),
 			...repeats(l, m, cfg),
-			el: action ? control(id, pill.hover((st) => st.opacity(.8)), said, () => a.act(action)) : pill.child(aloud(id, "paragraph", said))
+			el: touch(`light-${l.id}`, pill, lightSaid(l), setting, a, action ? (on) => on.act(action) : void 0)
 		});
 	}
 	return out;
@@ -28122,18 +28240,30 @@ function pickItems(all, m, cfg) {
 	if (cfg.strip.smart) return all.filter((i) => isLight(i) || i.key === m.smart);
 	return all;
 }
-function renderStrip(m, cfg, p, width, a, net = null, dot = null) {
+/** What's in the bar when it's this wide; for a picture of it without what takes the clicks. */
+function barItems(m, cfg, p, width, a, net = null, dot = null) {
 	const fit = {
 		gap: GAP,
 		padding: PAD
 	};
-	const shown = fitWithRepeats(pickItems(items(m, cfg, p, true, a, net, dot), m, cfg), pickItems(items(m, cfg, p, false, a, net, dot), m, cfg), width, fit);
+	const full = pickItems(items(m, cfg, p, true, a, net, dot), m, cfg);
+	const compact = pickItems(items(m, cfg, p, false, a, net, dot), m, cfg);
+	const shown = fitWithRepeats(full, compact, width, fit);
 	const over = overflow(shown, width, fit);
-	const content = [
-		...shown.length === 0 || m.quiet ? [icon("gauge", 13, p.muted)] : [],
-		...shown.length === 0 && !m.quiet ? [div$1().child("Cockpit")] : [],
-		...shown.map((i) => over > 0 && i.shrink ? i.shrink(Math.max(i.minWidth ?? 0, i.width - over)) : i.el)
-	];
+	const has = new Set(shown.map((i) => i.key));
+	const noRoom = full.filter((i) => i.repeats === void 0 && !has.has(i.key));
+	const noResets = full.some((i) => i.resets && has.has(i.key)) && !shown.some((i) => i.resets);
+	return {
+		items: [
+			...shown.length === 0 || m.quiet ? [icon("gauge", 13, p.muted)] : [],
+			...shown.length === 0 && !m.quiet ? [div$1().child("Cockpit")] : [],
+			...shown.map((i) => over > 0 && i.shrink ? i.shrink(Math.max(i.minWidth ?? 0, i.width - over)) : i.el)
+		],
+		left: [...noRoom.flatMap((i) => i.setting === null ? [] : [i.setting]), ...noResets ? ["strip.resetTimes"] : []]
+	};
+}
+function renderStrip(m, cfg, p, width, a, net = null, dot = null) {
+	const { items: content } = barItems(m, cfg, p, width, a, net, dot);
 	return h_flex().id("cockpit-strip").size_full().justify_end().items_center().overflow_hidden().bg(p.chrome).border_t(1).border_color(p.border).text_size(TEXT.strip).text_color(p.muted).child(h_flex().id("cockpit-instruments").h_full().flex_none().pl(PAD).pr(PAD).gap(GAP).items_center().border_l(1).border_color(p.border).cursor_pointer().hover((st) => st.bg(p.hover)).on_click((_e, cx) => a.open("claude", cx)).child(unseen("cockpit", "Open Cockpit", (cx) => a.open("claude", cx))).children(content));
 }
 
@@ -28238,6 +28368,14 @@ let surprises = 0;
 let logAsk = FIRST_ASK;
 /** The fuel saver hidden with its ×: the limit and reset it was for. */
 let hiddenSaver = null;
+/** How wide the strip is, for its picture in Settings. */
+let stripWidth = 580;
+/** The status bar as the person had set it before they picked a ready size. */
+let ownBar = null;
+/** What right clicks hid, by setting, for the notes that bring it back. */
+const hidden = /* @__PURE__ */ new Set();
+/** The command in such a note: "show.strip.sevenDay". */
+const SHOW = "show.";
 let uiRead = false;
 /** Null while it's closed. */
 let panel = null;
@@ -28273,7 +28411,7 @@ function readUi(cx) {
 		const ui = await loadUi();
 		if (uiRead) return;
 		uiRead = true;
-		({panelTab: lastPage, glideSpan, surprises} = ui);
+		({panelTab: lastPage, glideSpan, surprises, ownBar} = ui);
 		logAsk = {
 			...logAsk,
 			span: ui.logSpan,
@@ -28589,6 +28727,21 @@ var Cockpit = class extends View {
 		else if (c === "connect" || c === "disconnect") hub.job(this, cx, () => hub.now(c), () => hub.connectEnded());
 		else if (c === "debug") hub.job(this, cx, async () => {
 			await hub.writeDiagnostics();
+		});
+		else if (c.startsWith(SHOW) && hidden.delete(c.slice(5))) hub.job(this, cx, () => hub.setConfig(c.slice(5), true));
+	}
+	/** A right click in the status bar hides what it's on. A click on the note about it brings that back. */
+	hide(setting, cx) {
+		const label = fieldFor(setting)?.label;
+		const group = SETTINGS_GROUPS.find((g) => g.parts.some((x) => x.settings.includes(setting)));
+		if (!(hub.shownConfig() === hub.config) || label === void 0 || group === void 0) return;
+		hidden.add(setting);
+		hub.job(this, cx, () => hub.setConfig(setting, false));
+		notify({
+			title: `Hidden: ${label}`,
+			body: `Click here to bring it back. Later, it's in Settings → ${group.label}.`,
+			timeout: 7e3,
+			action: { name: `${modName()}.${SHOW}${setting}` }
 		});
 	}
 	/** Opens the panel on the page it showed last, or closes it when it's open. */
@@ -29216,6 +29369,16 @@ var Cockpit = class extends View {
 			close: this.closes,
 			go: (page, cx) => this.go(page, cx),
 			set: (cx, path, value) => this.save(() => hub.setConfig(path, value), cx),
+			setBar: (cx, size) => {
+				const now = barNow(hub.config);
+				const next = size === "own" ? ownBar : barOf(size);
+				if (next === null) return;
+				if (sizeOf(now) === null) {
+					ownBar = now;
+					saveUi({ ownBar });
+				}
+				hub.job(this, cx, () => hub.setConfigs(next));
+			},
 			reset: (cx) => this.save(() => hub.resetConfig(), cx),
 			...this.connecting(),
 			addToStatusBar: (cx) => this.addToStatusBar(cx),
@@ -29245,9 +29408,11 @@ var Cockpit = class extends View {
 			cx.notify();
 		};
 		if (this.role === "strip") {
+			if (this.width > 0) stripWidth = this.width;
 			const strip = renderStrip(hub.model(), cfg, p, this.width, {
 				open: (page, cx) => this.clicked(page, cx),
-				act: (action) => this.act(action)
+				act: (action) => this.act(action),
+				hide: (setting, cx) => this.hide(setting, cx)
 			}, net.light(hub.config.net.light), dotFor(cfg));
 			return calm$1(strip).on_size_change(onSize);
 		}
@@ -29311,6 +29476,7 @@ var Cockpit = class extends View {
 				} : null,
 				busy: hub.setupBusy
 			},
+			bar: page === "settings/bar" ? this.bar(p) : null,
 			group: groupOf(page),
 			update: updater.state,
 			updateWaiting: updater.waiting,
@@ -29342,6 +29508,18 @@ var Cockpit = class extends View {
 				this.measured(cx);
 			}
 		});
+	}
+	/** The status bar's picture, for its page in Settings. */
+	bar(p) {
+		const cfg = hub.config;
+		const size = sizeOf(barNow(cfg));
+		const light = net.light(cfg.net.light);
+		return {
+			shown: barItems(hub.model(), cfg, p, stripWidth, null, light, dotFor(cfg)),
+			width: stripWidth,
+			picked: size ?? "own",
+			own: size === null || ownBar !== null
+		};
 	}
 	/** Any page but Settings. */
 	homePage(page, cfg, p) {

@@ -1,6 +1,7 @@
 // What the panel remembers between runs, in data/cockpit/ui.json: the page it
 // showed last (never Settings), what its chart showed (a limit's glide path, or
-// daily use), how the Logbook was set, and the surprises clicked away. Herdr's
+// daily use), how the Logbook was set, the surprises clicked away, and the
+// status bar of one's own that a ready size took the place of. Herdr's
 // localStorage keeps one store per set of a copy's props, and the panel's props
 // change with its height, so it left a file per height and read back a
 // different one after a restart.
@@ -8,6 +9,7 @@
 import * as fs from "fs/promises";
 import type { AsyncContext } from "gpui-kit";
 import { readTextFile, writeTextFile } from "herdr";
+import { keptBar, type BarSet } from "../core/bar.ts";
 import { BY_CHOICES, FIRST_ASK, SPAN_CHOICES, type By, type Span } from "../core/logbook-view.ts";
 import { homePage, type HomePage } from "../core/pages.ts";
 import { Unsaved } from "../core/unsaved.ts";
@@ -26,6 +28,8 @@ export interface UiState {
   logWhole: boolean;
   /** How many days "Surprise me" is ahead: one more for every click that asked for the next one. */
   surprises: number;
+  /** The status bar as the person had set it before they picked one of its ready sizes. */
+  ownBar: BarSet | null;
 }
 
 const file = () => `${paths().configDir}/ui.json`;
@@ -55,6 +59,7 @@ export function parseUi(text: string | null): UiState {
     logBy: BY_CHOICES.find((c) => c.value === field("logBy"))?.value ?? FIRST_ASK.by,
     logWhole: field("logWhole") === true,
     surprises: countOf(field("surprises")),
+    ownBar: keptBar(field("ownBar")),
   };
 }
 

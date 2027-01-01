@@ -51,12 +51,12 @@ your use went, and settings for every item.
   - a gauge icon, a 46×5px speed tape, the speed ("18.4k/min", or "18%/h" as a share of
     the 5-hour limit per hour);
   - `5h` fuel: a 34×4px bar of what's left and the percent (green above 40%, amber below,
-    red below 15%), then the glide-slope mark (▲ above the line that empties the window
-    at its reset, ◆ on it, ▼ below), when it runs out if that's before the reset ("out
-    15:50", amber, red in the last 30 minutes) and the reset ("↻4h41m"). Used up, it has
-    only when you can go on ("back 16:40");
+    red below 15%), then the pace mark (off by default: ▲ above the line that empties the
+    window at its reset, ◆ on it, ▼ below), when it runs out if that's before the reset
+    ("out 15:50", amber, red in the last 30 minutes) and the time to the reset (off by
+    default: "↻4h41m"). Used up, it has only when you can go on ("back 16:40");
   - `7d` fuel, when it runs out ("out Thu") and its reset, `ctx 64%` for the focused agent;
-  - today's CO₂ (Settings → CO₂, off by default): "CO₂ 41 g", not shown while the past month
+  - today's CO₂ (off by default): "CO₂ 41 g", not shown while the past month
     is still being read. The first to go when the strip is short of room, before the reset
     times; a click opens the CO₂ page;
   - spare fuel, green like a warning: "spare 58%" when at least 40% of the 5-hour limit is
@@ -67,8 +67,7 @@ your use went, and settings for every item.
     you"), "back 16:40" (a limit stopped an agent), "trouble at Claude". Those about an agent
     that waits, runs away or was stopped jump to it when clicked; the last one opens the
     status page.
-  - a date today or tomorrow (Settings → Dates → Dot for today and tomorrow, on by
-    default): a dot and "Juldagen & Rudaki Day today" in the accent, or "Franz Kafka's
+  - a date today or tomorrow from the calendars picked in Settings → Dates: a dot and "Juldagen & Rudaki Day today" in the accent, or "Franz Kafka's
     birthday tomorrow" dimmer; three or more name two and count the rest ("+1"), days off
     first and birthdays last, by name alone ("Juldagen & Isaac Newton today").
     Hover lists every one with its calendar; a click opens the Dates page. Short of room it
@@ -76,8 +75,11 @@ your use went, and settings for every item.
     goes, then it shows the first name alone, cut short if need be; only then does it go
     (and the 7-day gauge comes back).
   - Before Claude Code is connected: "connect Claude" in the accent color with a plug icon.
-  - Smart strip (a setting): only the instrument that matters most right now. Quiet (a
-    setting): only the icon and the warnings that are on while no agent works.
+  - What shows is set in Settings → Status bar. A right click on an item turns its switch
+    off (a warning's in Settings → Warnings), and a Herdr toast says so, "Hidden: 7-day
+    limit", a click on which brings it back.
+  - Only what matters most (a setting): one instrument, whichever that is right now. Quiet
+    while idle (a setting): only the icon and the warnings that are on while no agent works.
 - **Panel**: a column at the right, next to the terminals or to Files and Changes when they
   show (28% of Herdr's window to begin with, 368 to 460px; drag its edge for 368 to 640px),
   in the terminals' background color. A page taller than the column scrolls, between its top
@@ -355,7 +357,7 @@ your use went, and settings for every item.
     10% of all use) or "After a long break the whole conversation is written to the cache
     again. …" (from 5%). None for a single day;
   - or only a sentence while the past month is read, or without any use.
-- **No internet** (Settings → Network → Warn when it's down, off by default): "no internet",
+- **No internet** (Settings → Status bar → Internet, off by default): "no internet",
   "offline" or "Wi-Fi sign-in" in the strip after two failed checks in a row; a Herdr toast
   "Back online" when it's over. With the page closed its check is one HTTPS request a minute; the steps
   run only when that fails. Clicking it opens the Network page.
@@ -371,34 +373,41 @@ your use went, and settings for every item.
 - **Settings** (the menu's last page): a list of groups, one for each thing Cockpit shows,
   each a name, a line on what's in it and an arrow, with "Problems in config.json" under
   them. A group is a page of its own with an arrow back to the list before its name; Settings
-  in the menu always opens the list. Its rows go by where they show, "Status bar" and
-  "Panel", then "How it works", and each explains itself in a tooltip. A group taller than
+  in the menu always opens the list. Its rows are what shows in the panel, then "How it
+  works", and each explains itself in a tooltip. A group taller than
   there's room for scrolls, with a bar that stays visible. New kinds of thing get a group of
   their own:
-  - Speed: the tape in either place, the speed bar's look (a small picture of each, four a
+  - Status bar: a picture of the bar as it is now, in as many lines as it takes, made of the
+    same items but without what takes clicks. Under it "How much": Small (speed, 5-hour
+    limit, when it runs out, warnings), Normal (also the 7-day limit, context and days; the
+    default), Everything (also the pace mark, the time to the reset and CO₂), and "My own"
+    when it's none of these, which a click on a size keeps to go back to. Then a line that
+    says what a right click does, or what there's no room for in the bar. Then a switch for
+    each item, with a few words on what it looks like. Internet is there too, but no size
+    turns it on, since it sends requests. Last, Only what matters most and Quiet while idle;
+  - Speed: the tape on Claude's page, the speed bar's look (a small picture of each, four a
     row, of which only the picked one moves, and under them a row with a question icon,
     "Surprise me · another look every day"), each agent's speed, the unit, what counts, the
     average, the tape's scale and the speed limit;
-  - Limits: the 5-hour and 7-day gauges, glide-slope mark, when it runs out, resets, fuel
-    saver, the charts, the 5-hour share, what's left or used, amber and red, spare fuel;
+  - Limits: when it runs out, the gauges, fuel saver, the charts, the 5-hour share, what's
+    left or used, amber and red, spare fuel;
   - Agents: the agent list, its columns and order, whose context shows, amber and red for it,
     and Hide names (the Logbook's too);
-  - Warnings: in either place, which ones, and what sets off Runaway, Waiting for you and
+  - Warnings: on Claude's page, which ones, and what sets off Runaway, Waiting for you and
     Trouble at Claude, with Resume at reset and Soft landing (off by default; with 3, 5 or 10% left);
-  - Network: Warn when it's down, Ping chart and Hide external IP (off by default);
+  - Network: Ping chart and Hide external IP (off by default);
   - Dates: Calendars (36, from African to World, each off until picked: a small button each,
     side by side, tinted with an accent border when picked; "3 picked. Hover one to see
     what's in it." above them), Kinds of date (Days off, Flag and national days, Traditions
     and food days (off by default), People's days, birthdays among them, and Culture days),
-    Dot for today and tomorrow, and Your own dates: Create dates.json, then the file's path
-    with Copy path, how many dates work, and "Problems in dates.json";
-  - CO₂: today's in the status bar (off by default) and the power grid it's counted with (US,
-    EU or World; any other number in config.json);
+    and Your own dates: Create dates.json, then the file's path with Copy path, how many
+    dates work, and "Problems in dates.json";
+  - CO₂: the power grid it's counted with (US, EU or World; any other number in config.json);
   - General: Claude Code's connection, with the same box and buttons as the first steps, or
     Disconnect…, which shows its change before it happens; the status bar placement with Add
     or Remove, Cockpit opens (At the side, the default, or In a window), First steps,
-    Updates, Look (clock, reset times, color-blind palette, bar animation), Smart strip,
-    Quiet while idle, Refresh every, and the config file's path with "Reset to defaults".
+    Updates, Look (clock, reset times, color-blind palette, bar animation), Refresh every,
+    and the config file's path with "Reset to defaults".
     Reset keeps the old file as `config.old.json`, and so does the first click in Settings
     when config.json has a mistake in it, since it writes the file anew.
 
@@ -807,7 +816,8 @@ your use went, and settings for every item.
   there's never a moment without the panel.
 - The glide chart's switch shows the week day by day, at the same height, and the panel
   opens on the one picked last.
-- Switching an item off in Settings removes it at once and writes `config.json`. Editing
+- Switching an item off in Settings removes it at once and writes `config.json`, and so does
+  a right click on it in the strip; a click on the toast about it brings it back. Editing
   `config.json` by hand changes the strip within a second.
 - The Dates page shows a lane per calendar picked, all 36 of them too; a date added to
   `dates.json` shows in its Mine lane within a second, and one it can't read is named in

@@ -21,12 +21,12 @@ const values = (path: string) => {
 };
 
 describe("defaults", () => {
-  it("turns every instrument on, except reset times and the strip's smart and quiet modes", () => {
+  it("turns every instrument on, except the pace mark, reset times and the strip's smart and quiet modes", () => {
     expect(DEFAULT_CONFIG.strip).toEqual({
       speed: true,
       range: true,
       fiveHour: true,
-      glide: true,
+      glide: false,
       sevenDay: true,
       context: true,
       lights: true,
@@ -189,6 +189,7 @@ describe("serializeConfig", () => {
 describe("Settings' groups", () => {
   it("has one for each thing", () => {
     expect(SETTINGS_GROUPS.map((g) => g.label)).toEqual([
+      "Status bar",
       "Speed",
       "Limits",
       "Agents",
@@ -312,7 +313,6 @@ describe("CO₂ settings", () => {
     expect(DEFAULT_CONFIG.co2.strip).toBe(false);
     expect(withValue(DEFAULT_CONFIG, "co2.strip", true).co2).toEqual({ strip: true, grid: 341 });
     expect(SETTINGS_GROUPS.find((g) => g.id === "co2")?.parts).toEqual([
-      { title: "Status bar", settings: ["co2.strip"] },
       { title: "How it works", settings: ["co2.grid"] },
     ]);
   });

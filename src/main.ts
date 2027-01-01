@@ -16,6 +16,7 @@ import {
   focused,
   window as herdrWindow,
   nextCommand,
+  notify,
   openOverlay,
   props,
   run,
@@ -79,15 +80,24 @@ import {
   type SetupState,
 } from "./ui/panel.ts";
 import { renderSettings, type SettingsActions } from "./ui/settings.ts";
-import { renderStrip } from "./ui/strip.ts";
+import { barItems, renderStrip } from "./ui/strip.ts";
 import type { ConnectActions } from "./ui/connect.ts";
+import type { BarInfo } from "./ui/bar.ts";
 import { calm } from "./ui/controls.ts";
 import { Board, drawFor, type Memory } from "./ui/keyboard.ts";
 import { Stills } from "./ui/stills.ts";
 import { menuItem } from "./ui/parts.ts";
 import { palette, readable, type Palette } from "./ui/theme.ts";
 import { SIZE } from "./ui/tokens.ts";
-import { glideMs, type CockpitConfig, type Place } from "./core/config.ts";
+import { barNow, barOf, sizeOf, type BarSet } from "./core/bar.ts";
+import {
+  fieldFor,
+  glideMs,
+  SETTINGS_GROUPS,
+  type CockpitConfig,
+  type Place,
+} from "./core/config.ts";
+import { STRIP_PX } from "./core/setup.ts";
 import {
   clickCloses,
   groupOf,
@@ -146,6 +156,14 @@ let surprises = 0;
 let logAsk: Ask = FIRST_ASK;
 /** The fuel saver hidden with its ×: the limit and reset it was for. */
 let hiddenSaver: string | null = null;
+/** How wide the strip is, for its picture in Settings. */
+let stripWidth: number = STRIP_PX;
+/** The status bar as the person had set it before they picked a ready size. */
+let ownBar: BarSet | null = null;
+/** What right clicks hid, by setting, for the notes that bring it back. */
+const hidden = new Set<string>();
+/** The command in such a note: "show.strip.sevenDay". */
+const SHOW = "show.";
 let uiRead = false;
 /** The open panel, whichever copy draws it: what it shows, and in which overlay. */
 interface OpenPanel extends Shown {
@@ -195,7 +213,7 @@ function readUi(cx: AsyncContext): void {
     // Another copy may have been faster. Not marked before: this one can be cut short.
     if (uiRead) return;
     uiRead = true;
-    ({ panelTab: lastPage, glideSpan, surprises } = ui);
+    ({ panelTab: lastPage, glideSpan, surprises, ownBar } = ui);
     logAsk = { ...logAsk, span: ui.logSpan, by: ui.logBy, whole: ui.logWhole };
     cx.notify();
     await removeOldTabStores();
@@ -548,7 +566,25 @@ export default class Cockpit extends View implements HubView {
       hub.job(this, cx, async () => {
         await hub.writeDiagnostics();
       });
-    }
+    } else if (c.startsWith(SHOW) && hidden.delete(c.slice(SHOW.length)))
+      hub.job(this, cx, () => hub.setConfig(c.slice(SHOW.length), true));
+  }
+
+  /** A right click in the status bar hides what it's on. A click on the note about it brings that back. */
+  private hide(setting: string, cx: Context): void {
+    const label = fieldFor(setting)?.label;
+    const group = SETTINGS_GROUPS.find((g) => g.parts.some((x) => x.settings.includes(setting)));
+    // Demo mode's bar has settings of its own.
+    const own = hub.shownConfig() === hub.config;
+    if (!own || label === undefined || group === undefined) return;
+    hidden.add(setting);
+    hub.job(this, cx, () => hub.setConfig(setting, false));
+    notify({
+      title: `Hidden: ${label}`,
+      body: `Click here to bring it back. Later, it's in Settings → ${group.label}.`,
+      timeout: 7000,
+      action: { name: `${modName()}.${SHOW}${setting}` },
+    });
   }
 
   /** Opens the panel on the page it showed last, or closes it when it's open. */
@@ -1184,6 +1220,16 @@ export default class Cockpit extends View implements HubView {
       close: this.closes,
       go: (page, cx) => this.go(page, cx),
       set: (cx, path, value) => this.save(() => hub.setConfig(path, value), cx),
+      setBar: (cx, size) => {
+        const now = barNow(hub.config);
+        const next = size === "own" ? ownBar : barOf(size);
+        if (next === null) return;
+        if (sizeOf(now) === null) {
+          ownBar = now;
+          saveUi({ ownBar });
+        }
+        hub.job(this, cx, () => hub.setConfigs(next));
+      },
       reset: (cx) => this.save(() => hub.resetConfig(), cx),
       ...this.connecting(),
       addToStatusBar: (cx) => this.addToStatusBar(cx),
@@ -1218,6 +1264,7 @@ export default class Cockpit extends View implements HubView {
     };
 
     if (this.role === "strip") {
+      if (this.width > 0) stripWidth = this.width;
       const strip = renderStrip(
         hub.model(),
         cfg,
@@ -1226,6 +1273,7 @@ export default class Cockpit extends View implements HubView {
         {
           open: (page, cx) => this.clicked(page, cx),
           act: (action) => this.act(action),
+          hide: (setting, cx) => this.hide(setting, cx),
         },
         net.light(hub.config.net.light),
         dotFor(cfg),
@@ -1297,6 +1345,7 @@ export default class Cockpit extends View implements HubView {
               : null,
           busy: hub.setupBusy,
         },
+        bar: page === "settings/bar" ? this.bar(p) : null,
         group: groupOf(page),
         update: updater.state,
         updateWaiting: updater.waiting,
@@ -1333,6 +1382,19 @@ export default class Cockpit extends View implements HubView {
         },
       },
     );
+  }
+
+  /** The status bar's picture, for its page in Settings. */
+  private bar(p: Palette): BarInfo {
+    const cfg = hub.config;
+    const size = sizeOf(barNow(cfg));
+    const light = net.light(cfg.net.light);
+    return {
+      shown: barItems(hub.model(), cfg, p, stripWidth, null, light, dotFor(cfg)),
+      width: stripWidth,
+      picked: size ?? "own",
+      own: size === null || ownBar !== null,
+    };
   }
 
   /** Any page but Settings. */

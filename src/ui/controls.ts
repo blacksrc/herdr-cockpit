@@ -22,6 +22,8 @@ export interface Said extends Omit<Stop, "id"> {
   picked?: boolean;
   /** It's a bare text or a small thing: the ring for the keyboard goes around it, not inside. */
   bare?: boolean;
+  /** What a right click on it does. */
+  aside?: (cx: Context) => void;
 }
 
 /** A press with any mouse button that gets to Herdr takes the keyboard from where it is. */
@@ -36,7 +38,7 @@ const AROUND = 4;
 
 /** The unseen control for one of ours: it has the name, takes the clicks, and shows when the keyboard is on it. */
 function layer(id: string, said: Said, onClick: (cx: Context) => void): NativeElement {
-  const { name, role, on, ticked, picked, group, across, back, door = picked } = said;
+  const { name, role, on, ticked, picked, group, across, back, aside, door = picked } = said;
   const board = boardNow();
   const here = board?.add({ id, group, across, back, door }) ?? false;
   const key = `key-${id}-${board?.round ?? 0}`;
@@ -64,7 +66,10 @@ function layer(id: string, said: Said, onClick: (cx: Context) => void): NativeEl
       cx.stop_propagation();
       board?.press(id);
     })
-    .on_mouse_down("right", stop)
+    .on_mouse_down("right", (_e, cx) => {
+      cx.stop_propagation();
+      aside?.(cx);
+    })
     .on_mouse_down("middle", stop);
   if (board === null || !here) return named;
   const { ring } = board.look;
