@@ -96,7 +96,7 @@ describe("sentences", () => {
       doing: null,
       hold: null,
       landing: false,
-      reporting: true,
+      reported: true,
       ctxPct: 42.4,
       speedPerMin: 1234,
       share: 0.38,
@@ -112,7 +112,7 @@ describe("sentences", () => {
     );
     expect(agentSaid({ ...r, space: "api", model: null }, [])).toBe("api. waiting for you.");
     expect(agentSaid({ ...r, status: "idle", landing: true }, [])).toContain("idle, landing.");
-    expect(agentSaid({ ...r, reporting: false }, [])).toContain("not reporting yet.");
+    expect(agentSaid({ ...r, reported: false }, [])).toContain("no numbers yet.");
     const doing = { text: "running tests", level: "idle" as const };
     expect(agentSaid({ ...r, doing }, [])).toBe("api, in shop, Opus 5.6. running tests.");
   });

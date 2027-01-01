@@ -78,7 +78,7 @@ export type LightId =
   | "status";
 export type StripKey = "speed" | "fiveHour" | "sevenDay" | "context";
 
-/** A working agent that hasn't reported for this long counts as not reporting. */
+/** An agent that works on for this long without reporting isn't reporting any more. */
 export const STALE_SEC = 600;
 /** The CACHE light comes on this close to the prompt cache expiring. */
 export const CACHE_WARN_SEC = 60;
@@ -139,6 +139,8 @@ export interface ModelInput {
   focusedTerminal: string | null;
   /** Whether settings.json's status line goes through cockpit-tap; null before it's known. */
   connected: boolean | null;
+  /** Since when that's known to be so, unix seconds. */
+  connectedAt?: number;
   /** Tokens added up over the 5-hour window so far, for the glide chart. */
   curve?: { points: ReadonlyArray<{ t: number; tokens: number }>; fromStart: boolean } | null;
   /** Tokens used in the 5-hour window so far by every session Cockpit reads, for each agent's share. */
@@ -290,7 +292,10 @@ export interface AgentRow {
   cache: string | null;
   cacheLevel: Level;
   model: string | null;
-  reporting: boolean;
+  /** It has told Cockpit its numbers. */
+  reported: boolean;
+  /** It works on and on without doing that: something keeps them from Cockpit. */
+  silent: boolean;
   speedPerMin: number | null;
   costUsd: number | null;
   linesAdded: number | null;
@@ -821,6 +826,20 @@ function usualNote(
   };
 }
 
+/**
+ * Whether an agent works on without reporting. It had no reason to report
+ * before it was connected and at work, nor since its latest step began: one
+ * that takes long has nothing new to say.
+ */
+function isSilent(a: AgentLite, r: TapReading | null, input: ModelInput): boolean {
+  if (input.connected !== true || a.status !== "working") return false;
+  const { now, connectedAt = 0 } = input;
+  const from = Math.max(r?.at ?? 0, connectedAt, now - (a.activity?.workingSec ?? 0));
+  // Without a report there's no telling which transcript is its own.
+  const latest = r === null ? now : (a.action?.t ?? 0);
+  return latest - from >= STALE_SEC;
+}
+
 function lights(
   input: ModelInput,
   tapeModel: TapeModel,
@@ -901,8 +920,7 @@ function lights(
   }
 
   if (config.lights.stale) {
-    const stale =
-      input.connected === true ? rows.filter((r) => r.status === "working" && !r.reporting) : [];
+    const stale = rows.filter((r) => r.silent);
     out.push({
       id: "stale",
       label: "STALE",
@@ -910,7 +928,7 @@ function lights(
       level: "warn",
       detail:
         stale.length > 0
-          ? `${stale.map((r) => r.name).join(", ")} ${stale.length === 1 ? "hasn't" : "haven't"} reported for ${STALE_SEC / 60} minutes. A project's own statusLine setting can bypass Cockpit.`
+          ? `${stale.map((r) => r.name).join(", ")} ${stale.length === 1 ? "has" : "have"} worked for ${STALE_SEC / 60} minutes without reporting. A project's own statusLine setting can bypass Cockpit.`
           : "Every working agent reports to Cockpit.",
     });
   }
@@ -1352,7 +1370,8 @@ export function buildModel(input: ModelInput): Model {
       cache: cache.label,
       cacheLevel: cache.level,
       model: r?.modelName ?? null,
-      reporting: r !== null && now - r.at < STALE_SEC,
+      reported: r !== null,
+      silent: isSilent(a, r, input),
       speedPerMin: a.activity?.perMin ?? null,
       costUsd: r?.costUsd ?? null,
       linesAdded: r?.linesAdded ?? null,

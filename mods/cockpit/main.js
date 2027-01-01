@@ -13949,7 +13949,7 @@ const FIELDS = [
 	bool("lights.context", true, "CTX", "The agent's context is nearly full: over \"Context amber at\", 80% at first. Claude Code compacts or stops soon after."),
 	bool("lights.cache", true, "CACHE", "The focused agent's prompt cache expires within a minute. Reply before then and the next turn is cheap; after, it re-reads the whole context."),
 	bool("lights.fast", true, "FAST", "An agent runs in fast mode, which costs more per token."),
-	bool("lights.stale", true, "STALE", "A working agent hasn't reported to Cockpit for 10 minutes. A project's own statusLine setting can bypass Cockpit's tap."),
+	bool("lights.stale", true, "STALE", "An agent has worked for 10 minutes without reporting to Cockpit. A project's own statusLine setting can bypass Cockpit's tap."),
 	bool("lights.runaway", true, "RUNAWAY", "One agent, by itself, has burned faster than the speed limit (or the rate set below) for a stretch of non-stop work, without once stopping to wait for you. Click it to jump to that agent."),
 	bool("lights.wait", true, "WAIT", "An agent has been waiting for you (a question or a permission) for longer than the time set below. Click it to jump to that agent."),
 	bool("lights.hold", true, "HOLD", "A usage limit stopped an agent, or it landed before one (Soft landing, below), and it waits for the limit to reset. With Resume at reset on, it goes on by itself after that. Click it to jump to that agent."),
@@ -15493,7 +15493,7 @@ function parseStatusSummary(json, watch) {
 }
 
 // src/core/model.ts
-/** A working agent that hasn't reported for this long counts as not reporting. */
+/** An agent that works on for this long without reporting isn't reporting any more. */
 const STALE_SEC = 600;
 /** The CACHE light comes on this close to the prompt cache expiring. */
 const CACHE_WARN_SEC = 60;
@@ -15839,6 +15839,17 @@ function usualNote(usual, usedPct, minutes) {
 		detail: `The faint line is your usual 5-hour window: the median of the last ${usual.count} windows Cockpit saw. By this point you usually use ${formatPercent(typical)}; this window, ${formatPercent(usedPct)} (${by}).`
 	};
 }
+/**
+* Whether an agent works on without reporting. It had no reason to report
+* before it was connected and at work, nor since its latest step began: one
+* that takes long has nothing new to say.
+*/
+function isSilent(a, r, input) {
+	if (input.connected !== true || a.status !== "working") return false;
+	const { now, connectedAt = 0 } = input;
+	const from = Math.max(r?.at ?? 0, connectedAt, now - (a.activity?.workingSec ?? 0));
+	return (r === null ? now : a.action?.t ?? 0) - from >= 600;
+}
 function lights(input, tapeModel, five, seven, context, rows) {
 	const { config, now } = input;
 	const clock = config.display.clock;
@@ -15888,13 +15899,13 @@ function lights(input, tapeModel, five, seven, context, rows) {
 		});
 	}
 	if (config.lights.stale) {
-		const stale = input.connected === true ? rows.filter((r) => r.status === "working" && !r.reporting) : [];
+		const stale = rows.filter((r) => r.silent);
 		out.push({
 			id: "stale",
 			label: "STALE",
 			on: stale.length > 0,
 			level: "warn",
-			detail: stale.length > 0 ? `${stale.map((r) => r.name).join(", ")} ${stale.length === 1 ? "hasn't" : "haven't"} reported for ${600 / 60} minutes. A project's own statusLine setting can bypass Cockpit.` : "Every working agent reports to Cockpit."
+			detail: stale.length > 0 ? `${stale.map((r) => r.name).join(", ")} ${stale.length === 1 ? "has" : "have"} worked for ${600 / 60} minutes without reporting. A project's own statusLine setting can bypass Cockpit.` : "Every working agent reports to Cockpit."
 		});
 	}
 	if (config.lights.runaway) {
@@ -16255,7 +16266,8 @@ function buildModel(input) {
 			cache: cache.label,
 			cacheLevel: cache.level,
 			model: r?.modelName ?? null,
-			reporting: r !== null && now - r.at < 600,
+			reported: r !== null,
+			silent: isSilent(a, r, input),
 			speedPerMin: a.activity?.perMin ?? null,
 			costUsd: r?.costUsd ?? null,
 			linesAdded: r?.linesAdded ?? null,
@@ -18033,6 +18045,8 @@ var Hub = class {
 	config = cloneConfig(DEFAULT_CONFIG);
 	warnings = [];
 	connected = null;
+	/** Since when this knows that it is, unix seconds. */
+	connectedAt = 0;
 	connect = {
 		busy: false,
 		pending: null,
@@ -19073,10 +19087,13 @@ var Hub = class {
 		this.lastConnectCheck = Date.now();
 		const text = await readSure(this.settingsFile(), cx);
 		const now = isConnected(text);
-		if (now !== this.connected) {
-			this.connected = now;
-			this.publish();
-		}
+		if (now === this.connected) return;
+		this.noteConnected(now);
+		this.publish();
+	}
+	noteConnected(now) {
+		if (now && !this.connected) this.connectedAt = Date.now() / 1e3;
+		this.connected = now;
 	}
 	tapExpr() {
 		const p = paths();
@@ -19095,8 +19112,8 @@ var Hub = class {
 		const text = await readTextFile(path).catch(() => null);
 		const plan = action === "connect" ? planConnect(text, this.tapExpr()) : planDisconnect(text);
 		if (!plan.ok) {
-			if (plan.reason === "already") this.connected = true;
-			if (plan.reason === "not-connected") this.connected = false;
+			if (plan.reason === "already") this.noteConnected(true);
+			if (plan.reason === "not-connected") this.noteConnected(false);
 			const quiet = plan.reason === "already" || plan.reason === "not-connected";
 			this.connect = {
 				busy: false,
@@ -19160,7 +19177,7 @@ var Hub = class {
 			if (!plan.ok) throw new Error(plan.message);
 			if (text !== null) await this.backUp(pending.path, text);
 			await writeTextFile(pending.path, plan.text, text);
-			this.connected = pending.action === "connect";
+			this.noteConnected(pending.action === "connect");
 			this.connect = {
 				busy: false,
 				pending: null,
@@ -19359,6 +19376,7 @@ var Hub = class {
 			agents: list,
 			focusedTerminal: focused()?.terminal ?? null,
 			connected: this.connected,
+			connectedAt: this.connectedAt,
 			catalog: this.catalog
 		});
 	}
@@ -22285,7 +22303,7 @@ const STATUS = {
 };
 /** An agent's row: who it is and what it's doing, then what its columns say. */
 function agentSaid(r, columns) {
-	return told(listed(r.name, r.space === r.name ? null : `in ${r.space}`, r.model), r.doing?.text ?? listed(STATUS[r.status], r.hold?.label ?? (r.landing && "landing")), listed(...columns), !r.reporting && "not reporting yet");
+	return told(listed(r.name, r.space === r.name ? null : `in ${r.space}`, r.model), r.doing?.text ?? listed(STATUS[r.status], r.hold?.label ?? (r.landing && "landing")), listed(...columns), !r.reported && "no numbers yet");
 }
 /** What an agent's columns say, by their setting; null where the row has only a dash. */
 const COLUMNS_SAID = {
@@ -27128,10 +27146,7 @@ function columns(cfg, p) {
 		head: "cache",
 		tip: "How long each agent's prompt cache stays warm.",
 		width: 74,
-		cell: (r) => {
-			const text = r.cache ?? (r.reporting ? "" : "not reporting");
-			return right(74).truncate().text_color(r.cacheLevel === "warn" ? p.warn : p.dim).child(text);
-		}
+		cell: (r) => right(74).truncate().text_color(r.cacheLevel === "warn" ? p.warn : p.dim).child(r.cache ?? (r.silent ? "not reporting" : "–"))
 	});
 	return out;
 }
@@ -27159,7 +27174,7 @@ function agentRow(r, cols, connected, p, a) {
 		r.hold ? `${r.hold.landed ? "landed before" : "stopped at"} the ${r.hold.limit} limit: ${r.hold.label.replace("landed, ", "")}` : r.landing ? "asked to finish its step before the limit" : null
 	].filter(Boolean).join(" · ");
 	const said = agentSaid(r, cols.map((c) => c.said(r)));
-	return control(`agent-${r.address}`, h_flex().flex_none().h(doing ? SIZE.row2 : SIZE.row).px(SPACE.md).gap(SPACE.md).items_center().rounded(RADIUS.lg).when(r.focused, (el) => el.bg(p.selected)).hover((s) => s.bg(p.hover)).tooltip(hoverText(connected || r.reporting ? tip : `${tip} · not reporting yet`)).child(statusDot(r.status, p)).child(doing ? v_flex().flex_1().min_w(0).child(name).child(div$1().min_w(0).truncate().text_size(TEXT.meta).text_color(doing.level === "idle" ? p.muted : levelColor(p, doing.level)).child(doing.text)) : name.flex_1()).when(!doing && (r.hold !== null || r.landing), (el) => el.child(div$1().flex_none().text_size(TEXT.meta).text_color(p.warn).child(r.hold?.label ?? "landing"))).children(cols.map((c) => c.cell(r))), {
+	return control(`agent-${r.address}`, h_flex().flex_none().h(doing ? SIZE.row2 : SIZE.row).px(SPACE.md).gap(SPACE.md).items_center().rounded(RADIUS.lg).when(r.focused, (el) => el.bg(p.selected)).hover((s) => s.bg(p.hover)).tooltip(hoverText(r.reported || !connected ? tip : `${tip}. Its numbers come with its next reply.`)).child(statusDot(r.status, p)).child(doing ? v_flex().flex_1().min_w(0).child(name).child(div$1().min_w(0).truncate().text_size(TEXT.meta).text_color(doing.level === "idle" ? p.muted : levelColor(p, doing.level)).child(doing.text)) : name.flex_1()).when(!doing && (r.hold !== null || r.landing), (el) => el.child(div$1().flex_none().text_size(TEXT.meta).text_color(p.warn).child(r.hold?.label ?? "landing"))).children(cols.map((c) => c.cell(r))), {
 		name: `${said} Go to it`,
 		role: "link",
 		group: "agents"

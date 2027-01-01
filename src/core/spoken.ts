@@ -115,7 +115,7 @@ export function agentSaid(r: AgentRow, columns: readonly Part[]): string {
     listed(r.name, r.space === r.name ? null : `in ${r.space}`, r.model),
     r.doing?.text ?? listed(STATUS[r.status], r.hold?.label ?? (r.landing && "landing")),
     listed(...columns),
-    !r.reporting && "not reporting yet",
+    !r.reported && "no numbers yet",
   );
 }
 

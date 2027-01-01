@@ -1291,13 +1291,11 @@ function columns(cfg: CockpitConfig, p: Palette): Column[] {
       head: "cache",
       tip: "How long each agent's prompt cache stays warm.",
       width: 74,
-      cell: (r) => {
-        const text = r.cache ?? (r.reporting ? "" : "not reporting");
-        return right(74)
+      cell: (r) =>
+        right(74)
           .truncate()
           .text_color(r.cacheLevel === "warn" ? p.warn : p.dim)
-          .child(text);
-      },
+          .child(r.cache ?? (r.silent ? "not reporting" : "–")),
     });
   }
   return out;
@@ -1355,7 +1353,9 @@ function agentRow(
       .rounded(RADIUS.lg)
       .when(r.focused, (el) => el.bg(p.selected))
       .hover((s) => s.bg(p.hover))
-      .tooltip(hoverText(connected || r.reporting ? tip : `${tip} · not reporting yet`))
+      .tooltip(
+        hoverText(r.reported || !connected ? tip : `${tip}. Its numbers come with its next reply.`),
+      )
       .child(statusDot(r.status, p))
       .child(
         doing

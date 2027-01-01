@@ -204,6 +204,8 @@ class Hub {
   config: CockpitConfig = cloneConfig(DEFAULT_CONFIG);
   warnings: string[] = [];
   connected: boolean | null = null;
+  /** Since when this knows that it is, unix seconds. */
+  private connectedAt = 0;
   connect: ConnectState = { busy: false, pending: null, message: null, error: false };
 
   private configText: string | null = null;
@@ -1470,10 +1472,13 @@ class Hub {
     this.lastConnectCheck = Date.now();
     const text = await readSure(this.settingsFile(), cx);
     const now = isConnected(text);
-    if (now !== this.connected) {
-      this.connected = now;
-      this.publish();
-    }
+    if (now === this.connected) return;
+    this.noteConnected(now);
+    this.publish();
+  }
+  private noteConnected(now: boolean): void {
+    if (now && !this.connected) this.connectedAt = Date.now() / 1000;
+    this.connected = now;
   }
 
   private tapExpr(): string {
@@ -1489,8 +1494,8 @@ class Hub {
     const text = await readTextFile(path).catch(() => null);
     const plan = action === "connect" ? planConnect(text, this.tapExpr()) : planDisconnect(text);
     if (!plan.ok) {
-      if (plan.reason === "already") this.connected = true;
-      if (plan.reason === "not-connected") this.connected = false;
+      if (plan.reason === "already") this.noteConnected(true);
+      if (plan.reason === "not-connected") this.noteConnected(false);
       const quiet = plan.reason === "already" || plan.reason === "not-connected";
       this.connect = { busy: false, pending: null, message: plan.message, error: !quiet };
     } else {
@@ -1537,7 +1542,7 @@ class Hub {
       if (!plan.ok) throw new Error(plan.message);
       if (text !== null) await this.backUp(pending.path, text);
       await writeTextFile(pending.path, plan.text, text);
-      this.connected = pending.action === "connect";
+      this.noteConnected(pending.action === "connect");
       this.connect = {
         busy: false,
         pending: null,
@@ -1760,6 +1765,7 @@ class Hub {
       agents: list,
       focusedTerminal: focused()?.terminal ?? null,
       connected: this.connected,
+      connectedAt: this.connectedAt,
       catalog: this.catalog,
     });
   }

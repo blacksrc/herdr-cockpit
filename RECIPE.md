@@ -394,8 +394,8 @@ your use went, and settings for every item.
 - PACE lights when the average pace since a window opened (or the last 30 minutes, a
   setting) would empty it before it resets. CTX lights at 80% context (red at 90%). CACHE
   lights when the focused agent's prompt cache expires within a minute. FAST lights when a
-  busy agent runs in fast mode. STALE lights when a working agent hasn't reported for 10
-  minutes while Claude Code is connected. RUNAWAY lights when one agent's own speed,
+  busy agent runs in fast mode. STALE lights when an agent has worked for 10 minutes
+  without reporting while Claude Code is connected (one long step doesn't count). RUNAWAY lights when one agent's own speed,
   averaged over 15 minutes of non-stop work (it never waited for you), beats the speed limit
   (20k a minute until it's learned). WAIT lights when an agent has waited for you for 2
   minutes. HOLD lights when a usage limit stopped an agent (its row says "resumes 16:40") or

@@ -45,6 +45,13 @@ const agent = (over: Partial<AgentLite> = {}): AgentLite => ({
   ...over,
 });
 
+/** An agent that has worked for this long without a stop. */
+const atWork = (workingSec: number, over: Partial<AgentLite> = {}): AgentLite =>
+  agent({ activity: { perMin: null, ratePerMin: null, workingSec, waitingSec: 0 }, ...over });
+
+const isStale = (one: AgentLite, over: Partial<ModelInput> = {}) =>
+  lit(buildModel(input({ agents: [one], ...over }))).includes("stale");
+
 const rows = (cache: TapReading["cache"]) =>
   buildModel(input({ readings: [reading({ cache })] })).agents[0];
 const lit = (m: ReturnType<typeof buildModel>) => m.lights.filter((l) => l.on).map((l) => l.id);
@@ -289,16 +296,31 @@ describe("lights", () => {
             sevenDay: null,
           }),
         ],
-        agents: [agent(), agent({ address: "t9", name: "docs", focused: false })],
+        agents: [agent(), atWork(600, { address: "t9", name: "docs", focused: false })],
       }),
     );
     expect(lit(m)).toEqual(["context", "cache", "fast", "stale"]);
-    expect(m.lights.find((l) => l.id === "stale")?.detail).toContain("docs hasn't reported");
+    expect(m.lights.find((l) => l.id === "stale")?.detail).toContain(
+      "docs has worked for 10 minutes without reporting.",
+    );
   });
 
-  it("doesn't call agents stale before Claude Code is connected", () => {
-    const m = buildModel(input({ connected: false, agents: [agent({ address: "t9" })] }));
-    expect(lit(m)).not.toContain("stale");
+  it("calls an agent stale only when it works on for 10 minutes without reporting", () => {
+    // One Cockpit has never heard of.
+    const unheard = atWork(3600, { address: "t9" });
+    expect(isStale(unheard)).toBe(true);
+    expect(isStale(atWork(599, { address: "t9" }))).toBe(false);
+    expect(isStale(unheard, { connected: false })).toBe(false);
+    expect(isStale(unheard, { connectedAt: NOW - 30 })).toBe(false);
+    expect(isStale(unheard, { connectedAt: NOW - 600 })).toBe(true);
+    // One that reported an hour ago: back at work, in the middle of a long step, or cut off.
+    const readings = [reading({ at: NOW - 3600 })];
+    const step = (ago: number) => ({ t: NOW - ago, text: "running make", plain: "running" });
+    expect(isStale(atWork(20, { action: step(5) }), { readings })).toBe(false);
+    expect(isStale(atWork(3600, { action: step(3595) }), { readings })).toBe(false);
+    expect(isStale(atWork(3600, { action: null }), { readings })).toBe(false);
+    expect(isStale(atWork(3600, { action: step(5) }), { readings })).toBe(true);
+    expect(isStale(atWork(3600, { action: step(5), status: "idle" }), { readings })).toBe(false);
   });
 
   it("leaves out the lights that are switched off", () => {

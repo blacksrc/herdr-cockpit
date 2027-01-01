@@ -418,7 +418,7 @@ export const FIELDS: readonly Field[] = [
     "lights.stale",
     true,
     "STALE",
-    "A working agent hasn't reported to Cockpit for 10 minutes. A project's own statusLine setting can bypass Cockpit's tap.",
+    "An agent has worked for 10 minutes without reporting to Cockpit. A project's own statusLine setting can bypass Cockpit's tap.",
   ),
   bool(
     "lights.runaway",
